@@ -2,9 +2,8 @@
  * issue-tree-dashboard-data.ts — the dashboard's snapshot, and `data.json` both ways.
  *
  * `data.json` is built from the same `buildForest` the page renders, so a state or a count
- * here cannot drift from what the HTML says. It also reads back into the snapshot it was
- * built from (`snapshotFromData`), which is what lets a writer start from the published
- * file and re-read only what changed — so every input of the page has to be in it.
+ * here cannot drift from what the HTML says. It is built from the state on the branch
+ * (`issue-tree-dashboard-state.ts`) and never read back.
  *
  * The schema is documented in `docs/concepts/issue-tree.md`: removing, renaming or
  * re-meaning a field bumps `DASHBOARD_DATA_SCHEMA_VERSION`; adding one does not.
@@ -172,43 +171,4 @@ export function renderDashboardData(
     issues: buildForest(issues).map((node) => issueOf(node, meta.repo)),
     unlinkedPrs: unlinked.map((pr) => prOf(pr, meta.repo)),
   };
-}
-
-function linkedPrOf(pr: DashboardDataPr): LinkedPr {
-  const { url: _url, turnState: _turnState, ...rest } = pr;
-  return rest;
-}
-
-/**
- * A published `data.json` read back, or `undefined` when it cannot be built on: not JSON,
- * another schema, another repository, or not the shape this schema promises.
- */
-export function snapshotFromData(text: string, repo: string): (Snapshot & { generatedAt: string }) | undefined {
-  try {
-    const data = JSON.parse(text) as DashboardData;
-    if (data.schemaVersion !== DASHBOARD_DATA_SCHEMA_VERSION || data.repo !== repo) return undefined;
-    if (Number.isNaN(Date.parse(data.generatedAt))) return undefined;
-    const issues: IssueRecord[] = [];
-    const prs = new Map<number, LinkedPr>();
-    const visit = (node: DashboardDataIssue): void => {
-      issues.push({
-        number: node.number,
-        title: node.title,
-        labels: node.labels,
-        updatedAt: node.updatedAt,
-        state: node.state === "done" ? "CLOSED" : "OPEN",
-        parentNumber: node.parent ?? undefined,
-        author: node.author,
-        commenters: node.commenters,
-        agent: node.agent,
-      });
-      for (const pr of node.prs) prs.set(pr.number, linkedPrOf(pr));
-      node.children.forEach(visit);
-    };
-    data.issues.forEach(visit);
-    for (const pr of data.unlinkedPrs) prs.set(pr.number, linkedPrOf(pr));
-    return { issues, prs: [...prs.values()], truncated: data.truncated, generatedAt: data.generatedAt };
-  } catch {
-    return undefined;
-  }
 }

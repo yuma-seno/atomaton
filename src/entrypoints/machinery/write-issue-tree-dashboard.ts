@@ -61,8 +61,10 @@
  * that is what brings what no run looked at — a person's close or merge, a CI result on
  * another node, a re-parenting, a deleted issue — at most about an hour late.
  *
- * With no `state.json` yet the published `data.json` is the base, and with neither, the
- * write reads everything once: the one read past the bound.
+ * A run never reads everything, not even on a branch with no `state.json`: it starts from an
+ * empty state, and the page holds only what it read until the patrol's job, for which no read
+ * of everything is as old as one can be, reads everything. `data.json` is only ever built
+ * from `state.json`, never read back.
  *
  * A push that is refused means somebody else wrote the branch. What was read is landed again
  * on the new tip (`applyReading` keeps, per item, whichever was read later) and pushed again;
@@ -85,7 +87,6 @@ import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
 import {
   assembleSnapshot,
   renderDashboardData,
-  snapshotFromData,
   type IssueRecord,
   type LinkedPr,
   type Snapshot,
@@ -98,7 +99,6 @@ import {
   numbersAround,
   parseState,
   snapshotOf,
-  stateFromSnapshot,
   type DashboardState,
   type Reading,
 } from "../../domain/record/issue-tree-dashboard-state.ts";
@@ -606,15 +606,6 @@ function renderFiles(snapshot: Snapshot, repo: string, runNumber: string | undef
   };
 }
 
-/** The state a branch holds: its `state.json`, else its `data.json` read as a state, else none. */
-export function stateOn(published: (path: string) => string | undefined, repo: string): DashboardState | undefined {
-  const state = parseState(published(STATE_PATH), repo);
-  if (state) return state;
-  const data = published(DATA_PATH);
-  const seed = data === undefined ? undefined : snapshotFromData(data, repo);
-  return seed ? stateFromSnapshot(seed, repo) : undefined;
-}
-
 export interface WriteDashboardOptions {
   repo: string;
   runNumber?: string;
@@ -638,7 +629,7 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
   let count = 0;
   const why = publishDashboard(
     (published) => {
-      const state = stateOn(published, repo);
+      const state = parseState(published(STATE_PATH), repo);
       if (reading === undefined) {
         // Taken before the first request, so anything that changes during the read is newer than it.
         const now = clock();
@@ -646,10 +637,10 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
         if (rebuildIfStale && !fullReadIsDue(state, now)) {
           log(`everything was read at ${state?.fullReadAt}, less than ${FULL_READ_MAX_AGE_MS / 60_000} minutes ago: nothing to do`);
           reading = "skip";
-        } else if (rebuildIfStale || state === undefined || node === undefined) {
+        } else if (node === undefined) {
           reading = readEverything(coords, readAt, read);
         } else {
-          reading = readAround(coords, node, state, readAt, read);
+          reading = readAround(coords, node, state ?? emptyState(repo), readAt, read);
         }
         if (reading !== "skip") {
           log(`read ${reading.full ? "everything" : `around #${node}`}: ${reading.issues.length} issues and ${reading.prs.length} pull requests`);

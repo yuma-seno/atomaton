@@ -132,22 +132,6 @@ export function snapshotOf(state: DashboardState): Snapshot {
   };
 }
 
-/**
- * A state from the published `data.json`, for a branch written before `state.json` existed:
- * everything in it read at its `generatedAt`. It has no `fullReadAt`, so the next patrol reads
- * everything; until then the runs write on it rather than each reading everything at once.
- */
-export function stateFromSnapshot(snapshot: Snapshot & { generatedAt: string }, repo: string): DashboardState {
-  const readAt = snapshot.generatedAt;
-  return {
-    schemaVersion: DASHBOARD_STATE_SCHEMA_VERSION,
-    repo,
-    truncated: snapshot.truncated,
-    issues: snapshot.issues.map((issue) => ({ ...issue, readAt, parentReadAt: readAt })).sort(byNumber),
-    prs: snapshot.prs.map((pr) => ({ ...pr, readAt })).sort(byNumber),
-  };
-}
-
 const isTime = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
 /** A `state.json` read back, or `undefined` when it cannot be built on: not JSON, another version or repository, or not this shape. */

@@ -742,7 +742,7 @@ describe("writing the branch", () => {
   const at = (iso: string) => () => Date.parse(iso);
   const issues = [node({ number: 1, updatedAt: old }), node({ number: 2, updatedAt: old }), node({ number: 3, updatedAt: old })];
 
-  test("the first write reads everything, a run reads around its node, the patrol reads everything once in 45 minutes", () => {
+  test("a run never reads everything, even with no state.json; the patrol reads everything at once, then once in 45 minutes", () => {
     withRepos((root, git) => {
       const repo = repository(issues, [pr({ number: 5, headRefName: "atomaton/issue-2" })], { 2: 1 });
       const ours = join(root, "ours");
@@ -750,11 +750,17 @@ describe("writing the branch", () => {
         writeDashboard({ repo: "owner/repo", read: repo.read, repoDir: ours, clock, pause: quiet, ...options });
       const show = (path: string) => git(join(root, "origin.git"), "show", `atomaton-dashboard:${path}`);
 
+      // No state.json yet: the run reads around its node, and the page holds what it read.
       expect(write({ node: 2 }, at(T0))).toBeUndefined();
-      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(true);
-      const state = JSON.parse(show("state.json")) as DashboardState;
-      expect(state.fullReadAt).toBe(T0);
+      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(false);
+      expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBeUndefined();
       expect(show("index.html")).toContain("<!doctype html>");
+
+      // No read of everything yet is as old as one can be: the patrol reads everything now.
+      repo.calls.length = 0;
+      expect(write({ rebuildIfStale: true }, at(T0))).toBeUndefined();
+      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(true);
+      expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(T0);
       const rootOf = () => (JSON.parse(show("data.json")).issues as { number: number; children: { number: number; title: string }[] }[]).find((i) => i.number === 1)!;
       expect(rootOf().children[0]!.number).toBe(2);
 
@@ -778,16 +784,19 @@ describe("writing the branch", () => {
     });
   }, GIT_TIMEOUT);
 
-  test("a branch written before state.json is built on, not read again in full", () => {
+  test("a branch written before state.json is not read back: data.json is built from what the run read", () => {
     withRepos((root, git) => {
       const ours = join(root, "ours");
-      const published = `${JSON.stringify(dataOf(collectAll(COORDS, repository(issues, [], { 2: 1 }).read)))}\n`;
+      const gone = node({ number: 99, title: "only on the old page", updatedAt: old });
+      const published = `${JSON.stringify(dataOf(collectAll(COORDS, repository([...issues, gone], [], { 2: 1 }).read)))}\n`;
       expect(publishDashboard(() => ({ files: { "data.json": published }, message: "old" }), ours, quiet)).toBeUndefined();
       const repo = repository(issues, [], { 2: 1 });
       expect(writeDashboard({ repo: "owner/repo", node: 3, read: repo.read, repoDir: ours, clock: at(T1), pause: quiet })).toBeUndefined();
       expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(false);
+      const data = git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json");
+      expect(data).not.toContain("only on the old page");
       const state = JSON.parse(git(join(root, "origin.git"), "show", "atomaton-dashboard:state.json")) as DashboardState;
-      expect(state.issues.find((i) => i.number === 2)!.parentNumber).toBe(1);
+      expect(state.issues.map((i) => i.number)).not.toContain(99);
       expect(state.fullReadAt).toBeUndefined();
     });
   }, GIT_TIMEOUT);

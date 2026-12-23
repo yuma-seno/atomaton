@@ -9,7 +9,6 @@ import {
   numbersAround,
   parseState,
   snapshotOf,
-  stateFromSnapshot,
   type DashboardState,
   type Reading,
 } from "./issue-tree-dashboard-state.ts";
@@ -113,21 +112,12 @@ describe("applyReading", () => {
   });
 });
 
-describe("snapshotOf and stateFromSnapshot", () => {
+describe("snapshotOf", () => {
   test("the read times stay in the state, out of the snapshot", () => {
     const state = applyReading(emptyState(REPO), reading(T1, { issues: [issue(2)], prs: [pr(5, [2])], parents: new Map([[2, 1]]) }));
     const snapshot = snapshotOf(state);
     expect(snapshot.issues[0]).toEqual({ ...issue(2), parentNumber: 1 });
     expect(JSON.stringify(snapshot)).not.toContain("readAt");
-  });
-
-  test("a published data.json becomes a state read at its time, with no full read yet", () => {
-    const seeded = stateFromSnapshot({ issues: [issue(2, { parentNumber: 1 })], prs: [pr(5, [2])], truncated: [], generatedAt: T1 }, REPO);
-    expect(seeded.issues[0]).toMatchObject({ parentNumber: 1, readAt: T1, parentReadAt: T1 });
-    expect(seeded.fullReadAt).toBeUndefined();
-    expect(fullReadIsDue(seeded, Date.parse(T1))).toBe(true);
-    // What a run reads later replaces it.
-    expect(titles(applyReading(seeded, reading(T2, { issues: [issue(2, { title: "now" })] })))).toEqual([[2, "now"]]);
   });
 });
 
