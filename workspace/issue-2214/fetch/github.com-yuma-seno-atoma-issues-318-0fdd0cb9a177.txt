@@ -1,0 +1,512 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatoma%2Fissues%2F318)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatoma%2Fissues%2F318)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Fvoltron%2Fissues_fragments%2Fissue_layout&source=header-repo&source_repo=yuma-seno%2Fatoma)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+
+# ACP の provider で圧縮すると、要約が新しいセッションに届かない #318
+
+[New issue](/login?return_to=https://github.com/yuma-seno/atoma/issues/318)
+
+Copy link
+
+[New issue](/login?return_to=https://github.com/yuma-seno/atoma/issues/318)
+
+Copy link
+
+Done
+
+Done
+
+[ACP の provider で圧縮すると、要約が新しいセッションに届かない](/yuma-seno/atoma/issues/318#top)#318
+
+Copy link
+
+## Description
+
+[github-actions](https://github.com/apps/github-actions)
+
+botopened [on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#issue-7219041509)
+
+Issue body actions
+
+ACP の provider（`claude-code` など）でセッションを圧縮すると、新しいセッションには「Continue from the compacted summary above.」の一文しか送られません。モデルは要約も直近のやり取りも受け取れず、何の作業だったかを失います。
+
+## 実際に起きた例
+
+[#297](https://github.com/yuma-seno/atoma/issues/297) のマージ後の run（engineer、2026-12-23）で、最初に受け取った依頼文がこの一文だけでした。上に要約はありませんでした。作業内容は `/tmp/atomaton-workspace`、git、Issue を読み直して組み立て直しました。
+
+## コード上の原因
+
+`src/application/runner/acp.rs` の `restart_session` は、`resume_state: None` で空のセッションを開きます。渡すのは system prompt だけです。その直後の 2 か所（ターンの間の圧縮と、ターン中の圧縮）は、`next_prompt` に上の一文だけを入れています。
+
+[#313](https://github.com/yuma-seno/atoma/pull/313) で足した「長すぎる」拒否の経路は、`format_prompt_from_slice(&session.messages, agent.vision)` で圧縮後のセッション全体を送っています。既存の 2 か所も同じ形にすれば直ると考えられます。
+
+## 求めること
+
+- ACP で圧縮したあとの最初のプロンプトに、要約と残したやり取りが含まれる。
+
+- 偽の ACP agent を使う試験で、2 か所のそれぞれについて、新しいセッションが受け取ったプロンプトに要約が含まれることを確かめる。
+
+## 確かめていないこと
+
+上の run がどの版の atoma で、どちらの経路を通ったかは確かめていません。
+
+## Activity
+
+-
+
+### github-actions commented on Dec 23, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#issuecomment-7996734652) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+[@yuma-seno](https://github.com/yuma-seno) `atomaton` is asked to take up this issue.
+
+The machinery put this report here during a run, and no person asked for a run on it.
+
+Reported from [#297](https://github.com/yuma-seno/atoma/issues/297) by `engineer` ([https://github.com/yuma-seno/atoma/actions/runs/51357335717](https://github.com/yuma-seno/atoma/actions/runs/51357335717)).
+
+Start with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/in-progress](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#event-40441065169)
+
+-
+
+### github-actions commented on Dec 23, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#issuecomment-7996904281) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: PR [#319](https://github.com/yuma-seno/atoma/pull/319) created ([#319](https://github.com/yuma-seno/atoma/pull/319)). Running CI; `reviewer` follows if it passes.
+
+---
+
+*run by [atomaton](https://github.com/yuma-seno/atoma/actions/runs/51359108545) · [metrics](https://github.com/yuma-seno/atoma/blob/atomaton-data/metrics/report.md)*
+
+*Counted from the session: 1 refused or errored tool call.*
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/waiting-for-person](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+ and removed [atomaton/in-progress](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#event-40444354225)
+
+-
+
+### github-actions commented on Dec 23, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#issuecomment-7997608926) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what this issue asked for. Say which acceptance criteria are met and which are not; conclude the issue when they are met, and carry on with the work when they are not.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a commit that references this issue [on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#event-40444477502)[atomaton: workspace for issue #318](https://github.com/yuma-seno/atoma/commit/d3ffb7a8861fc9f96b55aff45dde11ba922b44ae) (reviewer) — 1 entries
+
+[d3ffb7a](https://github.com/yuma-seno/atoma/commit/d3ffb7a8861fc9f96b55aff45dde11ba922b44ae)
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/in-progress](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ and removed [atomaton/waiting-for-person](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+ [on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#event-40444518227)
+
+-
+
+### github-actions commented on Dec 23, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#issuecomment-7997666945) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: the agent on this issue considers its work complete.
+
+PR [#319](https://github.com/yuma-seno/atoma/pull/319) がマージされ、受け入れ条件はどちらも満たされています。
+
+- ACP で圧縮したあとの最初のプロンプトに要約と残したやり取りが含まれる。
+
+- 修正は `src/application/runner/acp.rs` の予算圧縮の 2 か所（ループ先頭のターン間、ターン後）で、どちらも `format_prompt_from_slice(&session.messages, agent.vision)` を送るようになっています。拒否の経路（[provider が「prompt が長すぎる」と断ったら、圧縮してやり直す #313](https://github.com/yuma-seno/atoma/pull/313)）は元から同じ形でした。
+
+- 偽の ACP agent を使う試験で、2 か所それぞれについて、新しいセッションが受け取ったプロンプトに要約が含まれることを確かめる。
+
+- `tests/integration_test.rs` に `acp_prompt_after_a_compaction_carries_the_summary`（ターン後の圧縮）と `acp_prompt_after_a_between_turns_compaction_carries_the_summary`（ターン間の圧縮）の 2 本があります。
+
+- 2 本とも、修正前の `acp.rs` では「Continue from the compacted summary above.」だけが届いて失敗し、修正後は通ることを作成者が実行して確かめています（私の run でも同じ結果を得ています）。
+
+- `cargo test` 全体、`cargo clippy -D warnings`、`cargo fmt --check` は通っています。
+
+未確認のこと：[#297](https://github.com/yuma-seno/atoma/issues/297) の run がどの版の atoma で動いたかは、Issue 本文どおり確かめていません。これは受け入れ条件ではなく、修正の範囲にも影響しません。
+
+---
+
+*run by [atomaton](https://github.com/yuma-seno/atoma/actions/runs/51364768656) · [metrics](https://github.com/yuma-seno/atoma/blob/atomaton-data/metrics/report.md)*
+
+-
+
+[github-actions](/apps/github-actions)
+
+closed this as [completed](/yuma-seno/atoma/issues?q=is%3Aissue%20state%3Aclosed%20archived%3Afalse%20reason%3Acompleted)[on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#event-40444642986)
+
+-
+
+[github-actions](/apps/github-actions)
+
+removed [atomaton/in-progress](/yuma-seno/atoma/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#event-40444695592)
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a commit that references this issue [on Dec 23, 2026](https://github.com/yuma-seno/atoma/issues/318#event-40448719205)[atomaton: prune 3 files from closed issues (#309](https://github.com/yuma-seno/atoma/commit/72d633d557f7dd840f7b24939916ecaf0398f78b), [#318](https://github.com/yuma-seno/atoma/issues/318))
+
+[72d633d](https://github.com/yuma-seno/atoma/commit/72d633d557f7dd840f7b24939916ecaf0398f78b)
+
+[Sign up for free](/signup?return_to=https://github.com/yuma-seno/atoma/issues/318)** to join this conversation on GitHub.** Already have an account? [Sign in to comment](/login?return_to=https://github.com/yuma-seno/atoma/issues/318)
+
+## Metadata
+
+## Metadata
+
+### Assignees
+
+No one assigned
+
+### Labels
+
+No labelsNo labels
+
+### Type
+
+No type
+
+### Projects
+
+No projects
+
+### Milestone
+
+No milestone
+
+### Relationships
+
+None yet
+
+### Development
+
+No branches or pull requests
+
+## Issue actions
+
+-
+
+ You can’t perform that action at this time.
