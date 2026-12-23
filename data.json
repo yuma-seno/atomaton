@@ -1,10 +1,64 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:47:29.591Z",
-  "runNumber": "3793",
+  "generatedAt": "2026-12-23T11:47:51.866Z",
+  "runNumber": "3794",
   "truncated": [],
   "issues": [
+    {
+      "number": 2048,
+      "title": "shell server stops answering after one command times out",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:47:42Z",
+      "prs": [
+        {
+          "number": 2058,
+          "title": "Stop Claude Code cutting off tool calls after 60 seconds",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2058",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T11:43:34Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "agent": "reviewer",
+          "issues": [
+            2048
+          ]
+        }
+      ]
+    },
     {
       "number": 2072,
       "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
@@ -747,60 +801,6 @@
       "prs": []
     },
     {
-      "number": 2048,
-      "title": "shell server stops answering after one command times out",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2048",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T10:19:26Z",
-      "prs": [
-        {
-          "number": 2058,
-          "title": "Stop Claude Code cutting off tool calls after 60 seconds",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2058",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-23T11:43:34Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "agent": "reviewer",
-          "issues": [
-            2048
-          ]
-        }
-      ]
-    },
-    {
       "number": 2170,
       "title": "merge_base_into_branch が、merge と push に成功しているのに「The operation timed out」を返す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2170",
@@ -967,7 +967,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -2034,13 +2034,11 @@
           "title": "create_root_issue refuses an issue about a delivered copy",
           "url": "https://github.com/yuma-seno/atomaton/pull/2063",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T11:20:06Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T11:47:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
