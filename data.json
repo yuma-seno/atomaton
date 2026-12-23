@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T16:10:37.353Z",
-  "runNumber": "3914",
+  "generatedAt": "2026-12-23T16:10:48.745Z",
+  "runNumber": "3918",
   "truncated": [],
   "issues": [
     {
@@ -2572,7 +2572,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T16:08:57Z",
+          "updatedAt": "2026-12-23T16:10:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4076,6 +4076,35 @@
       ]
     },
     {
+      "number": 2214,
+      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T16:10:48Z",
+      "prs": []
+    },
+    {
       "number": 2206,
       "title": "patrol の「6 時間以上起動できなかった」知らせが、断られたものでなく、済んだもとの依頼の agent を名指す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2206",
@@ -4209,7 +4238,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T16:10:34Z",
+              "updatedAt": "2026-12-23T16:10:46Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4391,33 +4420,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2214,
-      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T16:09:59Z",
       "prs": []
     },
     {
