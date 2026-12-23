@@ -1,7 +1,0 @@
-[atomaton-delegate] this process is now unreadable to its peers
-[atomaton-delegate] also removed 9 PATH entries this process cannot inspect
-[atomaton-delegate] Starting atomaton-delegate-mcp-server (stdio transport): delegate=files+shell (before_tool shell:/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts), delegate_large=files+shell (before_tool shell:/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts)
-[atomaton-delegate] delegating: x
-{"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{},"logging":{}},"serverInfo":{"name":"atomaton-delegate-mcp","version":"1.0.0"}},"jsonrpc":"2.0","id":1}
-[atomaton-delegate] sub-run exited 1 with no output
-{"result":{"content":[{"type":"text","text":"The delegate produced no output (exit 1). It reported nothing."}],"isError":false},"jsonrpc":"2.0","id":2}

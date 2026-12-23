@@ -1,4 +1,0 @@
-[long] tool_result after 300.0s: "MCP server \"s\" tool \"slow\" sent no response or progress for 300s; aborting. If this server is configured in your MCP settings, set a per-server \"timeout\" (ms) to allow longer silent runs for ju
-[long] exit 0 out=end
- err=⚠ Claude Sonnet 4.5 was retired on November 30, 2026. Consider switching to a newer model.
-
