@@ -60,7 +60,9 @@ ended when a run is only asked for, so `asked` has no ending and no tag. And the
 `wrapped-up` record moves the turn without a turn ever ending, so it is written in its
 own tag (`atomaton:handover=wrapped-up`) rather than in `atomaton:ended`. The
 machinery's hold marker (`atomaton:hold=validation`) folds to `asked` for the same
-reason: it is a request the machinery put down for a run, and a verdict takes it up.
+reason: it records that the machinery started a validation, and a verdict takes it up.
+The hold is not a request. Where an agent is named for after CI, the comment that
+carries the hold also carries a `waiting` ending (`to=agent when=checks@<head>`).
 
 A turn that hands back hands back to a person even when a run it started elsewhere is
 still coming — `finished` with `continues`, and the same on the endings above it. The

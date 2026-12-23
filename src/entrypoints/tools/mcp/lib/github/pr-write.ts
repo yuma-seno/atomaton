@@ -10,7 +10,7 @@ import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
-import { HOLD_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
+import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
 import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
 import { partOfLine } from "../../../../../domain/work/issue-links.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
@@ -461,17 +461,25 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     // the turn so the hold does not stand this run's own ending down.
     const run = endingIdentity();
     const openerAgent = (process.env.AGENT ?? "").trim();
+    // The request for the reviewer, in the same comment as the hold so the ask keeps one id:
+    // Validate PR starts only a request waiting on the head's checks, and nothing else on
+    // this thread says who was named. The sender is who a red verdict gives it back to.
+    // `answers=0 run=0`: it answers no comment here and is no run's own ending.
+    const request =
+      reviewer === "" || headSha === ""
+        ? []
+        : [
+            ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
+            NEXT_TAG.write(reviewer),
+            ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+          ];
     const holdBody = withLLMContext(
       "exclude",
-      `${HOLD_TAG.write({
-        ...(headSha === "" ? {} : { head: headSha }),
-        ask: run.answers,
-        run: run.run,
-        // The hold is also the request for the reviewer (`adapters/github/request-thread.ts`):
-        // Validate PR starts only a request waiting on the head's checks, and nothing else
-        // on this thread says who was named. `from` is who a red verdict gives it back to.
-        ...(reviewer === "" ? {} : { next: reviewer, ...(openerAgent === "" ? {} : { from: openerAgent }) }),
-      })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+      [
+        HOLD_TAG.write({ ...(headSha === "" ? {} : { head: headSha }), ask: run.answers, run: run.run }),
+        ...request,
+        "Atomaton: CI is running on this pull request; the result routes what happens next.",
+      ].join("\n"),
     );
     // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
     // marker is what the guard reads for the whole check. See `commentOnVerified`.
@@ -479,7 +487,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     if (!hold.ok) {
       unconfirmed.push(
         `the validation hold could not be confirmed on PR #${num} (${hold.stderr}), so a comment a person writes ` +
-          `there while CI runs is removed`,
+          `there while CI runs is removed` +
+          (request.length === 0 ? "" : ` -- and the request for \`${reviewer}\` rides on that comment, so check it is there`),
       );
     }
     // The turn is PARKED: this session ends inside this call, the work it started runs

@@ -18,6 +18,8 @@ import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
 import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
+import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 
 /**
  * Point this server's `gh` at the fake, and leave the real one unusable.
@@ -1167,6 +1169,23 @@ describe("mcp/github.ts", () => {
       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
       expect(JSON.parse(response.result.content[0].text).validation_dispatched).toBe(true);
 
+      // What the thread says from here: a request for the named reviewer, waiting on the
+      // head's checks, which the hold alone would not say.
+      const posted = readFileSync(log, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as string[])
+        .flatMap((argv) => argv.filter((arg) => arg.startsWith("body=") && arg.includes("atomaton:hold=validation")));
+      expect(posted).toHaveLength(1);
+      const comment = { id: 9, body: posted[0]!.slice("body=".length) };
+      const head = HOLD_TAG.readProse(comment.body)?.head;
+      expect(head).toBeDefined();
+      expect(waitingForChecks(requestOf([requestEntryOfBody(comment.id, comment.body, false)]), head!)).toMatchObject({
+        ask: comment.id,
+        to: "agent",
+        addressee: "reviewer",
+        sender: "engineer",
+      });
       const entries = opsLog(dir);
       const parked = entries.filter((entry) => entry.op === "dispatch-elsewhere");
       expect(parked).toHaveLength(1);
