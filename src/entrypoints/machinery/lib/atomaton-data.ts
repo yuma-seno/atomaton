@@ -417,6 +417,91 @@ export function commitDataChanges(changes: DataChanges, commitMessage: string): 
   return why ?? `could not commit to ${DATA_BRANCH}`;
 }
 
+/**
+ * Fetch the tip of `atomaton-data` to read files from, the way `commitDataChanges` fetches
+ * it to write: in a checkout that does not hold the branch yet, its commit and trees and
+ * none of its files. `readDataFiles` then downloads the few files a reader wants.
+ *
+ * `absent` when the branch does not exist yet -- a repository whose jobs have kept
+ * nothing -- which a reader takes as empty rather than as a failure.
+ */
+export function fetchDataTip(): { kind: "fetched" } | { kind: "absent" } | { kind: "failed"; why: string } {
+  const fetched = dataFetcher()();
+  if (fetched.code === 0) return { kind: "fetched" };
+  // 2 is ls-remote's "no such ref"; anything else is the remote not answering.
+  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 2) return { kind: "absent" };
+  return { kind: "failed", why: `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}` };
+}
+
+/** `git` with bytes in and bytes out, for the object batches whose contents are not lines. */
+function gitBytes(args: string[], stdin: string, env: Record<string, string> = {}): { code: number; stdout: Buffer; stderr: string } {
+  const proc = Bun.spawnSync({ cmd: ["git", ...args], stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
+  return { code: proc.exitCode ?? 1, stdout: proc.stdout ?? Buffer.alloc(0), stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "" };
+}
+
+/** How many objects one fetch asks for: an argv, so not unbounded. */
+const FETCH_BATCH = 500;
+
+/**
+ * The files under `pathspecs` at the fetched tip of `atomaton-data`, with their contents.
+ *
+ * After `fetchDataTip`'s filtered fetch none of the files is here. Reading them one at a
+ * time would download them one at a time -- one request each, and a collection reads
+ * dozens -- so the missing ones are asked for in one fetch by object id first. The ids are
+ * found missing with lazy fetching off (`GIT_NO_LAZY_FETCH`), or the check itself would
+ * download them one by one. A batch that fails is not the end: the read after it still
+ * downloads each missing file as it reaches it, only slower.
+ */
+export function readDataFiles(pathspecs: readonly string[]): { files: { path: string; content: string }[] } | { why: string } {
+  const tip = `refs/remotes/origin/${DATA_BRANCH}`;
+  const listed = gitRun("ls-tree", "-r", "-z", tip, "--", ...pathspecs);
+  if (listed.code !== 0) return { why: `could not list ${pathspecs.join(" ")}: ${listed.stderr || listed.stdout || "(no output)"}` };
+  const entries = listed.stdout
+    .split("\0")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [meta = "", path = ""] = line.split("\t");
+      return { oid: meta.split(" ")[2] ?? "", type: meta.split(" ")[1], path };
+    })
+    .filter((e) => e.type === "blob");
+  if (entries.length === 0) return { files: [] };
+  const oids = entries.map((e) => e.oid);
+
+  const check = gitBytes(["cat-file", "--batch-check"], `${oids.join("\n")}\n`, { GIT_NO_LAZY_FETCH: "1" });
+  const missing = check.stdout
+    .toString("utf8")
+    .split("\n")
+    .filter((line) => line.endsWith(" missing"))
+    .map((line) => line.split(" ")[0]!);
+  for (let i = 0; i < missing.length; i += FETCH_BATCH) {
+    const fetched = gitRun(
+      "-c",
+      "fetch.negotiationAlgorithm=noop",
+      "fetch",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--recurse-submodules=no",
+      "origin",
+      ...missing.slice(i, i + FETCH_BATCH),
+    );
+    if (fetched.code !== 0) console.error(`Could not fetch ${DATA_BRANCH}'s files in one batch; reading them one by one: ${fetched.stderr || fetched.stdout}`);
+  }
+
+  const read = gitBytes(["cat-file", "--batch"], `${oids.join("\n")}\n`);
+  if (read.code !== 0) return { why: `could not read ${pathspecs.join(" ")}: ${read.stderr || "(no output)"}` };
+  const files: { path: string; content: string }[] = [];
+  let at = 0;
+  for (const { oid, path } of entries) {
+    const eol = read.stdout.indexOf(0x0a, at);
+    const header = read.stdout.subarray(at, eol).toString("utf8").split(" ");
+    if (eol < 0 || header[0] !== oid || header[1] !== "blob") return { why: `could not read ${path}: ${header.join(" ")}` };
+    const size = Number(header[2]);
+    files.push({ path, content: read.stdout.subarray(eol + 1, eol + 1 + size).toString("utf8") });
+    at = eol + 1 + size + 1;
+  }
+  return { files };
+}
+
 /** `commitDataChanges` for one session file. */
 export function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {
   return commitDataChanges({ writes: [{ path: targetPath, content }] }, commitMessage);

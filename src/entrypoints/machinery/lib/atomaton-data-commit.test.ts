@@ -1,4 +1,7 @@
-/** `commitDataChanges` against a real remote: one commit, and no lost record under contention. */
+/**
+ * `commitDataChanges` against a real remote: one commit, and no lost record under contention.
+ * `fetchDataTip` and `readDataFiles` against the same: the files asked for, and no others.
+ */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -162,4 +165,62 @@ describe("commitDataChanges", () => {
 
     expect(stored()).toEqual(paths);
   }, 120_000);
+});
+
+/**
+ * `fetchDataTip` then `readDataFiles` in a child process, as the collection runs them -- with
+ * lazy fetching off, so a file the one batch did not bring is a failure here rather than a
+ * download of its own that the test cannot see.
+ */
+function read(cwd: string, pathspecs: string[]): Promise<{ result: unknown; stderr: string }> {
+  const script = `
+    const { fetchDataTip, readDataFiles } = await import(${JSON.stringify(join(import.meta.dir, "atomaton-data.ts"))});
+    const tip = fetchDataTip();
+    process.stdout.write(JSON.stringify(tip.kind === "fetched" ? readDataFiles(${JSON.stringify(pathspecs)}) : tip));
+  `;
+  return new Promise((resolve, reject) => {
+    const proc = spawn("bun", ["-e", script], { cwd, env: { ...hermeticEnv(), GIT_NO_LAZY_FETCH: "1" }, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    proc.stdout.on("data", (chunk) => (stdout += chunk));
+    proc.stderr.on("data", (chunk) => (stderr += chunk));
+    proc.on("close", (code) => (code === 0 ? resolve({ result: JSON.parse(stdout), stderr }) : reject(new Error(stderr))));
+  });
+}
+
+describe("readDataFiles", () => {
+  // The collection reads the record files and a few ledger days out of a branch that is,
+  // in production, hundreds of megabytes of sessions it has no use for.
+  test("a job's checkout reads the files asked for, in one fetch, and downloads no others", async () => {
+    const { stored: big } = seed();
+    git(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+    const writer = clone("writer");
+    await commit(writer, {
+      writes: [
+        { path: "metrics/records/calls/1-1-a.json", content: "one" },
+        { path: "metrics/records/tokens/2.json", content: "two\nlines" },
+        { path: "metrics/ledger/2026-01-02.json", content: "{}" },
+        { path: "metrics/ledger/2026-01-03.json", content: "not asked for" },
+      ],
+    });
+    const job = jobCheckout("job");
+
+    const { result, stderr } = await read(job, ["metrics/records", "metrics/ledger/2026-01-02.json", "metrics/ledger/2026-01-01.json"]);
+
+    expect(result).toEqual({
+      files: [
+        { path: "metrics/ledger/2026-01-02.json", content: "{}" },
+        { path: "metrics/records/calls/1-1-a.json", content: "one" },
+        { path: "metrics/records/tokens/2.json", content: "two\nlines" },
+      ],
+    });
+    expect(stderr, "the batch fetch worked").not.toContain("one by one");
+    expect(holds(job, big), "the stored session was not downloaded").toBe(false);
+    expect(holds(job, git(origin, "rev-parse", "atomaton-data:metrics/ledger/2026-01-03.json")), "a day not asked for was not downloaded").toBe(false);
+  }, 60_000);
+
+  test("a branch that does not exist yet is absent, not a failure", async () => {
+    seedMain();
+    expect((await read(jobCheckout("job"), ["metrics"])).result).toEqual({ kind: "absent" });
+  }, 30_000);
 });

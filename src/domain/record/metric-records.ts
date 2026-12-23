@@ -6,25 +6,40 @@
  * and whatever files are left. Both go through `reconcile`, which joins them by key, so a
  * record seen in two places is one record.
  *
- * | path                               | written by        | key                  |
- * | ---------------------------------- | ----------------- | -------------------- |
- * | `metrics/records/tokens/<key>.json` | the runner job    | the result comment id |
- * | `metrics/records/calls/<key>.json`  | a job that may push | `callKey`           |
- * | `metrics/ledger.json`              | the patrol only   | both of the above    |
+ * The ledger is one file per UTC day, and the patrol only ever rewrites the current day's.
+ * A file rewritten every half hour stays in the branch's history once per rewrite, so the
+ * file that is rewritten has to stay small: a day's records are about a megabyte, where a
+ * month's would be tens of megabytes written forty-eight times a day. A record goes into
+ * the day it was collected on, not the day it happened, so a late record never reopens a
+ * past day. The same key can therefore turn up in two days' files; a reader joins the
+ * files by key like everything else here.
+ *
+ * | path                                | written by          | key                   |
+ * | ----------------------------------- | ------------------- | --------------------- |
+ * | `metrics/records/tokens/<key>.json` | the runner job      | the result comment id |
+ * | `metrics/records/calls/<key>.json`  | a job that may push | `callKey`             |
+ * | `metrics/ledger/<YYYY-MM-DD>.json`  | the patrol only     | both of the above     |
+ * | `metrics/collect-state.json`        | the patrol only     | -                     |
  */
 import type { GhCallRecord } from "./gh-calls.ts";
 import type { TokenRecord } from "./metrics.ts";
 
-export const LEDGER_PATH = "metrics/ledger.json";
+export const LEDGER_DIR = "metrics/ledger";
+export const COLLECT_STATE_PATH = "metrics/collect-state.json";
+/**
+ * The metrics report's rows: one per session, with its runs and its call tallies -- the
+ * same data the report summarises, for the slice nobody has thought of yet. A first
+ * collection also takes the call records the report cached in it.
+ */
+export const ROWS_PATH = "metrics/rows.json";
 export const TOKEN_RECORDS_DIR = "metrics/records/tokens";
 export const CALL_RECORDS_DIR = "metrics/records/calls";
 
 /** Every `gh-calls-*` artifact name starts with this, whatever follows. */
 export const GH_CALLS_ARTIFACT_PREFIX = "gh-calls-";
 
+/** One day's file of the ledger. */
 export interface Ledger {
-  /** Where the patrol's next comment read starts from (ISO). Absent until a first full read. */
-  since?: string;
   /** Result comment id -> what that run reported. */
   tokens: Record<string, TokenRecord>;
   /** `callKey` -> what that job asked GitHub for. */
@@ -32,6 +47,29 @@ export interface Ledger {
 }
 
 export const emptyLedger = (): Ledger => ({ tokens: {}, calls: {} });
+
+/** The UTC day a time falls on, as the ledger names its files. */
+export function ledgerDay(ms: number): string {
+  // The UTC calendar day, by arithmetic: domain/ is handed times, it does not make Dates.
+  // Days since 1970-01-01 to a civil date (Howard Hinnant's `civil_from_days`).
+  const z = Math.floor(ms / 86_400_000) + 719_468;
+  const era = Math.floor(z / 146_097);
+  const doe = z - era * 146_097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36_524) - Math.floor(doe / 146_096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp < 10 ? mp + 3 : mp - 9;
+  const year = yoe + era * 400 + (month <= 2 ? 1 : 0);
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+export const ledgerPath = (day: string): string => `${LEDGER_DIR}/${day}.json`;
+
+/** Where the patrol's next read starts from. */
+export interface CollectState {
+  /** ISO. Absent before the first collection, which reads every comment. */
+  since?: string;
+}
 
 /** A comment id as a key. Anything but digits is refused, so it cannot name another path. */
 export function tokenKey(commentId: string): string | undefined {
@@ -129,8 +167,14 @@ export function parseCallRecord(key: string, text: string): GhCallRecord | undef
 export function parseLedger(text: string): Ledger | undefined {
   const v = jsonObject(text);
   if (!v || !isObject(v.tokens) || !isObject(v.calls)) return undefined;
-  if (v.since !== undefined && typeof v.since !== "string") return undefined;
-  return v as unknown as Ledger;
+  return { tokens: v.tokens as Ledger["tokens"], calls: v.calls as Ledger["calls"] };
+}
+
+/** The collector's state, or undefined when it cannot be read as one. */
+export function parseCollectState(text: string): CollectState | undefined {
+  const v = jsonObject(text);
+  if (!v || (v.since !== undefined && (typeof v.since !== "string" || Number.isNaN(Date.parse(v.since))))) return undefined;
+  return v.since === undefined ? {} : { since: v.since };
 }
 
 export interface Reconciled {

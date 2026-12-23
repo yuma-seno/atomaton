@@ -10,7 +10,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ghBytes, ghJson } from "../../../adapters/github/gh.ts";
+import { downloadArtifact, listArtifactPage } from "../../../adapters/github/artifacts.ts";
 import { GH_CALLS_HOURS_SHOWN, type GhCallRecord } from "../../../domain/record/gh-calls.ts";
 import { GH_CALLS_ARTIFACT_PREFIX } from "../../../domain/record/metric-records.ts";
 import { zipRawEntries } from "./zip-read.ts";
@@ -70,18 +70,10 @@ export interface ArtifactSource {
 
 const ghArtifacts: ArtifactSource = {
   async list(page) {
-    return (
-      ghJson<ArtifactInfo[]>(
-        "api",
-        `repos/{owner}/{repo}/actions/artifacts?per_page=${PER_PAGE}&page=${page}`,
-        "--jq",
-        "[.artifacts[] | select(.expired | not) | {id, name, created_at}]",
-      ) ?? []
-    );
+    return listArtifactPage(page).artifacts.map((a) => ({ id: a.id, name: a.name, created_at: a.createdAt }));
   },
   async download(id) {
-    const { code, bytes } = ghBytes("api", `repos/{owner}/{repo}/actions/artifacts/${id}/zip`);
-    return code === 0 ? bytes : null;
+    return downloadArtifact(id);
   },
 };
 

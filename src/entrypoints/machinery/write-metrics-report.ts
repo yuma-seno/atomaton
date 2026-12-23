@@ -50,6 +50,7 @@ import { renderReport } from "../../domain/record/metrics-report.ts";
 import { ghCallCacheFrom, ghCallRows, type GhCallsRead, listGhCallRecords } from "./lib/gh-call-records.ts";
 import { renderGhCalls, type GhCallRecord } from "../../domain/record/gh-calls.ts";
 import { parseTokenLine } from "../../domain/record/token-line.ts";
+import { ROWS_PATH } from "../../domain/record/metric-records.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -57,16 +58,6 @@ const BRANCH = "atomaton-data";
 
 /** Where the report lives. Beside the data it is read from, not in the deliverable. */
 export const REPORT_PATH = "metrics/report.md";
-
-/**
- * Where the same data lives unsummarised.
- *
- * One row per session, with its runs and its call tallies. The report shows the slices
- * somebody decided were worth a heading; this is for the slice nobody has thought of,
- * which is where every finding this repository has made about its own agents came from.
- * Answering a new question should be a query rather than a change to this file.
- */
-export const ROWS_PATH = "metrics/rows.json";
 
 /** The rows, in the shape a one-off script would want them. */
 function rowsOf(sessions: readonly SessionRecord[]): unknown[] {
