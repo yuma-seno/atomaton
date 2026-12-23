@@ -1,14 +1,14 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:15:00.815Z",
-  "runNumber": "474",
+  "generatedAt": "2026-12-23T15:16:01.119Z",
+  "runNumber": "1968",
   "truncated": [],
   "issues": [
     {
-      "number": 1886,
-      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
+      "number": 2202,
+      "title": "engineer：既存の PR に push したら、最後の行に /reviewer を書いて終える決まりを目立つ位置に強める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2202",
       "state": "needs",
       "subtreeState": "needs",
       "labels": [
@@ -24,15 +24,35 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:12:38Z",
-      "prs": []
+      "updatedAt": "2026-12-23T15:15:47Z",
+      "prs": [
+        {
+          "number": 2205,
+          "title": "engineer：push したら /reviewer で終える決まりを定義の冒頭に置く",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2205",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T15:13:55Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2202
+          ]
+        }
+      ]
     },
     {
       "number": 1759,
@@ -188,13 +208,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T15:14:20Z",
+              "updatedAt": "2026-12-23T15:15:39Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2199
               ]
@@ -2325,13 +2345,13 @@
           "title": "親・兄弟・子の Issue と PR の今の状態を 1 回で返す get_issue_family を追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2067",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:13:04Z",
+          "updatedAt": "2026-12-23T15:15:58Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3579,9 +3599,9 @@
       ]
     },
     {
-      "number": 2202,
-      "title": "engineer：既存の PR に push したら、最後の行に /reviewer を書いて終える決まりを目立つ位置に強める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2202",
+      "number": 1886,
+      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
       "state": "running",
       "subtreeState": "running",
       "labels": [
@@ -3597,35 +3617,15 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "agent": "engineer",
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:14:57Z",
-      "prs": [
-        {
-          "number": 2205,
-          "title": "engineer：push したら /reviewer で終える決まりを定義の冒頭に置く",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2205",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T15:13:55Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2202
-          ]
-        }
-      ]
+      "updatedAt": "2026-12-23T15:15:48Z",
+      "prs": []
     },
     {
       "number": 2055,
