@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:45:30.095Z",
-  "runNumber": "3793",
+  "generatedAt": "2026-12-23T11:46:44.282Z",
+  "runNumber": "3792",
   "truncated": [],
   "issues": [
     {
@@ -1061,19 +1061,17 @@
           "title": "巡回が実行済みの依頼を起こし直さず、人の新しいコマンドを見落とさないようにする (#2141)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2169",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T11:44:36Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T11:46:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2141
           ]
@@ -1297,13 +1295,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:45:20Z",
+          "updatedAt": "2026-12-23T11:46:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2080
           ]
@@ -4083,14 +4081,35 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T11:43:57Z",
-      "prs": []
+      "updatedAt": "2026-12-23T11:46:02Z",
+      "prs": [
+        {
+          "number": 2187,
+          "title": "テストを先に出す PR を draft で開くのをやめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2187",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T11:46:00Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2062
+          ]
+        }
+      ]
     },
     {
       "number": 2167,
@@ -4324,32 +4343,6 @@
       "prs": []
     },
     {
-      "number": 2103,
-      "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2103",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:57:26Z",
-      "prs": []
-    },
-    {
       "number": 2122,
       "title": "shell の bash が一度時間切れになると、以後 `echo ok` も時間切れになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2122",
@@ -4520,6 +4513,32 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2103,
+      "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2103",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:45:40Z",
       "prs": []
     },
     {
