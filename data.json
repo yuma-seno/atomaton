@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:07:04.366Z",
-  "runNumber": "3743",
+  "generatedAt": "2026-12-23T10:08:41.053Z",
+  "runNumber": "3744",
   "truncated": [],
   "issues": [
     {
@@ -976,7 +976,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T10:06:53Z",
+              "updatedAt": "2026-12-23T10:07:09Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1279,13 +1279,13 @@
           "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
           "url": "https://github.com/yuma-seno/atomaton/pull/2097",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:44:17Z",
+          "updatedAt": "2026-12-23T10:08:31Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1296,7 +1296,6 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "engineer",
           "issues": [
             2072
           ]
@@ -1477,7 +1476,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:07:01Z",
+          "updatedAt": "2026-12-23T10:07:12Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
