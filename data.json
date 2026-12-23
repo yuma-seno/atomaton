@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:42:31.222Z",
+  "generatedAt": "2026-12-23T23:42:39.326Z",
   "fullReadAt": "2026-12-23T22:42:44.486Z",
-  "runNumber": "4129",
+  "runNumber": "4128",
   "truncated": [],
   "issues": [
     {
@@ -811,7 +811,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
