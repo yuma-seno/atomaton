@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:48:57.167Z",
-  "runNumber": "1868",
+  "generatedAt": "2026-12-23T08:49:20.783Z",
+  "runNumber": "3705",
   "truncated": [],
   "issues": [
     {
@@ -310,13 +310,11 @@
           "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2145",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T08:44:20Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:49:21Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -440,13 +438,11 @@
           "title": "plan-checks が Bun のキャッシュ復元の遅れで打ち切られないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2132",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T08:47:47Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:49:18Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -539,13 +535,11 @@
           "title": "create_root_issue: 同じ鍵の欠陥報告は、開いている Issue へのコメントにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2120",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T08:40:44Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:49:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1020,13 +1014,11 @@
           "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2104",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T08:43:45Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:49:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1072,13 +1064,11 @@
           "title": "Stop Claude Code cutting off tool calls after 60 seconds",
           "url": "https://github.com/yuma-seno/atomaton/pull/2058",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T08:43:19Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:49:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
