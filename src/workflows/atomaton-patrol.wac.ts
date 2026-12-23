@@ -72,7 +72,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
     workflow_dispatch: {},
   },
   // Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write` -- because the
-  // pass reads a tree and writes nothing to it (`dashboard` and `collect` declare their own). The five keys are what it reaches:
+  // pass reads a tree and writes nothing to it (`dashboard`, `collect` and `prune-rescue` declare their own). The five keys are what it reaches:
   // `contents: read` for the checkout it runs from; `issues: write` for the comments and
   // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
   // for the same two labels on a pull request -- a pull request's labels are not
@@ -227,7 +227,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
       }),
     ],
   ).jobs(),
-  // A job of its own, so that only the deleting of branches holds `contents: write`.
+  // A job of its own, so that deleting branches does not give the pass above `contents: write`.
   new DefinedJob(
     "prune-rescue",
     {
