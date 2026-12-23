@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:09:43.796Z",
-  "runNumber": "3718",
+  "generatedAt": "2026-12-23T09:11:18.905Z",
+  "runNumber": "3715",
   "truncated": [],
   "issues": [
     {
@@ -3784,6 +3784,30 @@
       ]
     },
     {
+      "number": 2172,
+      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:11:16Z",
+      "prs": []
+    },
+    {
       "number": 2174,
       "title": "shell の bash が時間切れになった後、echo も含めて全コマンドが時間切れになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2174",
@@ -3834,11 +3858,13 @@
           "title": "巡回がすべての開いたノードにいずれ届くようにする (#2163)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2175",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:06:41Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T09:10:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3849,29 +3875,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2172,
-      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:06:43Z",
-      "prs": []
     },
     {
       "number": 2079,
@@ -3906,11 +3909,13 @@
           "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2173",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:04:29Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T09:10:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3950,11 +3955,13 @@
           "title": "fix: claude-code で 60 秒を超えるツール呼び出しが打ち切られないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2171",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:01:59Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T09:11:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
