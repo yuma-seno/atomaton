@@ -1,10 +1,34 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:37:01.280Z",
-  "runNumber": "1969",
+  "generatedAt": "2026-12-23T15:37:39.944Z",
+  "runNumber": "3896",
   "truncated": [],
   "issues": [
+    {
+      "number": 2210,
+      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T15:37:37Z",
+      "prs": []
+    },
     {
       "number": 2202,
       "title": "engineer：既存の PR に push したら、最後の行に /reviewer を書いて終える決まりを目立つ位置に強める",
@@ -2311,7 +2335,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -3610,30 +3634,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2210,
-      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T15:36:35Z",
-      "prs": []
     },
     {
       "number": 2206,
