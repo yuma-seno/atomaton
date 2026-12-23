@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:57:39.956Z",
-  "runNumber": "3741",
+  "generatedAt": "2026-12-23T10:04:35.430Z",
+  "runNumber": "3742",
   "truncated": [],
   "issues": [
     {
@@ -18,7 +18,12 @@
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
       "agent": "atomaton",
       "parent": null,
       "children": [],
@@ -26,7 +31,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T09:57:29Z",
+      "updatedAt": "2026-12-23T09:58:14Z",
       "prs": [
         {
           "number": 2096,
@@ -617,11 +622,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T09:38:11Z",
+          "updatedAt": "2026-12-23T10:01:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -965,13 +970,13 @@
               "title": "!resume を木の形のまま再開し、下に作業が残るノードは子待ちに戻す",
               "url": "https://github.com/yuma-seno/atomaton/pull/2124",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "SUCCESS",
               "labels": [
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T09:25:39Z",
+              "updatedAt": "2026-12-23T10:04:23Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1121,11 +1126,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "FAILURE",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T09:14:49Z",
+          "updatedAt": "2026-12-23T10:02:49Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1472,11 +1477,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:30:13Z",
+          "updatedAt": "2026-12-23T10:04:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
