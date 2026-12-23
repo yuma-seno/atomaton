@@ -96,7 +96,10 @@ describe("the closing gh-call steps", () => {
     expect(without).toEqual([]);
   });
 
-  // A `gh` a step runs from bash goes around the counter in `adapters/github/gh.ts`.
+  // A `gh` a step runs from bash goes around the counter in `adapters/github/gh.ts`. Matched
+  // by the subcommands that reach the API, so a list of tool names (`git gh jq`) is not a call.
+  const GH_SUBCOMMAND =
+    /(?:^|[\s($|;&])gh (?:api|attestation|cache|gist|issue|label|org|pr|project|release|repo|ruleset|run|search|secret|variable|workflow)\b/;
   test("every gh a step runs from bash is counted on the line before it", () => {
     const counted = `>> "\${${GH_CALLS_FILE_ENV}:-/dev/null}"`;
     const uncounted: string[] = [];
@@ -105,7 +108,7 @@ describe("the closing gh-call steps", () => {
       for (const step of job.steps ?? []) {
         const lines = (step.run ?? "").split("\n");
         lines.forEach((line, index) => {
-          if (!/(?:^|[\s($|;&])gh (?:api|issue|pr|run|release|label|repo|workflow)\b/.test(line)) return;
+          if (!GH_SUBCOMMAND.test(line)) return;
           if (/^\s*(?:#|echo )/.test(line)) return;
           direct.push(`${key}: ${step.name}`);
           if (!lines.slice(0, index).reverse().find((before) => before.trim() !== "")?.includes(counted)) {

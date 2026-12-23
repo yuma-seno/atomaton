@@ -396,10 +396,11 @@ export function ghCallFileStep(): Step {
  * The bash line that counts one `gh` call in the job's file, for a step that calls `gh`
  * from bash rather than through `adapters/github/gh.ts`, which counts its own. Put before
  * the call: a call that failed was still a request. `argv` stands for the call -- `:sha`
- * where the step has a variable -- and is keyed the way `gh.ts` keys a call.
+ * where the step has a variable -- and is keyed the way `gh.ts` keys a call. `|| true`, because
+ * a measurement must not fail the step it measures, and a step's bash runs with `-e`.
  */
 export function countGhCallLine(argv: readonly string[]): string {
-  return `echo '${ghCallLine({ counts: { [endpointKey(argv)]: 1 } })}' >> "\${${GH_CALLS_FILE_ENV}:-/dev/null}"`;
+  return `echo '${ghCallLine({ counts: { [endpointKey(argv)]: 1 } })}' >> "\${${GH_CALLS_FILE_ENV}:-/dev/null}" || true`;
 }
 
 /**

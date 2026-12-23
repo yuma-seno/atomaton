@@ -23,6 +23,7 @@ const GH = join(import.meta.dir, "gh.ts");
 const FAKE = `
 const argv = process.argv.slice(2);
 if (argv.includes("rate_limit")) {
+  require("node:fs").writeFileSync(process.env.FAKE_SEEN_TOKEN, process.env.GH_TOKEN ?? "");
   process.stdout.write(JSON.stringify({ resources: {
     core: { limit: 5000, used: 5000, remaining: 0, reset: 1800000000 },
     graphql: { limit: 5000, used: 12, remaining: 4988, reset: 1800000000 },
@@ -57,7 +58,9 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** Run `body` in a child that has imported `gh` and `ghBytes`; its stdout and stderr come back. */
 function child(body: string, env: Record<string, string> = {}): { code: number; stdout: string; stderr: string } {
-  const script = `const { gh, ghBytes } = await import(${JSON.stringify(GH)});\n${body}`;
+  const script =
+    `const { gh, ghAs, ghBytes } = await import(${JSON.stringify(GH)});\n` +
+    `const { updateTokenFromEnv } = await import(${JSON.stringify(join(import.meta.dir, "update-token.ts"))});\n${body}`;
   const proc = Bun.spawnSync({
     cmd: [process.execPath, "-e", script],
     stdout: "pipe",
@@ -68,6 +71,7 @@ function child(body: string, env: Record<string, string> = {}): { code: number; 
       ATOMATON_GH_CALLS_FILE: calls,
       GH_TOKEN: "fake-gh-must-be-used",
       GH_DEBUG: "",
+      FAKE_SEEN_TOKEN: join(dir, "seen-token"),
       ...env,
     },
   });
@@ -119,6 +123,17 @@ describe("a refused call", () => {
     ]);
     // The look-up is a call of the job's too.
     expect(recorded()).toEqual({ "api repos/:repo/issues/:n": 2, "api rate_limit": 1 });
+  });
+
+  test("looks the buckets up as the identity that was refused", () => {
+    const r = child(`ghAs(updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: "the-update-token" }), "api", "repos/o/r/issues/1");`, { FAKE_REFUSE: "1" });
+    expect(r.stderr).toContain("[rate-limit] refused:");
+    expect(readFileSync(join(dir, "seen-token"), "utf8")).toBe("the-update-token");
+  });
+
+  test("a paginated call that is refused says so too", () => {
+    const r = child(`gh("api", "--paginate", "repos/o/r/labels");`, { FAKE_REFUSE: "1" });
+    expect(r.stderr).toContain("[rate-limit] refused: gh: API rate limit exceeded");
   });
 
   test("a download that is refused says so too", () => {
