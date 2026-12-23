@@ -675,12 +675,12 @@ Skills never loaded:
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2207` | 1 |
 | Atomaton Runner | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-retry` | 1 |
 | Atomaton Runner | `issue comment` | 1 |
-| **Atomaton Run Watch** | (all) | 296 |
+| **Atomaton Run Watch** | (all) | 292 |
 | Atomaton Run Watch | `run list` | 89 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n` | 53 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 40 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n` | 52 |
 | Atomaton Run Watch | `api graphql` | 39 |
-| Atomaton Run Watch | `api rate_limit` | 32 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 39 |
+| Atomaton Run Watch | `api rate_limit` | 30 |
 | Atomaton Run Watch | `api repos/:repo/issues/:n/labels` | 10 |
 | Atomaton Run Watch | `label create` | 10 |
 | Atomaton Run Watch | `pr view` | 5 |
@@ -771,7 +771,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 1 |
 | Atomaton Deploy Entry | `workflow run` | 1 |
 
-Total: 8936 calls.
+Total: 8932 calls.
 
 ### By hour
 
