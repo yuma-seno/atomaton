@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:55:05.356Z",
-  "runNumber": "4031",
+  "generatedAt": "2026-12-23T20:55:15.694Z",
+  "runNumber": "4025",
   "truncated": [],
   "issues": [
     {
@@ -2832,13 +2832,11 @@
           "title": "plan-checks が Bun のキャッシュ復元の遅れで打ち切られないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2132",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T20:50:26Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T20:55:12Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
