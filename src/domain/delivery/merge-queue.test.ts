@@ -119,24 +119,29 @@ describe("what merge_pr does", () => {
 
 describe("what the queue does with a head pull request it could not merge", () => {
   test("merges the base in when only being behind and unfinished CI block", () => {
-    expect(headAction(blocked("behind"))).toBe("update");
-    expect(headAction(blocked("behind", "checks-pending", "mergeability-unknown"))).toBe("update");
-    expect(headAction(blocked("behind", "validation-not-started"))).toBe("update");
+    expect(headAction(blocked("behind"), false)).toBe("update");
+    expect(headAction(blocked("behind", "checks-pending", "mergeability-unknown"), false)).toBe("update");
+    expect(headAction(blocked("behind", "validation-not-started"), false)).toBe("update");
   });
 
   test("waits while CI runs", () => {
-    expect(headAction(blocked("checks-pending"))).toBe("wait");
+    expect(headAction(blocked("checks-pending"), false)).toBe("wait");
+  });
+
+  test("waits for a dispatched validation whose CI has not registered yet", () => {
+    expect(headAction(blocked("checks-missing"), true)).toBe("wait");
+    expect(headAction(blocked("checks-missing", "checks-pending", "mergeability-unknown"), true)).toBe("wait");
   });
 
   test("returns a conflict or a red check to the author", () => {
-    expect(headAction(blocked("conflicting"))).toBe("return-to-author");
-    expect(headAction(blocked("behind", "checks-failing"))).toBe("return-to-author");
+    expect(headAction(blocked("conflicting"), false)).toBe("return-to-author");
+    expect(headAction(blocked("behind", "checks-failing"), false)).toBe("return-to-author");
   });
 
-  test("hands a person CI with no verdict, and everything else", () => {
-    expect(headAction(blocked("checks-missing"))).toBe("hand-to-person");
-    expect(headAction(blocked("behind", "merge-policy"))).toBe("hand-to-person");
-    expect(headAction([])).toBe("hand-to-person");
+  test("hands a person CI that nothing is bringing, and everything else", () => {
+    expect(headAction(blocked("checks-missing"), false)).toBe("hand-to-person");
+    expect(headAction(blocked("behind", "merge-policy"), false)).toBe("hand-to-person");
+    expect(headAction([], false)).toBe("hand-to-person");
   });
 });
 

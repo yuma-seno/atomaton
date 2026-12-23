@@ -135,7 +135,7 @@ export function mergeRoute(request: MergeRequest): MergeRoute {
 export type HeadAction =
   /** Merge the base in, carry the approval, start validation. */
   | "update"
-  /** CI is running, and its validation starts the job again. */
+  /** CI is running or about to, and its validation starts the job again. */
   | "wait"
   /** Withdraw, give the turn to the agent that opened it, take the next one. */
   | "return-to-author"
@@ -152,11 +152,18 @@ const SUPERSEDED_BY_UPDATE: readonly BlockerKind[] = [
   "mergeability-unknown",
 ];
 
-export function headAction(blockers: readonly Blocker[]): HeadAction {
+/**
+ * `validationInFlight` is the merge signal of that name: a validation is dispatched and CI has
+ * not registered yet, so a missing check is one on its way. It is read off the validation's
+ * hold comment, which whoever dispatches one for the queue therefore has to leave.
+ */
+export function headAction(blockers: readonly Blocker[], validationInFlight: boolean): HeadAction {
   const kinds = blockers.map((b) => b.kind);
   if (kinds.includes("conflicting") || kinds.includes("checks-failing")) return "return-to-author";
   if (kinds.includes("behind") && kinds.every((k) => SUPERSEDED_BY_UPDATE.includes(k))) return "update";
-  if (kinds.length > 0 && kinds.every((k) => k === "checks-pending" || k === "mergeability-unknown")) return "wait";
+  const settlesByItself = (k: BlockerKind) =>
+    k === "checks-pending" || k === "mergeability-unknown" || (k === "checks-missing" && validationInFlight);
+  if (kinds.length > 0 && kinds.every(settlesByItself)) return "wait";
   return "hand-to-person";
 }
 
