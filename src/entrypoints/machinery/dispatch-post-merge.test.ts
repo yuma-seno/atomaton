@@ -180,6 +180,24 @@ describe("dispatch-post-merge.ts", () => {
     expect(body).not.toContain("atomaton:dispatch=");
   });
 
+  // #2106: an unread state is not a finished issue.
+  test("with the issue's state unreadable, says so on the thread and keeps the aggregate job down", () => {
+    const r = run(BODY, [
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/comments/555", "--method", "PATCH"] },
+      { match: ["workflow", "run"] },
+      { match: ["api", "issues/"], code: 1, stdout: "HTTP 403: API rate limit exceeded" },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+    const rewrite = r.ghCalls.find((c) => c.includes("PATCH")) ?? [];
+    const body = rewrite[rewrite.indexOf("-f") + 1] ?? "";
+    expect(body).toContain("could not be read");
+    expect(body).toContain("comment `/engineer`");
+    expect(body).not.toContain("atomaton:dispatch=");
+  }, 30_000);
+
   test("re-invokes the agent a tag on the thread names, when the body names none", () => {
     const r = run("just a body with no tags", [
       ...unlinkedIssue(17),

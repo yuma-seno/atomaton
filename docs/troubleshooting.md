@@ -42,7 +42,7 @@ that explains it in full.
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| A draft pull request will not merge | The reviewer reports a `draft` blocker by design | The author marks it ready for review. See [pull requests](concepts/pull-requests.md) |
+| A draft pull request will not merge | The reviewer reports a `draft` blocker by design | A person presses "Ready for review"; agents have no tool that does it. See [pull requests](concepts/pull-requests.md) |
 | The reviewer reviewed it but a person has to merge | `merge.policy` is `manual`, the change touches a path in `merge.governed_paths`, or a `merge.gates` entry fired | Merge it yourself, or change the setting. See [control who merges](how-to/control-who-merges.md) |
 | A required check is missing or red | Branch protection requires a check the run did not produce | See [GitHub settings](setup/github-settings.md) and [pull requests](concepts/pull-requests.md) |
 | A sub-issue's pull request merged but nothing reached the default branch | A sub-issue merges into its parent's branch; the work reaches the default branch when the parent delivers | See [the issue tree](concepts/issue-tree.md) |

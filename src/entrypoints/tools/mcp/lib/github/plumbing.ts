@@ -347,14 +347,6 @@ export const CREATE_PR_SCHEMA = z.object({
   // the call itself, and a pull request nobody had chosen for was the common outcome.
   // The argument is not split into a name plus a flag: one value is what the body line,
   // the dispatch and the label all read.
-  draft: z
-    .boolean()
-    .optional()
-    .describe(
-      "Open the pull request as a draft. A draft cannot be merged (`check_merge_readiness` reports `draft`) " +
-        "but is validated and handed to the named agent exactly like any other, red included. Use it to put " +
-        "a first stage up for review before the work is finished, then call `mark_ready_for_review`.",
-    ),
   reviewer: z
     .string()
     .describe(
@@ -365,12 +357,6 @@ export const CREATE_PR_SCHEMA = z.object({
         "waiting for a person once CI is green. A name with no agent definition under " +
         "`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.",
     ),
-});
-
-export const MARK_READY_FOR_REVIEW_SCHEMA = z.object({
-  [PR_NUMBER_ARG]: positiveInt(
-    "Positive pull request number, without a leading '#'. Required: the target is never inferred from this run.",
-  ),
 });
 
 /**
@@ -430,6 +416,10 @@ export const LIST_WORKFLOW_RUNS_SCHEMA = z.object({
 });
 export const GET_WORKFLOW_RUN_SCHEMA = z.object({
   run_id: positiveInt("Workflow run id, as `list_workflow_runs` returns it as `id`."),
+  from: positiveInt(
+    "First job to return, counting from 1 in the order this tool lists them (failed jobs first). " +
+      "A cut result's `note` names the value that reads the rest.",
+  ).optional(),
 });
 export const GET_JOB_LOG_SCHEMA = z.object({
   job_id: positiveInt("Job id, as `get_workflow_run` returns it in `jobs[].id`."),
