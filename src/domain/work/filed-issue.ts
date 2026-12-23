@@ -12,7 +12,7 @@
  * nothing compared a new title with the open ones.
  *
  * So the tool now starts a run itself, and refuses to file a title an open issue
- * already carries. Both are decisions rather than mechanics, and both are pure
+ * already carries, or a defect whose key one does. Both are decisions rather than mechanics, and both are pure
  * functions here: `adapters/actions/dispatch-targets.ts` posts the comment and sends
  * the dispatch, `adapters/github/duplicate-issue.ts` reads the candidates, and
  * neither of those can be tested against a wording or a title rule without this.
@@ -122,6 +122,31 @@ export function duplicateIssueOf(title: string, open: readonly OpenIssueTitle[])
   const wanted = normaliseIssueTitle(title);
   if (wanted === "") return 0;
   return open.find((issue) => normaliseIssueTitle(issue.title) === wanted)?.number ?? 0;
+}
+
+/**
+ * How a defect showed. Few and disjoint on purpose: each split a reporter can waver
+ * over ("timed out" or "unresponsive") is one defect filed twice.
+ */
+export const DEFECT_KINDS = ["no_answer", "error", "wrong_result", "missing"] as const;
+
+/** Where a defect can come from that is not a configured tool server. */
+export const NON_SERVER_SOURCES = ["atoma_builtin", "workflow", "environment", "prompt"] as const;
+
+/**
+ * What makes two defect reports the same one: where it came from and how it showed.
+ *
+ * Not the wording, which differs between any two runs describing one defect. Coarse as
+ * a result: two causes sharing a key land on one issue, where the comments keep both
+ * and a person can split them. The other direction costs an issue and a run per failure.
+ */
+export interface DefectKey {
+  readonly source: string;
+  readonly kind: (typeof DEFECT_KINDS)[number];
+}
+
+export function defectKeyText(key: DefectKey): string {
+  return `${key.source}/${key.kind}`;
 }
 
 /** The run a report came from, when the environment says. All of it is optional. */
