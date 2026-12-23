@@ -99918,7 +99918,7 @@
     {
       "path": "sessions/issue-2093/reviewer.json",
       "agent": "reviewer",
-      "messages": 56,
+      "messages": 58,
       "calls": 23,
       "failed": 2,
       "refused": 0,
@@ -99974,6 +99974,17 @@
               "check_merge_readiness": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T08:42:20Z",
+          "ended": "2026-12-23T08:42:26Z",
+          "seconds": 6,
+          "ended_because": "completed",
+          "messages": 58,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
