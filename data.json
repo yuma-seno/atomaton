@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:54:39.340Z",
-  "runNumber": "4097",
+  "generatedAt": "2026-12-23T22:55:48.394Z",
+  "runNumber": "4099",
   "truncated": [],
   "issues": [
     {
@@ -214,7 +214,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:53:26Z",
+          "updatedAt": "2026-12-23T22:54:41Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2804,13 +2804,13 @@
           "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
           "url": "https://github.com/yuma-seno/atomaton/pull/2098",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:40:50Z",
+          "updatedAt": "2026-12-23T22:55:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2821,7 +2821,6 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "atomaton",
           "issues": [
             2095
           ]
