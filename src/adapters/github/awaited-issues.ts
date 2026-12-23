@@ -10,22 +10,32 @@ import { listComments } from "./comment-list.ts";
 import { AWAITS_TAG, ENDED_TAG, TOOK_TAG, UNFIXED_TAG, isQuotation } from "./tags.ts";
 import { readTargetState } from "./target-state.ts";
 
-/** What the thread records about waiting: the issues awaited, and a handover no run has taken up. */
-function readWaits(repo: string, number: number): { awaited: Set<number>; unfixed: boolean } {
+/**
+ * What the thread records about waiting: the issues awaited, whether a run has claimed the
+ * node since it parked, and a handover no run has taken up.
+ */
+function readWaits(repo: string, number: number): { awaited: Set<number>; claimed: boolean; unfixed: boolean } {
   const awaited = new Set<number>();
+  let claimed = false;
   let unfixed = false;
   for (const { body = "", user } of listComments(repo, number)) {
     // A tag is a record only where the machinery wrote it, so no person can park a node.
     if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
-    if (TOOK_TAG.readProse(body) !== undefined) unfixed = false;
+    if (TOOK_TAG.readProse(body) !== undefined) {
+      unfixed = false;
+      claimed = true;
+    }
     if (UNFIXED_TAG.readProse(body) !== undefined) unfixed = true;
     const on = AWAITS_TAG.readProse(body);
+    const verb = ENDED_TAG.readProse(body)?.verb;
+    if (on !== undefined || verb === "waiting") claimed = false;
     if (on !== undefined) awaited.add(on);
     // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
     // node a person holds would read as working until the environment issue closed.
-    else if ((ENDED_TAG.readProse(body)?.verb ?? "waiting") !== "waiting") awaited.clear();
+    // Not `refused`: a dispatch that never happened took nothing over, so the wait stands.
+    else if (!["waiting", "refused"].includes(verb ?? "waiting")) awaited.clear();
   }
-  return { awaited, unfixed };
+  return { awaited, claimed, unfixed };
 }
 
 function stillOpen(repo: string, awaited: Set<number>): number[] {
@@ -44,9 +54,14 @@ export function awaitedOpenOn(repo: string, number: number): number[] {
   return stillOpen(repo, readWaits(repo, number).awaited);
 }
 
-/** Whether `number` still records `issue` as awaited, whatever state that issue is in now. */
-export function recordsWaitOn(repo: string, number: number, issue: number): boolean {
-  return readWaits(repo, number).awaited.has(issue);
+/**
+ * Whether `number` is still parked on `issue`, whatever state that issue is in now, with no
+ * run on top of the park. Not `thread.ts`'s `parkedOn`: a refused command reads there as
+ * the node handed back, which would drop the wait.
+ */
+export function parkedAwaiting(repo: string, number: number, issue: number): boolean {
+  const { awaited, claimed } = readWaits(repo, number);
+  return awaited.has(issue) && !claimed;
 }
 
 /**

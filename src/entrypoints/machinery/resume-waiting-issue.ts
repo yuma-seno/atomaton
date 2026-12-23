@@ -26,13 +26,13 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
-import { heldFromAutoWake, recordsWaitOn } from "../../adapters/github/awaited-issues.ts";
+import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
 import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
-import { listComments, openClaimOn, parkedOn, readAskState } from "../../adapters/github/thread.ts";
+import { listComments, openClaimOn, readAskState } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
@@ -67,7 +67,7 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
   // Before the other work is looked at: a child or another environment issue finishing
   // later would otherwise wake the waiter into the same wall, and nobody would be told.
   if (reason !== "completed") {
-    if (!recordsWaitOn(repo, waiting, closed) || !parkedOn(repo, waiting)) {
+    if (!parkedAwaiting(repo, waiting, closed)) {
       console.log(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
       return true;
     }

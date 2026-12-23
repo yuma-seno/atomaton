@@ -97,6 +97,18 @@ describe("resume-waiting-issue.ts", () => {
     expect(r.dispatched).toBe(false);
   });
 
+  test("a refused command does not end the wait", () => {
+    const refused = { id: 6, body: "Refused.\n\n<!-- atomaton:ended=refused answers=5 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, refused])]);
+    expect(r.calls).toContain("atomaton/waiting-for-person");
+  });
+
+  test("not planned leaves a waiter a run has claimed since it parked", () => {
+    const took = { id: 6, body: "<!-- atomaton:took=5 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, took])]);
+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
+  });
+
   test("a waiter recorded on the thread by a later filing is resumed too", () => {
     const later = { id: 7, body: "Filed again.\n\n<!-- atomaton:waiting-issue=9 -->", user: { type: "Bot" } };
     const r = run([
