@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const issue = (body: string, reason: string | null): FakeGhRule => ({
   match: ["api", "issues/40"],
@@ -14,7 +14,7 @@ function run(rules: FakeGhRule[]) {
     const r = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "40"], { cwd: configDir, rules });
     const posts = r.ghCalls.filter((c) => c.includes("--method") && c.some((a) => a.includes("issues/9/comments")));
     const dispatched = r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run");
-    return { status: r.status, posts, dispatched };
+    return { status: r.status, posts, dispatched, calls: r.ghCalls };
   } finally {
     removeTemp(configDir);
   }
@@ -65,6 +65,33 @@ describe("resume-waiting-issue.ts", () => {
     expect(r.status).toBe(0);
     expect(r.posts).toHaveLength(0);
     expect(r.dispatched).toBe(false);
+  });
+
+  test("a waiter whose sub-issue is still working starts nothing and gets a note", () => {
+    const links: FakeGhRule = {
+      match: ["graphql", "number=9"],
+      stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
+        __typename: "Issue", subIssues: { nodes: [{ number: 10 }] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },
+      } } } }),
+    };
+    const launched = { id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" };
+    const r = run([
+      issue(WAITING, "completed"),
+      links,
+      linkHistoryRule(10, 9),
+      linkHistoryRule(9, null),
+      { match: ["graphql", "number=10"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
+        __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },
+      } } } }) },
+      { match: ["api", "issues/10/comments"], stdout: JSON.stringify([launched]) },
+      { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/9#issuecomment-901" },
+      ...waiter(),
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.dispatched).toBe(false);
+    const notes = r.calls.filter((c) => c.join(" ").includes("sub-issues here are still working"));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.join(" ")).toContain("atomaton:resumed-by=40");
   });
 
   // A report added to an existing issue leaves its waiter on the comment (#2102).

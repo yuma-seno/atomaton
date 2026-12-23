@@ -17,6 +17,7 @@
  * - `pr-write.ts` — opening a pull request, updating one's body, and amending the
  *   machinery on the base branch
  * - `git.ts`      — the local git work on this run's branch: commit, push, sync, base merge
+ * - `family.ts`   — the run's issue with its relatives, from the dashboard's data rather than the API
  * - `pr-read.ts`  — a pull request, its reviews, branches, checks and the readiness verdict
  * - `merge.ts`    — the merge, and the branch it leaves behind
  *
@@ -29,6 +30,7 @@
  * in-process; always `console.error()` (`log()` in `lib/github/plumbing.ts`) for logging.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer, withoutBookkeeping, z } from "../../../adapters/mcp/mcp-tool.ts";
+import { getIssueFamily } from "./lib/github/family.ts";
 import {
   COMMIT_AND_PUSH_SCHEMA,
   CREATE_PR_SCHEMA,
@@ -45,14 +47,13 @@ import {
   OPEN_BASE_EDIT_PR_SCHEMA,
   PR_CONTEXT_NUMBER_ARG_SCHEMA,
   REPO,
-  REPORT_TO_OWNER_SCHEMA,
   ROOT_ISSUE_ARGS_SCHEMA,
   SEARCH_CODE_SCHEMA,
   SYNC_BRANCH_SCHEMA,
   UPDATE_PR_SCHEMA,
   log,
 } from "./lib/github/plumbing.ts";
-import { closeSubIssue, createRootIssue, reportToOwner, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
+import { closeSubIssue, createRootIssue, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
 import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
 import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
 import {
@@ -91,14 +92,8 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     handler: closeSubIssue,
   }),
   defineMcpTool({
-    name: "report_to_owner",
-    description: "Report a defect you noticed in the code of the work tree this run is in -- a run on an `atomaton/issue-*` branch, an issue that has a parent, or a pull request that delivers one -- to the issue that owns the tree: the report is posted on its thread and the agent that was on it is asked to take it up. It decides whether to fix the defect itself or split it into a child; no issue is created and no run is started on anything but the owner. Use this INSTEAD of create_root_issue for such defects, which would be an issue with no parent that no tree counts and no owner chose; create_root_issue stays for what is not the tree's code -- a defect in the tools or the environment. The owner is found from this run's own node: an issue's parent, or the issue a pull request delivers. Refused on a run whose issue has no parent, since that run owns its tree and decides itself. This mutates GitHub and records the operation in Atomaton's audit log.",
-    schema: REPORT_TO_OWNER_SCHEMA,
-    handler: reportToOwner,
-  }),
-  defineMcpTool({
     name: "create_root_issue",
-    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
+    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
     schema: ROOT_ISSUE_ARGS_SCHEMA,
     handler: createRootIssue,
     // Zod's `defect: Required` does not say that `null` is an answer.
@@ -139,6 +134,22 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
       "line of its own. The title is not changed. Returns {number, url}.",
     schema: UPDATE_PR_SCHEMA,
     handler: updatePr,
+  }),
+  defineMcpTool({
+    name: "get_issue_family",
+    description:
+      "See the current state of this run's issue and its relatives in one call: the parent, the siblings, this issue and " +
+      "its children, each with whose turn it is and how many of its own children are done, and each pull request with " +
+      "OPEN/MERGED/CLOSED, draft, CI and whose turn. Takes no arguments; on a pull request run it starts from the issue " +
+      "that pull request delivers. Turn words: needs (a person's), running (an agent run holds it), open (neither), done. " +
+      "Makes no GitHub API call: it reads the dashboard's data.json over git, a snapshot, not live. The writes at the start and " +
+      "end of agent runs and when an issue closes re-read only around their own issue and the recently updated items; the " +
+      "patrol re-reads everything about once an hour. So an item, such as a sibling's CI result, can be older than the last " +
+      "write, and the answer gives both the last write and the last read of everything. Something missing " +
+      "from the data is not proof that it does not exist. To read one of them in detail or live, open it with get_issue, " +
+      "get_issue_comments, get_pr, get_pr_diff, get_pr_reviews or list_pr_review_comments. Does not mutate GitHub.",
+    schema: z.object({}),
+    handler: getIssueFamily,
   }),
   defineMcpTool({ name: "get_pr", description: "Retrieve one pull request's metadata, including state and base/head branches. Use this for PR status and identity; use get_pr_diff or review tools for code and review details. Returns a JSON object and does not mutate GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPr }),
   defineMcpTool({ name: "get_pr_diff", description: "Retrieve one pull request's unified diff, saved to a file rather than returned as text: the result is that path and a summary, never the diff itself. The file holds the whole diff when it fits; past that it holds the first part, with a note where the cut falls and `truncated` plus `dropped` saying how much is missing, so read it as partial rather than as all of it. Read the part you need from that path with the `read` tool and a line range, and `grep -n '^diff --git' <path>` shows where each file's section starts. Calling it again for the same pull request overwrites the file with the diff as it is at that call. Returns {saved_to, files_changed, insertions, deletions, truncated, dropped} and does not change GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrDiff }),

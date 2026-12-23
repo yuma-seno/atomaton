@@ -226,8 +226,6 @@ export function applyTurnLabels(
           : undefined;
   const target = onto === undefined ? [] : [onto.label];
 
-  if (onto !== undefined) create(onto.label, onto.color, onto.description);
-
   // The labels this function moves, in the order they are named everywhere else.
   const ofInterest = [inProgress, waitingForPerson, waitingForRetry];
 
@@ -248,6 +246,19 @@ export function applyTurnLabels(
   const wearer = (worn: Set<string>) => ofInterest.filter((label) => worn.has(label));
   /** The node wears the phase's labels and neither of the other's. */
   const settled = (worn: Set<string>) => ofInterest.every((label) => worn.has(label) === target.includes(label));
+
+  // A node the read already shows in the target state is left alone: there is no move to
+  // make, so there is no write for GitHub to lag behind and nothing to read back. The read
+  // is this call's own, made just now, which is the same footing the removals below stand
+  // on — they skip a label this read says is off. Most calls land here (a watch over a
+  // comment that changed nothing, a release onto a node already handed back), and each
+  // would otherwise spend a label create, an add and a second read on the state it found.
+  if (present !== undefined && settled(present)) {
+    if (state.known && handoff) ensureMergeableAtHandoff(state.kind, repo, number);
+    return;
+  }
+
+  if (onto !== undefined) create(onto.label, onto.color, onto.description);
 
   let worn = present;
   let why = "";

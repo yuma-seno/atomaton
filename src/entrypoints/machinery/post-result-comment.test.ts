@@ -3152,9 +3152,9 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   });
 
   // The park (#937): the run waiting on its own required checks holds the turn for
-  // the verdict flow the runner arms. The judgment's `concluded` scope is what the
-  // checks read answers, and the run's own hold (`atomaton:hold=validation`, written
-  // by its `check_merge_readiness` after the ask) is the newest event it may expect.
+  // the verdict flow the runner arms. The run's own hold (`atomaton:hold=validation`,
+  // written by its `check_merge_readiness` after the ask) is the newest event it may
+  // expect.
   const PARK_ARGS = [
     "--number", "710", "--type", "pr", "--agent", "reviewer", "--ask", "810", "--run-id", "42",
   ];
@@ -3195,11 +3195,12 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 -->");
   });
 
-  test("the park stands down when the checks have their conclusion — the verdict owns the hand-off", () => {
+  /** The verdict yields to a claimed run, so a conclusion cannot make this one yield back (#2211). */
+  test("the answer is posted when the checks have their conclusion", () => {
     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("completed", "success"), post]);
-    expect(r.status).toBe(0);
-    expect(r.post).toHaveLength(0);
-    expect(r.stderr).toContain("stands down");
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post).toHaveLength(1);
+    expect(r.stderr).not.toContain("stands down");
   });
 
   /**

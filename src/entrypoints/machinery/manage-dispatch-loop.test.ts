@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { claimCommentBody, claimOnMarkerBody, markerBody } from "./claim-turn.ts";
 
 /**
  * What this script HANDS the domain, which is the only half that is this file's.
@@ -62,8 +64,8 @@ describe("manage-dispatch-loop.ts reads shaped bodies", () => {
 });
 
 /** A run of `agent` that named `next` as its successor; `changed` is left off unless given. */
-function handoff(id: number, next: string, changed?: "yes"): ApiComment {
-  const tags = `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=handed-off answers=1 run=${id} -->\n<!-- atomaton:next=${next} -->`;
+function handoff(id: number, next: string, changed?: "yes" | "no", ended = "handoff"): ApiComment {
+  const tags = `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=${ended} answers=1 run=${id} -->\n<!-- atomaton:next=${next} -->`;
   const body = `${tags}\n${changed ? `<!-- atomaton:changed=${changed} -->\n` : ""}Handing over.`;
   return { id, body, user: { type: "Bot" } };
 }
@@ -88,6 +90,49 @@ describe("manage-dispatch-loop.ts and a run that keeps handing the node to itsel
 
   test("a run that pushed a commit ends the count", () => {
     expect(run([handoff(1, "atomaton", "yes"), handoff(2, "atomaton")]).get("loop_limit_reached")).toBe("false");
+  });
+});
+
+/** A comment the machinery posted: what sits between two results on a real thread. */
+function machinery(id: number, body: string): ApiComment {
+  return { id, body, user: { type: "Bot" } };
+}
+
+/** The marker a closing-line hand-off leaves (`dispatch.ts`): it names the result comment it serves. */
+function handoffMarker(id: number, startedBy?: string): ApiComment {
+  const lines = [
+    DISPATCH_TAG.write("atomaton"),
+    ...(startedBy ? [DISPATCHED_BY_TAG.write(startedBy)] : []),
+    DISPATCHES_TAG.write({ kind: "comment", id: 1 }),
+    "Atomaton: `atomaton` starting on this issue.",
+  ];
+  return machinery(id, withLLMContext("exclude", lines.join("\n")));
+}
+
+const CLAIM = machinery(11, claimCommentBody({ ask: 1, run: 2 }));
+const CLAIMED_MARKER = machinery(12, claimOnMarkerBody(markerBody("atomaton", "issue"), { ask: 12, run: 2 }));
+
+describe("manage-dispatch-loop.ts and the records of a run being started", () => {
+  test.each<[string, ApiComment[]]>([
+    ["a start marker and a claim", [handoff(1, "atomaton"), handoffMarker(10), CLAIM, handoff(20, "atomaton")]],
+    ["a claimed marker", [handoff(1, "atomaton"), CLAIMED_MARKER, handoff(20, "atomaton")]],
+    ["a claim after a wait for CI", [handoff(1, "atomaton", "no", "waiting"), CLAIM, handoff(20, "atomaton", "no", "waiting")]],
+  ])("%s between two self hand-offs does not end the count", (_, comments) => {
+    expect(run(comments).get("loop_limit_reached")).toBe("true");
+  });
+
+  test.each<[string, ApiComment]>([
+    ["a person's comment", HUMAN],
+    ["a marker another agent wrote", handoffMarker(30, "engineer")],
+    ["a directive the run is meant to read", machinery(31, withLLMContext("include", DISPATCH_TAG.write("atomaton")))],
+  ])("%s among them ends it", (_, between) => {
+    const comments = [handoff(1, "atomaton"), handoffMarker(10), between, CLAIM, handoff(40, "atomaton")];
+    expect(run(comments).get("loop_limit_reached")).toBe("false");
+  });
+
+  test("the count of runs that changed nothing still ends on them", () => {
+    const unchanged = (id: number): ApiComment => ({ id, body: NO_CHANGE, user: { type: "Bot" } });
+    expect(run([unchanged(1), CLAIM, unchanged(20)]).get("runs_without_change")).toBe("1");
   });
 });
 
