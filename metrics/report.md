@@ -651,16 +651,16 @@ Skills never loaded:
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2206` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2209` | 1 |
 | Atomaton Runner | `issue comment` | 1 |
-| **Atomaton Validate PR** | (all) | 1079 |
+| **Atomaton Validate PR** | (all) | 1077 |
 | Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 852 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 53 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n` | 40 |
-| Atomaton Validate PR | `pr view` | 26 |
+| Atomaton Validate PR | `pr view` | 25 |
 | Atomaton Validate PR | `api graphql` | 18 |
 | Atomaton Validate PR | `run list` | 16 |
 | Atomaton Validate PR | `workflow run` | 14 |
 | Atomaton Validate PR | `api repos/:repo/actions/runs/:n/jobs` | 13 |
-| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 9 |
+| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 8 |
 | Atomaton Validate PR | `api repos/:repo/check-runs` | 6 |
 | Atomaton Validate PR | `workflow view` | 5 |
 | Atomaton Validate PR | `api repos/:repo/actions/runs/:n` | 4 |
@@ -745,7 +745,7 @@ Skills never loaded:
 | Atomaton New Release | `issue list` | 1 |
 | **Atomaton Deploy Entry** | (all) | 0 |
 
-Total: 7042 calls.
+Total: 7040 calls.
 
 ### By hour
 
