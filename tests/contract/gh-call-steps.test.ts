@@ -162,7 +162,6 @@ describe("a tool server's gh calls", () => {
  *
  * - `atomaton-runner.yml:run` sets up the project's environment and runs its agent.
  * - `atomaton-deploy.yml:deploy-w*` run the project's deploy commands.
- * - `atomaton-release.yml:release` checks out without credentials.
  * - every other job has `contents: read`; none is given more to push.
  */
 const PUSH_JOBS = [
