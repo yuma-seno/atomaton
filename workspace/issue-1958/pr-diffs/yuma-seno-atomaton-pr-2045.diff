@@ -1,5 +1,5 @@
 diff --git a/docs/concepts/pipeline.md b/docs/concepts/pipeline.md
-index 3b796015e..4944b5886 100644
+index 3b796015e0..4944b58864 100644
 --- a/docs/concepts/pipeline.md
 +++ b/docs/concepts/pipeline.md
 @@ -25,6 +25,7 @@ An agent can write configuration but cannot write a workflow. A pipeline that li
@@ -11,7 +11,7 @@ index 3b796015e..4944b5886 100644
  - **Merge method.** Tags made reachable by a merge deploy only with a merge commit, which is what the shipped ruleset allows. Squash and rebase write new commits.
  
 diff --git a/docs/how-to/set-up-ci-and-deploy.md b/docs/how-to/set-up-ci-and-deploy.md
-index 177314a26..e56451af4 100644
+index 177314a268..e56451af4d 100644
 --- a/docs/how-to/set-up-ci-and-deploy.md
 +++ b/docs/how-to/set-up-ci-and-deploy.md
 @@ -55,4 +55,4 @@ Within a section, `checks.jobs` (or a deploy list) and `your_workflow` are alter
@@ -21,7 +21,7 @@ index 177314a26..e56451af4 100644
 -It reports a bad key, a bad `wave`, an `on_tag` entry with no `tags`, or a plan too long to wait for.
 +It reports a bad key, a bad `wave`, an `on_tag` entry with no `tags`, or a check plan too long to wait for.
 diff --git a/docs/reference/pipeline-entries.md b/docs/reference/pipeline-entries.md
-index a7a552b73..5ab3db7f4 100644
+index a7a552b73e..5ab3db7f4a 100644
 --- a/docs/reference/pipeline-entries.md
 +++ b/docs/reference/pipeline-entries.md
 @@ -74,7 +74,7 @@ deploy:
@@ -40,7 +40,7 @@ index a7a552b73..5ab3db7f4 100644
 -Unknown keys, a `wave` above 5 or with a gap, a `timeout_minutes` out of range, an `on_tag` entry without `tags` and a plan that outlasts the wait are reported by this command, as they are by the required check on a pull request.
 +Unknown keys, a `wave` above 5 or with a gap, a `timeout_minutes` out of range, an `on_tag` entry without `tags` and a `checks.jobs` plan that outlasts the wait are reported by this command, as they are by the required check on a pull request.
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 4cadff738..ec754ab46 100644
+index 4cadff738a..ec754ab46e 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -57,7 +57,6 @@ import { dispatchWorkflow, dispatchWorkflowRetrying, ghRead } from "../../adapte
@@ -94,7 +94,7 @@ index 4cadff738..ec754ab46 100644
  
  /**
 diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
-index 56447fd0c..85928dd6a 100644
+index 56447fd0cc..85928dd6af 100644
 --- a/src/adapters/github/node-lock.test.ts
 +++ b/src/adapters/github/node-lock.test.ts
 @@ -12,7 +12,7 @@
@@ -108,7 +108,7 @@ index 56447fd0c..85928dd6a 100644
   */
 diff --git a/src/adapters/github/workflow-runs.test.ts b/src/adapters/github/workflow-runs.test.ts
 deleted file mode 100644
-index 13d09cc7e..000000000
+index 13d09cc7ee..0000000000
 --- a/src/adapters/github/workflow-runs.test.ts
 +++ /dev/null
 @@ -1,97 +0,0 @@
@@ -211,7 +211,7 @@ index 13d09cc7e..000000000
 -});
 diff --git a/src/adapters/github/workflow-runs.ts b/src/adapters/github/workflow-runs.ts
 deleted file mode 100644
-index ca0c6ae3e..000000000
+index ca0c6ae3ee..0000000000
 --- a/src/adapters/github/workflow-runs.ts
 +++ /dev/null
 @@ -1,222 +0,0 @@
@@ -438,7 +438,7 @@ index ca0c6ae3e..000000000
 -  return { finished: null, polls, last };
 -}
 diff --git a/src/content/skills/delivery/pipeline-setup/SKILL.md b/src/content/skills/delivery/pipeline-setup/SKILL.md
-index edb9cffc3..0ac389619 100644
+index edb9cffc3f..0ac3896197 100644
 --- a/src/content/skills/delivery/pipeline-setup/SKILL.md
 +++ b/src/content/skills/delivery/pipeline-setup/SKILL.md
 @@ -149,8 +149,9 @@ not cancel the entries beside it; it stops everything after the wave.
@@ -454,7 +454,7 @@ index edb9cffc3..0ac389619 100644
  `$ATOMATON_DEPLOY_TARGET` holds the entry's name inside its commands.
  
 diff --git a/src/domain/delivery/check-jobs.ts b/src/domain/delivery/check-jobs.ts
-index 7374683ee..2d3c6c693 100644
+index 7374683ee6..2d3c6c693f 100644
 --- a/src/domain/delivery/check-jobs.ts
 +++ b/src/domain/delivery/check-jobs.ts
 @@ -36,6 +36,7 @@ export const CHECKS: DeclaredJobsRules<CheckExtras> = {
@@ -466,7 +466,7 @@ index 7374683ee..2d3c6c693 100644
      keys: ["extras"],
      read: (entry, where, problems) => {
 diff --git a/src/domain/delivery/declared-jobs.test.ts b/src/domain/delivery/declared-jobs.test.ts
-index 44f2e190c..ba2ca365b 100644
+index 44f2e190cf..ba2ca365bd 100644
 --- a/src/domain/delivery/declared-jobs.test.ts
 +++ b/src/domain/delivery/declared-jobs.test.ts
 @@ -6,6 +6,7 @@ const CHECKED: DeclaredJobsRules = {
@@ -478,7 +478,7 @@ index 44f2e190c..ba2ca365b 100644
  
  /**
 diff --git a/src/domain/delivery/declared-jobs.ts b/src/domain/delivery/declared-jobs.ts
-index 6c0d6c4b2..510a9ceb3 100644
+index 6c0d6c4b21..510a9ceb33 100644
 --- a/src/domain/delivery/declared-jobs.ts
 +++ b/src/domain/delivery/declared-jobs.ts
 @@ -36,10 +36,10 @@
@@ -541,7 +541,7 @@ index 6c0d6c4b2..510a9ceb3 100644
    }
  
 diff --git a/src/domain/delivery/deploy-jobs.test.ts b/src/domain/delivery/deploy-jobs.test.ts
-index 7798aa33c..bddcbbd4f 100644
+index 7798aa33c0..bddcbbd4f2 100644
 --- a/src/domain/delivery/deploy-jobs.test.ts
 +++ b/src/domain/delivery/deploy-jobs.test.ts
 @@ -51,7 +51,7 @@ describe("resolveDeployJobs", () => {
@@ -572,7 +572,7 @@ index 7798aa33c..bddcbbd4f 100644
  
  describe("refPatternProblem", () => {
 diff --git a/src/domain/delivery/wave-plan.ts b/src/domain/delivery/wave-plan.ts
-index 5ff876092..e30441387 100644
+index 5ff8760922..e30441387f 100644
 --- a/src/domain/delivery/wave-plan.ts
 +++ b/src/domain/delivery/wave-plan.ts
 @@ -20,8 +20,8 @@
@@ -622,7 +622,7 @@ index 5ff876092..e30441387 100644
   * Why this plan cannot be waited for, or "" when it can.
   *
 diff --git a/src/domain/delivery/workflow-expressions.ts b/src/domain/delivery/workflow-expressions.ts
-index c133c2604..935451e74 100644
+index c133c2604b..935451e747 100644
 --- a/src/domain/delivery/workflow-expressions.ts
 +++ b/src/domain/delivery/workflow-expressions.ts
 @@ -20,7 +20,7 @@
@@ -635,7 +635,7 @@ index c133c2604..935451e74 100644
  
  /** A `${{ }}` body, with everything between the braces. */
 diff --git a/src/entrypoints/machinery/dispatch-new-tags.test.ts b/src/entrypoints/machinery/dispatch-new-tags.test.ts
-index a45a9c8f5..32faad4b1 100644
+index a45a9c8f5b..32faad4b17 100644
 --- a/src/entrypoints/machinery/dispatch-new-tags.test.ts
 +++ b/src/entrypoints/machinery/dispatch-new-tags.test.ts
 @@ -1,8 +1,7 @@
@@ -872,7 +872,7 @@ index a45a9c8f5..32faad4b1 100644
    test("an empty argument is an empty list, not a failure", () => {
      expect(parseBefore("")).toEqual([]);
 diff --git a/src/entrypoints/machinery/dispatch-new-tags.ts b/src/entrypoints/machinery/dispatch-new-tags.ts
-index 860c06d66..d5c4a1481 100644
+index 860c06d662..d5c4a14816 100644
 --- a/src/entrypoints/machinery/dispatch-new-tags.ts
 +++ b/src/entrypoints/machinery/dispatch-new-tags.ts
 @@ -20,14 +20,12 @@
@@ -960,7 +960,7 @@ index 860c06d66..d5c4a1481 100644
    if (failed > 0) process.exit(1);
  }
 diff --git a/src/entrypoints/machinery/lib/wait-for-required-check.ts b/src/entrypoints/machinery/lib/wait-for-required-check.ts
-index e3ea7b80b..479693822 100644
+index e3ea7b80bd..4796938229 100644
 --- a/src/entrypoints/machinery/lib/wait-for-required-check.ts
 +++ b/src/entrypoints/machinery/lib/wait-for-required-check.ts
 @@ -24,7 +24,7 @@
@@ -973,7 +973,7 @@ index e3ea7b80b..479693822 100644
   * Absent, zero and nonsense all fall back, because neither bound has a useful zero —
   * an interval of `0` spends the poll count in seconds and reports a check that was
 diff --git a/src/entrypoints/machinery/plan-deploy.ts b/src/entrypoints/machinery/plan-deploy.ts
-index b05cfa72b..d8d01a65a 100644
+index b05cfa72bf..d8d01a65a6 100644
 --- a/src/entrypoints/machinery/plan-deploy.ts
 +++ b/src/entrypoints/machinery/plan-deploy.ts
 @@ -78,7 +78,6 @@ import { parseAcrossReleases } from "./lib/cli.ts";
@@ -1022,7 +1022,7 @@ index b05cfa72b..d8d01a65a 100644
  }
  
 diff --git a/src/entrypoints/machinery/wait-for-required-check.test.ts b/src/entrypoints/machinery/wait-for-required-check.test.ts
-index e94d55286..e91e89eac 100644
+index e94d55286d..e91e89eacc 100644
 --- a/src/entrypoints/machinery/wait-for-required-check.test.ts
 +++ b/src/entrypoints/machinery/wait-for-required-check.test.ts
 @@ -10,8 +10,7 @@
@@ -1036,7 +1036,7 @@ index e94d55286..e91e89eac 100644
   */
  import { describe, expect, test } from "bun:test";
 diff --git a/src/workflows/actions/wave-fallback.test.ts b/src/workflows/actions/wave-fallback.test.ts
-index 51a1f1395..5d2ec4968 100644
+index 51a1f13951..5d2ec4968c 100644
 --- a/src/workflows/actions/wave-fallback.test.ts
 +++ b/src/workflows/actions/wave-fallback.test.ts
 @@ -25,7 +25,6 @@ const DEPLOY: WaveFallbackPolicy = {
@@ -1065,7 +1065,7 @@ index 51a1f1395..5d2ec4968 100644
  
      expect(result.exitCode).toBe(0);
 diff --git a/src/workflows/actions/wave-fallback.ts b/src/workflows/actions/wave-fallback.ts
-index acdadebda..5c9035c2f 100644
+index acdadebda2..5c9035c2f6 100644
 --- a/src/workflows/actions/wave-fallback.ts
 +++ b/src/workflows/actions/wave-fallback.ts
 @@ -58,9 +58,7 @@
@@ -1113,7 +1113,7 @@ index acdadebda..5c9035c2f 100644
      ),
      "  fi",
 diff --git a/src/workflows/atomaton-deploy.wac.ts b/src/workflows/atomaton-deploy.wac.ts
-index 2b750e136..028549a58 100644
+index 2b750e1367..028549a58c 100644
 --- a/src/workflows/atomaton-deploy.wac.ts
 +++ b/src/workflows/atomaton-deploy.wac.ts
 @@ -10,9 +10,7 @@ import {
@@ -1265,7 +1265,7 @@ index 2b750e136..028549a58 100644
    on: {
      workflow_dispatch: {
 diff --git a/tests/contract/generated-workflow-expressions.test.ts b/tests/contract/generated-workflow-expressions.test.ts
-index 32202bd9f..f5fa1ae98 100644
+index 32202bd9f8..f5fa1ae988 100644
 --- a/tests/contract/generated-workflow-expressions.test.ts
 +++ b/tests/contract/generated-workflow-expressions.test.ts
 @@ -58,13 +58,13 @@ describe("the expressions in the generated workflows", () => {
@@ -1286,7 +1286,7 @@ index 32202bd9f..f5fa1ae98 100644
      expect(found).toHaveLength(1);
      expect(found[0]).toContain("`*` at column");
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 607737294..06fd410c1 100644
+index fd0b0e48e0..1d080dcb81 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
 @@ -19,9 +19,7 @@ import { runsOn } from "../../src/workflows/actions/runs-on.ts";
@@ -1299,7 +1299,7 @@ index 607737294..06fd410c1 100644
    waveOutput,
  } from "../../src/domain/delivery/wave-plan.ts";
  
-@@ -1844,25 +1842,14 @@ describe("generated workflows", () => {
+@@ -1849,25 +1847,14 @@ describe("generated workflows", () => {
      ).toBeUndefined();
      expect(deploy.jobs?.["plan-deploy"]?.permissions?.actions).toBeUndefined();
  
@@ -1330,7 +1330,7 @@ index 607737294..06fd410c1 100644
    });
  
    /**
-@@ -2928,9 +2915,6 @@ describe("the deploy upgrade path publishes a slot per wave", () => {
+@@ -2933,9 +2920,6 @@ describe("the deploy upgrade path publishes a slot per wave", () => {
          expect(published[waveOutput(slot)], `wave ${slot} must be published as empty`).toBe("[]");
        }
        expect(published.jobs, "the old single-list output is read by nothing now").toBeUndefined();
@@ -1340,7 +1340,7 @@ index 607737294..06fd410c1 100644
      } finally {
        rmSync(root, { recursive: true, force: true });
      }
-@@ -3046,13 +3030,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
+@@ -3051,13 +3035,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
      for (const slot of WAVE_SLOTS.slice(1)) {
        expect(run.outputs[waveOutput(slot)], `wave ${slot} is published empty`).toBe("[]");
      }
@@ -1354,7 +1354,7 @@ index 607737294..06fd410c1 100644
      expect(run.outputs.degraded, "a plan that ran is not a degrade").toBeUndefined();
  
      // What the repacked list is for: this is the gate and the matrix of the job it fills.
-@@ -3088,7 +3065,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
+@@ -3093,7 +3070,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
      const published = [
        `w1=${JSON.stringify([{ ...legacyEntry("release"), wave: 1, timeout_minutes: 7 }])}`,
        ...WAVE_SLOTS.slice(1).map((slot) => `${waveOutput(slot)}=[]`),
@@ -1363,7 +1363,7 @@ index 607737294..06fd410c1 100644
      const run = runWithPlanner({ ...DEPLOY_PLAN, published });
  
 diff --git a/tests/contract/run-title-sites.test.ts b/tests/contract/run-title-sites.test.ts
-index 5d583da0f..8abd1f3a7 100644
+index 5d583da0ff..8abd1f3a72 100644
 --- a/tests/contract/run-title-sites.test.ts
 +++ b/tests/contract/run-title-sites.test.ts
 @@ -20,7 +20,6 @@ const THE_ENTRANCE = "src/domain/work/run-title.ts";
