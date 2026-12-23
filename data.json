@@ -1,10 +1,84 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:10:24.883Z",
-  "runNumber": "3746",
+  "generatedAt": "2026-12-23T10:11:16.431Z",
+  "runNumber": "3745",
   "truncated": [],
   "issues": [
+    {
+      "number": 2170,
+      "title": "merge_base_into_branch が、merge と push に成功しているのに「The operation timed out」を返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2170",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T10:10:45Z",
+      "prs": []
+    },
+    {
+      "number": 2172,
+      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T10:10:36Z",
+      "prs": [
+        {
+          "number": 2176,
+          "title": "dist/ を、ビルドした人以外も消して作り直せるようにする (#2172)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2176",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T10:10:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2172
+          ]
+        }
+      ]
+    },
     {
       "number": 2054,
       "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
@@ -110,35 +184,6 @@
       ]
     },
     {
-      "number": 2167,
-      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:51:56Z",
-      "prs": []
-    },
-    {
       "number": 2048,
       "title": "shell server stops answering after one command times out",
       "url": "https://github.com/yuma-seno/atomaton/issues/2048",
@@ -221,11 +266,13 @@
           "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2173",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:52:52Z",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T10:10:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -315,11 +362,13 @@
           "title": "巡回が実行済みの依頼を起こし直さず、人の新しいコマンドを見落とさないようにする (#2141)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2169",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:56:02Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T10:10:56Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1287,7 +1336,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:10:20Z",
+          "updatedAt": "2026-12-23T10:11:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2518,7 +2567,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T10:10:21Z",
+              "updatedAt": "2026-12-23T10:11:13Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4055,55 +4104,9 @@
       ]
     },
     {
-      "number": 2172,
-      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:45:05Z",
-      "prs": [
-        {
-          "number": 2176,
-          "title": "dist/ を、ビルドした人以外も消して作り直せるようにする (#2172)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2176",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T10:10:05Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2172
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2170,
-      "title": "merge_base_into_branch が、merge と push に成功しているのに「The operation timed out」を返す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2170",
+      "number": 2167,
+      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
       "state": "running",
       "subtreeState": "running",
       "labels": [
@@ -4119,13 +4122,14 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T09:11:25Z",
+      "updatedAt": "2026-12-23T10:11:05Z",
       "prs": []
     },
     {
