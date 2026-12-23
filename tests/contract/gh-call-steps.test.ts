@@ -143,6 +143,7 @@ const PUSH_JOBS = [
   "atomaton-entry.yml:route",
   "atomaton-manual-comment.yml:parse",
   "atomaton-patrol.yml:collect",
+  "atomaton-patrol.yml:dashboard",
   "atomaton-pr-closed.yml:aggregate-sub-issues",
   "atomaton-pr-closed.yml:notify-parent",
   "atomaton-pr-closed.yml:notify-rejected",

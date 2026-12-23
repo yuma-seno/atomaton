@@ -1,12 +1,13 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
-import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { DefinedJob, JobCondition, startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
-import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as patrolTurnsRef } from "../entrypoints/machinery/patrol-turns.ts";
 import { ref as patrolRunnerHealthRef } from "../entrypoints/machinery/patrol-runner-health.ts";
+import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 import { ref as collectMetricsRef } from "../entrypoints/machinery/collect-metrics.ts";
 
 // The half-hourly look for a turn nobody is taking up.
@@ -39,20 +40,30 @@ import { ref as collectMetricsRef } from "../entrypoints/machinery/collect-metri
 // refusal likely rather than certain — and "likely" is not what a guard is for. No
 // cancellation either: a pass that is already starting runs should finish the sweep.
 //
+// ## The dashboard rebuild
+//
+// A job of its own, after the pass has finished changing what the page shows, reads every
+// issue and pull request again — when the last such read is 45 minutes old or more, so
+// once an hour on a half-hourly schedule (`write-issue-tree-dashboard.ts`). The runs' own
+// writes read only around their node; this is what brings what no run looked at, and what
+// repairs a write that failed. It holds `contents: write` to push the `atomaton-dashboard`
+// branch, as `collect` below does for its ledger: the pass that dispatches runs gets neither.
+//
 // ## The metrics collection rides the same schedule
 //
 // `collect` brings what is new since the last pass into the metrics ledger on
 // `atomaton-data` (`collect-metrics.ts`), so the report reads the ledger rather than
-// every comment and artifact of the repository. It is its own job because it is the one
-// thing here that writes the repository's contents, and a job's permissions are the
-// only way to keep that write away from the pass above. `patrol.mode` does not switch it
-// off: it is the measuring, not the acting.
+// every comment and artifact of the repository. It is its own job because it writes the
+// repository's contents, and a job's permissions are the only way to keep that write away
+// from the pass above. `patrol.mode` does not switch it off: it is the measuring, not the
+// acting.
 //
 // ## The disable switch is `patrol.mode`
 //
 // Not deleting this workflow: the file is Atomaton's tree and every release replaces it,
 // so a project that wants the pass off sets `patrol.mode: off` in config.yaml and the
-// script returns before it lists anything.
+// script returns before it lists anything. The dashboard job does not read the switch: a
+// project with the pass off still gets its page repaired.
 export const atomatonPatrol = new Workflow("atomaton-patrol", {
   name: "Atomaton Patrol",
   on: {
@@ -60,7 +71,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
     workflow_dispatch: {},
   },
   // Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write` -- because the
-  // pass reads a tree and writes nothing to it (`collect` declares its own). The five keys are what it reaches:
+  // pass reads a tree and writes nothing to it (`dashboard` and `collect` declare their own). The five keys are what it reaches:
   // `contents: read` for the checkout it runs from; `issues: write` for the comments and
   // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
   // for the same two labels on a pull request -- a pull request's labels are not
@@ -125,7 +136,58 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
       }),
     ],
-  ).jobs(),
+  )
+    .then(
+      (patrolJob) =>
+        new DefinedJob(
+          "dashboard",
+          {
+            needs: [patrolJob],
+            // After the pass, whatever it did: a pass that failed changed less, not nothing.
+            if: JobCondition.of("!cancelled()"),
+            "runs-on": runsOn("watch"),
+            "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+            ghCalls: "data-branch",
+            // A page that could not be rebuilt is repaired by the next pass; it must not turn
+            // the patrol's run red, which is what a person reads as "the pass failed".
+            "continue-on-error": true,
+            // A job's permissions replace the workflow's: read the tree, write the branch.
+            permissions: {
+              contents: "write",
+              issues: "read",
+              "pull-requests": "read",
+              checks: "read",
+            },
+          },
+          [
+            defaultBranchCheckout("Checkout the default branch, the tree the dashboard script is in"),
+            ...setupBunSteps(),
+            new TypedOutputsStep({
+              name: "Log the API quota (start of job)",
+              shell: "bash",
+              env: { GH_TOKEN: "${{ github.token }}" },
+              run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "start" })}\n`,
+            }),
+            new TypedOutputsStep({
+              name: "Rebuild the issue tree dashboard (when the last full read is old)",
+              shell: "bash",
+              env: {
+                GH_TOKEN: "${{ github.token }}",
+                GITHUB_REPOSITORY: "${{ github.repository }}",
+              },
+              run: `${scriptCommand(WORKTREE_MACHINERY, { runtimePath: writeIssueTreeDashboardRef.runtimePath })} --rebuild-if-stale\n`,
+            }),
+            new TypedOutputsStep({
+              name: "Log the API quota (end of job)",
+              if: "always()",
+              shell: "bash",
+              env: { GH_TOKEN: "${{ github.token }}" },
+              run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
+            }),
+          ],
+        ),
+    )
+    .jobs(),
   ...startJob(
     "collect",
     {
