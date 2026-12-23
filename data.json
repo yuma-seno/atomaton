@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:56:13.045Z",
-  "runNumber": "3763",
+  "generatedAt": "2026-12-23T10:56:52.202Z",
+  "runNumber": "3768",
   "truncated": [],
   "issues": [
     {
@@ -1290,13 +1290,11 @@
           "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2145",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T10:55:30Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T10:56:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1955,13 +1953,11 @@
           "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2092",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T10:54:43Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T10:56:50Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4373,28 +4369,6 @@
       "prs": []
     },
     {
-      "number": 2181,
-      "title": "shell の bash ツールが、長いコマンドのタイムアウト後に `echo ok` にも応答しなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2181",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T10:56:00Z",
-      "prs": []
-    },
-    {
       "number": 2183,
       "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2183",
@@ -4665,6 +4639,33 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2181,
+      "title": "shell の bash ツールが、長いコマンドのタイムアウト後に `echo ok` にも応答しなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2181",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T10:56:14Z",
       "prs": []
     },
     {
