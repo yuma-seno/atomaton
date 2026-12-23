@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:00:26.057Z",
-  "runNumber": "4059",
+  "generatedAt": "2026-12-23T22:01:10.967Z",
+  "runNumber": "4064",
   "truncated": [],
   "issues": [
     {
@@ -3517,7 +3517,31 @@
         "done": 1,
         "total": 2
       },
-      "updatedAt": "2026-12-23T21:59:52Z",
+      "updatedAt": "2026-12-23T22:01:08Z",
+      "prs": []
+    },
+    {
+      "number": 2234,
+      "title": "create_root_issue が、道具の定義にない defect 引数を必須にしている",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2234",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:00:37Z",
       "prs": []
     },
     {
@@ -3550,7 +3574,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-23T21:58:34Z",
           "author": {
@@ -3563,29 +3587,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2234,
-      "title": "create_root_issue が、道具の定義にない defect 引数を必須にしている",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2234",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T21:53:46Z",
-      "prs": []
     },
     {
       "number": 2196,
@@ -3802,7 +3803,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:00:20Z",
+          "updatedAt": "2026-12-23T22:00:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
