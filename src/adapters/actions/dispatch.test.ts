@@ -982,7 +982,7 @@ console.log(outcome);
 
   test("a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect", () => {
     const { outcome } = runHandoff({ target: 400, state: "open", stateFails: RATE_LIMITED });
-    expect(outcome).toBe("refused-closed");
+    expect(outcome).toBe("refused-unreadable");
   });
 
   test("a 404 on the state read still ends the turn as refused", () => {
@@ -992,7 +992,7 @@ console.log(outcome);
       withIdentity: true,
       stateFails: "gh: Not Found (HTTP 404)",
     });
-    expect(outcome).toBe("refused-closed");
+    expect(outcome).toBe("refused-unreadable");
     const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
     expect(notice).toContain("atomaton:ended=refused answers=900 run=42");
   });

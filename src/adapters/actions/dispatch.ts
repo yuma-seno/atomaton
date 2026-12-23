@@ -354,6 +354,8 @@ export interface RunnerDispatch {
    * error line can carry the cause instead of only saying that it failed.
    */
   onStartFailed?: (cause: string) => void;
+  /** Told why the target's state could not be read, when the answer is `refused-unreadable`. */
+  onUnreadable?: (why: string) => void;
   /**
    * Opts the dispatch into `deferred`, and is told what GitHub printed when it happens.
    *
@@ -415,8 +417,13 @@ function refusalEndingLines(d: RunnerDispatch): string[] {
 export type DispatchOutcome =
   /** GitHub accepted it and the ops-log entry is written. */
   | "dispatched"
-  /** The target is closed, or its state could not be read. Nobody was dispatched, and the escalation is posted. */
+  /** The target, or an issue above it, is closed or stopped. Nobody was dispatched. */
   | "refused-closed"
+  /**
+   * The target's own state could not be read, so nobody was dispatched. Not
+   * `refused-closed`: the target may well be open, and a later call can find that out.
+   */
+  | "refused-unreadable"
   /**
    * Work under the target is running or asked for, or that could not be read (#2083).
    * Nobody was dispatched. A person who asked is told; a start the machinery began says
@@ -509,19 +516,39 @@ function refuseClosedTarget(
   state: TargetState,
   blocker: Extract<StartBlock, { kind: "blocked" }> | undefined,
   commandedByPerson: boolean,
-): "refused-closed" {
+): "refused-closed" | "refused-unreadable" {
+  if (!state.known) d.onUnreadable?.(state.why);
+  const outcome = state.known ? "refused-closed" : "refused-unreadable";
+  const what = state.known ? "not open" : "state not readable";
   const log = d.log ?? ((message: string) => console.error(message));
   // A start the machinery began says nothing on the thread: nobody is waiting for it, and
   // a notice about a parent or a stop is noise a person did not ask for. A hand-off's
   // ending rides in the notice, so one that names an ending still posts (#194). What
   // stays is the log and the take-down below, which keeps the patrol from re-asking.
+  // A directive dispatch wrote the request itself, and an unread target is probably open:
+  // left as written it reads as a run still coming, and nobody is told how to start one.
+  // Rewritten in place, as `refuseBusyTarget` does.
+  if (!state.known && d.directive !== undefined && d.markerCommentId !== undefined) {
+    const notice = dispatchRefusedNotice({
+      agent: d.agent,
+      number: Number(d.number),
+      context: d.context,
+      state,
+      notify: d.notify ?? "",
+    });
+    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
+    log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)})`);
+    return outcome;
+  }
   if (!commandedByPerson && d.refusalEnding === undefined) {
     log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)}); no notice posted`);
     closeAskOf(d, {
       kind: "never-run",
-      reason: "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run.",
+      reason: state.known
+        ? "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run."
+        : "The state of the issue could not be read, so this command was not run. Ask again to run it.",
     });
-    return "refused-closed";
+    return outcome;
   }
   // A pull request that is closed gets no comment at all (#1688): a merged one cannot
   // be resumed, so the notice gives a person nothing to do, and an unmerged one was
@@ -549,9 +576,9 @@ function refuseClosedTarget(
     // its own way of reporting. What is lost is the person being told, which is worth a
     // line in the log that says so rather than an exception that hides the refusal.
     if (code !== 0) {
-      log(`${d.context}: refused to dispatch onto #${d.number} (not open), and could not post the notice: ${stderr || stdout}`);
+      log(`${d.context}: refused to dispatch onto #${d.number} (${what}), and could not post the notice: ${stderr || stdout}`);
     } else {
-      log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
+      log(`${d.context}: refused to dispatch onto #${d.number} (${what}); notice posted`);
     }
   }
   // And the request itself comes down (#822). Nothing will be dispatched onto a closed
@@ -561,14 +588,25 @@ function refuseClosedTarget(
   // refusal notice, so the notice explaining the refusal is the one above it.
   closeAskOf(d, {
     kind: "never-run",
-    reason: "Nothing is started on a closed issue or pull request, so this command was never going to run.",
+    reason: state.known
+      ? "Nothing is started on a closed issue or pull request, so this command was never going to run."
+      : "The state of the issue or pull request could not be read, so this command was not run. Ask again to run it.",
   });
-  return "refused-closed";
+  return outcome;
 }
 
 function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undefined, state: TargetState): string {
   if (blocker !== undefined) return `#${blocker.node} is ${blocker.reason}`;
   return state.known ? "not open" : `state not readable: ${state.why}`;
+}
+
+/** Turn a directive's marker into the notice of its refusal, keeping what was asked. */
+function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, directive: string, notice: string): void {
+  const log = d.log ?? ((message: string) => console.error(message));
+  const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(directive)}`);
+  const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`;
+  const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+  if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
 }
 
 /**
@@ -596,10 +634,7 @@ function refuseBusyTarget(
   if (d.directive !== undefined && d.markerCommentId !== undefined) {
     // Left as written, the comment is a request for a run that nothing will start, and it
     // reads as work asked for to every check above this node.
-    const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(d.directive)}`);
-    const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`;
-    const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
-    if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
+    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
   } else if (commandedByPerson || d.refusalEnding !== undefined) {
     const body = [...refusalEndingLines(d), notice].join("\n");
     const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
@@ -1503,9 +1538,7 @@ function refuseRejectedDispatch(
  * Dispatch the runner, unless the target is not open, already has a turn, or — for a
  * dispatch that answers a request — the wait it answers has already resolved.
  *
- * Callers that have a fallback (closing an issue directly rather than asking an agent
- * to) branch on the outcome; callers that do not should at least not treat anything
- * but `"dispatched"` as success.
+ * No caller should treat anything but `"dispatched"` as success.
  */
 export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
   // An empty agent is refused here rather than sent to GitHub, which rejects it with
