@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:04:49.605Z",
-  "runNumber": "3881",
+  "generatedAt": "2026-12-23T15:05:10.587Z",
+  "runNumber": "3880",
   "truncated": [],
   "issues": [
     {
@@ -157,7 +157,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T14:40:23Z",
+              "updatedAt": "2026-12-23T15:05:05Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1806,13 +1806,13 @@
           "title": "create_root_issue: 同じ鍵の欠陥報告は、開いている Issue へのコメントにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2120",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:04:50Z",
+          "updatedAt": "2026-12-23T15:04:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2097,23 +2097,18 @@
           "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2108",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:27:45Z",
+          "updatedAt": "2026-12-23T15:05:09Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "issues": [
             2073
           ]
