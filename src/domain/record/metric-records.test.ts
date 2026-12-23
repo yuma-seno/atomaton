@@ -47,6 +47,13 @@ describe("parsing records", () => {
   test("run and attempt come from the key, not the content", () => {
     expect(parseCallRecord("5-3-scan", JSON.stringify({ ...call, extra: true }))).toEqual({ ...call, runId: "5", attempt: "3" });
   });
+  test("304s and graphql.used are read when written, and older records still parse", () => {
+    const newer = { ...call, notModified: 4, graphqlUsed: { start: 3, end: 9 }, coreUsed: { start: 1, end: "x" } };
+    expect(parseCallRecord("9-1-scan", JSON.stringify(newer))).toEqual({ ...call, notModified: 4, graphqlUsed: { start: 3, end: 9 }, coreUsed: { start: 1 } });
+    expect(parseCallRecord("9-1-scan", JSON.stringify({ ...call, notModified: 0 }))).toEqual(call);
+    expect(parseCallRecord("9-1-scan", JSON.stringify({ ...call, notModified: "4" }))).toEqual(call);
+    expect(parseCallRecord("9-1-scan", JSON.stringify(call))).toEqual(call);
+  });
   test("the graphql points a job used are read back, and a side that is not a count is dropped", () => {
     const text = JSON.stringify({ ...call, coreUsed: { start: 1, end: 4 }, graphqlUsed: { start: 20, end: "x" } });
     expect(parseCallRecord("9-1-scan", text)).toEqual({ ...call, coreUsed: { start: 1, end: 4 }, graphqlUsed: { start: 20 } });

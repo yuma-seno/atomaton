@@ -253,10 +253,10 @@ name and how it failed: an open issue already filed under that key takes your re
 a comment. That match sees open issues only, so any search of closed ones asked for
 above is still yours to make. `create_root_issue` is for
 what belongs to no tree: the tools and the environment. A defect in the code of the
-tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes
-to the tree's owner with `report_to_owner`, which posts it on the owner's thread and
-asks its agent to take it up; the owner decides whether to fix it or split it into a
-child, and no parentless issue is made. Say so in your report,
+tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) that
+is not yours to fix goes in your report on your own issue or pull request: end by
+calling the person, so the turn is theirs. File no issue for it, and write nothing on
+a parent's thread. Say so in your report,
 then carry on.
 One issue covers a problem however many times it recurs; say it once in your
 report, and carry on. The work is blocked only if the degraded answer was

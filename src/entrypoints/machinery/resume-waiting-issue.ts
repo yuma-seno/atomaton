@@ -24,9 +24,10 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
+import { commentOn } from "../../adapters/github/comments.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
-import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
+import { RESUMED_BY_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
@@ -102,6 +103,19 @@ function resume(repo: string, waiting: number, closed: number): boolean {
   }
   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
   console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);
+  // The directive is taken down with the refusal (#2073), and the close would then be on
+  // no thread the waiting issue's next agent reads.
+  if (outcome === "refused-working-children") {
+    const noted = commentOn(
+      repo,
+      waiting,
+      withLLMContext(
+        "include",
+        `${RESUMED_BY_TAG.write(closed)}\nAtomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`,
+      ),
+    );
+    if (!noted) return false;
+  }
   return outcome !== "failed" && outcome !== "unconfirmed";
 }
 
