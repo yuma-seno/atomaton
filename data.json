@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:53:54.145Z",
-  "runNumber": "3738",
+  "generatedAt": "2026-12-23T09:55:01.782Z",
+  "runNumber": "470",
   "truncated": [],
   "issues": [
     {
@@ -122,12 +122,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:51:44Z",
+          "updatedAt": "2026-12-23T09:54:41Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2078
           ]
@@ -4219,27 +4220,6 @@
       "prs": []
     },
     {
-      "number": 2177,
-      "title": "エージェントのツールと、PR の検査・巡回・run の見張りの API 呼び出しを、まとめて減らす",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2177",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:51:01Z",
-      "prs": []
-    },
-    {
       "number": 2103,
       "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2103",
@@ -4538,6 +4518,27 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2177,
+      "title": "エージェントのツールと、PR の検査・巡回・run の見張りの API 呼び出しを、まとめて減らす",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2177",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:54:05Z",
       "prs": []
     },
     {
