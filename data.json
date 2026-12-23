@@ -1,58 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:36:33.422Z",
+  "generatedAt": "2026-12-23T15:37:01.280Z",
+  "runNumber": "1969",
   "truncated": [],
   "issues": [
-    {
-      "number": 2078,
-      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T15:30:47Z",
-      "prs": [
-        {
-          "number": 2168,
-          "title": "atoma の pin を v0.12.6 に上げる（一覧の名前で load_skill を呼べるようにする）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2168",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:56:41Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2078
-          ]
-        }
-      ]
-    },
     {
       "number": 2202,
       "title": "engineer：既存の PR に push したら、最後の行に /reviewer を書いて終える決まりを目立つ位置に強める",
@@ -254,13 +206,13 @@
               "title": "!stop を出した run を job の中で止める（開始前の !stop も拾う）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2201",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T15:31:52Z",
+              "updatedAt": "2026-12-23T15:36:53Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3611,6 +3563,79 @@
       ]
     },
     {
+      "number": 2078,
+      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T15:36:52Z",
+      "prs": [
+        {
+          "number": 2168,
+          "title": "atoma の pin を v0.12.6 に上げる（一覧の名前で load_skill を呼べるようにする）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2168",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "FAILURE",
+          "labels": [],
+          "updatedAt": "2026-12-23T09:56:41Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2078
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2210,
+      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T15:36:35Z",
+      "prs": []
+    },
+    {
       "number": 2206,
       "title": "patrol の「6 時間以上起動できなかった」知らせが、断られたものでなく、済んだもとの依頼の agent を名指す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2206",
@@ -3637,29 +3662,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T15:35:52Z",
-      "prs": []
-    },
-    {
-      "number": 2210,
-      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T15:33:36Z",
       "prs": []
     },
     {
