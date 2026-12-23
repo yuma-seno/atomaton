@@ -1,10 +1,62 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:44:47.911Z",
-  "runNumber": "3815",
+  "generatedAt": "2026-12-23T12:45:45.641Z",
+  "runNumber": "3813",
   "truncated": [],
   "issues": [
+    {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T12:45:23Z",
+      "prs": [
+        {
+          "number": 2130,
+          "title": "GitHubが読み込めないワークフローを含むリリースの取り込みPRを赤にする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2130",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T12:43:03Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2030
+          ]
+        }
+      ]
+    },
     {
       "number": 2167,
       "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
@@ -168,7 +220,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T12:44:46Z",
+              "updatedAt": "2026-12-23T12:45:42Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4253,56 +4305,6 @@
       },
       "updatedAt": "2026-12-23T10:43:31Z",
       "prs": []
-    },
-    {
-      "number": 2030,
-      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
-      "state": "open",
-      "subtreeState": "running",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:46:54Z",
-      "prs": [
-        {
-          "number": 2130,
-          "title": "GitHubが読み込めないワークフローを含むリリースの取り込みPRを赤にする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2130",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T12:43:03Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2030
-          ]
-        }
-      ]
     },
     {
       "number": 1866,
