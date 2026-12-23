@@ -1,52 +1,7 @@
-diff --git a/src/domain/delivery/required-check.ts b/src/domain/delivery/required-check.ts
-index 54bf047563..4eb7b32c1e 100644
---- a/src/domain/delivery/required-check.ts
-+++ b/src/domain/delivery/required-check.ts
-@@ -16,3 +16,28 @@
-  * for a different thing, read by the code that dispatches it.
-  */
- export const CHECK_JOB_NAME = "atomaton-check";
-+
-+/**
-+ * The names the verdict is mirrored under on the head commit.
-+ *
-+ * The required contexts the base branch names are in the list when there are any — the
-+ * ruleset is what the mirror exists to satisfy. And `CHECK_JOB_NAME` is always, in
-+ * addition, because on every base branch that requires no checks — a stacked pull request
-+ * merging into another issue's branch, the shape the tree delivers through — the required
-+ * list is empty, validation would write nothing, and the verdict CI reached would be
-+ * recorded nowhere: the dispatched check run lands on the commit the workflow ran at (the
-+ * default branch's), not on the head the pull request carries, so no reader of the head
-+ * — `get_check_runs` from a run, a person's Checks tab, the merge machinery — could ever
-+ * see what CI said. The issue that met this shape (#910) read a green round as "no check
-+ * ever ran".
-+ *
-+ * It is the same name a shipped ruleset requires, so the mirror a stacked base's verdict
-+ * writes is the same kind of fact main's ruleset would ask for — an unrequired check run on
-+ * the head, and a truthful one.
-+ *
-+ * Duplicates are removed with first-wins order, so a ruleset already naming
-+ * `CHECK_JOB_NAME` adds nothing.
-+ */
-+export function mirrorNames(requiredContexts: readonly string[]): string[] {
-+  return [...new Set([CHECK_JOB_NAME, ...requiredContexts])];
-+}
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index fc86d92a68..620f35780f 100644
+index f621bb377..a7cda2e94 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -389,9 +389,9 @@ describe("escalationBody without a refusal text", () => {
-     expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
-   });
- 
--  test("for a validation says no CI run started for the head commit", () => {
-+  test("for a validation says no validation result arrived", () => {
-     const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice" });
--    expect(body).toContain("no CI run started for the head commit");
-+    expect(body).toContain("no validation result arrived for the head commit");
-   });
- });
- 
 @@ -411,7 +411,6 @@ describe("the patrol's record is not a turn event", () => {
    const bodies = [
      ["redispatched", redispatchRecordBody("reviewer", 1)],
@@ -103,7 +58,7 @@ index fc86d92a68..620f35780f 100644
    test("an escalation stands until something moves the thread on", () => {
      expect(patrolRecords([redispatch(2), redispatch(3), escalate(4)])).toEqual({
        attempts: 2,
-@@ -1232,6 +1246,39 @@ describe("patrol-turns.ts", () => {
+@@ -1235,6 +1249,39 @@ describe("patrol-turns.ts", () => {
        expect(dispatched(r.ghCalls)).toBeUndefined();
      });
  
@@ -143,30 +98,19 @@ index fc86d92a68..620f35780f 100644
      test("is validated again for its head commit, and the attempt is recorded", () => {
        const r = run(PASS, pullRequestRules([validationHold(902, 2)]));
        expect(r.status).toBe(0);
-@@ -1364,7 +1411,7 @@ describe("patrol-turns.ts", () => {
-         created_at: hoursAgo(2),
-       };
-     }
--    const FAILED = [{ name: "check", status: "completed", conclusion: "failure", completed_at: hoursAgo(2) }];
-+    const FAILED = [{ name: "atomaton-check", status: "completed", conclusion: "failure", completed_at: hoursAgo(2) }];
- 
-     test("an agent's pull request whose CI already ran still has its unanswered handoff picked up", () => {
-       const r = run(
-@@ -1406,10 +1453,79 @@ describe("patrol-turns.ts", () => {
+@@ -1428,6 +1475,81 @@ describe("patrol-turns.ts", () => {
        expect(dispatched(r.ghCalls)).toBeUndefined();
      });
  
--    test("whose head already has a check run is left alone", () => {
--      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: [{ name: "check", status: "completed", conclusion: "success", completed_at: hoursAgo(1) }] }));
-+    const PASSED = [{ name: "atomaton-check", status: "completed", conclusion: "success" }];
++    const PASSED = [{ name: "atomaton-check", status: "completed", conclusion: "success", external_id: "atomaton-mirror", completed_at: hoursAgo(1) }];
 +
-+    test("whose hold outlived a result on the head is validated again", () => {
++    test("whose hold outlived a verdict on the head is validated again", () => {
 +      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: PASSED }));
 +      expect(r.status).toBe(0);
 +      expect(dispatched(r.ghCalls)).toContain("number=5");
 +    });
 +
-+    test("with no hold and a concluded required check is left alone", () => {
++    test("with no hold and a verdict on the head is left alone", () => {
 +      const r = run(
 +        PASS,
 +        pullRequestRules([], { listed: { body: AGENT_BODY, created_at: hoursAgo(3) }, headCommittedAt: hoursAgo(3), checkRuns: PASSED }),
@@ -209,8 +153,8 @@ index fc86d92a68..620f35780f 100644
 +
 +    test("whose CI has run past six hours is handed to a person", () => {
 +      const r = run(PASS, pullRequestRules([validationHold(902, 7)], { ciRuns: listedCiRun("in_progress") }));
-       expect(r.status).toBe(0);
-       expect(dispatched(r.ghCalls)).toBeUndefined();
++      expect(r.status).toBe(0);
++      expect(dispatched(r.ghCalls)).toBeUndefined();
 +      const notice = posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
 +      expect(notice).toContain("still unfinished after 6 hours");
 +      expect(notice).toContain("@alice");
@@ -231,10 +175,12 @@ index fc86d92a68..620f35780f 100644
 +      expect(addedLabels(next.ghCalls)).not.toContain("atomaton/in-progress");
 +      // What the comment guard reads: no request is waiting for a run.
 +      expect(requestOutstanding(shape(thread).events)).toBe(false);
-     });
- 
++    });
++
      // A person's Re-run changes CI's run and leaves nothing on the head, so the mirror
-@@ -1437,10 +1553,15 @@ describe("patrol-turns.ts", () => {
+     // written for the first attempt is all the head carries.
+     const MIRROR_FAILED = [
+@@ -1453,10 +1575,15 @@ describe("patrol-turns.ts", () => {
        expect(dispatched(r.ghCalls)).toContain("number=5");
      });
  
@@ -252,7 +198,7 @@ index fc86d92a68..620f35780f 100644
        );
        expect(r.status).toBe(0);
        expect(dispatched(r.ghCalls)).toBeUndefined();
-@@ -1539,6 +1660,21 @@ describe("patrol-turns.ts", () => {
+@@ -1555,6 +1682,21 @@ describe("patrol-turns.ts", () => {
      expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
    });
  
@@ -275,7 +221,7 @@ index fc86d92a68..620f35780f 100644
     * The listing the pass walked is one read, and a node can close after it (#1208): another
     * run closes the issue, or a pull request merges, while this pass is still on an earlier
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index d587a195ea..4b0723dbca 100644
+index 0c8ae6f74..d621e589e 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -61,8 +61,8 @@
@@ -299,35 +245,16 @@ index d587a195ea..4b0723dbca 100644
   *
   * Three things reach a person without the count: a refusal that will repeat (a 403, 404 or 422,
   * a disabled workflow), a runner run that ended `startup_failure`, and a request that has hung
-@@ -176,6 +177,9 @@ import { deferReason } from "../../adapters/github/quota-gate.ts";
+@@ -176,6 +177,8 @@ import { deferReason } from "../../adapters/github/quota-gate.ts";
  import { checksWaitMinutes, getLabel, getPatrolMode, getWorkflowName } from "../../adapters/runner/config.ts";
  import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
  import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
-+import { mirrorNames } from "../../domain/delivery/required-check.ts";
 +import { eventOf, newestEventEntry } from "../../domain/work/thread.ts";
 +import { turnHeader } from "../../adapters/github/turn-comment.ts";
  import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
  import { handbackStands } from "../../domain/work/handback.ts";
  import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
-@@ -316,7 +320,7 @@ function stripClosedNode(node: OpenNode, repo: string): void {
-  * appending notices to its own context fails faster each time.
-  */
- const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
--const NO_CI_STARTED = "GitHub gave no reason, and no CI run started for the head commit.";
-+const NO_VALIDATION_RESULT = "GitHub gave no reason, and no validation result arrived for the head commit.";
- 
- export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
-   return withLLMContext(
-@@ -345,7 +349,7 @@ export function validationRecordBody(attempt: number, refusal?: string, entryFai
-     [
-       PATROL_TAG.write(PATROL_REDISPATCHED),
-       "",
--      "Atomaton: no CI run was ever started for this pull request's head commit, so the patrol started " +
-+      "Atomaton: no validation result had arrived for this pull request, so the patrol started " +
-         `validation again (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
-       ...entryFailureLines(entryFailure),
-       ...(refusal === undefined ? [] : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
-@@ -370,7 +374,7 @@ function entryFailureLines(runUrl: string | undefined): string[] {
+@@ -367,7 +370,7 @@ function entryFailureLines(runUrl: string | undefined): string[] {
  }
  
  /** Why a person is told without three restarts having been spent: the rule that took the pass there. */
@@ -336,7 +263,7 @@ index d587a195ea..4b0723dbca 100644
  
  /** The sentence that opens a notice: what the patrol did, or what it was spared from doing. */
  function triedSentence(
-@@ -393,6 +397,8 @@ function triedSentence(
+@@ -390,6 +393,8 @@ function triedSentence(
          `Atomaton: \`${args.agent}\` was asked for on this ${what} more than 6 hours ago, and GitHub kept ` +
          "refusing to start it for reasons that pass (a rate limit or a server error)."
        );
@@ -345,7 +272,7 @@ index d587a195ea..4b0723dbca 100644
      case "refused":
        return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
      case "startup-failure":
-@@ -418,15 +424,21 @@ function triedSentence(
+@@ -415,15 +420,21 @@ function triedSentence(
  /**
   * The comment that tells a person the patrol has stopped trying.
   *
@@ -370,36 +297,21 @@ index d587a195ea..4b0723dbca 100644
    /**
     * The attempt's record could not be posted, so `attempts` is what this pass could see
     * rather than a count the thread holds (#1185).
-@@ -462,23 +474,21 @@ export function escalationBody(args: {
-       ? `Atomaton: this issue is held on #${args.heldOn}, whose branch would not take the base. The patrol asked ` +
-         `\`${args.agent}\` to resolve it ${args.attempts} time${args.attempts === 1 ? "" : "s"} and no run is working on it.`
-       : triedSentence(args, what);
--  return withLLMContext(
--    "exclude",
--    [
-+  return [
+@@ -453,11 +464,12 @@ export function escalationBody(args: {
+   return withLLMContext(
+     "exclude",
+     [
 +      ...turnHeader({ ended: "done", audience: "person", answers: args.answers }),
        PATROL_TAG.write(PATROL_ESCALATED),
        "",
-       tried,
+       triedSentence(args, what),
        ...(args.lastRefusal === undefined
 -        ? args.recordFailed === true
 +        ? args.recordFailed === true || args.reason === "ci-running"
            ? []
--          : ["", args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
-+          : ["", args.agent === "validation" ? NO_VALIDATION_RESULT : NO_REFUSAL_TEXT]
+           : ["", args.agent === "validation" ? NO_VERDICT : NO_REFUSAL_TEXT]
          : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
-       ...entryFailureLines(args.entryFailure),
-       "",
-       `@${args.notify} — nothing is running here, and the patrol has stopped trying. Start it by hand, ` +
-         `or close this ${what} if the work is no longer wanted.`,
--    ].join("\n"),
--  );
-+    ].join("\n");
- }
- 
- /**
-@@ -557,6 +567,7 @@ function escalate(args: {
+@@ -544,6 +556,7 @@ function escalate(args: {
        agent,
        type,
        attempts,
@@ -407,7 +319,7 @@ index d587a195ea..4b0723dbca 100644
        notify: resolveNotify(repo, number),
        recordFailed: args.recordFailed === true,
        lastRefusal: args.lastRefusal,
-@@ -585,39 +596,40 @@ function escalate(args: {
+@@ -571,39 +584,41 @@ function escalate(args: {
  type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused";
  
  /**
@@ -432,11 +344,12 @@ index d587a195ea..4b0723dbca 100644
 + *
 + *   - a validation's hold is still the thread's newest turn event, whatever the head carries
 + *     — a verdict ends it (the hand-off's marker, the hold's take-down, or an ending);
-+ *   - no hold stands and a context validation writes (`mirrorNames`) has no conclusion on the
-+ *     head — a first dispatch refused outright, or `Atomaton PR Entry` failing to start.
++ *   - no hold stands and no validation's verdict is on the head (`headVerdictWritten`) — a
++ *     first dispatch refused outright, `Atomaton PR Entry` failing to start, or a validation
++ *     cancelled after CI had started.
 + *
-+ * A concluded head whose mirror disagrees with CI's run as it stands now (a person's Re-run)
-+ * is validated again too. Every open pull request is in scope, whoever opened it. All of
++ * A verdict whose mirror disagrees with CI's run as it stands now (a person's Re-run) is
++ * validated again too. Every open pull request is in scope, whoever opened it. All of
 + * these must hold:
   *
   *   - the clock has run past a validation's start-up window (`VALIDATION_HOLD_STALE_MINUTES`,
@@ -446,8 +359,8 @@ index d587a195ea..4b0723dbca 100644
 + *     the number `check_merge_readiness` judges by): from the standing hold, else from the
 + *     later of the pull request's creation and its head commit;
   *   - no run for the node is queued or running, a validation included (`liveRunForNode`);
-- *   - nothing was ever started for the head commit (`headStarted`), or what was started has
-- *     since concluded differently from the mirror on the head (a Re-run of CI's run).
+- *   - no validation's verdict is on the head (`headVerdictWritten`) — whatever CI did
+- *     there — or the verdict's mirror disagrees with CI's run as it stands now (a Re-run).
 + *   - nothing is still running on the head commit. CI that runs past `PATROL_STALL_MS` is
 + *     a person's to look at.
   *
@@ -469,29 +382,27 @@ index d587a195ea..4b0723dbca 100644
   */
  function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
    const parked = patrolParkedValidation(repo, node, standing, runs);
-@@ -642,26 +654,40 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
-   const { standing: pullRequest, refs } = gatherMergeSignals(repo, number, (why) => {
+@@ -629,26 +644,42 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
      throw new Error(why);
    });
--  // A head CI has already answered for is validated again only when its mirror disagrees
--  // with CI's run as it stands now — a person's Re-run changes the run and nothing on the head.
-+  if (!pullRequest.isOpen) return undefined;
+   // Not `headStarted`: a validation cancelled after CI started leaves CI's checks green and
+-  // everything it does besides CI undone (#2203). A head with a verdict is validated again
+-  // only when its mirror disagrees with CI's run — a person's Re-run changes nothing on the head.
++  // everything it does besides CI undone (#2203). A standing hold is restarted even over a
++  // verdict: it says one was asked for and has not reported.
 +  const newestEvent = newestEventEntry(standing.comments, readers);
 +  const held = newestEvent !== undefined && readers.isMachineryHold(newestEvent.body);
++  // A person's Re-run of CI changes nothing on the head but leaves the mirror behind.
    const mirrorBehind = pullRequest.checks.some((check) => check.stale);
--  if (!pullRequest.isOpen || (pullRequest.headStarted && !mirrorBehind)) {
--    // Not an unvalidated head: the ordinary judgement (a standing handoff) is still owed.
--    log(`#${number}: the head already had CI started or the pull request is closed, so no validation is restarted`);
--    return undefined;
--  }
+-  if (!pullRequest.isOpen || (headVerdictWritten && !mirrorBehind)) {
++  if (!pullRequest.isOpen || (!held && headVerdictWritten && !mirrorBehind)) {
+     // Not an unvalidated head: the ordinary judgement (a standing handoff) is still owed.
+     log(`#${number}: the head already carries a validation's verdict or the pull request is closed, so no validation is restarted`);
+     return undefined;
+   }
 -  // A push that just moved the head has not had its window yet. Without a hold nothing dates
 -  // the wait but the pull request's creation, which a later push does not move.
 -  if (heldAt === undefined) {
-+  const concluded = mirrorNames(pullRequest.requiredChecks).every((name) => {
-+    const verdict = pullRequest.checks.find((check) => check.name === name)?.standing;
-+    return verdict === "passing" || verdict === "failing";
-+  });
-+  if (!held && concluded && !mirrorBehind) return undefined;
 +
 +  // A push that just moved the head has not had its window yet. Without a standing hold
 +  // nothing dates the wait but the pull request's creation, which a later push does not move.
@@ -506,9 +417,9 @@ index d587a195ea..4b0723dbca 100644
 +    since = pushedAt;
 +  }
 +
-+  // A concluded head behind its mirror has nothing to wait for.
++  // A head whose verdict is behind its mirror has nothing to wait for.
 +  const running =
-+    !(concluded && mirrorBehind) &&
++    !(headVerdictWritten && mirrorBehind) &&
 +    (pullRequest.activeRuns.length > 0 || pullRequest.checks.some((check) => check.standing === "pending"));
 +  const overdue = running && Date.now() - since >= PATROL_STALL_MS;
 +  if (running && !overdue) {
@@ -521,16 +432,16 @@ index d587a195ea..4b0723dbca 100644
  }
  
  /**
-@@ -718,6 +744,8 @@ function restartValidation(
+@@ -705,6 +736,8 @@ function restartValidation(
    standing: ReadableStanding,
    branch: string,
    options: { head: string; ciRun?: number; ask?: string; askedByPerson?: boolean },
 +  /** CI on the head is unfinished past the stall limit, so a person is told without a restart. */
 +  overdue = false,
  ): Verdict | undefined {
-   const records = patrolRecords(standing.comments);
-   if (records.escalated) return undefined;
-@@ -730,11 +758,12 @@ function restartValidation(
+   // Here rather than at the callers, so no restart can go out without it: the validation is
+   // given a branch NAME, and a fork's name resolves to this repository's branch of that
+@@ -730,11 +763,12 @@ function restartValidation(
    const refused = standing.comments.findLast((entry) => !entry.isHuman && VALIDATION_REFUSED_TAG.hasProse(entry.body));
    const anchor = hold?.id ?? refused?.id ?? standing.comments.at(-1)?.id ?? number;
    const agent = "validation";
@@ -544,58 +455,12 @@ index d587a195ea..4b0723dbca 100644
        agent,
        attempts: records.attempts,
        ask: anchor,
-@@ -742,7 +771,7 @@ function restartValidation(
+@@ -742,7 +776,7 @@ function restartValidation(
        entryFailure,
      });
      log(
--      `#${number}: ${records.attempts} validation restarts and no CI run, so ` +
-+      `#${number}: ${overdue ? "CI unfinished past the stall limit" : `${records.attempts} validation restarts and no result`}, so ` +
+-      `#${number}: ${records.attempts} validation restarts and no verdict, so ` +
++      `#${number}: ${overdue ? "CI unfinished past the stall limit" : `${records.attempts} validation restarts and no verdict`}, so ` +
          `${told ? "a person was told" : "nothing was written"}`,
      );
      return told ? "escalated" : "skipped";
-diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 01607ddade..d212cb4ab1 100644
---- a/src/entrypoints/machinery/validate-pull-request.ts
-+++ b/src/entrypoints/machinery/validate-pull-request.ts
-@@ -184,7 +184,7 @@ import { findConflictMarkers } from "./lib/conflict-markers.ts";
- import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
- import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
- import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
--import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
-+import { CHECK_JOB_NAME, mirrorNames } from "../../domain/delivery/required-check.ts";
- import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
- import { isTrue } from "./lib/flags.ts";
- import { defineScript } from "./lib/script-ref.ts";
-@@ -721,32 +721,6 @@ function writeBackoffSeconds(): number[] {
-   return configured.split(",").map((part) => Number(part.trim()) || 0);
- }
- 
--/**
-- * The names the verdict is mirrored under on the head commit.
-- *
-- * The required contexts the base branch names are in the list when there are any — the
-- * ruleset is what the mirror exists to satisfy. And `CHECK_JOB_NAME` is always, in
-- * addition, because on every base branch that requires no checks — a stacked pull request
-- * merging into another issue's branch, the shape the tree delivers through — the required
-- * list is empty, the loop below would write nothing, and the verdict CI reached would be
-- * recorded nowhere: the dispatched check run lands on the commit the workflow ran at (the
-- * default branch's), not on the head the pull request carries, so no reader of the head
-- * — `get_check_runs` from a run, a person's Checks tab, the merge machinery — could ever
-- * see what CI said. The issue that met this shape (#910) read a green round as "no check
-- * ever ran".
-- *
-- * The name is the machinery's own one (see `required-check.ts`): the same name a shipped
-- * ruleset requires, so the mirror a stacked base's verdict writes is the same kind of
-- * fact main's ruleset would ask for — an unrequired check run on the head, and a
-- * truthful one.
-- *
-- * Duplicates are removed with first-wins order, so a ruleset already naming
-- * `CHECK_JOB_NAME` adds nothing.
-- */
--export function mirrorNames(requiredContexts: readonly string[]): string[] {
--  return [...new Set([CHECK_JOB_NAME, ...requiredContexts])];
--}
--
- /**
-  * Write the mirrored check run for one required context, moving the one already on the
-  * commit rather than adding another beside it. The Checks API, not a workflow's own
