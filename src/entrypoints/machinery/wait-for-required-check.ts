@@ -12,6 +12,8 @@
  * credential allowed to write `.github/workflows/`, which no agent run has, so it
  * landed as a person's change on top of #866.
  *
+ * A validation that finished without the check fails the step at once, naming its run.
+ *
  * A timeout is an `::error` and a failed step rather than a warning: the release does
  * not merge itself if its required check never registered, and the person reading the
  * run needs the sentence that says so and where to look.
@@ -50,6 +52,15 @@ function main(): void {
   }
 
   const wait = waitForRequiredCheck(repo, pr);
+  if (wait.ended) {
+    console.error(
+      `::error::the required check is not on #${pr} and will not arrive: its validation run finished ` +
+        `(conclusion: ${wait.ended.conclusion || "none"}) without registering it. ` +
+        `https://github.com/${repo}/actions/runs/${wait.ended.id} ` +
+        "Read that run; once the check has run, merge by hand and re-run this job.",
+    );
+    process.exit(1);
+  }
   if (!wait.found) {
     console.error(
       `::error::the required check never registered on #${pr} in an hour. ` +
