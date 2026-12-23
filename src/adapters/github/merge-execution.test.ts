@@ -93,11 +93,8 @@ const CHILD_VIEW = {
 
 /** The provenance status on either head the child's merge is asked about. */
 const CHILD_STATUSES = ["abc123", "def456"].map((sha) => ({
-  match: [`commits/${sha}/status`],
-  stdout: JSON.stringify({
-    sha,
-    statuses: [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }],
-  }),
+  match: [`commits/${sha}/statuses`],
+  stdout: JSON.stringify([{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }]),
 }));
 
 /** The check run a head carries once it passed, as the endpoint reports it. */
@@ -290,13 +287,8 @@ describe("executeMerge", () => {
     author: { is_bot: true, login: "app/github-actions" },
     body: "<!-- atomaton:auto-merge=release -->\n",
   };
-  const STATUS_OK = {
-    match: ["commits/abc123/status"],
-    stdout: JSON.stringify({
-      sha: "abc123",
-      statuses: [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }],
-    }),
-  };
+  const VOUCHED = { context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } };
+  const STATUS_OK = { match: ["commits/abc123/statuses"], stdout: JSON.stringify([VOUCHED]) };
   const RELEASE_FILES = { match: ["pulls/7/files"], stdout: "[\"modified\",\"src/anything.ts\",\"\"]" };
   const withoutFiles = READY_READS.filter((rule) => !rule.match.includes("pulls/7/files"));
 
@@ -431,7 +423,7 @@ describe("executeMerge", () => {
           { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
           RELEASE_FILES,
           ...withoutFiles,
-          { match: ["commits/abc123/status"], code: 1, stdout: "" },
+          { match: ["commits/abc123/statuses"], code: 1, stdout: "" },
           { match: ["pr", "merge"], stdout: "" },
         ],
         { actor: "machinery" },
@@ -442,6 +434,53 @@ describe("executeMerge", () => {
     } finally {
       cleanUp();
     }
+  });
+
+  /** A release merge against `statuses` as `gh api --paginate` wrote them. */
+  const mergeWithStatuses = (rule: { match: string[]; stdout: string }) => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
+          RELEASE_FILES,
+          ...withoutFiles,
+          rule,
+          { match: ["pr", "merge"], stdout: "" },
+          { match: ["git/refs/heads/"], stdout: "" },
+        ],
+        { actor: "machinery" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      return { ...answer, merged: merged(calls()) };
+    } finally {
+      cleanUp();
+    }
+  };
+
+  test("the machinery reads every page of the statuses", () => {
+    const stdout = `${JSON.stringify([{ ...VOUCHED, context: "other" }])}${JSON.stringify([VOUCHED])}`;
+    expect(mergeWithStatuses({ ...STATUS_OK, stdout }).merged).toBe(true);
+  });
+
+  test("a status with no creator is refused as unread, not as somebody else's", () => {
+    for (const creator of [null, undefined]) {
+      const answer = mergeWithStatuses({ ...STATUS_OK, stdout: JSON.stringify([{ ...VOUCHED, creator }]) });
+      expect(answer.detail).toContain("who wrote");
+      expect(answer.merged).toBe(false);
+    }
+  });
+
+  test("statuses that are not a list are unread", () => {
+    const answer = mergeWithStatuses({ ...STATUS_OK, stdout: JSON.stringify({ statuses: [VOUCHED] }) });
+    expect(answer.detail).toContain("statuses could not be read");
+    expect(answer.merged).toBe(false);
+  });
+
+  test("a status only an older head carries does not vouch for this one", () => {
+    const answer = mergeWithStatuses({ match: ["commits/abc123/statuses"], stdout: "[]" });
+    expect(answer.detail).toContain("no successful");
+    expect(answer.merged).toBe(false);
   });
 
   /**

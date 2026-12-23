@@ -6,26 +6,88 @@
  * `now` is passed in, as in `within`, so the same input renders the same output.
  */
 
-/** What one job (or step) of one run asked GitHub for. Written by the job, read by the metrics report. */
+/** What one job of one run asked GitHub for. Written by the job, read by the metrics report. */
 export interface GhCallRecord {
-  runId: string;
-  attempt: string;
-  workflow: string;
-  job: string;
-  /** ISO time. */
+  runId: string; // GITHUB_RUN_ID
+  attempt: string; // GITHUB_RUN_ATTEMPT
+  workflow: string; // GITHUB_WORKFLOW
+  job: string; // GITHUB_JOB
+  /** ISO time of the record, passed in because `domain/` does not read a clock. */
   at: string;
-  /** endpointKey -> count. */
+  /** `endpointKey` -> number of calls. */
   counts: Record<string, number>;
-  /** `[rate-limit]` core.used before and after. */
+  /** `core.used` at the start and end of the job, to check the counts against. */
   coreUsed?: { start?: number; end?: number };
+}
+
+/**
+ * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` at exit and
+ * `log-rate-limit.ts` writes `coreUsed`; either may be absent.
+ */
+export interface GhCallLine {
+  counts?: Record<string, number>;
+  coreUsed?: { start?: number; end?: number };
+}
+
+/** The env name of the file every process in a job appends its `GhCallLine` to. */
+export const GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+
+/** One JSONL line. */
+export function ghCallLine(line: GhCallLine): string {
+  return JSON.stringify(line);
+}
+
+/**
+ * Sum a job's JSONL lines into one record. A line that is not JSON is skipped: an
+ * MCP process killed mid-write must not lose the rest of the job's counts. When
+ * several lines carry the same `coreUsed` side, the last one wins.
+ */
+export function buildGhCallRecord(
+  lines: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+  at: string,
+): GhCallRecord {
+  const counts: Record<string, number> = {};
+  const coreUsed: { start?: number; end?: number } = {};
+  for (const text of lines) {
+    if (text.trim() === "") continue;
+    let line: GhCallLine;
+    try {
+      line = JSON.parse(text) as GhCallLine;
+    } catch {
+      continue;
+    }
+    for (const [key, n] of Object.entries(line.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
+    if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
+    if (line.coreUsed?.end !== undefined) coreUsed.end = line.coreUsed.end;
+  }
+  return {
+    runId: env.GITHUB_RUN_ID ?? "",
+    attempt: env.GITHUB_RUN_ATTEMPT ?? "",
+    workflow: env.GITHUB_WORKFLOW ?? "",
+    job: env.GITHUB_JOB ?? "",
+    at,
+    counts,
+    ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
+  };
+}
+
+/** Total calls in a record. */
+export function ghCallTotal(record: GhCallRecord): number {
+  return Object.values(record.counts).reduce((a, b) => a + b, 0);
+}
+
+/** The job's line for the log: `[gh-calls] workflow=… job=… total=…`. */
+export function ghCallRecordLine(record: GhCallRecord): string {
+  return `[gh-calls] workflow=${record.workflow} job=${record.job} total=${ghCallTotal(record)}`;
 }
 
 const HOUR_MS = 3_600_000;
 
 /**
- * How many hours back the report looks. The reader of the records downloads nothing
- * older, so this is the one place the window is set. Each download is a call against
- * the quota being measured, which is why it is not a day.
+ * How many hours back the report looks. The collection's first pass over the artifacts
+ * downloads nothing older, so this is the one place the window is set. Each download is a
+ * call against the quota being measured, which is why it is not a day.
  */
 export const GH_CALLS_HOURS_SHOWN = 6;
 

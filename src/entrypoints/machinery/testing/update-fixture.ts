@@ -203,11 +203,8 @@ export function rules(
     },
     // The provenance status the update job writes on its head (`domain/delivery/auto-merge.ts`).
     {
-      match: ["commits/abc123/status"],
-      stdout: JSON.stringify({
-        sha: "abc123",
-        statuses: [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }],
-      }),
+      match: ["commits/abc123/statuses"],
+      stdout: JSON.stringify([{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }]),
     },
     { match: ["pr", "view", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
     // The head's own verdict: a pull request the machinery merges has passed

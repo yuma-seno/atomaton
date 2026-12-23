@@ -38,7 +38,7 @@
  * (`domain/work/handoff.ts`), and it is about the tree rather than about the merge.
  */
 
-import { gh, ghAs, ghRead } from "./gh.ts";
+import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
 import type { UpdateToken } from "./update-token.ts";
 import type { PullRequestRefs } from "./merge-signals.ts";
 import { mergeInputOn } from "./merge-standing.ts";
@@ -237,30 +237,29 @@ export function machineryMayMerge(
 }
 
 /**
- * The commit statuses on `sha`, or undefined when they could not be read.
+ * The commit statuses on `sha`, newest first, or undefined when they could not be read.
  *
- * Read from the combined-status endpoint, which names the commit it answers for, so a
- * status that belongs to an older head can never be taken for the current one.
+ * The list endpoint (`/statuses`), not the combined one (`/status`): the combined answer
+ * does not say who wrote a status, and that is what the eligibility asks. `sha` must be the
+ * head itself, since the list does not name the commit it answers for.
  */
 function readProvenance(repo: string, sha: string): AutoMergeFacts["statuses"] {
-  const read = ghRead("api", `repos/${repo}/commits/${sha}/status`);
+  const read = ghRead("api", `repos/${repo}/commits/${sha}/statuses?per_page=100`, "--paginate");
   if (read.code) {
     log(`WARN could not read the statuses on ${sha}: ${read.stderr || read.stdout}`);
     return undefined;
   }
   try {
-    const body = JSON.parse(read.stdout) as {
-      sha?: string;
-      statuses?: { context?: string; state?: string; creator?: { login?: string } }[];
-    };
-    return {
-      sha: body.sha ?? "",
-      list: (body.statuses ?? []).map((s) => ({
-        context: s.context ?? "",
-        state: s.state ?? "",
-        creator: s.creator?.login ?? "",
-      })),
-    };
+    const pages = splitConcatenatedJson(read.stdout);
+    if (pages.length === 0 || !pages.every(Array.isArray)) {
+      log(`WARN the statuses on ${sha} were not a list`);
+      return undefined;
+    }
+    return (pages.flat() as { context?: string; state?: string; creator?: { login?: string } | null }[]).map((s) => ({
+      context: s.context ?? "",
+      state: s.state ?? "",
+      creator: s.creator?.login,
+    }));
   } catch {
     log("WARN the statuses were not JSON");
     return undefined;

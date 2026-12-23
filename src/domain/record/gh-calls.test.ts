@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hourLabel, lastHour, type GhCallRecord, renderGhCalls, usageByHour, usageByRun } from "./gh-calls.ts";
+import { buildGhCallRecord, ghCallLine, ghCallRecordLine, hourLabel, lastHour, type GhCallRecord, renderGhCalls, usageByHour, usageByRun } from "./gh-calls.ts";
 
 const rec = (o: Partial<GhCallRecord>): GhCallRecord => ({
   runId: "1", attempt: "1", workflow: "wf", job: "j", at: "2026-01-01T10:10:00Z", counts: {}, ...o,
@@ -46,5 +46,31 @@ describe("gh calls", () => {
   });
   test("empty input renders an explanation", () => {
     expect(renderGhCalls([], now).join("\n")).toContain("No `gh` call records yet");
+  });
+});
+
+describe("buildGhCallRecord", () => {
+  const env = { GITHUB_RUN_ID: "9", GITHUB_RUN_ATTEMPT: "2", GITHUB_WORKFLOW: "Runner", GITHUB_JOB: "agent" };
+  test("sums the counts of every process and names the job", () => {
+    const lines = [
+      ghCallLine({ counts: { "api rate_limit": 1, "pr view": 2 } }),
+      ghCallLine({ counts: { "pr view": 3 } }),
+    ];
+    const record = buildGhCallRecord(lines, env, "2026-01-01T00:00:00.000Z");
+    expect(record).toEqual({
+      runId: "9", attempt: "2", workflow: "Runner", job: "agent", at: "2026-01-01T00:00:00.000Z",
+      counts: { "api rate_limit": 1, "pr view": 5 },
+    });
+    expect(ghCallRecordLine(record)).toBe("[gh-calls] workflow=Runner job=agent total=6");
+  });
+  test("coreUsed takes start and end from separate lines", () => {
+    const lines = [ghCallLine({ coreUsed: { start: 10 } }), ghCallLine({ counts: { "pr view": 1 } }), ghCallLine({ coreUsed: { end: 25 } })];
+    expect(buildGhCallRecord(lines, env, "t").coreUsed).toEqual({ start: 10, end: 25 });
+  });
+  test("a torn or blank line is skipped, and no lines make an empty record", () => {
+    expect(buildGhCallRecord(["", "{\"counts\":{\"a\":", ghCallLine({ counts: { a: 1 } })], env, "t").counts).toEqual({ a: 1 });
+    const empty = buildGhCallRecord([], env, "t");
+    expect(empty.counts).toEqual({});
+    expect(empty.coreUsed).toBeUndefined();
   });
 });
