@@ -81643,23 +81643,27 @@
     {
       "path": "sessions/issue-1886/atomaton.json",
       "agent": "atomaton",
-      "messages": 55,
-      "calls": 25,
+      "messages": 80,
+      "calls": 36,
       "failed": 1,
       "refused": 0,
       "skills": [
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "get_issue": 1,
-        "read": 7,
-        "grep": 10,
+        "read": 10,
+        "grep": 13,
         "get_issue_comments": 2,
         "bash": 2,
         "delegate_large": 1,
         "search_issues": 1,
-        "load_skill": 1
+        "load_skill": 1,
+        "list_issues": 1,
+        "create_sub_issue": 2,
+        "create_root_issue": 1,
+        "launch_sub_agent": 1
       },
       "acts": {
         "search": 1,
@@ -81691,6 +81695,30 @@
             },
             "shell": {
               "bash": 2
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T15:29:32Z",
+          "ended": "2026-12-23T15:30:40Z",
+          "seconds": 68,
+          "ended_because": "completed",
+          "messages": 80,
+          "compactions": 0,
+          "iterations": 8,
+          "server_calls": {
+            "atomaton": {
+              "launch_sub_agent": 1
+            },
+            "files": {
+              "grep": 3,
+              "read": 3
+            },
+            "github": {
+              "create_root_issue": 1,
+              "create_sub_issue": 2,
+              "list_issues": 1
             }
           },
           "loop_recoveries": 0
@@ -110278,6 +110306,47 @@
             },
             "shell": {
               "bash": 5
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2202/reviewer.json",
+      "agent": "reviewer",
+      "messages": 22,
+      "calls": 8,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "read": 3,
+        "grep": 2,
+        "load_skill": 2,
+        "check_merge_readiness": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T15:30:11Z",
+          "ended": "2026-12-23T15:30:32Z",
+          "seconds": 21,
+          "ended_because": "completed",
+          "messages": 22,
+          "compactions": 0,
+          "iterations": 6,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 2,
+              "read": 3
+            },
+            "github": {
+              "check_merge_readiness": 1
             }
           },
           "loop_recoveries": 0
