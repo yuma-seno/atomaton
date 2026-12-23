@@ -62,6 +62,7 @@ type Job = {
   "timeout-minutes"?: number | string;
   "continue-on-error"?: boolean;
   permissions?: Record<string, string>;
+  concurrency?: { group?: string; "cancel-in-progress"?: boolean };
   env?: Record<string, string>;
   outputs?: Record<string, string>;
   strategy?: { "fail-fast"?: boolean; "max-parallel"?: number; [key: string]: unknown };
@@ -237,13 +238,17 @@ describe("generated workflows", () => {
     expect(watch.on?.workflow_run?.types).toEqual(["completed"]);
     expect(watch.on?.schedule, "the scheduled sweep is gone; heal-on-read covers what it did").toBeUndefined();
     expect(Object.keys(watch.jobs ?? {}), "one job, no sweep half").toEqual(["watch"]);
-    expect(watch.concurrency?.group, "two watches of one node serialize").toContain(
+    // On the job: a run whose job is skipped (a green first attempt) must not take a
+    // node's pending slot from a watch that runs.
+    expect(watch.concurrency, "the group is the job's, not the workflow's").toBeUndefined();
+    const group = watch.jobs?.watch?.concurrency;
+    expect(group?.group, "two watches of one node serialize").toContain(
       "github.event.workflow_run.display_title",
     );
-    expect(watch.concurrency?.group, "and the event keeps a run-less trigger off a node's group").toContain(
+    expect(group?.group, "and the event keeps a run-less trigger off a node's group").toContain(
       "github.event_name",
     );
-    expect(watch.concurrency?.["cancel-in-progress"]).toBe(false);
+    expect(group?.["cancel-in-progress"]).toBe(false);
 
     expect(load("atomaton-entry.yml")["run-name"], "an entry run is named after its node").toBe(
       "#${{ github.event.issue.number }}",
