@@ -1064,7 +1064,8 @@ export interface AskStateRead {
    *
    * Shaped like every other read, so a comment the guard is removing cannot be the
    * answer's basis: it is on its way out, and a claim or an ask read off it would be
-   * read off a comment that no longer exists.
+   * read off a comment that no longer exists. Under a dead lock the guard removes nothing,
+   * so nothing is dropped here either (`healedThread`).
    */
   comments: AskComment[];
 }
@@ -1101,14 +1102,14 @@ export function readAskState(
 ): AskStateRead {
   const comments = listComments(repo, number);
   const probe = probeId === undefined ? undefined : String(probeId);
-  const entries: AskComment[] = comments.map((comment) => ({
+  const entries = comments.map((comment) => ({
     id: comment.id,
     createdAt: comment.created_at ?? "",
     ...shapeComment(comment),
   }));
   return {
     probeVisible: probe === undefined ? undefined : comments.some((comment) => String(comment.id) === probe),
-    comments: shapedThread(entries, readers).comments,
+    comments: healedThread(repo, number, entries, shapedThread(entries, readers)).comments,
   };
 }
 
@@ -1184,12 +1185,7 @@ export function readThreadRequest(repo: string, number: string | number): Thread
 /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
 function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
   const { body, entries, shaped } = readThread(repo, number);
-  const hold = holdHealed(repo, number, shaped);
-  // A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
-  // written under it, so the request is read from the thread with nothing dropped: shaped
-  // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
-  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
-  const comments = released ? entries : shaped.comments;
+  const { hold, released, comments } = healedThread(repo, number, entries, shaped);
   const newest = latestRequest(body, comments, forAgent, released);
   const heldFrom = heldHandOffAuthor(comments, newest);
   return { newest, hold, ...(heldFrom === undefined ? {} : { heldFrom }) };
@@ -1256,6 +1252,25 @@ export function latestRequestOn(
     hold: read.hold,
     ...(heldFrom === undefined ? {} : { heldFrom }),
   };
+}
+
+/**
+ * The thread as a request is read from it, once the lock it shows has been judged.
+ *
+ * A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
+ * written under it, so the comments come back with nothing dropped: shaped as the lock
+ * stood, the command was gone, a verdict dispatched nobody for it (#1537) and the patrol
+ * restarted the request before it (#2141).
+ */
+function healedThread<T extends DatedEntry>(
+  repo: string,
+  number: string | number,
+  entries: T[],
+  shaped: ShapedThread<T>,
+): { hold: ThreadHold; released: boolean; comments: T[] } {
+  const hold = holdHealed(repo, number, shaped);
+  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
+  return { hold, released, comments: released ? entries : shaped.comments };
 }
 
 /**
