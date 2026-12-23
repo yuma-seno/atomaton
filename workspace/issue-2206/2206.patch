@@ -1,0 +1,145 @@
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 0cc81918..eb7f0356 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -385,12 +385,12 @@ function posted(calls: readonly (readonly string[])[]): string[] {
+ 
+ describe("escalationBody without a refusal text", () => {
+   test("says GitHub gave no reason and points at the dispatch workflow", () => {
+-    const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" });
++    const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900 });
+     expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
+   });
+ 
+   test("for a validation says no CI run started for the head commit", () => {
+-    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice" });
++    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice", ask: 900 });
+     expect(body).toContain("no CI run started for the head commit");
+   });
+ });
+@@ -411,7 +411,7 @@ describe("the patrol's record is not a turn event", () => {
+   const bodies = [
+     ["redispatched", redispatchRecordBody("reviewer", 1)],
+     ["validation redispatched", validationRecordBody(1)],
+-    ["escalated", escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" })],
++    ["escalated", escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900 })],
+     // What `dispatchPrValidation` leaves on a pull request when GitHub refuses CI.
+     [
+       "validation refusal",
+@@ -424,7 +424,7 @@ describe("the patrol's record is not a turn event", () => {
+     // sentence, and the same rule about what a record may contain.
+     [
+       "escalated after an unrecorded attempt",
+-      escalationBody({ agent: "reviewer", type: "issue", attempts: 1, notify: "alice", recordFailed: true }),
++      escalationBody({ agent: "reviewer", type: "issue", attempts: 1, notify: "alice", ask: 900, recordFailed: true }),
+     ],
+   ] as const;
+ 
+@@ -2071,6 +2071,45 @@ describe("a person's request whose run died before taking it", () => {
+     expect(dispatches(r.ghCalls)[0]).toContain("engineer");
+   });
+ 
++  // #2206: an earlier request was taken up and ended waiting for CI, so the command after it
++  // is the one the pass restarts and, past the stall limit, names.
++  const afterWaitingEngineer = (commandHours: number) => [
++    markerVisible(),
++    marker(880, "engineer", 13),
++    { ...marker(881, "engineer", 12.9), body: "<!-- atomaton:took=880 run=42 -->" },
++    ending(882, "waiting", 880, 12.8),
++    comment(900, "/reviewer", commandHours),
++  ];
++  const afterCommand = (commandHours: number) => {
++    const claimRunOver = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
++    const reviewerFailed = {
++      match: ["run", "list"],
++      stdout: JSON.stringify([
++        { databaseId: 8, displayTitle: "reviewer on #5", status: "completed", conclusion: "failure", createdAt: hoursAgo(commandHours - 0.1), url: "https://example.test/runs/8" },
++      ]),
++    };
++    return run(PASS, rules(afterWaitingEngineer(commandHours), [claimRunOver, reviewerFailed]));
++  };
++
++  test("a command within the stall limit, after a request that ended waiting, is re-dispatched", () => {
++    const r = afterCommand(3);
++    expect(dispatches(r.ghCalls)).toHaveLength(1);
++    expect(dispatches(r.ghCalls)[0]).toContain("reviewer");
++    expect(markersPosted(r.ghCalls).join("\n")).toContain("atomaton:dispatches=900");
++    expect(escalationOf(r)).toBeUndefined();
++  });
++
++  test("a command past the stall limit, after a request that ended waiting, is the one the notice names", () => {
++    const r = afterCommand(PATROL_STALL_MS / 3_600_000 + 1);
++    expect(dispatches(r.ghCalls)).toEqual([]);
++    const notice = escalationOf(r);
++    expect(notice).toContain("`reviewer` has been needed");
++    expect(notice).toContain("[this comment](#issuecomment-900)");
++    expect(notice).toContain("logs of the patrol's runs");
++    expect(notice).not.toContain("GitHub gave no reason");
++    expect(notice).not.toContain("engineer");
++  });
++
+   test("after three re-dispatches a person is mentioned", () => {
+     const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
+     const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index ad0f6973..08a53c38 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -317,6 +317,9 @@ function stripClosedNode(node: OpenNode, repo: string): void {
+  */
+ const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
+ const NO_CI_STARTED = "GitHub gave no reason, and no CI run started for the head commit.";
++// A stall is judged on age alone, and a refusal that can pass leaves no record on the thread,
++// so the notice can neither say GitHub refused nor that it gave no reason.
++const STALL_REFUSALS_IN_LOG = "If GitHub refused to start it, the reason is in the logs of the patrol's runs.";
+ 
+ export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
+   return withLLMContext(
+@@ -377,6 +380,7 @@ function triedSentence(
+   args: {
+     agent: string;
+     attempts: number;
++    ask: number;
+     recordFailed?: boolean;
+     strandedHold?: boolean;
+     reason?: ImmediateReason;
+@@ -388,10 +392,11 @@ function triedSentence(
+     return "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it.";
+   }
+   switch (args.reason) {
++    // `ask` is a request or a base-sync hold, so the sentence calls it neither.
+     case "stalled":
+       return (
+-        `Atomaton: \`${args.agent}\` was asked for on this ${what} more than 6 hours ago, and GitHub kept ` +
+-        "refusing to start it for reasons that pass (a rate limit or a server error)."
++        `Atomaton: \`${args.agent}\` has been needed on this ${what} for more than 6 hours, since ` +
++        `[this comment](#issuecomment-${args.ask}), and no run has finished the work.`
+       );
+     case "refused":
+       return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
+@@ -427,6 +432,8 @@ export function escalationBody(args: {
+   type: "issue" | "pr";
+   attempts: number;
+   notify: string;
++  /** The comment the chain stands on. A stall notice links it, and its age is what stalled. */
++  ask: number;
+   /**
+    * The attempt's record could not be posted, so `attempts` is what this pass could see
+    * rather than a count the thread holds (#1185).
+@@ -471,7 +478,7 @@ export function escalationBody(args: {
+       ...(args.lastRefusal === undefined
+         ? args.recordFailed === true
+           ? []
+-          : ["", args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
++          : ["", args.reason === "stalled" ? STALL_REFUSALS_IN_LOG : args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
+         : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
+       ...entryFailureLines(args.entryFailure),
+       "",
+@@ -558,6 +565,7 @@ function escalate(args: {
+       type,
+       attempts,
+       notify: resolveNotify(repo, number),
++      ask,
+       recordFailed: args.recordFailed === true,
+       lastRefusal: args.lastRefusal,
+       entryFailure: args.entryFailure,
