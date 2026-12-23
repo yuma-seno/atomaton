@@ -133,7 +133,7 @@ export async function mergePr(): Promise<string> {
           parent_issue: handoff.parentIssue,
           parent_outcome: "busy",
           ...stackedMerge,
-          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
+          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, it is waiting for an environment issue, or one of those could not be read. Its thread says which.`,
         });
       }
       // The preferred handoff (re-invoking the origin agent) failed to

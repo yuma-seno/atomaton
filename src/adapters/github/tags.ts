@@ -413,6 +413,11 @@ export const AWAITS_TAG = numericTag("awaits");
  * resuming the waiter twice.
  */
 export const RESUMED_BY_TAG = numericTag("resumed-by");
+/**
+ * On the handover written when an awaited environment issue closed unfixed. Until a run
+ * claims the node after it, the machinery starts nothing on the node by itself.
+ */
+export const UNFIXED_TAG = numericTag("unfixed");
 /** Who to `@mention` on completion/escalation. */
 export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 /** Which agent originally created a PR (for post-merge/rejection re-invocation). */

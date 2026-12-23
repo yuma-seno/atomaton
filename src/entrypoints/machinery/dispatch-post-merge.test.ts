@@ -153,6 +153,18 @@ describe("dispatch-post-merge.ts", () => {
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
 
+  test("an issue waiting for an environment issue is not re-invoked, and is not aggregated", () => {
+    const awaiting = "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->";
+    const r = run(BODY, [
+      { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 3, body: awaiting, user: { type: "Bot" } }]) },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+  });
+
   test("with work under the issue running, says so on the thread and keeps the aggregate job down", () => {
     const r = run(BODY, [
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },

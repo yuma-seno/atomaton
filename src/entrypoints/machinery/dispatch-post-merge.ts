@@ -107,7 +107,7 @@ function main(): void {
       if (outcome === "refused-busy") {
         // `reinvoked` stands the aggregate job down, and it has to here too: nothing
         // judged this issue, so it is not to be reported upward as finished.
-        say(`Work under #${handoff.parentIssue} is running, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
+        say(`#${handoff.parentIssue} is busy or waiting, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
         writeStepOutput({ reinvoked: true });
       } else if (outcome === "dispatched") {
         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);

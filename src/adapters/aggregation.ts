@@ -37,6 +37,7 @@
  */
 import { gh } from "./github/gh.ts";
 import { countOpenSiblings } from "./github/sibling-check.ts";
+import { heldFromAutoWake } from "./github/awaited-issues.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
 import { resolveNotify } from "./github/notify.ts";
 import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
@@ -200,7 +201,13 @@ export type DispatchGateResult =
    * gate posts the reason on the parent's thread, which is why this kind carries no
    * `why`: `withNotice`'s shape already says what a person can do about it.
    */
-  | { kind: "parent-stopped" };
+  | { kind: "parent-stopped" }
+  /**
+   * The parent waits for an environment issue, or one closed unfixed and a person holds
+   * it, so no atomaton was started and no marker written. Whatever ends the wait has its
+   * own route: the close resumes the parent, or a person was already told.
+   */
+  | { kind: "parent-held" };
 
 /** True when the atomaton was not started and something is left undone. */
 export function needsAttention(result: DispatchGateResult): boolean {
@@ -272,6 +279,11 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
         `All sub-tasks of ${which} complete, but a person stopped ${which} and nothing has taken the turn ` +
         `since, so no agent was started. Nothing will start it on its own: comment \`!resume\` on ${which} ` +
         `to run the aggregation. The reason is on the thread.`
+      );
+    case "parent-held":
+      return (
+        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, or one it ` +
+        `waited for closed unfixed, so no agent was started.`
       );
   }
 }
@@ -428,6 +440,14 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // unclaimed and a close after the person resumes aggregates it.
   if (standing.standingStop !== undefined) {
     return stoppedParentNotice(opts, standing.standingStop.id);
+  }
+
+  try {
+    if (heldFromAutoWake(opts.repo, opts.parent)) return { kind: "parent-held" };
+  } catch (error) {
+    const why = `could not read what #${opts.parent} waits for: ${(error as Error).message}`;
+    console.error(why);
+    return withNotice(opts, { kind: "undetermined", why });
   }
 
   // The exit code matters here too, and used to be discarded.

@@ -62,6 +62,34 @@ describe("resume-waiting-issue.ts", () => {
     });
   }
 
+  const comments = (...list: unknown[]) => waiter(list);
+  const OPEN_OTHER: FakeGhRule = { match: ["api", "issues/41"], stdout: JSON.stringify({ state: "open" }) };
+
+  test("not planned hands the waiter over even while it waits for other work", () => {
+    const both = { id: 6, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=41 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), OPEN_OTHER, ...comments(PARKED, both)]);
+    expect(r.status).toBe(0);
+    expect(r.calls).toContain("atomaton:unfixed=40");
+    expect(r.calls).toContain("atomaton/waiting-for-person");
+    expect(r.dispatched).toBe(false);
+  });
+
+  const UNFIXED = { id: 6, body: "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=41 -->", user: { type: "Bot" } };
+
+  test("completed does not resume a waiter held because another issue closed unfixed", () => {
+    const r = run([issue(WAITING, "completed"), ...comments(PARKED, UNFIXED)]);
+    expect(r.status).toBe(0);
+    expect(r.posts).toHaveLength(0);
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("a run that took the node since the handover releases the hold", () => {
+    const took = { id: 8, body: "<!-- atomaton:took=8 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "completed"), ...comments(UNFIXED, took)]);
+    expect(r.status).toBe(0);
+    expect(r.dispatched).toBe(true);
+  });
+
   test("not planned leaves a waiter that is no longer parked alone", () => {
     const r = run([issue(WAITING, "not_planned"), ...waiter()]);
     expect(r.status).toBe(0);

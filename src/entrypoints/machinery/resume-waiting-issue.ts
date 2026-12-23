@@ -12,10 +12,12 @@
  * a second close would otherwise resume it twice).
  *
  * Closed any other way, the environment was NOT fixed, and resuming would send the waiter
- * into the same wall: a waiter still parked is handed to a person.
+ * into the same wall: a waiter still parked on it is handed to a person, whatever else it
+ * waits for, and `UNFIXED_TAG` keeps the machinery from waking it afterwards.
  *
- * A waiter that still waits on another environment issue, or on a child, is left alone:
- * that one's close wakes it, and waking it now would run a parent beside its child.
+ * On `completed`, a waiter that still waits on another environment issue, or on a child, is
+ * left alone: that one's close wakes it, and waking it now would run a parent beside its
+ * child.
  *
  * Not gated on who closed it: an environment issue is closed by an agent's merged pull
  * request about as often as by a person.
@@ -24,15 +26,15 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
-import { awaitedOpenOn } from "../../adapters/github/awaited-issues.ts";
+import { heldFromAutoWake, recordsWaitOn } from "../../adapters/github/awaited-issues.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
-import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
+import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { listComments, openClaimOn, parkedOn, readAskState } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
-import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -62,15 +64,11 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
     console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
     return true;
   }
-  const others = awaitedOpenOn(repo, waiting).filter((n) => n !== closed);
-  if (others.length > 0 || countOpenSiblings({ repo, parent: waiting }) > 0) {
-    console.log(`#${waiting} still waits on other work, whose close wakes it. Left alone.`);
-    return true;
-  }
-
+  // Before the other work is looked at: a child or another environment issue finishing
+  // later would otherwise wake the waiter into the same wall, and nobody would be told.
   if (reason !== "completed") {
-    if (!parkedOn(repo, waiting)) {
-      console.log(`#${waiting} is no longer parked, so its turn is already somebody's. Nothing to do.`);
+    if (!recordsWaitOn(repo, waiting, closed) || !parkedOn(repo, waiting)) {
+      console.log(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
       return true;
     }
     const notify = resolveNotify(repo, waiting);
@@ -78,9 +76,17 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
       `${notify === "" ? "" : `@${notify} `}Atomaton: #${closed}, which this issue was waiting for, was closed ` +
       `as ${reason}, not completed. Nothing will resume this issue: it is yours to decide what happens next.`;
     const answers = openClaimOn(repo, waiting)?.ask ?? 0;
-    if (!commentOn(repo, waiting, turnCommentBody({ ended: "done", audience: "person", answers, body: text }))) return false;
+    // Not through `turnCommentBody`, which strips every tag from the body it is given.
+    const header = turnHeader({ ended: "done", audience: "person", answers });
+    if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return false;
     applyTurnLabels("with-person", repo, String(waiting));
     console.log(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
+    return true;
+  }
+
+  // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
+  if (heldFromAutoWake(repo, waiting) || countOpenSiblings({ repo, parent: waiting }) > 0) {
+    console.log(`#${waiting} is held by other work or by a person. Left alone.`);
     return true;
   }
 

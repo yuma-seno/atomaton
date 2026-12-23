@@ -400,6 +400,22 @@ describe("aggregation.ts dispatch gate", () => {
     expect(ghCalls.some((c) => c.includes("comment") && c.some((a) => a.includes("was not started")))).toBe(false);
   });
 
+  for (const [held, tags] of [
+    ["waiting for an open environment issue", "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->"],
+    ["held after one closed unfixed", "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=40 -->"],
+  ] as const) {
+    test(`a parent ${held} is not woken, and nothing is claimed`, () => {
+      const thread: FakeGhRule = {
+        match: ["api", "issues/5/comments", "--paginate"],
+        stdout: JSON.stringify([{ id: 3, body: tags, user: { type: "Bot" } }]),
+      };
+      const { kind, ghCalls } = runGate([...NO_SIBLINGS, thread, DISPATCH_WORKS, PARENT_IS_OPEN]);
+      expect(kind).toBe("parent-held");
+      expect(wroteMarker(ghCalls)).toBe(false);
+      expect(dispatched(ghCalls)).toBe(false);
+    });
+  }
+
   test("siblings still open is `waiting`, and nothing is claimed", () => {
     const { kind, ghCalls } = runGate([
       ...subIssues(11),

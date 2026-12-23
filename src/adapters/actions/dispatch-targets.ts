@@ -77,6 +77,7 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
 import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
 import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import { heldFromAutoWake } from "../github/awaited-issues.ts";
 
 // Every workflow name this module starts is a constant in
 // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
@@ -376,6 +377,14 @@ export function dispatchPostMergeAgent(
   agent: string,
   notify?: string,
 ): DispatchOutcome {
+  // A merge is not a person asking for this issue, so a wait holds it as running work
+  // would. An unread wait is held too: starting is the answer that cannot be taken back.
+  try {
+    if (heldFromAutoWake(repo, subIssueNum)) return "refused-busy";
+  } catch (error) {
+    console.error(`could not read what #${subIssueNum} waits for, so ${agent} was not started: ${(error as Error).message}`);
+    return "refused-busy";
+  }
   return dispatchDirective(repo, subIssueNum, agent, {
     context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
     // The tag the merged pull request carries, when it carried one: that is the person
