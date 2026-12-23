@@ -237,3 +237,20 @@ function absolutePath(script: unknown, base: string): unknown {
 export function reservedServerNames(tools: ToolsSection | undefined): string[] {
   return Object.keys(tools?.servers ?? {}).filter((name) => name === "hooks");
 }
+
+/**
+ * Names in `tools.servers` whose tools would land in the core's `builtin__` namespace.
+ *
+ * The core registers a tool as `<server>__<tool>` and refuses that prefix only when a
+ * run that lists the server starts; `atoma validate` does not see it. `unprefixed: true`
+ * registers the bare tool name, so the server's name is then free.
+ *
+ * Kept apart from `reservedServerNames` because that one also runs before every agent
+ * run: refusing there would stop agents that never list the server, including the one
+ * asked to rename it.
+ */
+export function builtinNamespaceServerNames(tools: ToolsSection | undefined): string[] {
+  return Object.entries(tools?.servers ?? {})
+    .filter(([name, server]) => (name === "builtin" || name.startsWith("builtin__")) && server?.unprefixed !== true)
+    .map(([name]) => name);
+}
