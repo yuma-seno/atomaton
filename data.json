@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:05:25.556Z",
-  "runNumber": "3687",
+  "generatedAt": "2026-12-23T09:06:49.343Z",
+  "runNumber": "3713",
   "truncated": [],
   "issues": [
     {
@@ -219,12 +219,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:04:01Z",
+          "updatedAt": "2026-12-23T09:06:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2080
           ]
@@ -1391,13 +1392,13 @@
           "title": "run が最後まで終わらなかったら、作業ツリーを退避用の枝に残し、次の run で展開する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2070",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:38:49Z",
+          "updatedAt": "2026-12-23T09:06:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3787,6 +3788,73 @@
       ]
     },
     {
+      "number": 2163,
+      "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2163",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:06:46Z",
+      "prs": [
+        {
+          "number": 2175,
+          "title": "巡回がすべての開いたノードにいずれ届くようにする (#2163)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2175",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T09:06:41Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2163
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2172,
+      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:06:43Z",
+      "prs": []
+    },
+    {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2079",
@@ -3924,30 +3992,6 @@
       ]
     },
     {
-      "number": 2163,
-      "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2163",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:37:32Z",
-      "prs": []
-    },
-    {
       "number": 1866,
       "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
       "url": "https://github.com/yuma-seno/atomaton/issues/1866",
@@ -4030,9 +4074,9 @@
       "prs": []
     },
     {
-      "number": 2172,
-      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
+      "number": 2174,
+      "title": "shell の bash が時間切れになった後、echo も含めて全コマンドが時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2174",
       "state": "open",
       "subtreeState": "open",
       "labels": [],
@@ -4047,7 +4091,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T09:04:08Z",
+      "updatedAt": "2026-12-23T09:06:15Z",
       "prs": []
     },
     {
