@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:26:15.587Z",
-  "runNumber": "3979",
+  "generatedAt": "2026-12-23T19:26:31.042Z",
+  "runNumber": "3983",
   "truncated": [],
   "issues": [
     {
@@ -31,12 +31,12 @@
           "number": 2047,
           "title": "Leaf A: Remove the shipped release feature (release workflow and `release.bump`)",
           "url": "https://github.com/yuma-seno/atomaton/issues/2047",
-          "state": "needs",
-          "subtreeState": "needs",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
-            "atomaton/launched",
-            "atomaton/waiting-for-person"
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -50,7 +50,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T19:26:09Z",
+          "updatedAt": "2026-12-23T19:26:17Z",
           "prs": [
             {
               "number": 2049,
@@ -4075,58 +4075,8 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T19:26:14Z",
+      "updatedAt": "2026-12-23T19:26:22Z",
       "prs": []
-    },
-    {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:25:58Z",
-      "prs": [
-        {
-          "number": 2162,
-          "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2162",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:21:34Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2080
-          ]
-        }
-      ]
     },
     {
       "number": 2203,
@@ -4727,6 +4677,56 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:26:28Z",
+      "prs": [
+        {
+          "number": 2162,
+          "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2162",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:21:34Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2080
+          ]
+        }
+      ]
     },
     {
       "number": 2198,
