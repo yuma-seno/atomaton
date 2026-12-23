@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:08:18.749Z",
-  "runNumber": "3631",
+  "generatedAt": "2026-12-23T02:08:40.257Z",
+  "runNumber": "3633",
   "issues": [
     {
       "number": 2139,
@@ -155,7 +155,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T02:08:27Z"
+              "updatedAt": "2026-12-23T02:08:37Z"
             }
           ]
         },
@@ -2024,7 +2024,35 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:01:50Z",
+      "updatedAt": "2026-12-23T02:08:26Z",
+      "prs": []
+    },
+    {
+      "number": 2062,
+      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:08:25Z",
+      "prs": []
+    },
+    {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:08:24Z",
       "prs": []
     },
     {
@@ -2108,20 +2136,6 @@
       ]
     },
     {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T16:57:30Z",
-      "prs": []
-    },
-    {
       "number": 2065,
       "title": "patrol: the jobless-runs notice keeps listing runs that have since completed",
       "url": "https://github.com/yuma-seno/atomaton/issues/2065",
@@ -2133,20 +2147,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:47:04Z",
-      "prs": []
-    },
-    {
-      "number": 2062,
-      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:45:18Z",
       "prs": []
     },
     {
