@@ -1,10 +1,55 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:58:39.236Z",
-  "runNumber": "4103",
+  "generatedAt": "2026-12-23T22:59:18.426Z",
+  "runNumber": "4104",
   "truncated": [],
   "issues": [
+    {
+      "number": 2163,
+      "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2163",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:59:17Z",
+      "prs": [
+        {
+          "number": 2175,
+          "title": "巡回がすべての開いたノードにいずれ届くようにする (#2163)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2175",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [],
+          "updatedAt": "2026-12-23T22:59:06Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2163
+          ]
+        }
+      ]
+    },
     {
       "number": 2053,
       "title": "親・兄弟・子の Issue と PR の今の状態を、API を使わず 1 回で見渡す道具",
@@ -2266,53 +2311,6 @@
       ]
     },
     {
-      "number": 2163,
-      "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2163",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:12:56Z",
-      "prs": [
-        {
-          "number": 2175,
-          "title": "巡回がすべての開いたノードにいずれ届くようにする (#2163)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2175",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T22:58:30Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2163
-          ]
-        }
-      ]
-    },
-    {
       "number": 2109,
       "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2109",
@@ -2394,23 +2392,18 @@
           "title": "plan-checks が Bun のキャッシュ復元の遅れで打ち切られないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2132",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:40:05Z",
+          "updatedAt": "2026-12-23T22:59:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "issues": [
             2123
           ]
@@ -3708,51 +3701,6 @@
       "prs": []
     },
     {
-      "number": 2125,
-      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:56:12Z",
-      "prs": [
-        {
-          "number": 2145,
-          "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2145",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T22:51:47Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2125
-          ]
-        }
-      ]
-    },
-    {
       "number": 2210,
       "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2210",
@@ -4065,8 +4013,8 @@
               "number": 1911,
               "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
               "url": "https://github.com/yuma-seno/atomaton/issues/1911",
-              "state": "running",
-              "subtreeState": "running",
+              "state": "done",
+              "subtreeState": "done",
               "labels": [
                 "atomaton/in-progress",
                 "atomaton/sub-issue",
@@ -4084,7 +4032,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-23T22:42:43Z",
+              "updatedAt": "2026-12-23T22:59:10Z",
               "prs": [
                 {
                   "number": 2236,
@@ -4299,10 +4247,10 @@
             }
           ],
           "progress": {
-            "done": 4,
+            "done": 5,
             "total": 5
           },
-          "updatedAt": "2026-12-21T18:13:49Z",
+          "updatedAt": "2026-12-23T22:58:52Z",
           "prs": []
         },
         {
@@ -4904,6 +4852,51 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2125,
+      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:58:49Z",
+      "prs": [
+        {
+          "number": 2145,
+          "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2145",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T22:51:47Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2125
+          ]
+        }
+      ]
     },
     {
       "number": 2239,
@@ -43276,14 +43269,14 @@
       "number": 2240,
       "title": "release: declare 0.45.30",
       "url": "https://github.com/yuma-seno/atomaton/pull/2240",
-      "state": "OPEN",
-      "turnState": "needs",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "SUCCESS",
+      "checks": "PENDING",
       "labels": [
         "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-23T22:58:20Z",
+      "updatedAt": "2026-12-23T22:59:06Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
