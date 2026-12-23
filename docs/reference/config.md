@@ -217,6 +217,8 @@ The five state labels the machinery writes ([commands-and-labels.md](commands-an
 
 Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agent was asked for and started nothing, or a run ended and the next never began. `on` (default; also what an absent key means) lets it look; it dispatches again a few times, then tells a person. `off` reads the threads and starts nothing. It never touches a node a person is holding, a request from outside the repository, or a node whose run is queued or running.
 
+`off` does not stop the patrol's `dashboard` job, which reads every issue again about once an hour to keep the [issue tree dashboard](../concepts/issue-tree.md#the-dashboard) right. It writes only the `atomaton-dashboard` branch.
+
 ## `release`
 
 ### `release.bump`
