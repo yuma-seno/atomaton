@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,751 | 0.8% | 36 | 4,724 | 6 | 7.2 |
-| Last 30 days | 4,215 | 3.1% | 92 | 5,108 | 9 | 10.0 |
-| Last year | 5,040 | 3.9% | 119 | 10,246 | 10 | 11.1 |
-| All time | 5,040 | 3.9% | 119 | 10,246 | 10 | 11.1 |
+| Last 7 days | 1,752 | 0.8% | 36 | 4,724 | 6 | 7.2 |
+| Last 30 days | 4,216 | 3.1% | 92 | 5,108 | 9 | 10.0 |
+| Last year | 5,041 | 3.9% | 119 | 10,246 | 10 | 11.1 |
+| All time | 5,041 | 3.9% | 119 | 10,246 | 10 | 11.1 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 4,842 |
+| `completed` | 4,843 |
 | `failed` | 147 |
 | `stopped` | 37 |
 | `context_limit` | 14 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 295,622 | 1,211,457 | 3,909,043 | 9,592,390 | 538,826,509 |
-| messages per session | 44 | 125 | 245 | 345 | 44,913 |
+| messages per session | 44 | 125 | 245 | 345 | 44,878 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -52,37 +52,37 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 6,421 | 288 | 118 | 4.5% |
-| `read` | 3,014 | 101 | 4 | 3.4% |
+| `bash` | 6,403 | 287 | 117 | 4.5% |
+| `read` | 3,004 | 101 | 4 | 3.4% |
 | `grep` | 2,002 | 186 | 7 | 9.3% |
 | `edit` | 734 | 19 | 0 | 2.6% |
-| `check_merge_readiness` | 538 | 28 | 1 | 5.2% |
-| `commit_and_push` | 470 | 50 | 1 | 10.6% |
+| `check_merge_readiness` | 540 | 28 | 1 | 5.2% |
+| `commit_and_push` | 469 | 50 | 1 | 10.7% |
 | `create_pr` | 451 | 137 | 2 | 30.4% |
 | `load_skill` | 345 | 12 | 2 | 3.5% |
-| `get_issue_comments` | 295 | 12 | 1 | 4.1% |
-| `get_issue` | 249 | 3 | 0 | 1.2% |
+| `get_issue_comments` | 297 | 12 | 1 | 4% |
+| `get_issue` | 250 | 3 | 0 | 1.2% |
 | `request_close_issue` | 228 | 2 | 0 | 0.9% |
-| `get_pr` | 213 | 10 | 2 | 4.7% |
+| `get_pr` | 214 | 10 | 2 | 4.7% |
 | `delegate` | 210 | 1 | 0 | 0.5% |
-| `merge_base_into_branch` | 205 | 66 | 9 | 32.2% |
+| `merge_base_into_branch` | 207 | 66 | 9 | 31.9% |
 | `get_job_log` | 203 | 11 | 1 | 5.4% |
-| `list_workflow_runs` | 195 | 9 | 0 | 4.6% |
+| `list_workflow_runs` | 197 | 9 | 0 | 4.6% |
 | `merge_pr` | 189 | 1 | 0 | 0.5% |
 | `get_workflow_run` | 179 | 7 | 3 | 3.9% |
-| `search_issues` | 173 | 1 | 0 | 0.6% |
+| `search_issues` | 174 | 1 | 0 | 0.6% |
 | `get_pr_diff` | 166 | 4 | 0 | 2.4% |
 | `fetch` | 163 | 6 | 0 | 3.7% |
 | `create_sub_issue` | 161 | 7 | 2 | 4.3% |
-| `write` | 156 | 3 | 0 | 1.9% |
+| `write` | 151 | 3 | 0 | 2% |
 | `search_code` | 149 | 0 | 0 | 0% |
 | `get_branch` | 145 | 7 | 0 | 4.8% |
-| `get_check_runs` | 123 | 9 | 0 | 7.3% |
+| `get_check_runs` | 126 | 9 | 0 | 7.1% |
 | `launch_sub_agent` | 110 | 15 | 1 | 13.6% |
 | `glob` | 99 | 3 | 0 | 3% |
-| `update_pr` | 88 | 5 | 0 | 5.7% |
+| `update_pr` | 88 | 4 | 0 | 4.5% |
+| `list` | 64 | 3 | 0 | 4.7% |
 | `delegate_large` | 63 | 0 | 0 | 0% |
-| `list` | 63 | 2 | 0 | 3.2% |
 | `delegate_readonly_large` | 57 | 0 | 0 | 0% |
 | `create_root_issue` | 56 | 1 | 0 | 1.8% |
 | `delegate_readonly` | 43 | 0 | 0 | 0% |
@@ -104,10 +104,10 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 4,438 | 69.1% |
-| `edit` | 990 | 15.4% |
+| `other` | 4,420 | 69% |
+| `edit` | 989 | 15.4% |
 | `open` | 482 | 7.5% |
-| `search` | 360 | 5.6% |
+| `search` | 361 | 5.6% |
 | `verify` | 151 | 2.4% |
 
 | skill | loads | share |
@@ -133,7 +133,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 583,560 | 3,131,587 | 9,765,436 | 35,882,108 | 2,757,539,583 |
-| messages per session | 78 | 222 | 340 | 598 | 188,074 |
+| messages per session | 78 | 222 | 340 | 598 | 188,039 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -147,37 +147,37 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 34,654 | 906 | 533 | 2.6% |
-| `read` | 20,509 | 241 | 19 | 1.2% |
+| `bash` | 34,636 | 905 | 532 | 2.6% |
+| `read` | 20,499 | 241 | 19 | 1.2% |
 | `grep` | 10,602 | 286 | 26 | 2.7% |
 | `edit` | 5,814 | 140 | 1 | 2.4% |
 | `load_skill` | 1,590 | 13 | 3 | 0.8% |
 | `fetch` | 1,449 | 102 | 1 | 7% |
-| `check_merge_readiness` | 1,361 | 38 | 1 | 2.8% |
-| `get_issue_comments` | 1,297 | 13 | 3 | 1% |
-| `commit_and_push` | 1,216 | 104 | 2 | 8.6% |
-| `get_pr` | 1,198 | 15 | 4 | 1.3% |
-| `get_check_runs` | 1,132 | 46 | 0 | 4.1% |
-| `get_issue` | 1,084 | 4 | 2 | 0.4% |
+| `check_merge_readiness` | 1,363 | 38 | 1 | 2.8% |
+| `get_issue_comments` | 1,299 | 13 | 3 | 1% |
+| `commit_and_push` | 1,215 | 104 | 2 | 8.6% |
+| `get_pr` | 1,199 | 15 | 4 | 1.3% |
+| `get_check_runs` | 1,135 | 46 | 0 | 4.1% |
+| `get_issue` | 1,085 | 4 | 2 | 0.4% |
 | `create_pr` | 968 | 192 | 3 | 19.8% |
-| `write` | 789 | 13 | 0 | 1.6% |
+| `write` | 784 | 13 | 0 | 1.7% |
 | `get_branch` | 692 | 11 | 0 | 1.6% |
 | `get_pr_diff` | 668 | 5 | 0 | 0.7% |
-| `list` | 623 | 6 | 0 | 1% |
+| `list` | 624 | 7 | 0 | 1.1% |
 | `glob` | 609 | 3 | 1 | 0.5% |
 | `request_close_issue` | 593 | 6 | 0 | 1% |
 | `merge_pr` | 517 | 3 | 0 | 0.6% |
 | `get_pr_reviews` | 472 | 2 | 0 | 0.4% |
-| `search_issues` | 439 | 1 | 0 | 0.2% |
+| `search_issues` | 440 | 1 | 0 | 0.2% |
 | `search_code` | 407 | 0 | 2 | 0% |
 | `create_sub_issue` | 313 | 12 | 2 | 3.8% |
-| `update_pr` | 307 | 25 | 0 | 8.1% |
-| `merge_base_into_branch` | 289 | 74 | 9 | 25.6% |
+| `update_pr` | 307 | 24 | 0 | 7.8% |
+| `merge_base_into_branch` | 291 | 74 | 9 | 25.4% |
 | `delegate` | 270 | 3 | 0 | 1.1% |
 | `list_pr_review_comments` | 249 | 0 | 1 | 0% |
 | `get_job_log` | 203 | 11 | 1 | 5.4% |
 | `launch_sub_agent` | 197 | 17 | 1 | 8.6% |
-| `list_workflow_runs` | 195 | 9 | 0 | 4.6% |
+| `list_workflow_runs` | 197 | 9 | 0 | 4.6% |
 | `get_workflow_run` | 179 | 7 | 3 | 3.9% |
 | `list_prs` | 148 | 0 | 4 | 0% |
 | `render` | 133 | 1 | 0 | 0.8% |
@@ -203,9 +203,9 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 25,159 | 72.6% |
-| `edit` | 3,908 | 11.3% |
-| `search` | 2,847 | 8.2% |
+| `other` | 25,141 | 72.6% |
+| `edit` | 3,907 | 11.3% |
+| `search` | 2,848 | 8.2% |
 | `open` | 1,591 | 4.6% |
 | `verify` | 1,149 | 3.3% |
 
@@ -238,7 +238,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 659,415 | 3,567,922 | 11,979,849 | 73,718,100 | 3,891,633,625 |
-| messages per session | 85 | 237 | 401 | 731 | 241,240 |
+| messages per session | 85 | 237 | 401 | 731 | 241,205 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -252,40 +252,40 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 43,127 | 1,077 | 655 | 2.5% |
-| `read` | 26,966 | 275 | 19 | 1% |
+| `bash` | 43,109 | 1,076 | 654 | 2.5% |
+| `read` | 26,956 | 275 | 19 | 1% |
 | `grep` | 15,566 | 398 | 46 | 2.6% |
 | `edit` | 8,028 | 178 | 1 | 2.2% |
 | `fetch` | 2,503 | 200 | 1 | 8% |
 | `load_skill` | 1,689 | 22 | 3 | 1.3% |
-| `get_issue_comments` | 1,658 | 13 | 13 | 0.8% |
-| `check_merge_readiness` | 1,581 | 38 | 1 | 2.4% |
-| `get_pr` | 1,560 | 24 | 4 | 1.5% |
+| `get_issue_comments` | 1,660 | 13 | 13 | 0.8% |
+| `check_merge_readiness` | 1,583 | 38 | 1 | 2.4% |
+| `get_pr` | 1,561 | 24 | 4 | 1.5% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
-| `get_check_runs` | 1,486 | 59 | 0 | 4% |
-| `get_issue` | 1,449 | 18 | 7 | 1.2% |
-| `commit_and_push` | 1,422 | 114 | 2 | 8% |
+| `get_check_runs` | 1,489 | 59 | 0 | 4% |
+| `get_issue` | 1,450 | 18 | 7 | 1.2% |
+| `commit_and_push` | 1,421 | 114 | 2 | 8% |
 | `create_pr` | 1,147 | 249 | 3 | 21.7% |
-| `list` | 1,013 | 11 | 0 | 1.1% |
-| `write` | 992 | 15 | 0 | 1.5% |
+| `list` | 1,014 | 12 | 0 | 1.2% |
+| `write` | 987 | 15 | 0 | 1.5% |
 | `glob` | 937 | 4 | 2 | 0.4% |
 | `get_branch` | 905 | 11 | 0 | 1.2% |
 | `get_pr_diff` | 810 | 8 | 0 | 1% |
 | `request_close_issue` | 703 | 7 | 0 | 1% |
 | `merge_pr` | 588 | 3 | 0 | 0.5% |
-| `search_issues` | 571 | 1 | 3 | 0.2% |
+| `search_issues` | 572 | 1 | 3 | 0.2% |
 | `get_pr_reviews` | 562 | 2 | 0 | 0.4% |
 | `search_code` | 459 | 0 | 2 | 0% |
 | `create_sub_issue` | 335 | 12 | 2 | 3.6% |
 | `list_pr_review_comments` | 316 | 0 | 1 | 0% |
-| `update_pr` | 307 | 25 | 0 | 8.1% |
+| `update_pr` | 307 | 24 | 0 | 7.8% |
 | `delegate` | 299 | 3 | 0 | 1% |
-| `merge_base_into_branch` | 294 | 74 | 9 | 25.2% |
+| `merge_base_into_branch` | 296 | 74 | 9 | 25% |
 | `launch_sub_agent` | 223 | 19 | 1 | 8.5% |
 | `list_prs` | 216 | 0 | 4 | 0% |
 | `atoma_builtin__load_skill` | 210 | 1 | 0 | 0.5% |
 | `get_job_log` | 203 | 11 | 1 | 5.4% |
-| `list_workflow_runs` | 195 | 9 | 0 | 4.6% |
+| `list_workflow_runs` | 197 | 9 | 0 | 4.6% |
 | `get_workflow_run` | 179 | 7 | 3 | 3.9% |
 | `search_remote_code` | 166 | 51 | 0 | 30.7% |
 | `web__fetch` | 148 | 10 | 0 | 6.8% |
@@ -344,9 +344,9 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 31,911 | 74% |
-| `edit` | 4,574 | 10.6% |
-| `search` | 3,383 | 7.8% |
+| `other` | 31,893 | 74% |
+| `edit` | 4,573 | 10.6% |
+| `search` | 3,384 | 7.8% |
 | `open` | 1,863 | 4.3% |
 | `verify` | 1,396 | 3.2% |
 
@@ -388,7 +388,7 @@ Neither figure covers 123 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 659,415 | 3,567,922 | 11,979,849 | 73,718,100 | 3,891,633,625 |
-| messages per session | 79 | 234 | 400 | 731 | 241,752 |
+| messages per session | 79 | 234 | 400 | 731 | 241,717 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -403,40 +403,40 @@ Neither figure covers 123 sessions with no run record at all — without one, ne
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 43,127 | 1,077 | 655 | 2.5% |
-| `read` | 26,966 | 275 | 19 | 1% |
+| `bash` | 43,109 | 1,076 | 654 | 2.5% |
+| `read` | 26,956 | 275 | 19 | 1% |
 | `grep` | 15,566 | 398 | 46 | 2.6% |
 | `edit` | 8,028 | 178 | 1 | 2.2% |
 | `fetch` | 2,503 | 200 | 1 | 8% |
 | `load_skill` | 1,689 | 22 | 3 | 1.3% |
-| `get_issue_comments` | 1,658 | 13 | 13 | 0.8% |
-| `check_merge_readiness` | 1,581 | 38 | 1 | 2.4% |
-| `get_pr` | 1,560 | 24 | 4 | 1.5% |
+| `get_issue_comments` | 1,660 | 13 | 13 | 0.8% |
+| `check_merge_readiness` | 1,583 | 38 | 1 | 2.4% |
+| `get_pr` | 1,561 | 24 | 4 | 1.5% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
-| `get_check_runs` | 1,486 | 59 | 0 | 4% |
-| `get_issue` | 1,449 | 18 | 7 | 1.2% |
-| `commit_and_push` | 1,422 | 114 | 2 | 8% |
+| `get_check_runs` | 1,489 | 59 | 0 | 4% |
+| `get_issue` | 1,450 | 18 | 7 | 1.2% |
+| `commit_and_push` | 1,421 | 114 | 2 | 8% |
 | `create_pr` | 1,147 | 249 | 3 | 21.7% |
-| `list` | 1,013 | 11 | 0 | 1.1% |
-| `write` | 992 | 15 | 0 | 1.5% |
+| `list` | 1,014 | 12 | 0 | 1.2% |
+| `write` | 987 | 15 | 0 | 1.5% |
 | `glob` | 937 | 4 | 2 | 0.4% |
 | `get_branch` | 905 | 11 | 0 | 1.2% |
 | `get_pr_diff` | 810 | 8 | 0 | 1% |
 | `request_close_issue` | 703 | 7 | 0 | 1% |
 | `merge_pr` | 588 | 3 | 0 | 0.5% |
-| `search_issues` | 571 | 1 | 3 | 0.2% |
+| `search_issues` | 572 | 1 | 3 | 0.2% |
 | `get_pr_reviews` | 562 | 2 | 0 | 0.4% |
 | `search_code` | 459 | 0 | 2 | 0% |
 | `create_sub_issue` | 335 | 12 | 2 | 3.6% |
 | `list_pr_review_comments` | 316 | 0 | 1 | 0% |
-| `update_pr` | 307 | 25 | 0 | 8.1% |
+| `update_pr` | 307 | 24 | 0 | 7.8% |
 | `delegate` | 299 | 3 | 0 | 1% |
-| `merge_base_into_branch` | 294 | 74 | 9 | 25.2% |
+| `merge_base_into_branch` | 296 | 74 | 9 | 25% |
 | `launch_sub_agent` | 223 | 19 | 1 | 8.5% |
 | `list_prs` | 216 | 0 | 4 | 0% |
 | `atoma_builtin__load_skill` | 210 | 1 | 0 | 0.5% |
 | `get_job_log` | 203 | 11 | 1 | 5.4% |
-| `list_workflow_runs` | 195 | 9 | 0 | 4.6% |
+| `list_workflow_runs` | 197 | 9 | 0 | 4.6% |
 | `get_workflow_run` | 179 | 7 | 3 | 3.9% |
 | `search_remote_code` | 166 | 51 | 0 | 30.7% |
 | `web__fetch` | 148 | 10 | 0 | 6.8% |
@@ -495,9 +495,9 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | act | calls | share |
 | --- | ---: | ---: |
-| `other` | 31,911 | 74% |
-| `edit` | 4,574 | 10.6% |
-| `search` | 3,383 | 7.8% |
+| `other` | 31,893 | 74% |
+| `edit` | 4,573 | 10.6% |
+| `search` | 3,384 | 7.8% |
 | `open` | 1,863 | 4.3% |
 | `verify` | 1,396 | 3.2% |
 
@@ -530,13 +530,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-23 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
 | 2026-12-23 | `github` | 11 | 5 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
 | 2026-12-23 | `github` | 5 | 3 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-23 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-23 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push d2ff9a3f12a9 to refs/heads/atomaton- |
-| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-22 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push d2ff9a3f12a9 to refs/heads/atomaton- |
+| 2026-12-22 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
@@ -581,24 +581,24 @@ Skills never loaded:
 | Atomaton Check | `issue close` | 9 |
 | Atomaton Check | `issue comment` | 9 |
 | Atomaton Check | `api repos/:repo/releases/latest` | 7 |
-| **Atomaton Runner** | (all) | 2683 |
-| Atomaton Runner | `api repos/:repo/issues/:n/comments` | 502 |
-| Atomaton Runner | `api repos/:repo/issues/:n` | 495 |
-| Atomaton Runner | `api graphql` | 475 |
-| Atomaton Runner | `run list` | 263 |
+| **Atomaton Runner** | (all) | 2516 |
+| Atomaton Runner | `api repos/:repo/issues/:n/comments` | 475 |
+| Atomaton Runner | `api repos/:repo/issues/:n` | 458 |
+| Atomaton Runner | `api graphql` | 426 |
+| Atomaton Runner | `run list` | 239 |
 | Atomaton Runner | `pr view` | 182 |
-| Atomaton Runner | `api repos/:repo/issues/comments/:n` | 95 |
+| Atomaton Runner | `api repos/:repo/issues/comments/:n` | 84 |
 | Atomaton Runner | `api repos/:repo/rules/branches/main` | 72 |
-| Atomaton Runner | `api rate_limit` | 68 |
+| Atomaton Runner | `api rate_limit` | 62 |
 | Atomaton Runner | `api repos/:repo/pulls/:n` | 44 |
-| Atomaton Runner | `api repos/:repo/issues/:n/labels` | 43 |
-| Atomaton Runner | `label create` | 43 |
-| Atomaton Runner | `pr list` | 31 |
+| Atomaton Runner | `api repos/:repo/issues/:n/labels` | 41 |
+| Atomaton Runner | `label create` | 41 |
 | Atomaton Runner | `api repos/:repo/actions/runs/:n` | 30 |
 | Atomaton Runner | `api repos/:repo/pulls/:n/files` | 30 |
-| Atomaton Runner | `api repos/:repo/collaborators` | 29 |
+| Atomaton Runner | `pr list` | 28 |
 | Atomaton Runner | `api repos/:repo/actions/runs` | 26 |
 | Atomaton Runner | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 26 |
+| Atomaton Runner | `api repos/:repo/collaborators` | 26 |
 | Atomaton Runner | `api repos/:repo/pulls/:n/comments` | 22 |
 | Atomaton Runner | `api repos/:repo/pulls/:n/reviews` | 22 |
 | Atomaton Runner | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 20 |
@@ -633,29 +633,27 @@ Skills never loaded:
 | Atomaton Runner | `api repos/:repo/compare/main...e18093f84569a96ac473b3a89d97d4a07c73aca5` | 2 |
 | Atomaton Runner | `api repos/:repo/compare/main...f3631e89f80b4173322ce466744887ff293c62ab` | 2 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-1958` | 2 |
-| Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2079` | 2 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2163` | 2 |
 | Atomaton Runner | `api repos/:repo/commits/d5adc09b6a319701a8c4feb144de6c7b3936ff61/check-runs` | 1 |
 | Atomaton Runner | `api repos/:repo/commits/ebebb66fa90d50217804b61b1d4fa7559eb57b95/check-runs` | 1 |
+| Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2079` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2105` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2140` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2141` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2149` | 1 |
-| Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2160` | 1 |
-| Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2161` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2165` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2166` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2167` | 1 |
-| **Atomaton Validate PR** | (all) | 1226 |
-| Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 864 |
-| Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 89 |
-| Atomaton Validate PR | `api repos/:repo/issues/:n` | 63 |
-| Atomaton Validate PR | `pr view` | 54 |
+| **Atomaton Validate PR** | (all) | 1206 |
+| Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 863 |
+| Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 83 |
+| Atomaton Validate PR | `api repos/:repo/issues/:n` | 59 |
+| Atomaton Validate PR | `pr view` | 51 |
 | Atomaton Validate PR | `run list` | 28 |
-| Atomaton Validate PR | `api graphql` | 27 |
-| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 21 |
-| Atomaton Validate PR | `workflow run` | 19 |
-| Atomaton Validate PR | `release download` | 9 |
+| Atomaton Validate PR | `api graphql` | 26 |
+| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 20 |
+| Atomaton Validate PR | `workflow run` | 18 |
+| Atomaton Validate PR | `release download` | 8 |
 | Atomaton Validate PR | `api repos/:repo/actions/runs/:n` | 7 |
 | Atomaton Validate PR | `api repos/:repo/check-runs` | 6 |
 | Atomaton Validate PR | `api repos/:repo/compare/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d...80073f2349d087cd0db6ad865c705aa26d39f89b` | 4 |
@@ -680,65 +678,64 @@ Skills never loaded:
 | Atomaton Validate PR | `api repos/:repo/commits/bb5646f72a65f5419bb522bb36dbf0f1e77a7e14/check-runs` | 1 |
 | Atomaton Validate PR | `api repos/:repo/commits/d5adc09b6a319701a8c4feb144de6c7b3936ff61/check-runs` | 1 |
 | Atomaton Validate PR | `api repos/:repo/commits/e18093f84569a96ac473b3a89d97d4a07c73aca5/check-runs` | 1 |
-| Atomaton Validate PR | `api repos/:repo/commits/ebebb66fa90d50217804b61b1d4fa7559eb57b95/check-runs` | 1 |
 | Atomaton Validate PR | `api repos/:repo/commits/f3631e89f80b4173322ce466744887ff293c62ab/check-runs` | 1 |
 | Atomaton Validate PR | `api repos/:repo/compare/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d...d5adc09b6a319701a8c4feb144de6c7b3936ff61` | 1 |
-| Atomaton Validate PR | `api repos/:repo/compare/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d...ebebb66fa90d50217804b61b1d4fa7559eb57b95` | 1 |
-| **Atomaton Manual Comment** | (all) | 637 |
-| Atomaton Manual Comment | `run list` | 132 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n/comments` | 111 |
-| Atomaton Manual Comment | `api repos/:repo/issues/comments/:n` | 107 |
-| Atomaton Manual Comment | `api graphql` | 90 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n` | 75 |
-| Atomaton Manual Comment | `api repos/:repo/collaborators/yuma-seno/permission` | 32 |
-| Atomaton Manual Comment | `api repos/:repo/actions/runs/:n` | 11 |
+| **Atomaton Manual Comment** | (all) | 549 |
+| Atomaton Manual Comment | `run list` | 98 |
+| Atomaton Manual Comment | `api repos/:repo/issues/:n/comments` | 94 |
+| Atomaton Manual Comment | `api graphql` | 92 |
+| Atomaton Manual Comment | `api repos/:repo/issues/comments/:n` | 87 |
+| Atomaton Manual Comment | `api repos/:repo/issues/:n` | 71 |
+| Atomaton Manual Comment | `api repos/:repo/collaborators/yuma-seno/permission` | 26 |
+| Atomaton Manual Comment | `api repos/:repo/actions/runs/:n` | 12 |
 | Atomaton Manual Comment | `api rate_limit` | 10 |
-| Atomaton Manual Comment | `workflow run` | 9 |
-| Atomaton Manual Comment | `api repos/:repo/actions/runs/:n/jobs` | 8 |
-| Atomaton Manual Comment | `api repos/:repo/pulls/:n/files` | 8 |
-| Atomaton Manual Comment | `pr view` | 8 |
+| Atomaton Manual Comment | `workflow run` | 7 |
+| Atomaton Manual Comment | `api repos/:repo/actions/runs/:n/jobs` | 6 |
+| Atomaton Manual Comment | `api repos/:repo/pulls/:n/files` | 6 |
+| Atomaton Manual Comment | `pr view` | 6 |
 | Atomaton Manual Comment | `api repos/:repo/issues/:n/labels` | 5 |
 | Atomaton Manual Comment | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 5 |
 | Atomaton Manual Comment | `label create` | 5 |
-| Atomaton Manual Comment | `issue comment` | 4 |
 | Atomaton Manual Comment | `pr list` | 4 |
 | Atomaton Manual Comment | `api repos/:repo/collaborators` | 3 |
 | Atomaton Manual Comment | `api repos/:repo/issues/:n/labels/atomaton%2Fin-progress` | 3 |
 | Atomaton Manual Comment | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-retry` | 2 |
+| Atomaton Manual Comment | `issue comment` | 2 |
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2055` | 1 |
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2062` | 1 |
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2078` | 1 |
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2147` | 1 |
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2149` | 1 |
-| **Atomaton Run Watch** | (all) | 513 |
-| Atomaton Run Watch | `run list` | 120 |
-| Atomaton Run Watch | `api graphql` | 112 |
+| **Atomaton Run Watch** | (all) | 523 |
+| Atomaton Run Watch | `run list` | 124 |
+| Atomaton Run Watch | `api graphql` | 110 |
 | Atomaton Run Watch | `api repos/:repo/issues/:n` | 97 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 77 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 78 |
 | Atomaton Run Watch | `api rate_limit` | 60 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n/labels` | 8 |
-| Atomaton Run Watch | `label create` | 8 |
-| Atomaton Run Watch | `api repos/:repo/actions/runs/:n` | 6 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 6 |
+| Atomaton Run Watch | `api repos/:repo/actions/runs/:n` | 9 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n/labels` | 9 |
+| Atomaton Run Watch | `label create` | 9 |
+| Atomaton Run Watch | `pr view` | 7 |
 | Atomaton Run Watch | `api repos/:repo/rules/branches/main` | 6 |
-| Atomaton Run Watch | `pr view` | 6 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 5 |
+| Atomaton Run Watch | `api repos/:repo/commits/bb5646f72a65f5419bb522bb36dbf0f1e77a7e14/check-runs` | 2 |
 | Atomaton Run Watch | `api repos/:repo/commits/0f4c20d823f6e72cd476f7c716cdf917e693b163/check-runs` | 1 |
 | Atomaton Run Watch | `api repos/:repo/commits/1c4fd1242cb188ade27b6747c0382adda8ca5812/check-runs` | 1 |
+| Atomaton Run Watch | `api repos/:repo/commits/1f5036fcaec72778d36c195c5c25b7e1a10a33d0/check-runs` | 1 |
 | Atomaton Run Watch | `api repos/:repo/commits/2390413074bc7f0978dc40e6ffa3c9c028d65c1b/check-runs` | 1 |
-| Atomaton Run Watch | `api repos/:repo/commits/5c95acb05cc851f734cbc3b0c3c91cdebb40a7ff/check-runs` | 1 |
-| Atomaton Run Watch | `api repos/:repo/commits/7aa093603daea54004382dcb017376a434b2d0b7/check-runs` | 1 |
-| Atomaton Run Watch | `api repos/:repo/commits/bb5646f72a65f5419bb522bb36dbf0f1e77a7e14/check-runs` | 1 |
+| Atomaton Run Watch | `api repos/:repo/commits/4285ad4ce7e5785ee166929bf08f2e6a82a46187/check-runs` | 1 |
 | Atomaton Run Watch | `api repos/:repo/issues/:n/labels/atomaton%2Fin-progress` | 1 |
-| **Atomaton Sub-Issue Closed** | (all) | 302 |
-| Atomaton Sub-Issue Closed | `api graphql` | 71 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n` | 70 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/comments` | 63 |
+| Atomaton Run Watch | `api repos/:repo/rules/branches/atomaton/issue-2076` | 1 |
+| **Atomaton Sub-Issue Closed** | (all) | 305 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n` | 71 |
+| Atomaton Sub-Issue Closed | `api graphql` | 70 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/comments` | 66 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/issues` | 17 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/labels/atomaton%2Fin-progress` | 16 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 16 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-retry` | 16 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/issues` | 15 |
 | Atomaton Sub-Issue Closed | `issue comment` | 11 |
-| Atomaton Sub-Issue Closed | `pr list` | 7 |
+| Atomaton Sub-Issue Closed | `pr list` | 6 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2066` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2068` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2087` | 1 |
@@ -751,21 +748,21 @@ Skills never loaded:
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2137` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2138` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2147` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2161` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2165` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2166` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2170` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2174` | 1 |
-| **Atomaton Patrol** | (all) | 152 |
+| **Atomaton Patrol** | (all) | 221 |
 | Atomaton Patrol | `api repos/:repo/actions/artifacts/:n/zip` | 136 |
-| Atomaton Patrol | `api rate_limit` | 8 |
+| Atomaton Patrol | `api graphql` | 67 |
+| Atomaton Patrol | `api rate_limit` | 10 |
 | Atomaton Patrol | `api repos/:repo/actions/artifacts` | 6 |
 | Atomaton Patrol | `api repos/:repo/issues/comments` | 2 |
 | **Atomaton Deploy** | (all) | 3 |
 | Atomaton Deploy | `api repos/:repo/git/matching-refs/tags` | 2 |
 | Atomaton Deploy | `api repos/:repo/rules/branches/main` | 1 |
 
-Total: 8565 calls.
+Total: 8372 calls.
 
 ### By hour
 
@@ -775,41 +772,12 @@ Total: 8565 calls.
 | 2026-12-23 06:00 | 1 | 0 | Atomaton Deploy Entry: 0 |
 | 2026-12-23 07:00 | 1 | 0 | Atomaton Deploy Entry: 0 |
 | 2026-12-23 08:00 | 174 | 7521 | Atomaton PR Closed: 16, Atomaton Deploy: 7, Atomaton Deploy Entry: 1, Atomaton Manual Comment: 658, Atomaton Patrol: 160, Atomaton Run Watch: 605, Atomaton Validate PR: 618, Atomaton Sub-Issue Closed: 326, Atomaton Runner: 3095, Atomaton Check: 2033, Atomaton New Release: 2 |
-| 2026-12-23 09:00 | 28 | 2338 | Atomaton Validate PR: 641, Atomaton Check: 1016, Atomaton Runner: 544, Atomaton Patrol: 80, Atomaton Sub-Issue Closed: 1, Atomaton Manual Comment: 39, Atomaton Run Watch: 17 |
+| 2026-12-23 09:00 | 32 | 2519 | Atomaton Validate PR: 641, Atomaton Check: 1016, Atomaton Runner: 544, Atomaton Patrol: 149, Atomaton Sub-Issue Closed: 20, Atomaton Manual Comment: 57, Atomaton Run Watch: 92 |
 
 ### By run (latest 20)
 
 | run | workflow / job | endpoint | calls | core.used Δ |
 | --- | --- | --- | --- | --- |
-| **51288219689#1** |  |  | 69 | 648 |
-| 51288219689 | Atomaton Runner / run | `api graphql` | 19 |  |
-| 51288219689 | Atomaton Runner / run | `api repos/:repo/issues/:n` | 13 |  |
-| 51288219689 | Atomaton Runner / run | `api repos/:repo/issues/:n/comments` | 13 |  |
-| 51288219689 | Atomaton Runner / run | `run list` | 8 |  |
-| 51288219689 | Atomaton Runner / run | `api repos/:repo/issues/comments/:n` | 5 |  |
-| 51288219689 | Atomaton Runner / run | `api rate_limit` | 2 |  |
-| 51288219689 | Atomaton Runner / run | `api repos/:repo/actions/runs/:n` | 2 |  |
-| 51288219689 | Atomaton Runner / run | `api repos/:repo/issues/:n/labels` | 2 |  |
-| 51288219689 | Atomaton Runner / run | `label create` | 2 |  |
-| 51288219689 | Atomaton Runner / run | `api repos/:repo/collaborators` | 1 |  |
-| 51288219689 | Atomaton Runner / run | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2149` | 1 |  |
-| 51288219689 | Atomaton Runner / run | `pr list` | 1 |  |
-| **51293276131#1** |  |  | 0 |  |
-| **51293404259#1** |  |  | 0 |  |
-| **51285295409#1** |  |  | 69 | 1306 |
-| 51285295409 | Atomaton Runner / run | `api graphql` | 18 |  |
-| 51285295409 | Atomaton Runner / run | `api repos/:repo/issues/:n/comments` | 14 |  |
-| 51285295409 | Atomaton Runner / run | `api repos/:repo/issues/:n` | 13 |  |
-| 51285295409 | Atomaton Runner / run | `run list` | 8 |  |
-| 51285295409 | Atomaton Runner / run | `api repos/:repo/issues/comments/:n` | 4 |  |
-| 51285295409 | Atomaton Runner / run | `api rate_limit` | 2 |  |
-| 51285295409 | Atomaton Runner / run | `api repos/:repo/actions/runs/:n` | 2 |  |
-| 51285295409 | Atomaton Runner / run | `api repos/:repo/issues/:n/labels` | 2 |  |
-| 51285295409 | Atomaton Runner / run | `label create` | 2 |  |
-| 51285295409 | Atomaton Runner / run | `api repos/:repo/collaborators` | 1 |  |
-| 51285295409 | Atomaton Runner / run | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2079` | 1 |  |
-| 51285295409 | Atomaton Runner / run | `api repos/:repo/pulls` | 1 |  |
-| 51285295409 | Atomaton Runner / run | `pr list` | 1 |  |
 | **51293751164#1** |  |  | 0 |  |
 | **51292863403#1** |  |  | 113 | 176 |
 | 51292863403 | Atomaton Runner / run | `api repos/:repo/issues/:n/comments` | 22 |  |
@@ -900,11 +868,13 @@ Total: 8565 calls.
 | 51292861352 | Atomaton Runner / run | `api repos/:repo/pulls/:n/reviews` | 1 |  |
 | 51292861352 | Atomaton Runner / run | `pr list` | 1 |  |
 | 51292861352 | Atomaton Runner / run | `workflow run` | 1 |  |
-| **51294433400#1** |  |  | 80 | -1613 |
+| **51294433400#1** |  |  | 149 | -1605 |
 | 51294433400 | Atomaton Patrol / collect | `api repos/:repo/actions/artifacts/:n/zip` | 74 |  |
 | 51294433400 | Atomaton Patrol / collect | `api repos/:repo/actions/artifacts` | 3 |  |
 | 51294433400 | Atomaton Patrol / collect | `api rate_limit` | 2 |  |
 | 51294433400 | Atomaton Patrol / collect | `api repos/:repo/issues/comments` | 1 |  |
+| 51294433400 | Atomaton Patrol / dashboard | `api graphql` | 67 |  |
+| 51294433400 | Atomaton Patrol / dashboard | `api rate_limit` | 2 |  |
 | **51295265471#1** |  |  | 5 |  |
 | 51295265471 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
 | 51295265471 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
@@ -921,8 +891,18 @@ Total: 8565 calls.
 | 51295270511 | Atomaton Manual Comment / parse | `api repos/:repo/pulls/:n/files` | 1 |  |
 | 51295270511 | Atomaton Manual Comment / parse | `pr view` | 1 |  |
 | 51295270511 | Atomaton Manual Comment / parse | `workflow run` | 1 |  |
-| **51295265364#1** |  |  | 1 |  |
+| **51295265364#1** |  |  | 20 |  |
 | 51295265364 | Atomaton Sub-Issue Closed / branch-guard | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2174` | 1 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / stop-run | `api graphql` | 3 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / stop-run | `api repos/:repo/issues/:n` | 1 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / stop-run | `api repos/:repo/issues/:n/comments` | 1 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / stop-run | `pr list` | 1 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / dashboard | `api graphql` | 2 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / resume-waiting | `api repos/:repo/issues/:n` | 1 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / check | `api graphql` | 1 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / strip-turn-labels | `api repos/:repo/issues/:n` | 2 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / prune | `api repos/:repo/issues/:n/comments` | 5 |  |
+| 51295265364 | Atomaton Sub-Issue Closed / prune | `api repos/:repo/issues` | 2 |  |
 | **51294863036#1** |  |  | 0 |  |
 | **51295278413#1** |  |  | 16 |  |
 | 51295278413 | Atomaton Manual Comment / parse | `run list` | 5 |  |
@@ -942,3 +922,51 @@ Total: 8565 calls.
 | 51295377106 | Atomaton Run Watch / watch | `api rate_limit` | 2 |  |
 | 51295377106 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/comments` | 2 |  |
 | 51295377106 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 1 |  |
+| **51295488857#1** |  |  | 25 | 7 |
+| 51295488857 | Atomaton Run Watch / watch | `run list` | 8 |  |
+| 51295488857 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n` | 4 |  |
+| 51295488857 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/comments` | 3 |  |
+| 51295488857 | Atomaton Run Watch / watch | `api graphql` | 2 |  |
+| 51295488857 | Atomaton Run Watch / watch | `api rate_limit` | 2 |  |
+| 51295488857 | Atomaton Run Watch / watch | `api repos/:repo/actions/runs/:n` | 1 |  |
+| 51295488857 | Atomaton Run Watch / watch | `api repos/:repo/commits/1f5036fcaec72778d36c195c5c25b7e1a10a33d0/check-runs` | 1 |  |
+| 51295488857 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/labels` | 1 |  |
+| 51295488857 | Atomaton Run Watch / watch | `api repos/:repo/rules/branches/main` | 1 |  |
+| 51295488857 | Atomaton Run Watch / watch | `label create` | 1 |  |
+| 51295488857 | Atomaton Run Watch / watch | `pr view` | 1 |  |
+| **51295841780#1** |  |  | 18 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `run list` | 5 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `api graphql` | 2 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `api repos/:repo/actions/runs/:n` | 1 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `api repos/:repo/actions/runs/:n/jobs` | 1 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n` | 1 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 1 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `api repos/:repo/pulls/:n/files` | 1 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `pr view` | 1 |  |
+| 51295841780 | Atomaton Manual Comment / parse | `workflow run` | 1 |  |
+| **51295720910#1** |  |  | 25 | 6 |
+| 51295720910 | Atomaton Run Watch / watch | `run list` | 8 |  |
+| 51295720910 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n` | 4 |  |
+| 51295720910 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/comments` | 3 |  |
+| 51295720910 | Atomaton Run Watch / watch | `api graphql` | 2 |  |
+| 51295720910 | Atomaton Run Watch / watch | `api rate_limit` | 2 |  |
+| 51295720910 | Atomaton Run Watch / watch | `api repos/:repo/actions/runs/:n` | 1 |  |
+| 51295720910 | Atomaton Run Watch / watch | `api repos/:repo/commits/4285ad4ce7e5785ee166929bf08f2e6a82a46187/check-runs` | 1 |  |
+| 51295720910 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/labels` | 1 |  |
+| 51295720910 | Atomaton Run Watch / watch | `api repos/:repo/rules/branches/atomaton/issue-2076` | 1 |  |
+| 51295720910 | Atomaton Run Watch / watch | `label create` | 1 |  |
+| 51295720910 | Atomaton Run Watch / watch | `pr view` | 1 |  |
+| **51295995015#1** |  |  | 25 | 5 |
+| 51295995015 | Atomaton Run Watch / watch | `run list` | 8 |  |
+| 51295995015 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n` | 4 |  |
+| 51295995015 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/comments` | 3 |  |
+| 51295995015 | Atomaton Run Watch / watch | `api graphql` | 2 |  |
+| 51295995015 | Atomaton Run Watch / watch | `api rate_limit` | 2 |  |
+| 51295995015 | Atomaton Run Watch / watch | `api repos/:repo/actions/runs/:n` | 1 |  |
+| 51295995015 | Atomaton Run Watch / watch | `api repos/:repo/commits/bb5646f72a65f5419bb522bb36dbf0f1e77a7e14/check-runs` | 1 |  |
+| 51295995015 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/labels` | 1 |  |
+| 51295995015 | Atomaton Run Watch / watch | `api repos/:repo/rules/branches/main` | 1 |  |
+| 51295995015 | Atomaton Run Watch / watch | `label create` | 1 |  |
+| 51295995015 | Atomaton Run Watch / watch | `pr view` | 1 |  |
