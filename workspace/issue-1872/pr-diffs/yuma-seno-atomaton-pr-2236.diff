@@ -1,0 +1,275 @@
+diff --git a/docs/concepts/pull-requests.md b/docs/concepts/pull-requests.md
+index 4fa7b7a8e6..8e799b228c 100644
+--- a/docs/concepts/pull-requests.md
++++ b/docs/concepts/pull-requests.md
+@@ -5,7 +5,7 @@ An agent's pull request is validated by CI, handed to a reviewer if one was name
+ ## What happens after `create_pr`
+ 
+ 1. **Validation starts.** `create_pr` ends by dispatching `atomaton-validate-pr.yml`; an agent's own pull request raises no event by itself. The workflow runs your configured CI on the branch, writes the result as a check run, and then acts on it.
+-2. **The agent that was named runs.** `create_pr` requires a `reviewer` argument: an agent name, or `""` for nobody. `create_pr` records the request on the pull request's own thread, in its validation hold: the reviewer, the agent that opened the pull request, and the commit the checks are for. A named agent runs when CI is green on that commit. On red the machinery starts the agent that opened the pull request instead, with the failure posted first, because the reviewer was promised a green head.
++2. **The agent that was named runs.** `create_pr` requires a `reviewer` argument: an agent name, or `""` for nobody. `create_pr` records the request on the pull request's own thread, in the same comment as its validation hold: the reviewer, the agent that opened the pull request, and the commit the checks are for. A named agent runs when CI is green on that commit. On red the machinery starts the agent that opened the pull request instead, with the failure posted first, because the reviewer was promised a green head.
+    A pull request can be opened as a draft (`create_pr` with `draft: true`): it is validated and handed over the same way, but cannot be merged until `mark_ready_for_review` takes it out of draft. A draft opened with failing tests on purpose is red, so the agent that opened it is started on the failure; it answers with its own next call (`/reviewer`, say) when the red is what it meant.
+    After a later push there is no `create_pr` to name anybody, so the agent ends its run with the next agent's call (`/reviewer`, say). That call is held for the checks of the commit that was pushed: the validation armed for the wait starts the named agent when CI is green, and on red sends the work back to the agent that pushed. A run that ends on a pull request without naming anybody leaves it to a person once CI finishes.
+ 3. **Nobody named.** The pull request carries a notice saying nothing is scheduled to look at it, and on a green result the turn labels move from `atomaton/in-progress` to `atomaton/waiting-for-person`.
+diff --git a/docs/reference/glossary.md b/docs/reference/glossary.md
+index 688261f643..38b37b8b86 100644
+--- a/docs/reference/glossary.md
++++ b/docs/reference/glossary.md
+@@ -60,7 +60,9 @@ ended when a run is only asked for, so `asked` has no ending and no tag. And the
+ `wrapped-up` record moves the turn without a turn ever ending, so it is written in its
+ own tag (`atomaton:handover=wrapped-up`) rather than in `atomaton:ended`. The
+ machinery's hold marker (`atomaton:hold=validation`) folds to `asked` for the same
+-reason: it is a request the machinery put down for a run, and a verdict takes it up.
++reason: it records that the machinery started a validation, and a verdict takes it up.
++The hold is not a request. Where an agent is named for after CI, the comment that
++carries the hold also carries a `waiting` ending (`to=agent when=checks@<head>`).
+ 
+ A turn that hands back hands back to a person even when a run it started elsewhere is
+ still coming — `finished` with `continues`, and the same on the endings above it. The
+diff --git a/src/adapters/github/request-fields.ts b/src/adapters/github/request-fields.ts
+index ceb8659088..54bc41074f 100644
+--- a/src/adapters/github/request-fields.ts
++++ b/src/adapters/github/request-fields.ts
+@@ -16,9 +16,9 @@ export function requestFieldsOf(body: string): Omit<RequestEntry, "id"> {
+   const took = TOOK_TAG.readProse(body);
+   const red = RED_VERDICT_TAG.readProse(body);
+   const hold = HOLD_TAG.readProse(body);
+-  // `create_pr`'s hold on the pull request is the request for the reviewer it named: it waits
+-  // for the checks of the head it was written for, and its own id is the ask. It answers no
+-  // comment of this thread, hence `answers: 0`.
++  // Kept because `create_pr` used to write its request inside the hold (`next=`, `from=`): a
++  // pull request still waiting for CI at the upgrade has no other record of its reviewer.
++  // Delete this, with `HOLD_TAG`'s `next` and `from`, once no thread holds a hold with `next=`.
+   const review: RequestEntry["ended"] =
+     hold?.head !== undefined && hold.next !== undefined
+       ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index ec9f978332..931d1a18e0 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -600,12 +600,11 @@ export interface MachineryHold {
+   /** The run that wrote the hold, when it was written inside a run. */
+   readonly run?: number;
+   /**
+-   * The agent `create_pr` named to review once the checks of `head` are in. A hold that
+-   * names one IS the request for that review (`request-thread.ts`): the pull request's
+-   * own thread has no ending comment, and the `/<agent>` line in the body is not read.
++   * Read only, from a hold written before the request moved to its own tags: the reviewer
++   * `create_pr` named. Nothing writes it (`request-fields.ts` says when it can go).
+    */
+   readonly next?: string;
+-  /** The agent that opened the pull request: a red verdict gives the request back to it. */
++  /** Read only, beside `next`: the agent that opened the pull request. */
+   readonly from?: string;
+ }
+ 
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index cf0e6bc4db..199c7cbf99 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -630,6 +630,17 @@ describe("parkedOn", () => {
+     expect(parkedBody([awaitingChecks])).toBe(false);
+   });
+ 
++  test("the request create_pr wrote for its pull request's checks is not a park on children", () => {
++    // No result comment, only `when=checks@`: read as a park, a pull request with nothing
++    // under it would be judged orphaned and its wait released while CI runs.
++    const request = comment(
++      24,
++      "2026-10-24T09:00:00Z",
++      "<!-- atomaton:ended=waiting answers=0 run=0 to=agent when=checks@abc123 -->",
++    );
++    expect(parkedBody([request])).toBe(false);
++  });
++
+   test("a node whose newest event is not a waiting ending is not parked", () => {
+     expect(
+       parkedBody([park, comment(23, "2026-10-24T09:10:00Z", "<!-- atomaton:ended=done answers=41 run=9 -->")]),
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index f39b800ce9..0d4f21aed4 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -591,6 +591,15 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s
+   return "";
+ }
+ 
++/**
++ * Whether a `waiting` ending waits for checks rather than for a subtree. Read from the
++ * writer, not the word (#937, #965): `post-result-comment`'s hold is a result comment, and
++ * `create_pr`'s request on a pull request is none but names its head (`when=checks@`).
++ */
++function isCheckWait(body: string): boolean {
++  return isResultComment(body) || ENDED_TAG.readProse(body)?.checksSha !== undefined;
++}
++
+ /** The newest `waiting` ending's time and the ask it holds open — a park's own record. */
+ function newestWaiting<T extends DatedEntry>(
+   entries: readonly T[],
+@@ -599,11 +608,7 @@ function newestWaiting<T extends DatedEntry>(
+     const entry = entries[index]!;
+     if (entry.quoted) continue;
+     const ended = ENDED_TAG.readProse(entry.body);
+-    // `awaitingChecks` is read from the writer, not the word (#937, #965): the same
+-    // `waiting` verb is a park when a session-ending tool wrote it and a validation's
+-    // hold when `post-result-comment` wrote it, and only the latter carries
+-    // `atomaton:changed` beside the agent tag.
+-    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isResultComment(entry.body) };
++    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isCheckWait(entry.body) };
+   }
+   return undefined;
+ }
+@@ -688,7 +693,7 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
+   }
+   const park = comments[ending];
+   if (park === undefined) return neither;
+-  const awaitingChecks = isResultComment(park.body);
++  const awaitingChecks = isCheckWait(park.body);
+   for (let index = ending + 1; index < comments.length; index += 1) {
+     const entry = comments[index]!;
+     if (entry.quoted) continue;
+diff --git a/src/entrypoints/machinery/lib/post-result/ending.ts b/src/entrypoints/machinery/lib/post-result/ending.ts
+index 3ea7715cb9..52cfc86610 100644
+--- a/src/entrypoints/machinery/lib/post-result/ending.ts
++++ b/src/entrypoints/machinery/lib/post-result/ending.ts
+@@ -78,7 +78,7 @@ export function endedTag(ending: TurnEnding): string {
+     // The same word for a different hold (#937): the turn is not over and a run is
+     // coming — the validation the ending armed, and after it the same agent again. It
+     // is `waiting` rather than `handoff` because the thread's ball must read as the
+-    // machinery's and not as an agent's: `threadHold`'s `parked` is what lets a green
++    // machinery's and not as an agent's: the `waiting` request is what lets a green
+     // verdict dispatch the agent this pull request names, and `chain` would refuse
+     // the very collection this ending exists to schedule.
+     case "awaiting-checks":
+diff --git a/src/entrypoints/machinery/request-path.test.ts b/src/entrypoints/machinery/request-path.test.ts
+index e2bd246d1a..f9c2850b94 100644
+--- a/src/entrypoints/machinery/request-path.test.ts
++++ b/src/entrypoints/machinery/request-path.test.ts
+@@ -297,13 +297,17 @@ describe("an engineer's push handed to the reviewer, through the four scripts",
+ });
+ 
+ /**
+- * A pull request `create_pr` opened: its thread holds the validation hold the tool wrote,
+- * which names the reviewer, the agent that opened it and the commit the checks are for.
++ * A pull request `create_pr` opened: the validation hold, and in the same comment the request
++ * naming the reviewer, the agent that opened it and the commit the checks are for.
+  */
+ function openedPullRequest(reviewer: string | undefined): Thread {
+   const thread = new Thread();
++  const request =
++    reviewer === undefined
++      ? ""
++      : `<!-- atomaton:agent=engineer -->\n<!-- atomaton:next=${reviewer} -->\n<!-- atomaton:ended=waiting answers=0 run=0 to=agent when=checks@${PUSHED} -->\n`;
+   thread.add(
+-    `${HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42, ...(reviewer === undefined ? {} : { next: reviewer, from: "engineer" }) })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
++    `${HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42 })}\n${request}Atomaton: CI is running on this pull request; the result routes what happens next.`,
+     bot,
+   );
+   return thread;
+@@ -318,6 +322,12 @@ describe("a pull request opened with create_pr(reviewer=...), through Validate P
+     expect(verdict.out.next_claim_id).toBe(String(thread.comments[0]!.id));
+   }, 30_000);
+ 
++  test("a hold written with next= before the upgrade still starts its reviewer on green", () => {
++    const thread = new Thread();
++    thread.add(HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42, next: "reviewer", from: "engineer" }), bot);
++    expect(validate(thread, "success").out.next_agent).toBe("reviewer");
++  }, 30_000);
++
+   test("red starts the agent that opened the pull request, not the reviewer", () => {
+     expect(validate(openedPullRequest("reviewer"), "failure").out.next_agent).toBe("engineer");
+   }, 30_000);
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 5067323ecc..02e4b2f02b 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -10,7 +10,7 @@ import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
+ import { resolveNotify } from "../../../../../adapters/github/notify.ts";
+ import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { report } from "../../../../../adapters/mcp/mcp-report.ts";
+-import { HOLD_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
++import { AGENT_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, PARENT_ISSUE_TAG, proseOnly, withLLMContext } from "../../../../../adapters/github/tags.ts";
+ import { AGENT_NAME_PATTERN } from "../../../../../domain/work/agent-name.ts";
+ import { partOfLine } from "../../../../../domain/work/issue-links.ts";
+ import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+@@ -461,17 +461,25 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+     // the turn so the hold does not stand this run's own ending down.
+     const run = endingIdentity();
+     const openerAgent = (process.env.AGENT ?? "").trim();
++    // The request for the reviewer, in the same comment as the hold so the ask keeps one id:
++    // Validate PR starts only a request waiting on the head's checks, and nothing else on
++    // this thread says who was named. The sender is who a red verdict gives it back to.
++    // `answers=0 run=0`: it answers no comment here and is no run's own ending.
++    const request =
++      reviewer === "" || headSha === ""
++        ? []
++        : [
++            ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
++            NEXT_TAG.write(reviewer),
++            ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: headSha }),
++          ];
+     const holdBody = withLLMContext(
+       "exclude",
+-      `${HOLD_TAG.write({
+-        ...(headSha === "" ? {} : { head: headSha }),
+-        ask: run.answers,
+-        run: run.run,
+-        // The hold is also the request for the reviewer (`adapters/github/request-thread.ts`):
+-        // Validate PR starts only a request waiting on the head's checks, and nothing else
+-        // on this thread says who was named. `from` is who a red verdict gives it back to.
+-        ...(reviewer === "" ? {} : { next: reviewer, ...(openerAgent === "" ? {} : { from: openerAgent }) }),
+-      })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
++      [
++        HOLD_TAG.write({ ...(headSha === "" ? {} : { head: headSha }), ask: run.answers, run: run.run }),
++        ...request,
++        "Atomaton: CI is running on this pull request; the result routes what happens next.",
++      ].join("\n"),
+     );
+     // Posted AND read back (#1127): the exit code alone says what `gh` thought, and the
+     // marker is what the guard reads for the whole check. See `commentOnVerified`.
+@@ -479,7 +487,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+     if (!hold.ok) {
+       unconfirmed.push(
+         `the validation hold could not be confirmed on PR #${num} (${hold.stderr}), so a comment a person writes ` +
+-          `there while CI runs is removed`,
++          `there while CI runs is removed` +
++          (request.length === 0 ? "" : ` -- and the request for \`${reviewer}\` rides on that comment, so check it is there`),
+       );
+     }
+     // The turn is PARKED: this session ends inside this call, the work it started runs
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 1234fec3d4..178978770c 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -18,6 +18,8 @@ import { readers } from "../../../adapters/github/thread.ts";
+ import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
+ import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
+ import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
++import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
++import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
+ 
+ /**
+  * Point this server's `gh` at the fake, and leave the real one unusable.
+@@ -1167,6 +1169,23 @@ describe("mcp/github.ts", () => {
+       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+       expect(JSON.parse(response.result.content[0].text).validation_dispatched).toBe(true);
+ 
++      // What the thread says from here: a request for the named reviewer, waiting on the
++      // head's checks, which the hold alone would not say.
++      const posted = readFileSync(log, "utf8")
++        .trim()
++        .split("\n")
++        .map((line) => JSON.parse(line) as string[])
++        .flatMap((argv) => argv.filter((arg) => arg.startsWith("body=") && arg.includes("atomaton:hold=validation")));
++      expect(posted).toHaveLength(1);
++      const comment = { id: 9, body: posted[0]!.slice("body=".length) };
++      const head = HOLD_TAG.readProse(comment.body)?.head;
++      expect(head).toBeDefined();
++      expect(waitingForChecks(requestOf([requestEntryOfBody(comment.id, comment.body, false)]), head!)).toMatchObject({
++        ask: comment.id,
++        to: "agent",
++        addressee: "reviewer",
++        sender: "engineer",
++      });
+       const entries = opsLog(dir);
+       const parked = entries.filter((entry) => entry.op === "dispatch-elsewhere");
+       expect(parked).toHaveLength(1);
