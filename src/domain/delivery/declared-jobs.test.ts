@@ -6,6 +6,7 @@ const CHECKED: DeclaredJobsRules = {
   where: "checks.jobs",
   secrets: new Set(["GH_TOKEN"]),
   defaultTimeoutMinutes: 30,
+  waitedFor: true,
 };
 
 /**

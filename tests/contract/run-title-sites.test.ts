@@ -20,7 +20,6 @@ const THE_ENTRANCE = "src/domain/work/run-title.ts";
 const NOT_A_NODE_TITLE: Record<string, string> = {
   "src/adapters/github/merge-signals.ts": "finds a Check run by the head sha its title names",
   "src/adapters/actions/ci-run.ts": "finds a Check run by title",
-  "src/adapters/github/workflow-runs.ts": "finds a Check or Deploy run by title",
 };
 
 const TITLE_WORD = /display[-_ ]?title/i;

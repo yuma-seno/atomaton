@@ -36,9 +36,7 @@ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
 import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
 import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
-import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
-import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
-import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
@@ -49,7 +47,7 @@ import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, ty
 import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
 import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
 import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -590,90 +588,6 @@ function reportingRun(): ReportingRun {
 }
 
 /**
- * The issue that owns the tree this run works in, or why this run is not inside one.
- *
- * The owner is the parent of the run's issue, from an issue run and a pull request run
- * alike. A pull request has nothing under it, so a pull request run's issue is the one it
- * delivers, named in its own body; that issue is the child, and the tree is its parent's.
- */
-function treeOwner(node: number): { owner: number } | { problem: string } {
-  let issue = node;
-  if (isPrRun()) {
-    const read = readPullRequest<{ body?: string }>(REPO, node, "body");
-    const delivered = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
-    if (delivered === undefined) {
-      return { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` };
-    }
-    issue = delivered;
-  }
-  const found = parentIssueOf(REPO, issue);
-  if (!found.known) return { problem: `${found.why}, so the owner of the tree could not be found.` };
-  if (found.parent === 0) {
-    return { problem: `#${issue} has no parent: this run's issue owns its tree, so it decides about the defect itself.` };
-  }
-  return { owner: found.parent };
-}
-
-/**
- * Report a defect found in a work tree to the issue that owns the tree, and wake its agent.
- *
- * `create_root_issue` filed these as issues with no parent, which no tree counts and no
- * owner chose: the code belongs to a tree, and what happens to a tree's code is its
- * owner's decision. This writes the report on the owner's thread instead, asks the agent
- * that was on it to take it up, and creates no issue. It starts one run on an agent
- * already running work, never a new kind of one.
- *
- * A run with no owner is refused rather than redirected: a root issue's run IS the owner,
- * and `create_sub_issue` is how it hands a defect to a child.
- */
-export async function reportToOwner(a: z.infer<typeof REPORT_TO_OWNER_SCHEMA>): Promise<string> {
-  const node = nodeNumber();
-  if (node === undefined) {
-    mcpFail("report_to_owner finds the owner from the node this run sits on, and this run has no node number in its environment.");
-  }
-  const body = checkedIssueBody(
-    a.body,
-    "A report goes on the owner's thread for its agent to read, so describe the defect in prose.",
-    "A report is what the owner's agent reads to decide about the defect.",
-  );
-
-  const found = treeOwner(node);
-  if ("problem" in found) {
-    mcpFail(`${found.problem} Use create_sub_issue under this run's issue for work of its own, or create_root_issue for a defect in the tools or the environment.`);
-  }
-  const owner = found.owner;
-
-  const agent = mostRecentAgentOn(REPO, owner);
-  const report: ReportingRun = {
-    node,
-    runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
-    agent: (process.env.AGENT ?? "").trim(),
-  };
-  if (agent === "") {
-    // Nobody to ask, but the report must still reach the thread: a person reads it there.
-    const posted = commentOnDetailed(REPO, owner, `A defect was reported from #${node}; no agent is known on this issue to take it up.\n\n---\n\n${withoutTags(body)}`);
-    if (!posted.ok) mcpFail(`The report could not be posted on #${owner}: ${(posted.stderr || posted.stdout).trim().slice(0, 300)}`);
-    logOp("report_to_owner", { owner, from: node, outcome: "no-agent" });
-    return JSON.stringify({ owner, reported: true, auto_start: { outcome: "no-agent" }, note: `The report is on #${owner}, but no agent was found there to start.` });
-  }
-
-  const outcome = dispatchAgentOnOwnerReport(REPO, owner, agent, {
-    body,
-    notify: (process.env.NOTIFY ?? "").trim(),
-    report,
-  });
-  logOp("report_to_owner", { owner, from: node, agent, outcome });
-  const note = filedIssueStartNote(outcome, agent);
-  return JSON.stringify({
-    owner,
-    reported: outcome !== "failed",
-    created: false,
-    auto_start: { agent, outcome, ...(note === "" ? {} : { note }) },
-    note: `The report was put on #${owner}'s thread; no issue was created. The owner decides whether to fix it or split it into a child.`,
-  });
-}
-
-/**
  * What to tell the caller when an open issue already carries this title or defect key.
  *
  * `waiting` moves onto the comment as a tag, on its first line, because the existing
@@ -1178,7 +1092,7 @@ async function closeIssueAndDispatch(
   });
 }
 
-/** closeIssueAndDispatch also triggers phase-gating/aggregation itself. Shared by mergePr()'s "close-directly" case and its "reinvoke failed" fallback. */
+/** closeIssueAndDispatch also triggers phase-gating/aggregation itself. mergePr()'s "close-directly" case: no origin agent is tagged to judge the merge. */
 export async function closeParentAndReport(
   parentIssue: number,
   /** `stackedMergeFields`' answer, carried through to the merge's own output. */

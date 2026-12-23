@@ -58,9 +58,7 @@
  * `timeout_minutes`, because it did not have to: the job had one constant for every
  * entry, and the wave job now reads `fromJSON(matrix.timeout_minutes)`, which fails on a
  * missing key. Each repacked entry is given that old constant, and `wave` is left out
- * because no job reads it. `wait_minutes` is written too: it is new in the same release,
- * and `dispatch-new-tags`'s `timeout-minutes` reads it even when that job is skipped, so
- * an unwritten one fails the run at the expression rather than at a deployment.
+ * because no job reads it.
  */
 
 /** The output both pre-wave planners published: their one list. */
@@ -83,11 +81,6 @@ export interface WaveFallbackPolicy {
   readonly probe: string;
   /** Every output this publishes, in the order it writes them. */
   readonly slots: readonly WaveSlot[];
-  /**
-   * Outputs that are a constant either way — the wait budget, which has no legacy value
-   * to derive it from and is read even by a job that will not run.
-   */
-  readonly fixed?: Readonly<Record<string, string>>;
   /** The output that records a fallback which could not repack, and what it holds. */
   readonly degraded?: { readonly output: string; readonly value: string };
   /** Said when the list was repacked, so a flat plan is not silent. */
@@ -112,7 +105,6 @@ export function waveFallbackRun(policy: WaveFallbackPolicy): string {
       ? append(slot.output, "[]")
       : append(slot.output, `$(printf '%s' "$LEGACY" | jq -c '${slot.repack}')`),
   );
-  const fixed = Object.entries(policy.fixed ?? {}).map(([name, value]) => append(name, value));
   const degraded = policy.degraded === undefined ? [] : [append(policy.degraded.output, policy.degraded.value)];
   return [
     // The step's own output file. Outside a workflow it is unset, and the redirect to
@@ -125,10 +117,10 @@ export function waveFallbackRun(policy: WaveFallbackPolicy): string {
     `  LEGACY="$(sed -n 's/^${LEGACY_OUTPUT}=//p' "$PLAN_OUTPUT" | head -n 1)"`,
     `  if printf '%s' "$LEGACY" | jq -e 'type == "array"' > /dev/null 2>&1; then`,
     indent(warning(policy.repacked)),
-    ...[...repacked, ...fixed].map((line) => `    ${line}`),
+    ...repacked.map((line) => `    ${line}`),
     "  else",
     indent(warning(policy.unrepackable)),
-    ...[...policy.slots.map((slot) => append(slot.output, "[]")), ...fixed, ...degraded].map(
+    ...[...policy.slots.map((slot) => append(slot.output, "[]")), ...degraded].map(
       (line) => `    ${line}`,
     ),
     "  fi",

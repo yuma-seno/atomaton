@@ -3,7 +3,7 @@ import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
 import { GH_CALLS_FILE_ENV } from "../domain/record/gh-calls.ts";
-import { ghCallSteps, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+import { ghCallSteps, ghEtagStoreCommand, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
 import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import {
@@ -33,7 +33,7 @@ import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr
 import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
-import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep, syncAncestorBranchesStep, wakeHeldChildrenStep } from "./runner/branch.ts";
+import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
 import {
   buildContextStep,
   injectCalleesStep,
@@ -201,6 +201,9 @@ echo "this run's files: ${RUN_DIR}"
 # Under the run directory because that is what the tool users may write: the agent's
 # MCP servers inherit this variable and append their \`gh\` counts to the same file.
 echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
+# Not under the run directory, for the same reason the other way round: what a tool user
+# could write there, a 304 would hand to a decision. Only this user's steps keep answers.
+${ghEtagStoreCommand()}
 `,
   }),
   new ActionsCheckoutV4({
@@ -238,7 +241,6 @@ echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
   // Deciding by what a run does rather than by which agent it is: agents are the
   // adopter's to rename, edit and add to, so nothing may key off an agent's name.
   resolveIssueBranchStep,
-  syncAncestorBranchesStep,
   new TypedOutputsStep({
     name: "Check out the branch this run starts from",
     if: "inputs.type == 'issue'",
@@ -963,7 +965,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     })}\n`,
   }),
   dispatchNextAgentStep,
-  wakeHeldChildrenStep,
   armChecksWaitStep,
   expireChecksWaitStep,
   loopLimitCommentStep,

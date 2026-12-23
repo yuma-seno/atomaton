@@ -80,6 +80,9 @@ export function dispatchSubAgent(
         "Try the launch again after a while; the reason is in the run log.",
     );
   }
+  if (outcome === "refused-working-children") {
+    throw new Error(`#${issue} has sub-issues still working, so ${name} was not started on it.`);
+  }
   if (outcome === "refused-outstanding") {
     // Somebody asked for an agent on this sub-issue before this dispatch reached it.
     // The dispatch marker was removed, and the request that came first stands.
