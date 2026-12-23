@@ -1,8 +1,7 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T04:08:39.449Z",
-  "runNumber": "3670",
+  "generatedAt": "2026-12-23T04:11:41.981Z",
   "issues": [
     {
       "number": 2147,
@@ -1914,30 +1913,6 @@
       ]
     },
     {
-      "number": 2077,
-      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T04:08:38Z",
-      "prs": [
-        {
-          "number": 2091,
-          "title": "list_prs と list_issues が総件数を返すように直す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2091",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T04:08:12Z"
-        }
-      ]
-    },
-    {
       "number": 2140,
       "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2140",
@@ -2270,6 +2245,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2077,
+      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2077",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T04:11:41Z",
+      "prs": [
+        {
+          "number": 2091,
+          "title": "list_prs と list_issues が総件数を返すように直す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2091",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T04:08:12Z"
+        }
+      ]
     },
     {
       "number": 2085,
