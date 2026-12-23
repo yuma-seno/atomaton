@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:44:08.900Z",
-  "runNumber": "3642",
+  "generatedAt": "2026-12-23T03:03:33.288Z",
+  "runNumber": "3651",
   "issues": [
     {
       "number": 2080,
@@ -113,8 +113,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/2120",
           "state": "OPEN",
           "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:05:59Z"
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-23T02:53:12Z"
         }
       ]
     },
@@ -248,8 +248,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/2113",
           "state": "OPEN",
           "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:15:07Z"
+          "checks": "FAILURE",
+          "updatedAt": "2026-12-23T03:00:55Z"
         }
       ]
     },
@@ -321,7 +321,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-23T02:23:06Z"
+          "updatedAt": "2026-12-23T03:03:31Z"
         }
       ]
     },
@@ -369,7 +369,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-23T02:15:36Z"
+          "updatedAt": "2026-12-23T03:03:29Z"
         }
       ]
     },
@@ -1907,7 +1907,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T02:13:30Z"
+              "updatedAt": "2026-12-23T03:03:31Z"
             }
           ]
         },
@@ -2002,6 +2002,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2146,
+      "title": "進めない子が、未完了で閉じて親へ返し、親が同じ枝のまま開き直せるようにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2146",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T03:03:11Z",
       "prs": []
     },
     {
@@ -10719,30 +10733,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-10T18:53:17Z"
-        }
-      ]
-    },
-    {
-      "number": 1223,
-      "title": "更新が枝の食い違いで退いたあと、毎時の再試行が同じ退きコメントを重ねて投稿する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1223",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-10T17:24:16Z",
-      "prs": [
-        {
-          "number": 1226,
-          "title": "update: report a branch disagreement once per target and branch (#1223)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1226",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-10T17:22:28Z"
         }
       ]
     }
