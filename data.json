@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:26:38.000Z",
-  "runNumber": "3805",
+  "generatedAt": "2026-12-23T12:27:53.945Z",
+  "runNumber": "3807",
   "truncated": [],
   "issues": [
     {
@@ -1922,13 +1922,13 @@
           "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2113",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:15:49Z",
+          "updatedAt": "2026-12-23T12:27:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4199,7 +4199,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T12:24:33Z",
+      "updatedAt": "2026-12-23T12:27:43Z",
       "prs": []
     },
     {
@@ -4548,19 +4548,14 @@
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
+      "commenters": [],
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T12:26:14Z",
+      "updatedAt": "2026-12-23T12:27:03Z",
       "prs": []
     },
     {
