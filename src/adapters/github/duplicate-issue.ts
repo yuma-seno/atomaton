@@ -25,6 +25,7 @@
  */
 import { ghRead } from "./gh.ts";
 import { duplicateIssueOf, type OpenIssueTitle } from "../../domain/work/filed-issue.ts";
+import { DEFECT_TAG } from "./tags.ts";
 
 /**
  * The open issue whose title is this one, `0` for none, or `null` when the search
@@ -64,4 +65,39 @@ export function findOpenIssueWithTitle(repo: string, title: string): number | nu
     }
   }
   return duplicateIssueOf(title, open);
+}
+
+/**
+ * The oldest open issue whose body carries this defect key, `0` for none, or `null`
+ * when the listing could not be read.
+ *
+ * A listing rather than `--search`: two runs can report one defect seconds apart, and
+ * the search index may not hold the first yet. Two filings at the same instant still
+ * both file; nothing here locks.
+ *
+ * Only the first line is read, where `create_root_issue` writes the tag, so a body that
+ * quotes the wire form is not taken for a report carrying it.
+ */
+export function findOpenIssueWithDefect(repo: string, key: string): number | null {
+  const result = ghRead(
+    "issue", "list", "--repo", repo, "--state", "open",
+    "--json", "number,body",
+    "--limit", "1000",
+  );
+  if (result.code !== 0) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(result.stdout || "[]");
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+
+  const matches = (parsed as { number?: unknown; body?: unknown }[]).flatMap(({ number, body }) =>
+    typeof number === "number" && typeof body === "string" && DEFECT_TAG.readProse(body.split("\n")[0]!) === key
+      ? [number]
+      : [],
+  );
+  return matches.length === 0 ? 0 : Math.min(...matches);
 }

@@ -180,9 +180,6 @@ import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFac
 import { handbackStands } from "../../domain/work/handback.ts";
 import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { readBaseSyncHolds } from "../../adapters/github/base-sync-hold.ts";
-import { RESOLVER_AGENT } from "./lib/base-sync-gate.ts";
-import { requestResolution } from "./lib/request-resolution.ts";
 import type { IdentifiedComment } from "../../domain/work/thread.ts";
 import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -458,23 +455,14 @@ export function escalationBody(args: {
   reason?: ImmediateReason;
   /** The runner run that ended in `startup_failure`. */
   runnerFailure?: string;
-  /** The ancestor this issue is held on, when the attempts were resolution requests to it. */
-  heldOn?: number;
 }): string {
   const what = args.type === "pr" ? "pull request" : "issue";
-  // A reason says why the patrol stopped before the attempts ran out; the hold's own sentence
-  // counts attempts, which is not what happened then.
-  const tried =
-    args.heldOn !== undefined && args.reason === undefined
-      ? `Atomaton: this issue is held on #${args.heldOn}, whose branch would not take the base. The patrol asked ` +
-        `\`${args.agent}\` to resolve it ${args.attempts} time${args.attempts === 1 ? "" : "s"} and no run is working on it.`
-      : triedSentence(args, what);
   return withLLMContext(
     "exclude",
     [
       PATROL_TAG.write(PATROL_ESCALATED),
       "",
-      tried,
+      triedSentence(args, what),
       ...(args.lastRefusal === undefined
         ? args.recordFailed === true
           ? []
@@ -534,7 +522,6 @@ function escalate(args: {
    * claim holds the turn" and stands the notice down; with it only a claim by ANOTHER run does.
    */
   claimedRun?: number;
-  heldOn?: number;
 }): boolean {
   const { repo, number, type, agent, attempts, ask } = args;
   // The node's closure is read here, at the handover, and not at the top of the pass: a node
@@ -572,7 +559,6 @@ function escalate(args: {
       strandedHold: args.strandedHold,
       reason: args.reason,
       runnerFailure: args.runnerFailure,
-      heldOn: args.heldOn,
     }),
   );
   // Nothing is written as a fallback when the notice does not land, and the label is not moved
@@ -876,114 +862,6 @@ function restartFacts(
 }
 
 /**
- * The record the patrol leaves on a held issue after it asks its ancestor to resolve the
- * base conflict. The same tag and the same count as every other attempt (`patrolRecords`).
- */
-export function holdWakeRecordBody(on: number, attempt: number, refusal?: string): string {
-  return withLLMContext(
-    "exclude",
-    [
-      PATROL_TAG.write(PATROL_REDISPATCHED),
-      "",
-      `Atomaton: this issue is held on #${on} and no run was working on it, so the patrol asked ` +
-        `\`${RESOLVER_AGENT}\` there to resolve the base conflict (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
-      ...(refusal === undefined ? [] : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
-    ].join("\n"),
-  );
-}
-
-/**
- * An issue that declared `base-sync-hold on=#P` and has waited past the grace with no run
- * on #P: #P is asked to resolve its branch, whatever else #P is doing.
- *
- * The trigger is the waiting side's declaration alone. Whether anybody asked #P, and why,
- * is not read: the one thing known is that a hold is standing and nothing is working on
- * what it waits for. The grace is `ASK_RUN_GRACE_MINUTES`, the wait the other patrol
- * restarts use, counted from the newest of the hold and the patrol's last attempt, so an
- * attempt's run has its window before the next one.
- *
- * This is not the re-dispatch path below and does not pass its "waiting on children" guard:
- * #P is usually a parent parked on exactly the work that is held, and that park is why
- * nobody was asked. The request is the machinery's own and goes to #P through the same
- * dispatch the gate uses (`requestResolution`).
- *
- * `undefined` is "not this node": no hold, or not yet old enough. An unreadable run
- * listing is `skipped`, never an empty one.
- */
-function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
-  const number = node.number;
-  if (!standing.comments.some((entry) => !entry.isHuman && entry.quoted !== true && readBaseSyncHolds(entry.body).length > 0)) {
-    return undefined;
-  }
-  let hold: { on: number; id: number; at: number } | undefined;
-  let lastAttemptAt = 0;
-  for (const comment of listComments(repo, number)) {
-    if (actorOfUserType(comment.user?.type) === "person") continue;
-    const written = Date.parse(comment.created_at ?? "");
-    const holds = readBaseSyncHolds(comment.body ?? "");
-    if (holds.length > 0) hold = { on: holds.at(-1)!.on, id: comment.id, at: written };
-    if (PATROL_TAG.readProse(comment.body ?? "") === PATROL_REDISPATCHED) lastAttemptAt = written;
-  }
-  if (hold === undefined || !Number.isFinite(hold.at)) return undefined;
-  const since = Math.max(hold.at, lastAttemptAt);
-  if (Date.now() - since < ASK_RUN_GRACE_MINUTES * 60_000) return undefined;
-
-  const live = liveRunForNode(repo, hold.on, undefined, runs());
-  if (!live.read) {
-    log(`#${number}: the run listing did not answer (${live.why}), so #${hold.on} is not asked to resolve`);
-    return "skipped";
-  }
-  if (live.live) return "skipped";
-
-  const records = patrolRecords(standing.comments);
-  if (records.escalated) return "skipped";
-  // The same grounds as `restartDecision`, and the same constants. The hold's own declaration
-  // dates the wait: it is the newest ending on this thread, so anything that made progress
-  // since has already replaced it. A run of #P cancelled by `!stop` is not read: a stopped
-  // thread is independent, and a separate wait waking it is intended.
-  const heldRun = runOutcomeFor(runs(), hold.on, hold.at);
-  const failedStart = heldRun?.kind === "startup-failure";
-  const spent = records.attempts >= PATROL_ATTEMPT_LIMIT;
-  const stalled = Date.now() - hold.at >= PATROL_STALL_MS;
-  if (failedStart || spent || stalled) {
-    const reason: ImmediateReason | undefined = failedStart ? "startup-failure" : spent ? undefined : "stalled";
-    const told = escalate({
-      repo,
-      number,
-      type: "issue",
-      agent: RESOLVER_AGENT,
-      attempts: records.attempts,
-      ask: hold.id,
-      lastRefusal: records.lastRefusal,
-      heldOn: hold.on,
-      reason,
-      runnerFailure: failedStart ? heldRun.url : undefined,
-    });
-    log(`#${number}: held on #${hold.on}, ${reason ?? `${records.attempts} resolution requests`} and no run, so ${told ? "a person was told" : "nothing was written"}`);
-    return told ? "escalated" : "skipped";
-  }
-
-  const outcome = requestResolution(repo, hold.on, number, log);
-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy") {
-    log(`#${number}: the request to resolve #${hold.on} was not started — ${outcome}`);
-    return "refused";
-  }
-  const attempt = records.attempts + 1;
-  return recordAttempt({
-    repo,
-    number,
-    type: "issue",
-    agent: RESOLVER_AGENT,
-    ask: hold.id,
-    attempt,
-    started: outcome === "dispatched",
-    body: holdWakeRecordBody(hold.on, attempt),
-    done: `held on #${hold.on}, which was asked to resolve the base conflict`,
-    heldOn: hold.on,
-  });
-}
-
-/**
  * One comment as the walks read it, shaped away or not: the standing thread drops a
  * person's command written under a wait, and the judgement can name one once the wait is dead.
  */
@@ -1087,11 +965,6 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   } else {
     const released = patrolStrandedIssueHold(repo, node, standing, runs);
     if (released !== undefined) return released;
-    // Before the person check and the "waiting on children" guard below: a held issue has
-    // given its turn back and the ancestor it waits on is usually parked, so neither would
-    // let this through.
-    const woken = patrolBaseSyncHold(repo, node, standing, runs);
-    if (woken !== undefined) return woken;
   }
   if (standing.holder === "person" && !settledPast) return "skipped";
 
@@ -1214,8 +1087,6 @@ function recordAttempt(args: {
   lastRefusal?: string;
   /** The log line for an attempt whose record landed. */
   done: string;
-  /** The ancestor the attempt asked, when it was a resolution request for a held issue. */
-  heldOn?: number;
 }): Verdict {
   const { repo, number, type, agent, ask, attempt } = args;
   // The count IS those records, so an attempt that could not be recorded is an attempt the
@@ -1249,7 +1120,6 @@ function recordAttempt(args: {
       ask,
       recordFailed: true,
       lastRefusal: args.lastRefusal,
-      heldOn: args.heldOn,
     });
     if (told) {
       log(`#${number}: ${agent} was attempted and the attempt could not be recorded, so a person was told instead`);

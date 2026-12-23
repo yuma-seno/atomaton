@@ -1,7 +1,7 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { PullRequestClosedEvent } from "@octokit/webhooks-types";
-import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { countGhCallLine, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { isOwnPullRequest, githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
@@ -162,9 +162,9 @@ const NOTIFY_AND_AGGREGATE_NEEDS = [resolveParentJob, parseJob];
 /**
  * Re-invoke the agent that opened the merged pull request, to judge the merge.
  *
- * The step writes `reinvoked=true` when `dispatchPostMergeAgent` started a run, or
- * refused one because work under the issue is running; the aggregate job reads it (below)
- * and stands down. Everything about which agent and
+ * The step writes `reinvoked=true` when there was an origin agent to ask, whether or not
+ * it could be started; the aggregate job reads it (below) and stands down. Everything
+ * about which agent and
  * which issue is decided in `dispatch-post-merge.ts`, which applies the same
  * `decidePostMergeHandoff` as `merge_pr`, so the two merge routes cannot drift.
  *
@@ -252,11 +252,10 @@ const reinvokeJob = new DefinedJob(
  *
  * ## Why a failed notice fails the job
  *
- * The merge route has a fallback: when its re-invocation does not go out, the
- * aggregate job aggregates the parent anyway -- better than a silent wait. This
- * route has none. A close that told nobody is the exact defect #267 exists to
- * remove, so the script exits non-zero and the job goes red rather than
- * reporting a green run that left the close unheard.
+ * A close that told nobody is the exact defect #267 exists to remove, so the
+ * script exits non-zero and the job goes red rather than reporting a green run
+ * that left the close unheard. The merge route does the same for a start that
+ * failed (`dispatch-post-merge.ts`): neither has another job that would speak.
  */
 const rejectedStep = new TypedOutputsStep({
   name: "Tell a person the pull request was closed without merging",
@@ -460,7 +459,8 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
         // turn is moved by the aggregation dispatch, not by this line, so writing an
         // `ended` tag here would put an ending on the parent's thread that the parent's
         // run did not produce. It keeps the `llm-context=exclude` tag it always had.
-        run: `gh issue comment "$PARENT" --repo "$REPO" --body \\
+        run: `${countGhCallLine(["issue", "comment"])}
+gh issue comment "$PARENT" --repo "$REPO" --body \\
   "${LLM_CONTEXT_TAG.write("exclude")}
 PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
 `,
@@ -470,7 +470,7 @@ PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
   // The judgement, before the aggregation. Reads the same two body tags
   // `merge_pr` reads and applies the same `decidePostMergeHandoff`, so the
   // agent-made and person-made merge routes agree by construction. `reinvoked=true`
-  // stands the aggregate job down: the agent it starts closes the sub-issue if the
+  // stands the aggregate job down: the agent it asks closes the sub-issue if the
   // criteria are met, and THAT close aggregates the parent.
   reinvokeJob,
   new DefinedJob(
