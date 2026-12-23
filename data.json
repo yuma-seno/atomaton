@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:48:18.918Z",
-  "runNumber": "4027",
+  "generatedAt": "2026-12-23T20:48:33.105Z",
+  "runNumber": "4026",
   "truncated": [],
   "issues": [
     {
@@ -105,12 +105,12 @@
           "number": 2088,
           "title": "ダッシュボード 2/2: HTML が data.json を読んで描画し、ツリーを見直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/2088",
-          "state": "needs",
-          "subtreeState": "needs",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
-            "atomaton/launched",
-            "atomaton/waiting-for-person"
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -124,7 +124,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T20:48:10Z",
+          "updatedAt": "2026-12-23T20:48:22Z",
           "prs": [
             {
               "number": 2222,
