@@ -915,7 +915,7 @@ function withDispatchFailureNotice(
  * that just completed.
  *
  * The one canonical "a sub-issue just closed -- is its parent ready?"
- * entry point, used identically by mcp/github.ts's closeIssueAndDispatch() and
+ * entry point, used identically by post-merge.ts and
  * concludeIssue's bot-authored-issue branch (previously both
  * spawned the now-removed dispatch_orchestrator_if_ready.ts script).
  *
