@@ -4,7 +4,7 @@
  * whether a pull request may be merged.
  */
 
-import { gh } from "../../../../../adapters/github/gh.ts";
+import { gh, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
@@ -204,29 +204,52 @@ const MAX_STEPS_PER_JOB = 40;
  */
 export function getWorkflowRun(a: z.infer<typeof GET_WORKFLOW_RUN_SCHEMA>): string {
   const run = ghJsonOrThrow<unknown>("api", `repos/${REPO}/actions/runs/${a.run_id}`);
-  const d = ghJsonOrThrow<{ total_count?: number; jobs?: unknown[] }>("api", `repos/${REPO}/actions/runs/${a.run_id}/jobs?per_page=100`);
-  const jobs = (d?.jobs ?? []).map((job) => {
-    const steps = ((job as { steps?: unknown[] }).steps ?? []).map((s) => pick(s, ["name", "status", "conclusion"]));
-    const failed = steps.filter((s) => s.conclusion === "failure").map((s) => s.name);
-    return {
-      ...pick(job, ["id", "name", "status", "conclusion"]),
-      failed_steps: failed,
-      steps: steps.slice(0, MAX_STEPS_PER_JOB),
-      ...(steps.length > MAX_STEPS_PER_JOB
-        ? { steps_note: `${steps.length - MAX_STEPS_PER_JOB} further steps not listed; failed_steps names the failing ones.` }
-        : {}),
-    };
-  });
-  const { kept, omitted } = fitItems(jobs);
-  const total = d?.total_count ?? jobs.length;
-  const note =
-    omitted > 0 || total > jobs.length
-      ? `Showing ${kept.length} of ${total} jobs; the rest are not shown.`
-      : undefined;
+  // Not `ghJsonPagesOrThrow`: each page of this listing is an object around the array.
+  const listing = gh("api", `repos/${REPO}/actions/runs/${a.run_id}/jobs?per_page=100`, "--paginate");
+  if (listing.code) mcpFail(listing.stderr || listing.stdout);
+  const jobs = (splitConcatenatedJson(listing.stdout) as { jobs?: unknown[] }[])
+    .flatMap((page) => page.jobs ?? [])
+    .map((job) => {
+      const steps = ((job as { steps?: unknown[] }).steps ?? []).map((s) => pick(s, ["name", "status", "conclusion"]));
+      const failed = steps.filter((s) => s.conclusion === "failure").map((s) => s.name);
+      return {
+        ...pick(job, ["id", "name", "status", "conclusion"]),
+        failed_steps: failed,
+        steps: steps.slice(0, MAX_STEPS_PER_JOB),
+        ...(steps.length > MAX_STEPS_PER_JOB
+          ? { steps_note: `${steps.length - MAX_STEPS_PER_JOB} further steps not listed; failed_steps names the failing ones.` }
+          : {}),
+      };
+    });
+  // What a reader came for goes first, so a cut falls on it last. `sort` is stable:
+  // within a rank GitHub's order holds, which is what lets `from` continue a listing.
+  const rank = (job: { conclusion?: unknown }) =>
+    job.conclusion === "failure" || job.conclusion === "timed_out" ? 0 : job.conclusion === "success" || job.conclusion === "skipped" ? 2 : 1;
+  jobs.sort((x, y) => rank(x) - rank(y));
+  const from = a.from ?? 1;
+  let shown: { conclusion?: unknown; steps?: unknown; steps_note?: string }[] = jobs.slice(from - 1);
+  // Steps are most of a job's size, so they go before any job does: the passed jobs'
+  // first, then everyone's (`failed_steps` stays).
+  let stripped = false;
+  for (const lowestRank of [2, 0]) {
+    if (fitItems(shown).omitted === 0) break;
+    shown = shown.map((job) => {
+      if (rank(job) < lowestRank) return job;
+      const { steps: _steps, steps_note: _note, ...rest } = job;
+      stripped = true;
+      return rest;
+    });
+  }
+  const { kept, omitted } = fitItems(shown);
+  const notes = [
+    ...(stripped ? ["`steps` were left out of some jobs to fit; `failed_steps` still names the failing ones."] : []),
+    ...(omitted > 0 || from > 1 ? [`Showing ${kept.length} of ${jobs.length} jobs from number ${from}, failed ones first.`] : []),
+    ...(omitted > 0 ? [`get_workflow_run(run_id: ${a.run_id}, from: ${from + kept.length}) reads the rest.`] : []),
+  ];
   return JSON.stringify({
     ...pick(run, ["id", "name", "status", "conclusion", "head_branch", "head_sha", "created_at", "html_url"]),
     jobs: kept,
-    ...(note ? { note } : {}),
+    ...(notes.length ? { note: notes.join(" ") } : {}),
   });
 }
 
