@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { toolsFileFrom, type ToolsSection } from "../../src/domain/machinery/tools-file.ts";
 import { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from "../../src/shared/tool-output.ts";
-import { RERANKER_DEADLINE_MS } from "../../src/shared/shared-load.ts";
+import { RERANKER_DEADLINE_MS } from "../../src/entrypoints/tools/lib/shared-load.ts";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
 
 /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */

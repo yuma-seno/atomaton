@@ -39,7 +39,7 @@ import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, withoutBookk
 import { nodeNumber } from "../../../adapters/runner/run-node.ts";
 import { report } from "../../../adapters/mcp/mcp-report.ts";
 import { buildIndex, rankIssues, score, type Bm25Index, type Chunk } from "../../../shared/bm25.ts";
-import { RERANKER_DEADLINE_MS, sharedLoad } from "../../../shared/shared-load.ts";
+import { RERANKER_DEADLINE_MS, sharedLoad } from "../lib/shared-load.ts";
 import { corpusFrom } from "../../../domain/machinery/code-corpus.ts";
 import {
   CANDIDATES as CODE_CANDIDATES,
