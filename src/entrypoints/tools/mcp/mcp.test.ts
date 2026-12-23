@@ -3865,7 +3865,7 @@ describe("mcp/github.ts", () => {
    */
   describe("create_root_issue and a delivered copy", () => {
     const DELIVERED = ".github/atomaton-runtime/tools/mcp/shell.ts";
-    const run = async (path: string | null, env: Record<string, string> = {}) => {
+    const run = async (path: string | null, env: Record<string, string> = {}, rules: object[] = []) => {
       const root = makeConfigDir({ agents: { on_agent_issue: "off" } });
       writeFileSync(
         join(root, ".github/atomaton-release.json"),
@@ -3880,6 +3880,7 @@ describe("mcp/github.ts", () => {
           {
             ...fakeGhSeam(), TYPE: "issue", NUMBER: "21", ATOMATON_MACHINERY_ROOT: root, FAKE_GH_LOG: log, ...env,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rules,
               { match: ["issue", "list"], stdout: "[]" },
               { match: ["issue", "create"], stdout: `https://github.com/${repo}/issues/5` },
               { match: ["issue", "comment"], stdout: "" },
@@ -3912,6 +3913,14 @@ describe("mcp/github.ts", () => {
         expect(calls.some((c) => c.includes("POST") && c.includes("labels[]=atomaton/waiting-for-person"))).toBe(true);
       });
     }
+
+    test("a mark that could not be set is said in the refusal, with why", async () => {
+      const { r } = await run(DELIVERED, {}, [
+        { match: ["labels[]=atomaton/waiting-for-person"], code: 1, stderr: "gh: label write refused (HTTP 403)" },
+      ]);
+      expect(r.result.content[0].text).toContain("mark could NOT be set");
+      expect(r.result.content[0].text).toContain("label write refused");
+    });
 
     for (const [what, path, env] of [
       ["a definition a project edits", ".github/atomaton/config.yaml", {}],
