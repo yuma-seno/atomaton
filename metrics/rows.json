@@ -98409,14 +98409,14 @@
     {
       "path": "sessions/issue-2071/atomaton.json",
       "agent": "atomaton",
-      "messages": 78,
+      "messages": 81,
       "calls": 37,
       "failed": 1,
       "refused": 0,
       "skills": [
         "japanese"
       ],
-      "reported": false,
+      "reported": true,
       "tools": {
         "get_issue": 7,
         "bash": 10,
@@ -98467,6 +98467,17 @@
               "fetch": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T16:34:54Z",
+          "ended": "2026-12-23T16:34:56Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 81,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
