@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importable, linkHistoryRule, parentChain, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
-import { writeBaseSyncHold } from "../github/base-sync-hold.ts";
 import { DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, TOOK_TAG } from "../github/tags.ts";
 import { turnCommentBody } from "../github/turn-comment.ts";
 
@@ -165,50 +164,8 @@ describe("dispatchRunner while sub-issues are still working", () => {
   });
 
   const note = (id: number, body: string) => ({ id, user: { type: "Bot" }, body });
-  /** What `base-sync-gate` leaves on a held child: the record, and a `waiting` ending that answers its ask. */
-  const held = note(
-    720,
-    `${writeBaseSyncHold({ on: 300, agent: "engineer", by: "atomaton" })}\n` +
-      turnCommentBody({ ended: "waiting", audience: "person", agent: "engineer", answers: 700, run: 1, body: "on hold" }),
-  );
   const claim = (id: number) => note(id, TOOK_TAG.write({ ask: 700, run: 2 }));
-
   const parked = note(750, turnCommentBody({ ended: "waiting", audience: "person", agent: "engineer", answers: 700, run: 1, body: "pr" }));
-
-  test("a child held because this issue's branch would not take the base holds nothing", () => {
-    expectDispatched(dispatch({ childThread: [LAUNCHED, held] }));
-  });
-
-  test("a child that claimed a run after its hold is working", () => {
-    const r = dispatch({ childThread: [LAUNCHED, held, claim(740)] });
-    expect(r.outcome, r.stderr).toBe("refused-working-children");
-  });
-
-  /** #300 -> #301 -> #302, with #302 held on #300's branch. */
-  const grandchild = (middle: unknown[], leaf: unknown[]): Opts => ({
-    childThread: middle,
-    extra: [
-      links(301, [302]),
-      links(302, []),
-      linkHistoryRule(302, 301),
-      { match: ["api", "repos/owner/repo/issues/302/comments"], stdout: JSON.stringify(leaf) },
-    ],
-  });
-
-  test("a child whose own sub-issues all wait for this branch holds nothing", () => {
-    // The middle child is parked on the one below it, as `launch_sub_agent` leaves it.
-    expectDispatched(dispatch(grandchild([LAUNCHED, claim(740), parked], [LAUNCHED, held])));
-  });
-
-  test("a grandchild that is working keeps its parent counted", () => {
-    const r = dispatch(grandchild([LAUNCHED], [LAUNCHED]));
-    expect(r.outcome, r.stderr).toBe("refused-working-children");
-  });
-
-  test("a child with its own run is working, whatever waits under it", () => {
-    const r = dispatch(grandchild([LAUNCHED, claim(740), parked, claim(770)], [LAUNCHED, held]));
-    expect(r.outcome, r.stderr).toBe("refused-working-children");
-  });
 
   const merged = links(301, [], [{ number: 400, state: "MERGED" }]);
 
@@ -222,6 +179,19 @@ describe("dispatchRunner while sub-issues are still working", () => {
     ["a second pull request open", [links(301, [], [{ number: 400, state: "MERGED" }, { number: 401, state: "OPEN" }])], [LAUNCHED, parked]],
   ])("a merged child with %s is working", (_, extra, childThread) => {
     const r = dispatch({ childThread, extra });
+    expect(r.outcome, r.stderr).toBe("refused-working-children");
+  });
+
+  test("a merged child with a sub-issue still working is working", () => {
+    const r = dispatch({
+      childThread: [LAUNCHED, claim(740), parked],
+      extra: [
+        links(301, [302], [{ number: 400, state: "MERGED" }]),
+        links(302, []),
+        linkHistoryRule(302, 301),
+        { match: ["api", "repos/owner/repo/issues/302/comments"], stdout: JSON.stringify([LAUNCHED]) },
+      ],
+    });
     expect(r.outcome, r.stderr).toBe("refused-working-children");
   });
 

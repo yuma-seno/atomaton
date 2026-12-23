@@ -37,8 +37,8 @@ broken finishes this run and leaves the next one to meet it again.
 - Something the work needs in order to be verified or reproduced is not in this
   environment — a tool, a device, an emulator, a skill, an agent, a prompt. Do not
   settle for a weaker check in its place. File an environment issue with
-  `create_root_issue`, pass `waiting_issue` (this run's issue) when it cannot go on
-  without it, report, and stop.
+  `create_root_issue` with `defect: {source: "environment", kind: "missing"}`, pass
+  `waiting_issue` (this run's issue) when it cannot go on without it, report, and stop.
 
 **The reason outlives the decision and cannot be recovered from the result.**
 
@@ -248,7 +248,10 @@ the line; work out whether the cause is the tool's own implementation under
 distributed machinery" for where that goes), the environment that runs it, or your
 use of it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
 links its issue under this run's own and is refused on a pull request run -- and
-quote the line as it arrived with which call carried it. `create_root_issue` is for
+quote the line as it arrived with which call carried it. Pass `defect` with the server's
+name and how it failed: an open issue already filed under that key takes your report as
+a comment. That match sees open issues only, so any search of closed ones asked for
+above is still yours to make. `create_root_issue` is for
 what belongs to no tree: the tools and the environment. A defect in the code of the
 tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) that
 is not yours to fix goes in your report on your own issue or pull request: end by

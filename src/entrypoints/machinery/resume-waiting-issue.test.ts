@@ -93,4 +93,26 @@ describe("resume-waiting-issue.ts", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]!.join(" ")).toContain("atomaton:resumed-by=40");
   });
+
+  // A report added to an existing issue leaves its waiter on the comment (#2102).
+  const commented = (type: string, body: string): FakeGhRule => ({
+    match: ["api", "issues/40/comments"],
+    stdout: JSON.stringify([{ id: 1, user: { type }, body }]),
+  });
+  const plain: FakeGhRule = { ...issue("Environment defect.", "completed") };
+
+  test("a waiter named on the first line of the machinery's comment is resumed", () => {
+    const r = run([commented("Bot", "<!-- atomaton:waiting-issue=9 -->\nFiled again."), plain, ...waiter()]);
+    expect(r.status).toBe(0);
+    expect(r.dispatched).toBe(true);
+  });
+
+  for (const [what, type, body] of [
+    ["a person's comment", "User", "<!-- atomaton:waiting-issue=9 -->"],
+    ["a quoted tag", "Bot", "The form is\n<!-- atomaton:waiting-issue=9 -->"],
+  ] as const) {
+    test(`${what} resumes nothing`, () => {
+      expect(run([commented(type, body), plain, ...waiter()]).dispatched).toBe(false);
+    });
+  }
 });
