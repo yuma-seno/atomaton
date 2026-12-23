@@ -226,6 +226,10 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   // it: both are thread states the machinery acts on.
   "ATOMATON_ASK_ID",
   "GITHUB_RUN_ID",
+  // How long the claude CLI waits for a tool. A declared secret shadowing either
+  // would bring back calls that are reported as failed while they run on.
+  "MCP_TOOL_TIMEOUT",
+  "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
   // Caches, because $HOME is read-only to the tool user.
   "XDG_CACHE_HOME",
   "XDG_CONFIG_HOME",

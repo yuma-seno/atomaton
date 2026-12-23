@@ -8,8 +8,8 @@
  * (run link, tokens, metrics, tool trouble) attached. When a tool ends the session
  * — `create_pr`, `launch_sub_agent`, `request_close_issue`, `reload_environment` —
  * that tool posts its own turn-ending comment and the machinery skips, so the
- * footer never went out on those runs at all, and the token figure the metrics
- * report reads off comment footers (`token-line.ts` → `write-metrics-report.ts`)
+ * footer never went out on those runs at all, and the token figure collected off
+ * comment footers (`token-line.ts` → the patrol's collection → the metrics report)
  * missed every one of them.
  *
  * The two halves run in different processes, hours apart: the tool server writes
