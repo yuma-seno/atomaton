@@ -142,8 +142,21 @@ const PUSH_ATTEMPTS = 10;
 const PUSH_WAIT_MAX_MS = 3_000;
 /** The most GraphQL requests a write around one node makes (#2134). */
 export const MAX_REQUESTS = 10;
-/** How many of the most recently updated issues, and of pull requests, a write around a node reads. */
-const RECENT = 50;
+/**
+ * How many of the most recently updated issues, and of pull requests, a write around a node reads.
+ *
+ * The page sizes here sit just under where GitHub charges another point for a request,
+ * measured with `rateLimit(dryRun: true)` on these fields: the recent page costs 3 at 50
+ * and 2 at 49, a page of the walk over issues 2 at 76 and 1 at 74, and one over pull
+ * requests 2 at 50 and 1 at 49. GraphQL has its own hourly bucket, and these reads were a
+ * large part of what emptied it. A field added to `ISSUE_FIELDS` or `PR_FIELDS` moves the
+ * boundary, so measure again when one is.
+ */
+export const RECENT = 49;
+/** Issues in one page of the walk over everything. See `RECENT`. */
+export const ISSUES_PAGE = 74;
+/** Pull requests in one page of the walk over everything. See `RECENT`. */
+export const PRS_PAGE = 49;
 /** Issues and pull requests asked by number in one request, one alias each. */
 const BY_NUMBER_BATCH = 25;
 /** Issues whose parent a write around a node replays: one history request, as `link-history.ts` batches. */
@@ -230,7 +243,7 @@ const PR_FIELDS = `
 const ISSUES_QUERY = `
   query($owner: String!, $name: String!, $cursor: String) {
     repository(owner: $owner, name: $name) {
-      issues(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, CLOSED]) {
+      issues(first: ${ISSUES_PAGE}, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, CLOSED]) {
         pageInfo { hasNextPage endCursor }
         nodes {${ISSUE_FIELDS}
         }
@@ -241,7 +254,7 @@ const ISSUES_QUERY = `
 const PRS_QUERY = `
   query($owner: String!, $name: String!, $cursor: String) {
     repository(owner: $owner, name: $name) {
-      pullRequests(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, MERGED, CLOSED]) {
+      pullRequests(first: ${PRS_PAGE}, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, MERGED, CLOSED]) {
         pageInfo { hasNextPage endCursor }
         nodes {${PR_FIELDS}
         }
