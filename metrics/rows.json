@@ -100930,9 +100930,9 @@
     {
       "path": "sessions/issue-2093/engineer.json",
       "agent": "engineer",
-      "messages": 63,
-      "calls": 26,
-      "failed": 4,
+      "messages": 70,
+      "calls": 28,
+      "failed": 5,
       "refused": 0,
       "skills": [
         "conventions",
@@ -100949,7 +100949,7 @@
         "get_issue_comments": 1,
         "grep": 1,
         "get_branch": 1,
-        "merge_base_into_branch": 2
+        "merge_base_into_branch": 4
       },
       "acts": {
         "other": 10,
@@ -100988,6 +100988,21 @@
           "seconds": 105,
           "ended_because": "completed",
           "messages": 63,
+          "compactions": 0,
+          "iterations": 4,
+          "server_calls": {
+            "github": {
+              "merge_base_into_branch": 2
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T11:33:38Z",
+          "ended": "2026-12-23T11:35:13Z",
+          "seconds": 95,
+          "ended_because": "completed",
+          "messages": 70,
           "compactions": 0,
           "iterations": 4,
           "server_calls": {
