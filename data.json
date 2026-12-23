@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T01:51:46.203Z",
-  "runNumber": "3612",
+  "generatedAt": "2026-12-23T01:51:53.105Z",
+  "runNumber": "3613",
   "issues": [
+    {
+      "number": 2134,
+      "title": "Issue ツリーのダッシュボードを差分の書き換えにし、全体の読み直しは patrol で 1 時間に 1 回にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2134",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:51:51Z",
+      "prs": []
+    },
     {
       "number": 2109,
       "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
@@ -1996,7 +2010,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T01:48:54Z",
+          "updatedAt": "2026-12-23T01:51:44Z",
           "prs": []
         },
         {
@@ -2061,20 +2075,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T01:51:32Z",
-      "prs": []
-    },
-    {
-      "number": 2134,
-      "title": "Issue ツリーのダッシュボードを差分の書き換えにし、全体の読み直しは patrol で 1 時間に 1 回にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2134",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:49:06Z",
       "prs": []
     },
     {
