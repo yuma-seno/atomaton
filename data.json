@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:12:34.572Z",
-  "runNumber": "3773",
+  "generatedAt": "2026-12-23T11:12:47.672Z",
+  "runNumber": "3774",
   "truncated": [],
   "issues": [
     {
@@ -1033,13 +1033,13 @@
           "title": "巡回が実行済みの依頼を起こし直さず、人の新しいコマンドを見落とさないようにする (#2141)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2169",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:12:30Z",
+          "updatedAt": "2026-12-23T11:12:37Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
