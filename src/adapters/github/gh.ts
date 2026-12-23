@@ -17,7 +17,15 @@
  */
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
-import { CallCounter } from "../../domain/delivery/api-usage.ts";
+import {
+  CallCounter,
+  endpointKey,
+  looksRateLimited,
+  parseRateBuckets,
+  type RateBucket,
+  refusalLine,
+  splitDebugStderr,
+} from "../../domain/delivery/api-usage.ts";
 import { ghCallLine } from "../../domain/record/gh-calls.ts";
 import { appendGhCallLine } from "./gh-call-file.ts";
 import type { UpdateToken } from "./update-token.ts";
@@ -33,23 +41,52 @@ export interface RunResult {
  * exit. A workflow token's quota is spent per call, and without this nothing says which
  * endpoint spent it. The hook is registered by the first call, so a process that never
  * calls `gh` prints nothing.
+ *
+ * The job-wide file gets each call as it is made, not the tally at exit: atoma stops an
+ * agent's MCP servers with SIGKILL, which runs no exit hook, and every call those servers
+ * made used to be missing from the job's record. The exit line is the log's summary only.
  */
 const calls = new CallCounter();
 let exitHookRegistered = false;
 
-function countCall(args: readonly string[]): void {
+function countCall(args: readonly string[], requests = 1): void {
   if (!exitHookRegistered) {
     exitHookRegistered = true;
     process.on("exit", () => {
       const line = calls.summary();
       // stderr: machinery scripts print values on stdout that workflows and tests parse.
-      if (line === "") return;
-      console.error(line);
-      // The job-wide file is how an MCP process's calls reach its parent job's record.
-      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
+      if (line !== "") console.error(line);
     });
   }
-  calls.record(args);
+  calls.record(args, requests);
+  // The job-wide file is how an MCP process's calls reach its parent job's record.
+  appendGhCallLine(ghCallLine({ counts: { [endpointKey(args)]: requests } }));
+}
+
+/**
+ * Say which bucket refused a call, once per process.
+ *
+ * Without it a refusal reads "rate limit exceeded" and nothing says whether it was
+ * `core`, `graphql` or a secondary limit, which are fixed by different changes. The answer
+ * is one `gh api rate_limit`, which GitHub does not charge; once, because a process that
+ * was refused once is usually refused again for the same reason.
+ */
+let refusalExplained = false;
+
+function explainRefusal(result: { code: number; text: string }, env?: Record<string, string | undefined>): void {
+  if (result.code === 0 || refusalExplained || !looksRateLimited(result.text)) return;
+  refusalExplained = true;
+  const limits = ["api", "rate_limit"];
+  countCall(limits);
+  // As the same identity: another token's buckets would not be the ones that refused.
+  const read = run([...ghCommand(), ...limits], env);
+  let buckets: RateBucket[] = [];
+  try {
+    buckets = read.code === 0 ? parseRateBuckets(JSON.parse(read.stdout)) : [];
+  } catch {
+    // An unreadable answer names no bucket; the line says so.
+  }
+  console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
 }
 
 /**
@@ -162,8 +199,31 @@ function refuseDispatch(args: readonly string[]): void {
  */
 function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
   refuseDispatch(args);
-  countCall(args);
-  return run([...ghCommand(), ...args], env);
+  let result: RunResult;
+  if (args.includes("--paginate")) {
+    result = runPaginated(args, env);
+  } else {
+    countCall(args);
+    result = run([...ghCommand(), ...args], env);
+  }
+  explainRefusal({ code: result.code, text: result.stderr || result.stdout }, env);
+  return result;
+}
+
+/**
+ * Run a `--paginate` argv and count it by the pages it read.
+ *
+ * One argv, but GitHub charges every page, and counting it once put a 30-page list on
+ * the record as 1. `GH_DEBUG=1` is the only place `gh` says how many requests it made;
+ * the lines it adds are taken back out of stderr, so the caller reads what it read
+ * before. Counted after the run, since the pages are not known until then -- and at
+ * least once, for a `gh` that printed nothing (a test's fake).
+ */
+function runPaginated(args: string[], env?: Record<string, string | undefined>): RunResult {
+  const result = run([...ghCommand(), ...args], { ...(env ?? process.env), GH_DEBUG: "1" });
+  const { requests, stderr } = splitDebugStderr(result.stderr);
+  countCall(args, Math.max(1, requests));
+  return { ...result, stderr };
 }
 
 /**
@@ -175,7 +235,9 @@ function runGh(args: string[], env?: Record<string, string | undefined>): RunRes
  */
 function runDispatch(argv: string[]): RunResult {
   countCall(argv);
-  return run([...ghCommand(), ...argv]);
+  const result = run([...ghCommand(), ...argv]);
+  explainRefusal({ code: result.code, text: result.stderr || result.stdout });
+  return result;
 }
 
 /**
@@ -296,7 +358,9 @@ export function ghBytes(...args: string[]): { code: number; bytes: Uint8Array } 
   refuseDispatch(args);
   countCall(args);
   const proc = Bun.spawnSync({ cmd: [...ghCommand(), ...args], stdout: "pipe", stderr: "pipe" });
-  return { code: proc.exitCode ?? 1, bytes: proc.stdout ?? new Uint8Array() };
+  const code = proc.exitCode ?? 1;
+  explainRefusal({ code, text: proc.stderr ? proc.stderr.toString("utf8") : "" });
+  return { code, bytes: proc.stdout ?? new Uint8Array() };
 }
 
 /**

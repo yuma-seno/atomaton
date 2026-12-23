@@ -23,6 +23,7 @@
  */
 import { readFileSync } from "node:fs";
 import { MACHINERY_ROOT_VAR } from "../../../domain/machinery/machinery-layout.ts";
+import { GH_CALLS_FILE_ENV } from "../../../domain/record/gh-calls.ts";
 /** What a server sees, spelled as `NAME=VALUE` strings, in the order they are declared. */
 export function buildAgentEnv(
   source: Record<string, string | undefined>,
@@ -56,6 +57,10 @@ export function buildAgentEnv(
     // (#285), and the pair is what the watch compares.
     ["GITHUB_RUN_ID", source.GITHUB_RUN_ID ?? ""],
     ["ATOMATON_OPS_LOG", source.ATOMATON_OPS_LOG ?? ""],
+    // The file the tools append their `gh` counts to. atoma starts under `sudo env`,
+    // which passes nothing it is not given, so without this line the tools' calls are
+    // never counted and the record reads as if the agent made none.
+    [GH_CALLS_FILE_ENV, source[GH_CALLS_FILE_ENV] ?? ""],
     // This run's own directory, and the URL for the run itself. The tools use the
     // first to record which comment ended the run's turn, and the second to link
     // the artifacts they leave back to the run that made them.
