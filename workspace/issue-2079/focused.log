@@ -1,0 +1,174 @@
+bun test v1.4.2 (744846f84)
+
+src/adapters/aggregation.test.ts:
+(pass) aggregation.ts dispatch gate > dispatches once when the siblings are done and nobody claimed it [251.72ms]
+(pass) aggregation.ts dispatch gate > an aggregation posts exactly one comment, and it is both the marker and the ask [256.16ms]
+(pass) aggregation.ts dispatch gate > a dispatch the thread cannot confirm is not sent, and the marker comes back [7294.47ms]
+(pass) aggregation.ts dispatch gate > a closed parent is not dispatched onto, and says so as its own answer [194.38ms]
+(pass) aggregation.ts dispatch gate > a parent waiting for an open environment issue is not woken, and nothing is claimed [120.98ms]
+(pass) aggregation.ts dispatch gate > a parent held after one closed unfixed is not woken, and nothing is claimed [113.39ms]
+(pass) aggregation.ts dispatch gate > siblings still open is `waiting`, and nothing is claimed [147.33ms]
+(pass) aggregation.ts dispatch gate > another caller's marker makes this one a no-op [102.52ms]
+(pass) aggregation.ts dispatch gate > a marker a person wrote is not another caller's [263.62ms]
+(pass) aggregation.ts dispatch gate > a marker quoted in a fenced sample does not stop the aggregation [250.52ms]
+(pass) aggregation.ts dispatch gate > a marker written in prose still makes this one a no-op [116.73ms]
+(pass) aggregation.ts dispatch gate > a failed marker write stops the dispatch rather than racing on [145.15ms]
+(pass) aggregation.ts dispatch gate > the parent's agent is read from the request when no result comment exists [242.66ms]
+(pass) aggregation.ts dispatch gate > a parent that names no agent is not dispatched onto with an empty name [184.65ms]
+(pass) aggregation.ts dispatch gate > a failed dispatch takes the aggregation marker back, so a later close retries [169.62ms]
+(pass) aggregation.ts dispatch gate > a closed parent keeps the marker rather than taking it back [173.51ms]
+(pass) aggregation.ts dispatch gate > a closed parent's marker keeps the aggregation claim and loses the dispatch tag [193.54ms]
+(pass) aggregation.ts dispatch gate > an unreadable comment list stops the dispatch too [90.98ms]
+(pass) aggregation.ts dispatch gate > an unreadable sibling list is undetermined, not an escaping exception [72.90ms]
+(pass) aggregation.ts dispatch gate > an undetermined gate leaves a notice on the parent, so a person finds out [152.92ms]
+(pass) aggregation.ts dispatch gate > a failure notice whose own post is refused is detected, not swallowed [154.93ms]
+(pass) aggregation.ts dispatch gate > an unconfirmed dispatch is told once, by the runner, and not again by the gate [7315.51ms]
+(pass) aggregation.ts dispatch gate > a rejected dispatch leaves a notice on the parent, with the cause and the way back [248.53ms]
+(pass) aggregation.ts dispatch gate > a parent whose thread names no agent is told that, not that GitHub refused [168.58ms]
+(pass) aggregation.ts dispatch gate > a failure notice that cannot be posted does not change the answer [179.13ms]
+(pass) aggregation.ts dispatch gate > a marker that stayed put is not offered as a retry [157.35ms]
+(pass) the aggregation scenes of #1196 > two children closing together: the older marker goes ahead, and the parent is woken once [231.30ms]
+(pass) the aggregation scenes of #1196 > two children closing together: the younger marker stands down as the race it is, and says so [226.85ms]
+(pass) the aggregation scenes of #1196 > a parent a person stopped is not re-invoked, and the reason is left on its thread [98.02ms]
+(pass) the aggregation scenes of #1196 > a child reopened after it was aggregated is aggregated again [254.60ms]
+(pass) the aggregation scenes of #1196 > a marker that cannot be dated is undetermined and says so, never already-aggregated [106.53ms]
+(pass) the aggregation scenes of #1196 > a peer marker no run ever came for is settled, and the parent is still woken [346.07ms]
+(pass) the aggregation scenes of #1196 > a completion already aggregated is not announced as stopped [105.99ms]
+(pass) the aggregation scenes of #1196 > a reopen that cannot be read is undetermined too, rather than a silent no-op [114.13ms]
+(pass) describeGateResult > the two outcomes that take the marker back promise a retry [0.19ms]
+(pass) describeGateResult > the two outcomes that keep the marker never promise one [0.10ms]
+(pass) describeGateResult > a child a person started does not wake the parent [49.16ms]
+(pass) describeGateResult > an unreadable launch record is undetermined, never a silent no [61.54ms]
+(pass) describeGateResult > a caller that does not know the parent names it in words [0.08ms]
+
+tests/contract/post-merge-reinvoke.test.ts:
+28 |   if?: string;
+29 |   steps?: { run?: string }[];
+30 | }
+31 | 
+32 | function jobs(): Record<string, Job> {
+33 |   const workflow = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-pr-closed.yml", "utf8")) as {
+                                       ^
+error: ENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-pr-closed.yml'
+      at jobs (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:33:35)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:46:22)
+(fail) post-merge re-invocation > does not wait on the resolved parent, but still only runs for a merge [0.54ms]
+28 |   if?: string;
+29 |   steps?: { run?: string }[];
+30 | }
+31 | 
+32 | function jobs(): Record<string, Job> {
+33 |   const workflow = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-pr-closed.yml", "utf8")) as {
+                                       ^
+error: ENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-pr-closed.yml'
+      at jobs (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:33:35)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:56:17)
+(fail) post-merge re-invocation > the jobs that use the parent still wait for it [0.11ms]
+28 |   if?: string;
+29 |   steps?: { run?: string }[];
+30 | }
+31 | 
+32 | function jobs(): Record<string, Job> {
+33 |   const workflow = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-pr-closed.yml", "utf8")) as {
+                                       ^
+error: ENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-pr-closed.yml'
+      at jobs (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:33:35)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:72:17)
+(fail) post-merge re-invocation > the merge-side jobs still test the merge themselves [0.06ms]
+28 |   if?: string;
+29 |   steps?: { run?: string }[];
+30 | }
+31 | 
+32 | function jobs(): Record<string, Job> {
+33 |   const workflow = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-pr-closed.yml", "utf8")) as {
+                                       ^
+error: ENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-pr-closed.yml'
+      at jobs (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:33:35)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:88:22)
+(fail) post-merge re-invocation > the close that merged nothing goes to notify-rejected, and only that close [0.05ms]
+28 |   if?: string;
+29 |   steps?: { run?: string }[];
+30 | }
+31 | 
+32 | function jobs(): Record<string, Job> {
+33 |   const workflow = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-pr-closed.yml", "utf8")) as {
+                                       ^
+error: ENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-pr-closed.yml'
+      at jobs (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:33:35)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:110:22)
+(fail) post-merge re-invocation > notify-rejected fires only for a pull request whose head branch is this repository's [0.04ms]
+28 |   if?: string;
+29 |   steps?: { run?: string }[];
+30 | }
+31 | 
+32 | function jobs(): Record<string, Job> {
+33 |   const workflow = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-pr-closed.yml", "utf8")) as {
+                                       ^
+error: ENOENT: no such file or directory, open 'dist/.github/workflows/atomaton-pr-closed.yml'
+      at jobs (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:33:35)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/tests/contract/post-merge-reinvoke.test.ts:134:18)
+(fail) post-merge re-invocation > a closed pull request asks its run to stop, whichever way it closed [0.07ms]
+
+src/adapters/github/merged-node.test.ts:
+(pass) mergedNodeWord > reads all three tags out of the statement a pull request was opened with [0.74ms]
+(pass) mergedNodeWord > answers nothing at all when no body carries a tag [0.05ms]
+(pass) mergedNodeWord > a tag on the thread is newer than the one in the statement [0.05ms]
+(pass) mergedNodeWord > each answer is the newest body that carries it, not the newest body overall [0.03ms]
+(pass) mergedNodeWord > a person's comment is not the node's word about its handoff [0.14ms]
+(pass) mergedNodeWord > the newest of the machinery's comments is the word [0.06ms]
+(pass) mergedNodeWord > a tag inside a fenced sample is not a tag, and the next body still answers [0.33ms]
+
+src/entrypoints/machinery/dispatch-post-merge.test.ts:
+(pass) dispatch-post-merge.ts > re-invokes the origin agent when the parent is open [229.84ms]
+(pass) dispatch-post-merge.ts > does not decide on the payload's copy of the body [59.68ms]
+(pass) dispatch-post-merge.ts > an issue waiting for an environment issue is not re-invoked, and is not aggregated [92.49ms]
+(pass) dispatch-post-merge.ts > with work under the issue running, says so on the thread and keeps the aggregate job down [368.75ms]
+(pass) dispatch-post-merge.ts > re-invokes the agent a tag on the thread names, when the body names none [220.62ms]
+(pass) dispatch-post-merge.ts > a person's comment does not decide the handoff [63.51ms]
+(pass) dispatch-post-merge.ts > does not re-invoke anyone when the pull request has no parent [56.47ms]
+(pass) dispatch-post-merge.ts > does not re-invoke anyone when the parent is already closed [68.07ms]
+(pass) dispatch-post-merge.ts > stands down so the aggregate job runs when no origin agent is tagged [77.70ms]
+
+src/entrypoints/machinery/resume-waiting-issue.test.ts:
+(pass) resume-waiting-issue.ts > completed: one resume comment on the waiting issue, and an agent is started [221.67ms]
+(pass) resume-waiting-issue.ts > a waiter already resumed for this issue is not resumed again [135.28ms]
+(pass) resume-waiting-issue.ts > closed as not_planned: the parked waiter is handed to a person, and nothing is started [189.44ms]
+(pass) resume-waiting-issue.ts > closed as duplicate: the parked waiter is handed to a person, and nothing is started [177.37ms]
+67 | 
+68 |   test("not planned hands the waiter over even while it waits for other work", () => {
+69 |     const both = { id: 6, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=41 -->", user: { type: "Bot" } };
+70 |     const r = run([issue(WAITING, "not_planned"), OPEN_OTHER, ...comments(PARKED, both)]);
+71 |     expect(r.status).toBe(0);
+72 |     expect(r.calls).toContain("atomaton:unfixed=40");
+                         ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "atomaton:unfixed=40"
+Received: "api repos/yuma-seno/atomaton/issues/40\napi repos/yuma-seno/atomaton/issues/40/comments --paginate\napi repos/yuma-seno/atomaton/issues/9\napi repos/yuma-seno/atomaton/issues/9/comments --paginate\napi repos/yuma-seno/atomaton/issues/9/comments --paginate\napi repos/yuma-seno/atomaton/issues/9 --jq {body: .body, login: .user.login, type: .user.type, is_pr: (.pull_request != null)}\napi graphql -f query=\nquery($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {\n  repository(owner:$owner, name:$name) {\n    n9: issueOrPullRequest(number: 9) { ...History }\n  }\n}\nfragment History on IssueOrPullRequest {\n  __typename\n  ... on Issue {\n    number title state stateReason\n    labels(first: $labelLimit) { nodes { name } }\n    linkEvents: timelineItems(first: $limit, itemTypes: [PARENT_ISSUE_ADDED_EVENT, PARENT_ISSUE_REMOVED_EVENT, SUB_ISSUE_ADDED_EVENT, SUB_ISSUE_REMOVED_EVENT]) { pageInfo { hasNextPage endCursor } nodes {\n  __typename\n  ... on ParentIssueAddedEvent { id createdAt actor { __typename login } parent { number } }\n  ... on ParentIssueRemovedEvent { id createdAt actor { __typename login } parent { number } }\n  ... on SubIssueAddedEvent { createdAt actor { __typename login } subIssue { number } }\n  ... on SubIssueRemovedEvent { createdAt actor { __typename login } subIssue { number } }\n} }\n    comments(first: $limit) { pageInfo { hasNextPage endCursor } nodes { createdAt body author { __typename login } } }\n  }\n} -F owner=yuma-seno -F name=atomaton -F limit=50 -F labelLimit=20\napi repos/yuma-seno/atomaton/issues/9/comments --paginate\nissue comment 9 --repo yuma-seno/atomaton --body <!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=done answers=0 run=0 -->\n@yuma-seno Atomaton: #40, which this issue was waiting for, was closed as not_planned, not completed. Nothing will resume this issue: it is yours to decide what happens next.\n\n\napi repos/yuma-seno/atomaton/issues/9\nlabel create atomaton/waiting-for-person --force -c fbca04 -d The turn is with a person on this issue or pull request --repo yuma-seno/atomaton\napi --method POST repos/yuma-seno/atomaton/issues/9/labels -f labels[]=atomaton/waiting-for-person\napi repos/yuma-seno/atomaton/issues/9"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/resume-waiting-issue.test.ts:72:21)
+(fail) resume-waiting-issue.ts > not planned hands the waiter over even while it waits for other work [202.96ms]
+(pass) resume-waiting-issue.ts > completed does not resume a waiter held because another issue closed unfixed [83.61ms]
+(pass) resume-waiting-issue.ts > a run that took the node since the handover releases the hold [242.86ms]
+(pass) resume-waiting-issue.ts > not planned leaves a waiter that is no longer parked alone [84.60ms]
+(pass) resume-waiting-issue.ts > a waiter recorded on the thread by a later filing is resumed too [230.17ms]
+(pass) resume-waiting-issue.ts > no tag starts nothing [61.21ms]
+(pass) resume-waiting-issue.ts > a closed waiting issue starts nothing [70.70ms]
+
+src/entrypoints/machinery/aggregate-sub-issues.test.ts:
+(pass) aggregate-sub-issues.ts > posts a progress comment and returns early when siblings remain open [167.66ms]
+(pass) aggregate-sub-issues.ts > edits the child's report instead of posting a second comment when the report is there [169.50ms]
+
+7 tests failed:
+(fail) post-merge re-invocation > does not wait on the resolved parent, but still only runs for a merge [0.54ms]
+(fail) post-merge re-invocation > the jobs that use the parent still wait for it [0.11ms]
+(fail) post-merge re-invocation > the merge-side jobs still test the merge themselves [0.06ms]
+(fail) post-merge re-invocation > the close that merged nothing goes to notify-rejected, and only that close [0.05ms]
+(fail) post-merge re-invocation > notify-rejected fires only for a pull request whose head branch is this repository's [0.04ms]
+(fail) post-merge re-invocation > a closed pull request asks its run to stop, whichever way it closed [0.07ms]
+(fail) resume-waiting-issue.ts > not planned hands the waiter over even while it waits for other work [202.96ms]
+
+ 67 pass
+ 7 fail
+ 222 expect() calls
+Ran 74 tests across 6 files. [23.68s]
