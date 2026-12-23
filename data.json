@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:42:29.488Z",
-  "runNumber": "3877",
+  "generatedAt": "2026-12-23T14:43:30.210Z",
+  "runNumber": "474",
   "truncated": [],
   "issues": [
     {
@@ -1513,12 +1513,17 @@
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T14:06:00Z",
+              "updatedAt": "2026-12-23T14:43:22Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
               "agent": "engineer",
               "issues": [
                 2189
@@ -4141,6 +4146,34 @@
       ]
     },
     {
+      "number": 2202,
+      "title": "engineer：既存の PR に push したら、最後の行に /reviewer を書いて終える決まりを目立つ位置に強める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2202",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T14:43:16Z",
+      "prs": []
+    },
+    {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
@@ -4272,27 +4305,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2202,
-      "title": "engineer：既存の PR に push したら、最後の行に /reviewer を書いて終える決まりを目立つ位置に強める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2202",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T14:38:50Z",
       "prs": []
     },
     {
