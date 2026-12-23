@@ -644,7 +644,11 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
         "so nothing was rebuilt. Report what you found rather than retrying.",
     );
   }
+  let unreadable = "";
   const outcome = dispatchRunner({
+    onUnreadable: (why) => {
+      unreadable = why;
+    },
     context: `${agent} was to be restarted on #${number} after an environment rebuild`,
     agent,
     type: nodeType() ?? "issue",
@@ -668,6 +672,13 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
     mcpFail(
       `#${number} is no longer open, so the environment was not rebuilt and nothing was restarted. ` +
         "Report what you found rather than retrying.",
+    );
+  }
+  if (outcome === "refused-unreadable") {
+    takeBackReloadHandOff(endingCommentId, number);
+    mcpFail(
+      `The state of #${number} could not be read (${unreadable}), so the environment was not rebuilt and nothing was restarted. ` +
+        "This does not mean it is closed. No reload was used up: call reload_environment again after a while.",
     );
   }
   if (outcome !== "dispatched") {
