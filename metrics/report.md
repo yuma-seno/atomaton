@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,880 | 1.1% | 40 | 4,724 | 6 | 7.7 |
-| Last 30 days | 4,434 | 3% | 93 | 5,108 | 9 | 10.0 |
-| Last year | 5,263 | 3.9% | 118 | 10,246 | 10 | 11.1 |
-| All time | 5,263 | 3.9% | 118 | 10,246 | 10 | 11.1 |
+| Last 7 days | 1,881 | 1.1% | 40 | 4,724 | 6 | 7.7 |
+| Last 30 days | 4,435 | 3% | 93 | 5,108 | 9 | 10.0 |
+| Last year | 5,264 | 3.9% | 118 | 10,246 | 10 | 11.1 |
+| All time | 5,264 | 3.9% | 118 | 10,246 | 10 | 11.1 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 5,058 |
+| `completed` | 5,059 |
 | `failed` | 154 |
 | `stopped` | 37 |
 | `context_limit` | 14 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 322,617 | 1,298,037 | 3,600,761 | 9,592,390 | 609,687,310 |
-| messages per session | 47 | 131 | 258 | 345 | 48,139 |
+| messages per session | 47 | 131 | 258 | 345 | 48,141 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -133,7 +133,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 576,883 | 3,048,470 | 9,592,390 | 35,882,108 | 2,854,822,839 |
-| messages per session | 79 | 223 | 340 | 598 | 193,489 |
+| messages per session | 79 | 223 | 340 | 598 | 193,491 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -238,7 +238,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 650,288 | 3,466,667 | 11,776,383 | 73,718,100 | 3,989,065,304 |
-| messages per session | 85 | 237 | 400 | 731 | 246,864 |
+| messages per session | 86 | 237 | 400 | 731 | 246,866 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -388,7 +388,7 @@ Neither figure covers 123 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 650,288 | 3,466,667 | 11,776,383 | 73,718,100 | 3,989,065,304 |
-| messages per session | 80 | 234 | 398 | 731 | 247,376 |
+| messages per session | 80 | 234 | 398 | 731 | 247,378 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
