@@ -559,12 +559,23 @@ Skills never loaded:
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Run Watch** | (all) | 109 |
-| Atomaton Run Watch | `run list` | 33 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n` | 20 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 14 |
-| Atomaton Run Watch | `api graphql` | 12 |
-| Atomaton Run Watch | `api rate_limit` | 10 |
+| **Atomaton Manual Comment** | (all) | 132 |
+| Atomaton Manual Comment | `run list` | 44 |
+| Atomaton Manual Comment | `api repos/:repo/issues/comments/:n` | 32 |
+| Atomaton Manual Comment | `api repos/:repo/issues/:n/comments` | 22 |
+| Atomaton Manual Comment | `api repos/:repo/collaborators/yuma-seno/permission` | 10 |
+| Atomaton Manual Comment | `api repos/:repo/issues/:n` | 6 |
+| Atomaton Manual Comment | `api repos/:repo/actions/runs/:n/jobs` | 4 |
+| Atomaton Manual Comment | `api repos/:repo/pulls/:n/files` | 4 |
+| Atomaton Manual Comment | `pr view` | 4 |
+| Atomaton Manual Comment | `workflow run` | 4 |
+| Atomaton Manual Comment | `issue comment` | 2 |
+| **Atomaton Run Watch** | (all) | 125 |
+| Atomaton Run Watch | `run list` | 37 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n` | 24 |
+| Atomaton Run Watch | `api graphql` | 16 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 16 |
+| Atomaton Run Watch | `api rate_limit` | 12 |
 | Atomaton Run Watch | `api repos/:repo/rules/branches/main` | 4 |
 | Atomaton Run Watch | `pr view` | 4 |
 | Atomaton Run Watch | `api repos/:repo/issues/:n/labels` | 3 |
@@ -580,17 +591,18 @@ Skills never loaded:
 | Atomaton Patrol | `api repos/:repo/actions/artifacts/:n/zip` | 6 |
 | Atomaton Patrol | `api rate_limit` | 4 |
 | Atomaton Patrol | `api repos/:repo/issues/comments` | 1 |
-| **Atomaton Manual Comment** | (all) | 78 |
-| Atomaton Manual Comment | `run list` | 26 |
-| Atomaton Manual Comment | `api repos/:repo/issues/comments/:n` | 20 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n/comments` | 14 |
-| Atomaton Manual Comment | `api repos/:repo/collaborators/yuma-seno/permission` | 6 |
-| Atomaton Manual Comment | `api repos/:repo/actions/runs/:n/jobs` | 2 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n` | 2 |
-| Atomaton Manual Comment | `api repos/:repo/pulls/:n/files` | 2 |
-| Atomaton Manual Comment | `issue comment` | 2 |
-| Atomaton Manual Comment | `pr view` | 2 |
-| Atomaton Manual Comment | `workflow run` | 2 |
+| **Atomaton Validate PR** | (all) | 43 |
+| Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 12 |
+| Atomaton Validate PR | `api repos/:repo/issues/:n` | 8 |
+| Atomaton Validate PR | `pr view` | 7 |
+| Atomaton Validate PR | `release download` | 3 |
+| Atomaton Validate PR | `api graphql` | 2 |
+| Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 2 |
+| Atomaton Validate PR | `api repos/:repo/commits/ebebb66fa90d50217804b61b1d4fa7559eb57b95/check-runs` | 2 |
+| Atomaton Validate PR | `api repos/:repo/compare/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d...ebebb66fa90d50217804b61b1d4fa7559eb57b95` | 2 |
+| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 2 |
+| Atomaton Validate PR | `workflow run` | 2 |
+| Atomaton Validate PR | `api repos/:repo/compare/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d...d5adc09b6a319701a8c4feb144de6c7b3936ff61` | 1 |
 | **Atomaton Sub-Issue Closed** | (all) | 25 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/comments` | 10 |
 | Atomaton Sub-Issue Closed | `api graphql` | 6 |
@@ -599,18 +611,6 @@ Skills never loaded:
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2144` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2160` | 1 |
 | Atomaton Sub-Issue Closed | `pr list` | 1 |
-| **Atomaton Validate PR** | (all) | 23 |
-| Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 6 |
-| Atomaton Validate PR | `api repos/:repo/issues/:n` | 4 |
-| Atomaton Validate PR | `pr view` | 4 |
-| Atomaton Validate PR | `release download` | 2 |
-| Atomaton Validate PR | `api graphql` | 1 |
-| Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 1 |
-| Atomaton Validate PR | `api repos/:repo/commits/ebebb66fa90d50217804b61b1d4fa7559eb57b95/check-runs` | 1 |
-| Atomaton Validate PR | `api repos/:repo/compare/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d...d5adc09b6a319701a8c4feb144de6c7b3936ff61` | 1 |
-| Atomaton Validate PR | `api repos/:repo/compare/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d...ebebb66fa90d50217804b61b1d4fa7559eb57b95` | 1 |
-| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 1 |
-| Atomaton Validate PR | `workflow run` | 1 |
 | **Atomaton PR Closed** | (all) | 16 |
 | Atomaton PR Closed | `api repos/:repo/issues/:n` | 4 |
 | Atomaton PR Closed | `api repos/:repo/issues/:n/comments` | 3 |
@@ -626,7 +626,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 1 |
 | Atomaton Deploy Entry | `workflow run` | 1 |
 
-Total: 342 calls.
+Total: 432 calls.
 
 ### By hour
 
@@ -636,60 +636,12 @@ Total: 342 calls.
 | 2026-12-23 04:00 | 8 | 583 | Atomaton Deploy: 3, Atomaton Validate PR: 348, Atomaton Sub-Issue Closed: 13, Atomaton Runner: 196, Atomaton New Release: 2, Atomaton Run Watch: 16, Atomaton Manual Comment: 5 |
 | 2026-12-23 06:00 | 1 | 0 | Atomaton Deploy Entry: 0 |
 | 2026-12-23 07:00 | 1 | 0 | Atomaton Deploy Entry: 0 |
-| 2026-12-23 08:00 | 22 | 342 | Atomaton PR Closed: 16, Atomaton Deploy: 4, Atomaton Deploy Entry: 1, Atomaton Manual Comment: 78, Atomaton Patrol: 86, Atomaton Run Watch: 109, Atomaton Validate PR: 23, Atomaton Sub-Issue Closed: 25 |
+| 2026-12-23 08:00 | 29 | 432 | Atomaton PR Closed: 16, Atomaton Deploy: 4, Atomaton Deploy Entry: 1, Atomaton Manual Comment: 132, Atomaton Patrol: 86, Atomaton Run Watch: 125, Atomaton Validate PR: 43, Atomaton Sub-Issue Closed: 25 |
 
 ### By run (latest 20)
 
 | run | workflow / job | endpoint | calls | core.used Δ |
 | --- | --- | --- | --- | --- |
-| **51281669924#1** |  |  | 7 |  |
-| 51281669924 | Atomaton PR Closed / stop-run | `api repos/:repo/issues/:n/comments` | 1 |  |
-| 51281669924 | Atomaton PR Closed / strip-turn-labels | `api repos/:repo/issues/:n` | 2 |  |
-| 51281669924 | Atomaton PR Closed / strip-turn-labels | `api repos/:repo/commits/89ceeb2683eb4b53c93efbc1cc767b57817da0b0/check-runs` | 1 |  |
-| 51281669924 | Atomaton PR Closed / strip-turn-labels | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 1 |  |
-| 51281669924 | Atomaton PR Closed / strip-turn-labels | `api repos/:repo/rules/branches/main` | 1 |  |
-| 51281669924 | Atomaton PR Closed / strip-turn-labels | `pr view` | 1 |  |
-| **51281699720#1** |  |  | 4 |  |
-| 51281699720 | Atomaton Deploy / plan-deploy | `api repos/:repo/compare/e545d69393d059e127428b1a913920b20f408174...b7d2cbf80722251220481ba99505dd2e025f12b9` | 1 |  |
-| 51281699720 | Atomaton Deploy / plan-deploy | `api repos/:repo/git/matching-refs/tags` | 1 |  |
-| 51281699720 | Atomaton Deploy / plan-deploy | `api repos/:repo/rules/branches/main` | 1 |  |
-| 51281699720 | Atomaton Deploy / dispatch-new-tags | `api repos/:repo/git/matching-refs/tags` | 1 |  |
-| **51281668420#1** |  |  | 5 |  |
-| 51281668420 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
-| 51281668420 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
-| 51281668420 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 1 |  |
-| **51281811423#1** |  |  | 17 | 6 |
-| 51281811423 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n` | 4 |  |
-| 51281811423 | Atomaton Run Watch / watch | `run list` | 4 |  |
-| 51281811423 | Atomaton Run Watch / watch | `api graphql` | 2 |  |
-| 51281811423 | Atomaton Run Watch / watch | `api rate_limit` | 2 |  |
-| 51281811423 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/comments` | 2 |  |
-| 51281811423 | Atomaton Run Watch / watch | `api repos/:repo/commits/89ceeb2683eb4b53c93efbc1cc767b57817da0b0/check-runs` | 1 |  |
-| 51281811423 | Atomaton Run Watch / watch | `api repos/:repo/rules/branches/main` | 1 |  |
-| 51281811423 | Atomaton Run Watch / watch | `pr view` | 1 |  |
-| **51281692709#1** |  |  | 86 | 172 |
-| 51281692709 | Atomaton Patrol / collect | `api repos/:repo/actions/artifacts` | 9 |  |
-| 51281692709 | Atomaton Patrol / collect | `api repos/:repo/actions/artifacts/:n/zip` | 6 |  |
-| 51281692709 | Atomaton Patrol / collect | `api rate_limit` | 2 |  |
-| 51281692709 | Atomaton Patrol / collect | `api repos/:repo/issues/comments` | 1 |  |
-| 51281692709 | Atomaton Patrol / dashboard | `api graphql` | 66 |  |
-| 51281692709 | Atomaton Patrol / dashboard | `api rate_limit` | 2 |  |
-| **51282666186#1** |  |  | 16 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `run list` | 5 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 2 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `api repos/:repo/actions/runs/:n/jobs` | 1 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n` | 1 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `api repos/:repo/pulls/:n/files` | 1 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `pr view` | 1 |  |
-| 51282666186 | Atomaton Manual Comment / parse | `workflow run` | 1 |  |
-| **51282698070#1** |  |  | 18 |  |
-| 51282698070 | Atomaton Manual Comment / parse | `run list` | 8 |  |
-| 51282698070 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 4 |  |
-| 51282698070 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 4 |  |
-| 51282698070 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
-| 51282698070 | Atomaton Manual Comment / parse | `issue comment` | 1 |  |
 | **51282809097#1** |  |  | 28 | 25 |
 | 51282809097 | Atomaton Run Watch / watch | `run list` | 9 |  |
 | 51282809097 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n` | 4 |  |
@@ -782,3 +734,53 @@ Total: 342 calls.
 | 51284285097 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
 | 51284285097 | Atomaton Manual Comment / parse | `issue comment` | 1 |  |
 | **51284026639#1** |  |  | 0 |  |
+| **51284293215#1** |  |  | 11 |  |
+| 51284293215 | Atomaton Manual Comment / parse | `run list` | 4 |  |
+| 51284293215 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
+| 51284293215 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 2 |  |
+| 51284293215 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
+| 51284293215 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n` | 1 |  |
+| **51284308732#1** |  |  | 11 |  |
+| 51284308732 | Atomaton Manual Comment / parse | `run list` | 4 |  |
+| 51284308732 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
+| 51284308732 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 2 |  |
+| 51284308732 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
+| 51284308732 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n` | 1 |  |
+| **51284119858#1** |  |  | 20 |  |
+| 51284119858 | Atomaton Validate PR / validate | `api repos/:repo/issues/:n/comments` | 6 |  |
+| 51284119858 | Atomaton Validate PR / validate | `api repos/:repo/issues/:n` | 4 |  |
+| 51284119858 | Atomaton Validate PR / validate | `pr view` | 3 |  |
+| 51284119858 | Atomaton Validate PR / validate | `api graphql` | 1 |  |
+| 51284119858 | Atomaton Validate PR / validate | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 1 |  |
+| 51284119858 | Atomaton Validate PR / validate | `api repos/:repo/commits/ebebb66fa90d50217804b61b1d4fa7559eb57b95/check-runs` | 1 |  |
+| 51284119858 | Atomaton Validate PR / validate | `api repos/:repo/compare/b62fe4b452a5d9e1f5c3480270f44f5d987f2b6d...ebebb66fa90d50217804b61b1d4fa7559eb57b95` | 1 |  |
+| 51284119858 | Atomaton Validate PR / validate | `api repos/:repo/rules/branches/main` | 1 |  |
+| 51284119858 | Atomaton Validate PR / validate | `release download` | 1 |  |
+| 51284119858 | Atomaton Validate PR / validate | `workflow run` | 1 |  |
+| **51284785085#1** |  |  | 16 | 1 |
+| 51284785085 | Atomaton Run Watch / watch | `api graphql` | 4 |  |
+| 51284785085 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n` | 4 |  |
+| 51284785085 | Atomaton Run Watch / watch | `run list` | 4 |  |
+| 51284785085 | Atomaton Run Watch / watch | `api rate_limit` | 2 |  |
+| 51284785085 | Atomaton Run Watch / watch | `api repos/:repo/issues/:n/comments` | 2 |  |
+| **51284371865#1** |  |  | 16 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `run list` | 5 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 2 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `api repos/:repo/actions/runs/:n/jobs` | 1 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n` | 1 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `api repos/:repo/pulls/:n/files` | 1 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `pr view` | 1 |  |
+| 51284371865 | Atomaton Manual Comment / parse | `workflow run` | 1 |  |
+| **51284376472#1** |  |  | 16 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `run list` | 5 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 3 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 2 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `api repos/:repo/actions/runs/:n/jobs` | 1 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `api repos/:repo/collaborators/yuma-seno/permission` | 1 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n` | 1 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `api repos/:repo/pulls/:n/files` | 1 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `pr view` | 1 |  |
+| 51284376472 | Atomaton Manual Comment / parse | `workflow run` | 1 |  |
+| **51283748357#1** |  |  | 0 |  |
