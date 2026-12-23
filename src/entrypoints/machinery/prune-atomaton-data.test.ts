@@ -37,34 +37,41 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync("git", args, { cwd, stdio: "pipe", env: hermeticEnv() });
 }
 
+/**
+ * A store holding `paths`: one directory serving as both the checkout and its own
+ * `origin`, which is all the script needs -- it fetches `origin/atomaton-data` and lists it.
+ */
+function seedStore(paths: readonly string[]): string {
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-prune-test-"));
+  git(dir, "init", "--quiet", "--initial-branch=atomaton-data");
+  git(dir, "config", "user.email", "test@example.com");
+  git(dir, "config", "user.name", "Test");
+  for (const path of paths) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), "{}");
+  }
+  git(dir, "add", "--all");
+  git(dir, "commit", "--quiet", "-m", "seed");
+  git(dir, "remote", "add", "origin", dir);
+  git(dir, "fetch", "--quiet", "origin", "atomaton-data");
+  return dir;
+}
+
 beforeAll(() => {
-  // One directory serving as both the checkout and its own `origin`, which is all the
-  // script needs: it fetches `origin/atomaton-data` and lists it.
-  repo = mkdtempSync(join(tmpdir(), "atomaton-prune-test-"));
-  git(repo, "init", "--quiet", "--initial-branch=atomaton-data");
-  git(repo, "config", "user.email", "test@example.com");
-  git(repo, "config", "user.name", "Test");
-  for (const path of [
+  repo = seedStore([
     "sessions/issue-2/engineer.json",
     "workspace/issue-1/notes.md",
     "workspace/issue-2/probe/check.sh",
     "workspace/issue-3/scratch.txt",
     "search/issue-index.json",
-  ]) {
-    mkdirSync(join(repo, path, ".."), { recursive: true });
-    writeFileSync(join(repo, path), "{}");
-  }
-  git(repo, "add", "--all");
-  git(repo, "commit", "--quiet", "-m", "seed");
-  git(repo, "remote", "add", "origin", repo);
-  git(repo, "fetch", "--quiet", "origin", "atomaton-data");
+  ]);
 });
 
 afterAll(() => {
   rmSync(repo, { recursive: true, force: true });
 });
 
-function run(rules: FakeGhRule[]) {
+function run(rules: FakeGhRule[], cwd = repo) {
   // `running` is read from the thread now, not the `atomaton/in-progress` label, so
   // every run needs the comment reads answered. They go FIRST: a broader `["api", ...]`
   // rule a caller passes matches `issues/3/comments` too, and rules are first-match.
@@ -82,7 +89,7 @@ function run(rules: FakeGhRule[]) {
   ];
   return runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
     rules: [...comments, ...rules],
-    cwd: repo,
+    cwd,
     // git work happens in the temp repository above; `config.yaml` is read from the
     // real checkout, which is what `ATOMATON_MACHINERY_ROOT` exists to separate. Without
     // it the label lookup reads the temp directory and throws on a file that is not
@@ -152,5 +159,36 @@ describe("prune-atomaton-data.ts", () => {
     run([LOOKUP]);
     const after = execFileSync("git", ["rev-parse", "atomaton-data"], { cwd: repo, encoding: "utf8" });
     expect(after).toBe(before);
+  });
+});
+
+/**
+ * A store holding files for more issues than one lookup asks about. Every number has to
+ * be asked about somewhere: a number left out is never read, so its files are kept for
+ * good -- the old listing reached every issue, and this must not quietly reach fewer.
+ */
+describe("prune-atomaton-data.ts, a store past one lookup", () => {
+  const STORED = 101;
+  let big: string;
+
+  beforeAll(() => {
+    big = seedStore([
+      ...Array.from({ length: STORED }, (_, i) => `workspace/issue-${i + 1}/notes.md`),
+      // Past GraphQL's `Int`: no issue has it, and asking would fail the lookup it is in.
+      "workspace/issue-2147483648/notes.md",
+    ]);
+  });
+
+  afterAll(() => {
+    rmSync(big, { recursive: true, force: true });
+  });
+
+  test("asks about every stored number, a hundred to a lookup", () => {
+    const empty = JSON.stringify({ data: { repository: {} } });
+    const lookups = run([{ match: ["api", "graphql"], stdout: empty }], big).ghCalls.filter((argv) => argv.includes("graphql"));
+    expect(lookups).toHaveLength(2);
+    const asked = lookups.map((argv) => [...argv.join(" ").matchAll(/issueOrPullRequest\(number: (\d+)\)/g)].map((m) => Number(m[1])));
+    for (const one of asked) expect(one.length).toBeLessThanOrEqual(100);
+    expect(asked.flat().sort((a, b) => a - b)).toEqual(Array.from({ length: STORED }, (_, i) => i + 1));
   });
 });

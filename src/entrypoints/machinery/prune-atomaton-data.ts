@@ -51,6 +51,13 @@ interface IssueState {
 /** Issues asked by number in one request, one alias each: this bounds the query's size. */
 const STATE_BATCH = 100;
 
+/**
+ * The largest number GraphQL's `Int` holds. An issue number is one, so a stored number
+ * past it is no issue; asked about, it would fail the whole lookup -- every other number
+ * with it -- rather than come back unresolved.
+ */
+const LARGEST_ISSUE_NUMBER = 2 ** 31 - 1;
+
 type StateLookup = { __typename?: string; state?: string } | null;
 
 /**
@@ -61,12 +68,14 @@ type StateLookup = { __typename?: string; state?: string } | null;
  * for the few dozen numbers the store holds, and that listing grows with the repository
  * while the store does not: two thousand issues were forty-odd requests every time one
  * closed. A number the lookup does not resolve to an issue — deleted, transferred, a pull
- * request — gets no state, which `isOver` reads as "could not be read" and keeps.
+ * request, too large to be an issue — gets no state, which `isOver` reads as "could not be
+ * read" and keeps.
  */
-function issueStates(repo: string, numbers: readonly number[]): Map<number, IssueState> {
+function issueStates(repo: string, stored: readonly number[]): Map<number, IssueState> {
   const byNumber = new Map<number, IssueState>();
   const [owner, name] = repo.split("/");
   if (!owner || !name) throw new Error(`"${repo}" is not an owner/name repository`);
+  const numbers = stored.filter((n) => n <= LARGEST_ISSUE_NUMBER);
   for (let i = 0; i < numbers.length; i += STATE_BATCH) {
     const chunk = numbers.slice(i, i + STATE_BATCH);
     const aliases = chunk
