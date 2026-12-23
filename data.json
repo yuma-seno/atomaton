@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:29:28.300Z",
-  "runNumber": "1820",
+  "generatedAt": "2026-12-23T02:31:00.620Z",
+  "runNumber": "3647",
   "issues": [
     {
       "number": 2080,
@@ -1881,20 +1881,6 @@
       "prs": []
     },
     {
-      "number": 2141,
-      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:26:02Z",
-      "prs": []
-    },
-    {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
@@ -2045,6 +2031,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:30:59Z",
       "prs": []
     },
     {
