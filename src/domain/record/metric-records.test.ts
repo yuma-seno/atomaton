@@ -4,8 +4,11 @@ import {
   callRecordPath,
   callsArtifactName,
   emptyLedger,
+  ledgerDay,
+  ledgerPath,
   parseCallRecord,
   parseCallsArtifactName,
+  parseCollectState,
   parseLedger,
   parseTokenRecord,
   reconcile,
@@ -54,6 +57,26 @@ describe("parsing records", () => {
     expect(parseLedger("{}")).toBeUndefined();
     expect(parseLedger(JSON.stringify(emptyLedger()))).toEqual(emptyLedger());
   });
+  test("a state that cannot be read is not a first collection", () => {
+    expect(parseCollectState("{}")).toEqual({});
+    expect(parseCollectState(JSON.stringify({ since: "2026-01-01T00:00:00Z" }))).toEqual({ since: "2026-01-01T00:00:00Z" });
+    expect(parseCollectState(JSON.stringify({ since: "yesterday" }))).toBeUndefined();
+    expect(parseCollectState(JSON.stringify({ since: 1 }))).toBeUndefined();
+    expect(parseCollectState("{")).toBeUndefined();
+  });
+  test("a ledger file is named by the UTC day", () => {
+    expect(ledgerPath(ledgerDay(Date.parse("2026-01-01T23:59:59Z")))).toBe("metrics/ledger/2026-01-01.json");
+    expect(ledgerPath(ledgerDay(Date.parse("2026-01-02T08:30:00+09:00")))).toBe("metrics/ledger/2026-01-01.json");
+  });
+  test("the day is the calendar's, across month ends, leap days and centuries", () => {
+    const days = ["1970-01-01", "2000-02-29", "2024-02-29", "2024-03-01", "2025-12-31", "2100-02-28", "2100-03-01", "2400-02-29"];
+    for (const day of days) {
+      const start = Date.parse(`${day}T00:00:00Z`);
+      expect(ledgerDay(start), day).toBe(day);
+      expect(ledgerDay(start + 86_399_999), day).toBe(day);
+    }
+    for (let ms = 0; ms < 5e12; ms += 7_777_777_777) expect(ledgerDay(ms)).toBe(new Date(ms).toISOString().slice(0, 10));
+  });
 });
 
 describe("reconcile", () => {
@@ -63,8 +86,8 @@ describe("reconcile", () => {
   ];
 
   test("folds the files into the ledger by key", () => {
-    const out = reconcile({ ...emptyLedger(), since: "s" }, files);
-    expect(out.ledger).toEqual({ since: "s", tokens: { "100": tokens }, calls: { "9-1-scan": call } });
+    const out = reconcile(emptyLedger(), files);
+    expect(out.ledger).toEqual({ tokens: { "100": tokens }, calls: { "9-1-scan": call } });
     expect(out.folded).toEqual(files.map((f) => f.path));
     expect(out.rejected).toEqual([]);
   });
