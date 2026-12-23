@@ -100467,6 +100467,52 @@
       ]
     },
     {
+      "path": "sessions/issue-2116/reviewer.json",
+      "agent": "reviewer",
+      "messages": 28,
+      "calls": 10,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "grep": 3,
+        "get_pr_diff": 1,
+        "get_check_runs": 1,
+        "read": 2,
+        "get_branch": 1,
+        "check_merge_readiness": 1,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T01:06:12Z",
+          "ended": "2026-12-23T01:06:42Z",
+          "seconds": 30,
+          "ended_because": "completed",
+          "messages": 28,
+          "compactions": 0,
+          "iterations": 7,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 3,
+              "read": 2
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_branch": 1,
+              "get_check_runs": 1,
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2123/architect.json",
       "agent": "architect",
       "messages": 58,
@@ -172452,18 +172498,6 @@
       "artifactId": 17583123921
     },
     {
-      "runId": "51144810783",
-      "attempt": "1",
-      "workflow": "Atomaton New Release",
-      "job": "notify",
-      "at": "2026-12-22T19:08:23.864Z",
-      "counts": {
-        "api repos/:repo/releases/latest": 1,
-        "issue list": 1
-      },
-      "artifactId": 17582792837
-    },
-    {
       "runId": "51206768242",
       "attempt": "1",
       "workflow": "Atomaton Validate PR",
@@ -173785,6 +173819,21 @@
         "api repos/:repo/issues/:n/comments": 1
       },
       "artifactId": 17611253177
+    },
+    {
+      "runId": "51214406324",
+      "attempt": "1",
+      "workflow": "Atomaton Patrol",
+      "job": "patrol",
+      "at": "2026-12-23T01:08:17.857Z",
+      "counts": {
+        "api rate_limit": 2
+      },
+      "coreUsed": {
+        "start": 13,
+        "end": 194
+      },
+      "artifactId": 17613806212
     },
     {
       "runId": "51214923781",
