@@ -19,6 +19,7 @@ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
 
 /**
  * The workflow this fixture's config resolves to: the script reads `checks.your_workflow`
@@ -715,6 +716,69 @@ describe("notifyCiWaiting, through the whole script", () => {
   test("a red marked pull request is not the auto-merge job's", () => {
     const v = runValidation({ ...redVerdict, extraRules: markedRules });
     expect(v.out.auto_merge).toBe("false");
+  }, 30_000);
+
+  /**
+   * #2030, from the release to the merge decision, with CI green both times: the workflows
+   * CI ran are the base's, so only the overwrite check reads the incoming ones.
+   *
+   * The refused file is a reduction of v0.45.21's `atomaton-patrol.yml`: its `jobs.patrol.env`
+   * line unchanged, the rest of the file dropped.
+   */
+  test.each([
+    ["v0.45.21's job-level runner context", "false", "${{ runner.temp }}/gh-calls.jsonl"],
+    ["a loadable workflow", "true", "gh-calls.jsonl"],
+  ])("a take whose release ships %s: auto_merge=%s", (_name, autoMerge, value) => {
+    const path = ".github/workflows/atomaton-patrol.yml";
+    const content = `name: Atomaton Patrol
+on:
+  workflow_dispatch: {}
+jobs:
+  patrol:
+    runs-on: ubuntu-latest
+    env:
+      ATOMATON_GH_CALLS_FILE: ${value}
+    steps:
+      - run: "true"
+`;
+    const root = mkdtempSync(join(tmpdir(), "atomaton-take-"));
+    const git = (...args: string[]) =>
+      expect(spawnSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.test", ...args], { cwd: root }).status).toBe(0);
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+    writeFileSync(join(root, ".github/atomaton-release.json"), JSON.stringify({ version: "v2.0.0", files: [path] }));
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "-m", "take");
+
+    const verdict = verifyOverwrite({
+      root,
+      baseRoot: root,
+      baseVersion: "v1.0.0",
+      release: () => ({ manifest: { version: "v2.0.0", files: [path] }, files: new Map([[path, content]]) }),
+    });
+    const { problems, exempt } = reportsFor(verdict);
+    if (autoMerge === "false") {
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain(path);
+      expect(problems[0]).toContain("`runner` context");
+    }
+
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: openedThread,
+      extraRules: markedRules,
+      update: { report: problems.join("\n"), exempt: exempt.join("\n") },
+    });
+    expect(v.out.auto_merge).toBe(autoMerge);
+    // What the reader of a refusal is told: not that this pull request is wrong.
+    if (autoMerge === "false") {
+      expect(v.comments).toHaveLength(1);
+      expect(v.comments[0]).toContain("it needs a fixed release");
+      expect(v.comments[0]).not.toContain("difference");
+      expect(v.comments[0]).not.toContain("to ask for it");
+    }
   }, 30_000);
 
   // Red deliberately does NOT report it. The label write runs the hand-off check

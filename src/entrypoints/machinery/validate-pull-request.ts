@@ -239,12 +239,12 @@ export interface ValidatePullRequestArgs {
    */
   "cannot-check": string;
   /**
-   * File `verify-update-overwrite.ts` wrote: the update pull request's machinery, as the
-   * paths that differ from the release it overwrote from, one per line.
+   * File `verify-update-overwrite.ts` wrote: why it refused the update pull request's
+   * machinery, one problem per line.
    *
    * Required and absent-stops-the-run like the two above, and read FIRST, because it is
    * what says whether those two exist at all. A non-empty one is a red verdict of its own
-   * — the machinery this pull request would deploy is not the release's — and CI is not
+   * — the machinery this pull request would deploy is refused — and CI is not
    * run for it, exactly as for an inconsistent deliverable.
    */
   "update-report": string;
@@ -1400,8 +1400,8 @@ function main(): void {
     .filter(Boolean);
   if (machineryProblems.length > 0) {
     log(
-      `the machinery this pull request would deploy is not the release's ` +
-        `(${machineryProblems.length} difference(s)); CI will not be dispatched`,
+      `the update overwrite check refused this pull request's machinery ` +
+        `(${machineryProblems.length} problem(s)); CI will not be dispatched`,
     );
   }
 
