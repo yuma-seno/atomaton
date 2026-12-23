@@ -1964,3 +1964,41 @@ describe("a person's request whose run died before taking it", () => {
     expect(escalationOf(r)).toContain("@alice");
   });
 });
+
+describe("a pass over more nodes than one run may reach (#2163)", () => {
+  const stranded = () => [5, 7].map((number) => ({ number, comments: [marker(900 + number, "reviewer", 3)] }));
+  const pass = (env: Record<string, string>, extra: FakeGhRule[] = []) => {
+    const configDir = makeConfigDir({ patrol: { mode: "on" } });
+    try {
+      const rules = [...extra, ...rulesForNodes(stranded())];
+      return runWithFakeGh(scriptPath("patrol-turns.ts"), PASS, { cwd: configDir, rules, env });
+    } finally {
+      removeTemp(configDir);
+    }
+  };
+  const restarted = (calls: readonly (readonly string[])[]) =>
+    dispatches(calls).map((call) => (/=(5|7)\b/.exec(call) ?? [])[1]);
+
+  test("visits every node once, from the top without a run number", () => {
+    expect(restarted(pass({ GITHUB_RUN_NUMBER: "" }).ghCalls)).toEqual(["5", "7"]);
+  });
+
+  test("starts where the run number says and wraps around", () => {
+    expect(restarted(pass({ GITHUB_RUN_NUMBER: "1" }).ghCalls)).toEqual(["7", "5"]);
+  });
+
+  test("out of time, it still strips closed nodes, tallies, and says what it missed", () => {
+    const r = pass({ ATOMATON_PATROL_BUDGET_MS: "0" }, [
+      { match: ["api", "issues?state=closed", "labels=atomaton%2Fin-progress"], stdout: JSON.stringify([{ number: 9 }]) },
+      {
+        match: ["api", "issues/9"],
+        stdout: JSON.stringify({ state: "closed", login: "alice", type: "User", labels: [{ name: "atomaton/in-progress" }] }),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
+    expect(r.stdout).toContain("out of time: 2 open node(s) not reached");
+    expect(r.stdout).toContain("2 open node(s): 0 left alone");
+  });
+});
