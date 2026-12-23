@@ -18,6 +18,8 @@ export interface GhCallRecord {
   counts: Record<string, number>;
   /** `core.used` at the start and end of the job, to check the counts against. */
   coreUsed?: { start?: number; end?: number };
+  /** Of `counts`, the calls GitHub answered 304: made, but not spent from `core`. Absent when none. */
+  notModified?: number;
   /**
    * `graphql.used` (points) at the start and end of the job. GraphQL is its own
    * bucket, and a query costs points rather than one call, so the calls counted above
@@ -27,11 +29,13 @@ export interface GhCallRecord {
 }
 
 /**
- * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` at exit and
- * `log-rate-limit.ts` writes `coreUsed` and `graphqlUsed`; any may be absent.
+ * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` as each call is
+ * made and `notModified` as each 304 comes back, and `log-rate-limit.ts` writes `coreUsed`
+ * and `graphqlUsed`; any may be absent.
  */
 export interface GhCallLine {
   counts?: Record<string, number>;
+  notModified?: number;
   coreUsed?: { start?: number; end?: number };
   graphqlUsed?: { start?: number; end?: number };
 }
@@ -57,6 +61,7 @@ export function buildGhCallRecord(
   const counts: Record<string, number> = {};
   const coreUsed: { start?: number; end?: number } = {};
   const graphqlUsed: { start?: number; end?: number } = {};
+  let notModified = 0;
   for (const text of lines) {
     if (text.trim() === "") continue;
     let line: GhCallLine;
@@ -66,6 +71,7 @@ export function buildGhCallRecord(
       continue;
     }
     for (const [key, n] of Object.entries(line.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
+    if (typeof line.notModified === "number") notModified += line.notModified;
     if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
     if (line.coreUsed?.end !== undefined) coreUsed.end = line.coreUsed.end;
     if (line.graphqlUsed?.start !== undefined) graphqlUsed.start = line.graphqlUsed.start;
@@ -79,6 +85,7 @@ export function buildGhCallRecord(
     at,
     counts,
     ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
+    ...(notModified > 0 ? { notModified } : {}),
     ...(Object.keys(graphqlUsed).length > 0 ? { graphqlUsed } : {}),
   };
 }
@@ -88,9 +95,12 @@ export function ghCallTotal(record: GhCallRecord): number {
   return Object.values(record.counts).reduce((a, b) => a + b, 0);
 }
 
-/** The job's line for the log: `[gh-calls] workflow=… job=… total=…`. */
+/** The job's line for the log: `[gh-calls] workflow=… job=… total=…` (and `not-modified=…`, `graphql=…` when known). */
 export function ghCallRecordLine(record: GhCallRecord): string {
-  return `[gh-calls] workflow=${record.workflow} job=${record.job} total=${ghCallTotal(record)}`;
+  const free = record.notModified ? ` not-modified=${record.notModified}` : "";
+  const { start, end } = record.graphqlUsed ?? {};
+  const graphql = start !== undefined && end !== undefined ? ` graphql=${end - start}` : "";
+  return `[gh-calls] workflow=${record.workflow} job=${record.job} total=${ghCallTotal(record)}${free}${graphql}`;
 }
 
 const HOUR_MS = 3_600_000;
@@ -117,8 +127,10 @@ export interface RunUsage {
   byStage: Record<string, Record<string, number>>;
   /** Sum of end - start over the records that carry both; undefined when none does. */
   coreUsedDelta?: number;
-  /** The same for `graphql.used`, in points. */
+  /** `graphql.used` end - start, summed the same way. */
   graphqlUsedDelta?: number;
+  /** Of `total`, the calls GitHub answered 304: made, but not spent from `core`. */
+  notModified: number;
 }
 
 export function stageOf(r: GhCallRecord): string {
@@ -132,15 +144,16 @@ export function usageByRun(records: readonly GhCallRecord[]): RunUsage[] {
     const key = `${r.runId}#${r.attempt}`;
     let run = runs.get(key);
     if (!run) {
-      run = { runId: r.runId, attempt: r.attempt, total: 0, byStage: {} };
+      run = { runId: r.runId, attempt: r.attempt, total: 0, byStage: {}, notModified: 0 };
       runs.set(key, run);
     }
     run.total += total(r.counts);
     add((run.byStage[stageOf(r)] ??= {}), r.counts);
     const { start, end } = r.coreUsed ?? {};
     if (start !== undefined && end !== undefined) run.coreUsedDelta = (run.coreUsedDelta ?? 0) + (end - start);
-    const g = r.graphqlUsed ?? {};
-    if (g.start !== undefined && g.end !== undefined) run.graphqlUsedDelta = (run.graphqlUsedDelta ?? 0) + (g.end - g.start);
+    const graphql = r.graphqlUsed ?? {};
+    if (graphql.start !== undefined && graphql.end !== undefined) run.graphqlUsedDelta = (run.graphqlUsedDelta ?? 0) + (graphql.end - graphql.start);
+    run.notModified += r.notModified ?? 0;
   }
   return [...runs.values()];
 }
@@ -151,6 +164,8 @@ export interface HourUsage {
   total: number;
   byWorkflow: Record<string, Record<string, number>>;
   runs: number;
+  /** Of `total`, the calls GitHub answered 304. */
+  notModified: number;
 }
 
 /** Records bucketed by the clock hour their `at` falls in, oldest first. */
@@ -162,10 +177,11 @@ export function usageByHour(records: readonly GhCallRecord[]): HourUsage[] {
     const start = Math.floor(at / HOUR_MS) * HOUR_MS;
     let h = hours.get(start);
     if (!h) {
-      h = { usage: { hour: start, total: 0, byWorkflow: {}, runs: 0 }, runs: new Set() };
+      h = { usage: { hour: start, total: 0, byWorkflow: {}, runs: 0, notModified: 0 }, runs: new Set() };
       hours.set(start, h);
     }
     h.usage.total += total(r.counts);
+    h.usage.notModified += r.notModified ?? 0;
     h.runs.add(`${r.runId}#${r.attempt}`);
     add((h.usage.byWorkflow[r.workflow] ??= {}), r.counts);
   }
@@ -241,10 +257,11 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
 
   out.push("### By hour", "");
   const hours = usageByHour(records).filter((h) => h.hour >= now.getTime() - GH_CALLS_HOURS_SHOWN * HOUR_MS);
-  out.push(...table(["hour (UTC)", "runs", "calls", "by workflow"], hours.map((h) => [
+  out.push(...table(["hour (UTC)", "runs", "calls", "304", "by workflow"], hours.map((h) => [
     hourLabel(h.hour),
     h.runs,
     h.total,
+    h.notModified,
     Object.entries(h.byWorkflow).map(([wf, c]) => `${wf}: ${total(c)}`).join(", "),
   ])));
   out.push("");
@@ -255,12 +272,12 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
   const runs = usageByRun(oldestFirst).slice(-RUNS_SHOWN);
   const rows: (string | number)[][] = [];
   for (const run of runs) {
-    rows.push([`**${run.runId}#${run.attempt}**`, "", "", run.total, run.coreUsedDelta ?? "", run.graphqlUsedDelta ?? ""]);
+    rows.push([`**${run.runId}#${run.attempt}**`, "", "", run.total, run.notModified, run.coreUsedDelta ?? "", run.graphqlUsedDelta ?? ""]);
     for (const [stage, counts] of Object.entries(run.byStage)) {
-      for (const [key, n] of sortedRows(counts)) rows.push([run.runId, stage, `\`${key}\``, n, "", ""]);
+      for (const [key, n] of sortedRows(counts)) rows.push([run.runId, stage, `\`${key}\``, n, "", "", ""]);
     }
   }
-  out.push(...table(["run", "workflow / job", "endpoint", "calls", "core.used Δ", "graphql.used Δ"], rows));
+  out.push(...table(["run", "workflow / job", "endpoint", "calls", "304", "core.used Δ", "graphql.used Δ"], rows));
   out.push("");
   return out;
 }

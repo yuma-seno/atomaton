@@ -40,11 +40,18 @@ export function endpointKey(args: readonly string[]): string {
 /** A tally of calls by `endpointKey`. */
 export class CallCounter {
   private readonly counts = new Map<string, number>();
+  /** Of the calls recorded, how many GitHub answered 304: still calls, not spent from the quota. */
+  notModified = 0;
 
   /** `requests` is how many HTTP requests the argv made: more than one for `--paginate`. */
   record(args: readonly string[], requests = 1): void {
     const key = endpointKey(args);
     this.counts.set(key, (this.counts.get(key) ?? 0) + requests);
+  }
+
+  /** One of the recorded calls came back 304 (`adapters/github/gh-conditional.ts`). */
+  recordNotModified(): void {
+    this.notModified++;
   }
 
   /** The tally as a plain object, for the JSONL line a process leaves behind. */
@@ -62,7 +69,8 @@ export class CallCounter {
   summary(): string {
     if (this.total === 0) return "";
     const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
+    const free = this.notModified > 0 ? ` not-modified=${this.notModified}` : "";
+    return `[gh-calls] total=${this.total}${free} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
   }
 }
 

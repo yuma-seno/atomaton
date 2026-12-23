@@ -28,6 +28,7 @@ import {
 } from "../../domain/delivery/api-usage.ts";
 import { ghCallLine } from "../../domain/record/gh-calls.ts";
 import { appendGhCallLine } from "./gh-call-file.ts";
+import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
 import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
@@ -188,15 +189,55 @@ function refuseDispatch(args: readonly string[]): void {
  */
 function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
   refuseDispatch(args);
-  let result: RunResult;
-  if (args.includes("--paginate")) {
-    result = runPaginated(args, env);
-  } else {
-    countCall(args);
-    result = run([...ghCommand(), ...args], env);
-  }
+  const result = runCounted(args, env);
   explainRefusal({ code: result.code, text: result.stderr || result.stdout }, env);
   return result;
+}
+
+/**
+ * Run one call, kept-read when it can be. A read the job has made before goes with the
+ * ETag it was answered with, and a 304 hands back the kept answer; it is counted like any
+ * call, and as not modified, since GitHub does not charge it to `core`.
+ */
+function runCounted(args: string[], env?: Record<string, string | undefined>): RunResult {
+  // A call given its own environment reads as another token; only the ambient one is kept.
+  const plan = env === undefined ? planRead(args, readStore(), ambientIdentity()) : ({ kind: "plain" } as const);
+  if (plan.kind === "plain") return runPlain(args, env);
+  countCall(args);
+  const settled = settleRead(plan, run([...ghCommand(), ...plan.argv]), readStore()!);
+  if (settled.kind === "done") {
+    if (settled.notModified) countNotModified();
+    return settled.result;
+  }
+  return runPlain(args);
+}
+
+function runPlain(args: string[], env?: Record<string, string | undefined>): RunResult {
+  if (args.includes("--paginate")) return runPaginated(args, env);
+  countCall(args);
+  return run([...ghCommand(), ...args], env);
+}
+
+function countNotModified(): void {
+  calls.recordNotModified();
+  appendGhCallLine(ghCallLine({ notModified: 1 }));
+}
+
+/** The job's store of kept reads, opened once per process; null outside a job that made one. */
+let store: ReadStore | null | undefined;
+function readStore(): ReadStore | null {
+  if (store === undefined) store = openStore();
+  return store;
+}
+
+/**
+ * What else picks the answer besides argv: the checkout `{owner}/{repo}` resolves in, and
+ * the token. It only keeps apart reads that would otherwise overwrite one another's kept
+ * answer. A key shared by two requests cannot hand back a wrong body: GitHub answers 304
+ * only when the body it would send carries the ETag that was kept with it.
+ */
+function ambientIdentity(): { repo: string; token: string } {
+  return { repo: `cwd:${process.cwd()}`, token: process.env.GH_TOKEN ?? "" };
 }
 
 /**
