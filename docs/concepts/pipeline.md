@@ -25,6 +25,7 @@ An agent can write configuration but cannot write a workflow. A pipeline that li
 - **Timeouts.** `timeout_minutes` defaults to 30 for a check and 60 for a deployment.
 - **Branch protection.** Before an `on_merge` or `on_tag` deployment starts, its branch must be covered by a ruleset requiring a pull request, or the run is refused. The shipped ruleset covers the default branch only, so `branches: [develop]` needs a ruleset of your own. A refusal also happens when the rules cannot be read, or when rulesets are unavailable. `on_demand` is not checked.
 - **Tags.** A tag deploys only if its commit is inside one of the entry's branches; otherwise it deploys nothing and says so in the log.
+- **A tag a deployment creates.** The run that made it starts the tag's deployment and does not wait for it. Its green means the deployment was started, not that it succeeded; a failure shows on the `Atomaton Deploy tag …` run.
 - **An agent's merge starts nothing downstream.** It merges with `GITHUB_TOKEN`, which raises no events. Use `deploy.your_workflow` or `deploy.on_merge` rather than chaining off a push.
 - **Merge method.** Tags made reachable by a merge deploy only with a merge commit, which is what the shipped ruleset allows. Squash and rebase write new commits.
 
