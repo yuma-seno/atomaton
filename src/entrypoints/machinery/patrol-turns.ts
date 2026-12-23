@@ -164,7 +164,7 @@ import {
   withLLMContext,
 } from "../../adapters/github/tags.ts";
 import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
-import { listComments, readers } from "../../adapters/github/thread.ts";
+import { listComments, readers, shapeComment } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { aboutHead, listCiRuns } from "../../adapters/actions/ci-run.ts";
@@ -845,13 +845,12 @@ function restartFacts(
   runs: () => LiveRunListing,
 ): RestartFacts {
   const number = node.number;
-  const askIndex = standing.comments.findIndex((comment) => comment.id === ask);
-  const since = standing.comments.slice(askIndex + 1);
-  // The shaped thread drops a person's comment that is no command, so "a person spoke" is read
-  // off the raw listing.
+  // The raw listing, not the standing thread: that one drops a person's comments, which is
+  // where "a person spoke" and a command released from a dead wait are.
   const raw = listComments(repo, number);
-  const rawAskIndex = raw.findIndex((comment) => comment.id === ask);
-  const askedAt = Date.parse(raw[rawAskIndex]?.created_at ?? "");
+  const askIndex = raw.findIndex((comment) => comment.id === ask);
+  const since = raw.slice(askIndex + 1).map(shapeComment);
+  const askedAt = Date.parse(raw[askIndex]?.created_at ?? "");
   return {
     nodeClosed: node.state === "closed",
     stopRequested: since.some((comment) => STOP_TAG.hasProse(comment.body)),
@@ -860,7 +859,7 @@ function restartFacts(
     // restarting, so it cannot be the reason to leave it (it starts its own run, see
     // `atomaton-manual-comment`).
     humanSpokeSince: raw
-      .slice(rawAskIndex + 1)
+      .slice(askIndex + 1)
       .some((comment) => comment.user?.type !== "Bot" && !readers.requestedAgent(comment.body ?? "")),
     runOutcome: Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined,
     attempts: records.attempts,
@@ -977,6 +976,15 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
 }
 
 /**
+ * One comment as the walks read it, shaped away or not: the standing thread drops a
+ * person's command written under a wait, and the judgement can name one once the wait is dead.
+ */
+function commentEntry(repo: string, number: number, id: number) {
+  const comment = listComments(repo, number).find((entry) => entry.id === id);
+  return comment === undefined ? undefined : shapeComment(comment);
+}
+
+/**
  * The request nothing can take up, and the agent it names, when this pass is the one to
  * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
  * the label says a retry is waiting exactly when this pass would make one.
@@ -1000,7 +1008,7 @@ function strandedAsk(
 
   // The ask the judgement named, as the read above saw it. Missing means the thread moved
   // between two reads, and a node whose state cannot be pinned down is not one to start.
-  const entry = standing.comments.find((comment) => comment.id === ask);
+  const entry = commentEntry(repo, number, ask);
   if (entry === undefined) return "skipped";
   const agent = readers.requestedAgent(entry.body);
   if (!agent) return "skipped";
@@ -1286,7 +1294,7 @@ export function restartFactsForAsk(
   cancelled = false,
 ): RestartFacts | undefined {
   if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
-  const entry = standing.comments.find((comment) => comment.id === ask);
+  const entry = commentEntry(repo, number, ask);
   if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
   if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
   const records = patrolRecords(standing.comments);

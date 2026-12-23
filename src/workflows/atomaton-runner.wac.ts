@@ -94,6 +94,7 @@ import {
   reaskStep,
   recordRunMetadataStep,
   reportCancelledStep,
+  failUnsettledClaimStep,
   saveSessionStep,
   tokenUsageStep,
 } from "./runner/report.ts";
@@ -973,6 +974,9 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
+  // After every other step of the run's own, so a red here changes the colour and skips
+  // nothing (see the step's comment).
+  failUnsettledClaimStep,
   new TypedOutputsStep({
     name: "Log the API quota (end of job)",
     if: "always()",
