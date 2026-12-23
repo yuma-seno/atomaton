@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:04:36.193Z",
-  "runNumber": "3743",
+  "generatedAt": "2026-12-23T10:06:57.890Z",
+  "runNumber": "3742",
   "truncated": [],
   "issues": [
     {
@@ -976,17 +976,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T10:04:23Z",
+              "updatedAt": "2026-12-23T10:06:53Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
+              "commenters": [],
+              "agent": "reviewer",
               "issues": [
                 2084
               ]
@@ -1285,7 +1281,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -1481,13 +1477,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:04:26Z",
+          "updatedAt": "2026-12-23T10:06:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             1957
           ]
@@ -2521,7 +2517,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -2823,9 +2819,9 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [],
-          "updatedAt": "2026-12-22T15:22:43Z",
+          "updatedAt": "2026-12-23T10:06:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
