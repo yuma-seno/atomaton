@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:42:15.750Z",
-  "runNumber": "3904",
+  "generatedAt": "2026-12-23T15:44:02.100Z",
+  "runNumber": "3902",
   "truncated": [],
   "issues": [
     {
@@ -18,7 +18,12 @@
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
       "agent": "atomaton",
       "parent": null,
       "children": [],
@@ -26,7 +31,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:37:37Z",
+      "updatedAt": "2026-12-23T15:43:51Z",
       "prs": []
     },
     {
@@ -161,17 +166,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:40:23Z",
+          "updatedAt": "2026-12-23T15:43:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "atomaton",
           "issues": [
             2198
           ]
@@ -236,7 +241,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T15:39:13Z",
+              "updatedAt": "2026-12-23T15:43:54Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1694,13 +1699,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:42:04Z",
+          "updatedAt": "2026-12-23T15:43:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2125
           ]
@@ -2339,13 +2344,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:42:06Z",
+          "updatedAt": "2026-12-23T15:43:36Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2053
           ]
@@ -3587,6 +3592,35 @@
       ]
     },
     {
+      "number": 2203,
+      "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2203",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T15:43:44Z",
+      "prs": []
+    },
+    {
       "number": 2211,
       "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2211",
@@ -3612,35 +3646,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T15:40:36Z",
-      "prs": []
-    },
-    {
-      "number": 2203,
-      "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2203",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T15:39:52Z",
       "prs": []
     },
     {
@@ -42790,11 +42795,9 @@
       "state": "MERGED",
       "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-23T15:41:42Z",
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T15:42:22Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
