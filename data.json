@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:26:22.217Z",
-  "runNumber": "3860",
+  "generatedAt": "2026-12-23T14:26:36.597Z",
+  "runNumber": "3869",
   "truncated": [],
   "issues": [
     {
@@ -810,13 +810,13 @@
               "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2045",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T14:26:20Z",
+              "updatedAt": "2026-12-23T14:26:33Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1800,7 +1800,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:26:17Z",
+          "updatedAt": "2026-12-23T14:26:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4100,11 +4100,13 @@
           "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2200",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T14:26:22Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T14:26:31Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
