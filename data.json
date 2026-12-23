@@ -1,39 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:43:32.917Z",
-  "runNumber": "1913",
+  "generatedAt": "2026-12-23T11:44:08.175Z",
+  "runNumber": "1915",
   "truncated": [],
   "issues": [
-    {
-      "number": 2062,
-      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T11:36:22Z",
-      "prs": []
-    },
     {
       "number": 2072,
       "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
@@ -810,10 +781,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "PENDING",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T11:41:47Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T11:43:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4094,6 +4063,34 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2062,
+      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:43:57Z",
+      "prs": []
     },
     {
       "number": 2167,
