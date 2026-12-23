@@ -71163,15 +71163,15 @@
     {
       "path": "sessions/issue-1759/reviewer.json",
       "agent": "reviewer",
-      "messages": 14,
-      "calls": 3,
+      "messages": 25,
+      "calls": 4,
       "failed": 0,
       "refused": 0,
       "skills": [],
       "reported": true,
       "tools": {
         "read": 1,
-        "check_merge_readiness": 1,
+        "check_merge_readiness": 2,
         "merge_pr": 1
       },
       "acts": {},
@@ -71191,6 +71191,21 @@
             "github": {
               "check_merge_readiness": 1,
               "merge_pr": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T20:28:57Z",
+          "ended": "2026-12-23T20:29:13Z",
+          "seconds": 16,
+          "ended_because": "completed",
+          "messages": 25,
+          "compactions": 0,
+          "iterations": 2,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1
             }
           },
           "loop_recoveries": 0
