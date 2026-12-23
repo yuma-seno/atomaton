@@ -111836,8 +111836,8 @@
     {
       "path": "sessions/issue-2208/reviewer.json",
       "agent": "reviewer",
-      "messages": 72,
-      "calls": 29,
+      "messages": 85,
+      "calls": 34,
       "failed": 1,
       "refused": 0,
       "skills": [
@@ -111847,16 +111847,17 @@
       "tools": {
         "read": 7,
         "grep": 5,
-        "get_issue_comments": 2,
-        "check_merge_readiness": 3,
+        "get_issue_comments": 3,
+        "check_merge_readiness": 4,
         "delegate_readonly": 1,
         "load_skill": 1,
         "merge_pr": 1,
         "get_pr_diff": 1,
         "list_workflow_runs": 4,
         "get_pr": 2,
-        "get_branch": 1,
-        "get_check_runs": 1
+        "get_branch": 3,
+        "get_check_runs": 1,
+        "list_prs": 1
       },
       "acts": {},
       "runs": [
@@ -111931,6 +111932,24 @@
               "check_merge_readiness": 1,
               "get_issue_comments": 1,
               "get_pr": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T18:45:06Z",
+          "ended": "2026-12-23T18:45:32Z",
+          "seconds": 26,
+          "ended_because": "completed",
+          "messages": 85,
+          "compactions": 0,
+          "iterations": 4,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1,
+              "get_branch": 2,
+              "get_issue_comments": 1,
+              "list_prs": 1
             }
           },
           "loop_recoveries": 0
@@ -112339,6 +112358,51 @@
             },
             "shell": {
               "bash": 2
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2214/reviewer.json",
+      "agent": "reviewer",
+      "messages": 27,
+      "calls": 8,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 2,
+        "grep": 2,
+        "read": 1,
+        "check_merge_readiness": 1,
+        "fetch": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T18:45:08Z",
+          "ended": "2026-12-23T18:45:32Z",
+          "seconds": 24,
+          "ended_because": "completed",
+          "messages": 27,
+          "compactions": 0,
+          "iterations": 8,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 2,
+              "read": 1
+            },
+            "github": {
+              "check_merge_readiness": 1
+            },
+            "web": {
+              "fetch": 2
             }
           },
           "loop_recoveries": 0
