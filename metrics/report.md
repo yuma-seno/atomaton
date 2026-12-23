@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,933 | 1.7% | 42 | 4,724 | 6 | 7.9 |
-| Last 30 days | 4,506 | 3.2% | 94 | 5,108 | 9 | 10.1 |
-| Last year | 5,339 | 4% | 117 | 10,246 | 10 | 11.1 |
-| All time | 5,339 | 4% | 117 | 10,246 | 10 | 11.1 |
+| Last 7 days | 1,934 | 1.7% | 42 | 4,724 | 6 | 7.9 |
+| Last 30 days | 4,507 | 3.2% | 93 | 5,108 | 9 | 10.1 |
+| Last year | 5,340 | 4.1% | 117 | 10,246 | 10 | 11.1 |
+| All time | 5,340 | 4.1% | 117 | 10,246 | 10 | 11.1 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -22,13 +22,13 @@ What is left over is not the same as work delivered. `completed` is the core say
 | ended because | runs |
 | --- | ---: |
 | `completed` | 5,123 |
-| `failed` | 165 |
+| `failed` | 166 |
 | `stopped` | 37 |
 | `context_limit` | 14 |
 
 ## Last 7 days
 
-786 sessions.
+787 sessions.
 
 **Ran to an end without a report:** 174 of 771 sessions whose last run the core recorded as `completed` — 22.6%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
@@ -39,12 +39,12 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 331,294 | 1,292,449 | 3,909,043 | 9,592,390 | 631,355,946 |
-| messages per session | 48 | 132 | 258 | 345 | 50,057 |
+| messages per session | 48 | 132 | 258 | 345 | 50,063 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `engineer` | 262 | 33.3% |
-| `reviewer` | 256 | 32.6% |
+| `engineer` | 263 | 33.4% |
+| `reviewer` | 256 | 32.5% |
 | `atomaton` | 198 | 25.2% |
 | `architect` | 70 | 8.9% |
 
@@ -122,7 +122,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## Last 30 days
 
-1,923 sessions.
+1,924 sessions.
 
 **Ran to an end without a report:** 500 of 1,869 sessions whose last run the core recorded as `completed` — 26.8%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
@@ -133,12 +133,12 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 574,908 | 3,035,123 | 9,427,728 | 35,882,108 | 2,880,665,101 |
-| messages per session | 80 | 222 | 340 | 598 | 195,583 |
+| messages per session | 80 | 222 | 340 | 598 | 195,589 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
 | `reviewer` | 672 | 34.9% |
-| `engineer` | 647 | 33.6% |
+| `engineer` | 648 | 33.7% |
 | `atomaton` | 510 | 26.5% |
 | `architect` | 86 | 4.5% |
 | `designer` | 8 | 0.4% |
@@ -227,7 +227,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## Last year
 
-2,245 sessions.
+2,246 sessions.
 
 **Ran to an end without a report:** 561 of 2,178 sessions whose last run the core recorded as `completed` — 25.8%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
@@ -238,12 +238,12 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 643,408 | 3,420,967 | 11,772,980 | 73,718,100 | 4,015,110,193 |
-| messages per session | 86 | 236 | 400 | 731 | 249,020 |
+| messages per session | 86 | 236 | 400 | 731 | 249,026 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
 | `reviewer` | 807 | 35.9% |
-| `engineer` | 753 | 33.5% |
+| `engineer` | 754 | 33.6% |
 | `atomaton` | 590 | 26.3% |
 | `architect` | 87 | 3.9% |
 | `designer` | 8 | 0.4% |
@@ -375,7 +375,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## All time
 
-2,368 sessions.
+2,369 sessions.
 
 **Ran to an end without a report:** 561 of 2,178 sessions whose last run the core recorded as `completed` — 25.8%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
@@ -388,12 +388,12 @@ Neither figure covers 123 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 643,408 | 3,420,967 | 11,772,980 | 73,718,100 | 4,015,110,193 |
-| messages per session | 81 | 233 | 398 | 731 | 249,532 |
+| messages per session | 80 | 233 | 398 | 731 | 249,538 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `engineer` | 842 | 35.6% |
-| `reviewer` | 816 | 34.5% |
+| `engineer` | 843 | 35.6% |
+| `reviewer` | 816 | 34.4% |
 | `atomaton` | 614 | 25.9% |
 | `architect` | 87 | 3.7% |
 | `designer` | 8 | 0.3% |
@@ -731,12 +731,12 @@ Skills never loaded:
 | Atomaton Run Watch | `api repos/:repo/commits/5d5bdcd2465d8f65569bf5fc8ad58ed53d41048c/check-runs` | 1 |
 | Atomaton Run Watch | `api repos/:repo/commits/d2e319b1d302c882dba040a5a901597aad7dbf6b/check-runs` | 1 |
 | Atomaton Run Watch | `workflow run` | 1 |
-| **Atomaton Patrol** | (all) | 289 |
-| Atomaton Patrol | `api repos/:repo/actions/artifacts/:n/zip` | 191 |
+| **Atomaton Patrol** | (all) | 201 |
+| Atomaton Patrol | `api repos/:repo/actions/artifacts/:n/zip` | 110 |
 | Atomaton Patrol | `api graphql` | 69 |
-| Atomaton Patrol | `api rate_limit` | 14 |
-| Atomaton Patrol | `api repos/:repo/actions/artifacts` | 12 |
-| Atomaton Patrol | `api repos/:repo/issues/comments` | 3 |
+| Atomaton Patrol | `api rate_limit` | 12 |
+| Atomaton Patrol | `api repos/:repo/actions/artifacts` | 8 |
+| Atomaton Patrol | `api repos/:repo/issues/comments` | 2 |
 | **Atomaton PR Entry** | (all) | 15 |
 | Atomaton PR Entry | `api repos/:repo/actions/runs/:n/jobs` | 3 |
 | Atomaton PR Entry | `api repos/:repo/pulls/:n/files` | 3 |
@@ -748,7 +748,7 @@ Skills never loaded:
 | Atomaton New Release | `issue list` | 1 |
 | **Atomaton Deploy Entry** | (all) | 0 |
 
-Total: 10231 calls.
+Total: 10143 calls.
 
 ### By hour
 
