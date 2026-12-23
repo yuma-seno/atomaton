@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:14:36.963Z",
-  "runNumber": "4069",
+  "generatedAt": "2026-12-23T22:15:34.248Z",
+  "runNumber": "4068",
   "truncated": [],
   "issues": [
     {
@@ -277,7 +277,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:14:26Z",
+          "updatedAt": "2026-12-23T22:15:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1615,13 +1615,13 @@
           "title": "取り込みの比較で、利用先の側をコミットの中身から読む",
           "url": "https://github.com/yuma-seno/atomaton/pull/2216",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:12:19Z",
+          "updatedAt": "2026-12-23T22:15:13Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3869,13 +3869,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:14:36Z",
+          "updatedAt": "2026-12-23T22:15:12Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2060
           ]
