@@ -29,7 +29,7 @@ import { parseArgs } from "node:util";
 import { readdirSync } from "node:fs";
 import { gitRun } from "../../adapters/github/gh.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { saveSession } from "./lib/atomaton-data.ts";
+import { readDataFiles, saveSession } from "./lib/atomaton-data.ts";
 import { classifyShellAct } from "../../domain/work/search-streak.ts";
 import { CONFIG_FILE, SKILLS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { readConfigFile } from "../../adapters/runner/config.ts";
@@ -54,7 +54,15 @@ import type { Session } from "../../domain/work/session.ts";
 import { sessionEndedAt, within, type RunRecord, type Window } from "../../domain/record/metrics-windows.ts";
 import { renderReport } from "../../domain/record/metrics-report.ts";
 import { renderGhCalls } from "../../domain/record/gh-calls.ts";
-import { CALL_RECORDS_DIR, LEDGER_DIR, ROWS_PATH, TOKEN_RECORDS_DIR, type ReportRecords, reportRecords } from "../../domain/record/metric-records.ts";
+import {
+  CALL_RECORDS_DIR,
+  COLLECT_STATE_PATH,
+  LEDGER_DIR,
+  ROWS_PATH,
+  TOKEN_RECORDS_DIR,
+  type ReportRecords,
+  reportRecords,
+} from "../../domain/record/metric-records.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -362,34 +370,29 @@ function sessionDates(paths: readonly string[]): Map<string, string> {
 }
 
 /**
- * The ledger's days and the record files the patrol has not folded in yet, off the fetched
- * branch. A file `git show` cannot give back is kept with no content, so `reportRecords`
- * counts it as unreadable instead of the report leaving its records out without a word.
+ * The ledger's days, the record files the patrol has not folded in yet and its state, off the
+ * fetched branch in one batch: a ledger day is a file a day, and the report runs every run.
+ * A read that fails is said in the report rather than read as nothing collected.
  */
-function recordFiles(): { path: string; content: string }[] {
-  const listed = gitRun("ls-tree", "-r", "--name-only", `origin/${BRANCH}`, "--", LEDGER_DIR, TOKEN_RECORDS_DIR, CALL_RECORDS_DIR);
-  if (listed.code !== 0) log(`could not list the ledger and the records: ${listed.stderr.trim()}`);
-  return listed.stdout
-    .split("\n")
-    .map((s) => s.trim())
-    .filter((s) => s.endsWith(".json"))
-    .map((path) => {
-      const shown = gitRun("show", `origin/${BRANCH}:${path}`);
-      return { path, content: shown.code === 0 ? shown.stdout : "" };
-    });
+function readRecords(): ReportRecords {
+  const read = readDataFiles([LEDGER_DIR, TOKEN_RECORDS_DIR, CALL_RECORDS_DIR, COLLECT_STATE_PATH]);
+  if ("why" in read) return { tokens: [], calls: [], collected: false, unreadable: [read.why] };
+  return reportRecords(read.files);
 }
 
 /** What the API calls section says before the patrol has collected once. */
 export const NOT_COLLECTED =
-  "Not collected yet (未回収): the patrol has not written `metrics/ledger/` yet, so the tokens and the API calls are missing from this report, not zero.";
+  "Not collected yet (未回収): the patrol has not collected into `metrics/ledger/` yet, so the tokens in every window above and the API calls here are incomplete, not zero.";
 
 /** The report's API calls section, and what the ledger could not answer. */
 export function recordsSection(records: ReportRecords, now: Date): string {
-  const calls = records.collected ? renderGhCalls(records.calls, now) : ["## GitHub API calls", "", NOT_COLLECTED, ""];
+  // A read that failed is not "not collected": the notice below says what happened instead.
+  const notCollected = !records.collected && records.unreadable.length === 0;
+  const calls = notCollected ? ["## GitHub API calls", "", NOT_COLLECTED, ""] : renderGhCalls(records.calls, now);
   const unreadable =
     records.unreadable.length === 0
       ? ""
-      : `\n> ${records.unreadable.length} ledger or record files could not be read (${records.unreadable.slice(0, 5).join(", ")}); the tokens and the API calls may be incomplete.\n`;
+      : `\n> Part of the ledger and the records could not be read (${records.unreadable.slice(0, 5).join(", ")}${records.unreadable.length > 5 ? `, and ${records.unreadable.length - 5} more` : ""}); the tokens and the API calls may be incomplete.\n`;
   return `\n${calls.join("\n")}${unreadable}`;
 }
 
@@ -440,7 +443,7 @@ async function main(): Promise<void> {
     if (record) sessions.push({ ...record, at: writtenAt.get(path) });
   }
 
-  const records = reportRecords(recordFiles());
+  const records = readRecords();
   for (const path of records.unreadable) log(`could not read ${path}`);
   const tokens = records.tokens;
 

@@ -225,7 +225,11 @@ export function reconcile(ledger: Ledger, files: readonly { path: string; conten
 export interface ReportRecords {
   tokens: TokenRecord[];
   calls: GhCallRecord[];
-  /** False until the patrol has written a day of the ledger: the figures are then not collected yet, not zero. */
+  /**
+   * False until the patrol has collected once (a day of the ledger, or its state): the figures
+   * are then not collected yet, not zero. A first collection that found nothing writes only
+   * the state, and from then on an empty ledger is an answer.
+   */
   collected: boolean;
   /** Ledger days and record files that could not be read. What they hold is missing from the figures. */
   unreadable: string[];
@@ -235,12 +239,14 @@ export interface ReportRecords {
  * The records a report reads out of `files`: every day of the ledger and the remaining record
  * files. The days are joined by key like the files, because a record collected late can sit in
  * two days' files. Nothing here asks GitHub: what is not on the branch yet is in the next report.
+ * `files` may hold `COLLECT_STATE_PATH` too, which says only that the patrol has collected.
  */
 export function reportRecords(files: readonly { path: string; content: string }[]): ReportRecords {
   const joined = emptyLedger();
   const unreadable: string[] = [];
   let collected = false;
   for (const { path, content } of files) {
+    if (path === COLLECT_STATE_PATH) collected = true;
     if (!path.startsWith(`${LEDGER_DIR}/`) || !path.endsWith(".json")) continue;
     collected = true;
     const day = parseLedger(content);

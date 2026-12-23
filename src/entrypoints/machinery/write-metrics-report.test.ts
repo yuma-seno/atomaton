@@ -141,7 +141,13 @@ describe("the tokens and the API calls, from the ledger", () => {
   test("a file that could not be read is said, beside what could", () => {
     const section = recordsSection(reportRecords([ledger({ "9-1-scan": call }), { path: ledgerPath("2026-01-02"), content: "" }]), now);
     expect(section).toContain("**Patrol**");
-    expect(section).toContain(`1 ledger or record files could not be read (${ledgerPath("2026-01-02")})`);
+    expect(section).toContain(`could not be read (${ledgerPath("2026-01-02")})`);
+  });
+
+  test("a branch that could not be read says so, not that the patrol has not collected", () => {
+    const section = recordsSection({ tokens: [], calls: [], collected: false, unreadable: ["could not list metrics"] }, now);
+    expect(section).not.toContain(NOT_COLLECTED);
+    expect(section).toContain("could not be read (could not list metrics)");
   });
 
   /**

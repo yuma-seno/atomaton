@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  COLLECT_STATE_PATH,
   callKey,
   callRecordPath,
   callsArtifactName,
@@ -120,6 +121,10 @@ describe("reportRecords", () => {
     expect(read.tokens).toEqual([tokens]);
   });
 
+  test("the state alone is collected: a first collection that found nothing writes only that", () => {
+    expect(reportRecords([{ path: COLLECT_STATE_PATH, content: "{}" }]).collected).toBe(true);
+  });
+
   test("an empty day is collected, and holds nothing", () => {
     expect(reportRecords([{ path: ledgerPath("2026-01-01"), content: day({}) }])).toEqual({
       tokens: [],
@@ -132,8 +137,9 @@ describe("reportRecords", () => {
   test("the days are joined by key: a record in two days is one, every key of every day is there", () => {
     const read = reportRecords([
       { path: ledgerPath("2026-01-01"), content: day({ "5": tokens }, { "9-1-scan": call }) },
-      { path: ledgerPath("2026-01-02"), content: day({ "5": tokens, "6": other }) },
+      { path: ledgerPath("2026-01-02"), content: day({ "5": { ...tokens, total: 7 }, "6": other }) },
     ]);
+    // The earlier day's record is kept: the key is the comment, written once.
     expect(read.tokens).toEqual([tokens, other]);
     expect(read.calls).toEqual([call]);
   });

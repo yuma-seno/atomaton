@@ -85,9 +85,9 @@ export function ghCallRecordLine(record: GhCallRecord): string {
 const HOUR_MS = 3_600_000;
 
 /**
- * How many hours back the report looks. The reader of the records downloads nothing
- * older, so this is the one place the window is set. Each download is a call against
- * the quota being measured, which is why it is not a day.
+ * How many hours back the report looks. The collection's first pass over the artifacts
+ * downloads nothing older, so this is the one place the window is set. Each download is a
+ * call against the quota being measured, which is why it is not a day.
  */
 export const GH_CALLS_HOURS_SHOWN = 6;
 
