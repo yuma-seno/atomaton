@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2088: ダッシュボード 2/2: HTML が data.json を読んで描画し、ツリーを見直す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2071\n\n親: #2071。作業と PR の向き先は `atomaton/issue-2071` です。\n\n## 始める時点の状態(2026-12-23)\n- 兄弟の「1/2」(#2087、PR #2101)と、続く #2134(PR #2153)は、PR #2157 で **main に入っています**。待つ必要はありません。\n- #2157 のマージ後、`atomaton/issue-2071` は origin にありません。\n- #2087 の後に、データの作り方が変わりました。ダッシュボードの枝には `state.json`(内部の状態)もあり、`index.html` と `data.json` はそこから描かれます。先に `issue-tree-dashboard-state.ts` の冒頭コメントと、今の `write-issue-tree-dashboard.ts` を読んでください。#2087 の本文にある作り方(公開済み `data.json` を土台にする差分更新)は、もう当てはまらない可能性があります。\n- `unlinkedPrs` は `data.json` にあります。`issue-tree-dashboard.ts`(ページの描画)には `unlinked` の語が無く、画面には出ていないようです。\n\n## 目的\n`index.html` はデータを埋め込まず、隣の `data.json` を取得して描画します(持ち主の指定)。あわせて、持ち主の依頼「最も美しく、正しくデータが表現されているか、改めて確認して」に応えます。\n\n## やること\n- `index.html` を、データを含まない外枠にします。ツリーは `./data.json` から描きます。今ある絞り込み、並べ替え、検索、折りたたみ、テーマ、自動更新は保ちます。\n- 描画の規則が二重にならない形にします(TS の描画とブラウザ用の JS に同じ規則を 2 回書かない)。\n- 取得に失敗した場合(`file://` で開いた、Pages が無効など)は、理由を画面に出します。\n- 1/2 で増えた情報を表示します: Issue に結び付かない PR、PR の状態を反映した行の状態、CI の状態。\n- GitHub API の呼び出しを増やさないでください(上限の超過が続いています)。\n- **実データでの目視確認。** `git show origin/atomaton-dashboard:data.json` か、今の schema のテストデータを使います。ローカルの HTTP で開き、ブラウザで画面を撮って見てください(`screenshot` スキル)。次を確かめます: 子を持つ Issue に子が出る。PR を持つ Issue に PR が出る。件数表示と実際の行数が一致する。どの絞り込みでも、当たった行が隠れない。幅の狭い画面でも崩れない。既定の絞り込み(`needs`)で、子や PR が無いように見える場面があれば直します。\n- `docs/` の、ページの仕組みと開き方の記述を更新します。\n\n## 受け入れ条件\n- `index.html` に Issue のデータが埋め込まれていないことを、試験で確かめます。\n- 上の目視確認をした画面の画像を、PR の本文に載せます。見つけた表示の不具合と、直したかどうかも書きます。\n- repo の checks が通ります。\n\n## 閉じる条件\nPR が `atomaton/issue-2071` にマージされ、その head で上の条件が満たされていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2088",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-22T17:04:30Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "30e6cdd04d5306455509706f8a60355ccb3d2a403251a54461c63de36cc52606",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
