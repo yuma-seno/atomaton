@@ -83,7 +83,8 @@ describe("the auditor", () => {
   /** Without this it cannot close the area it was dispatched on, and the dispatcher never wakes. */
   test("can close the area it reported on", () => {
     const frontmatter = frontmatterOf(auditorRaw);
-    expect(frontmatter, "`request_close_issue` lives here").toContain("atomaton_env");
+    // A whole list entry: `github_public` contains the name and cannot close anything.
+    expect(frontmatter, "`request_close_issue` lives here").toMatch(/^\s*- github$/m);
     expect(auditor, "and the close is how a dispatched area reports back").toContain("request_close_issue");
   });
 

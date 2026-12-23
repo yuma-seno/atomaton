@@ -2,8 +2,8 @@
  * request-close-issue.e2e.test.ts — real end-to-end test for the
  * `request_close_issue` tool's human-authored-issue path: the actual
  * `atoma` binary, its real inference loop and real MCP client, against the
- * REAL, compiled `dist/.github/atomaton-runtime/tools/mcp/atomaton.ts` MCP server,
- * with a fake `gh` CLI so the real chain (mcp/atomaton.ts ->
+ * REAL, compiled `dist/.github/atomaton-runtime/tools/mcp/github.ts` MCP server,
+ * with a fake `gh` CLI so the real chain (mcp/github.ts ->
  * conclude-issue -> adapters/github/notify.ts's resolveNotify() -> gh) runs
  * without touching the real GitHub API.
  *
@@ -23,9 +23,9 @@ import { setupFakeGh } from "./fake-gh.ts";
 import { startMockLlmServer } from "./mock-llm-server.ts";
 import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from "./run-atoma.ts";
 
-const ATOMA_MCP_SCRIPT = join(REPO_ROOT, "dist/.github/atomaton-runtime/tools/mcp/atomaton.ts");
+const ATOMA_MCP_SCRIPT = join(REPO_ROOT, "dist/.github/atomaton-runtime/tools/mcp/github.ts");
 
-describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/atomaton.ts", () => {
+describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/github.ts", () => {
   test("agent calls request_close_issue for a human-authored issue", async () => {
     const mock = startMockLlmServer([
       { toolCalls: [{ id: "call_1", name: "request_close_issue", arguments: { summary: "All done. Shipped it." } }] },
@@ -52,7 +52,7 @@ name: e2e-test-orchestrator
 description: Minimal orchestrator agent for E2E testing.
 model: test-model
 provider: openai
-mcp_servers: ["atomaton"]
+mcp_servers: ["github"]
 ---
 You are a test orchestrator agent.
 `,
@@ -60,7 +60,7 @@ You are a test orchestrator agent.
 
       writeFileSync(
         join(dir, "tools.yaml"),
-        `atomaton:
+        `github:
   # Every shipped server is unprefixed, so request_close_issue is the name
   # the model sees and the name the core dispatches on.
   unprefixed: true

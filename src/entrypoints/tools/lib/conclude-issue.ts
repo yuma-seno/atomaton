@@ -57,7 +57,7 @@ export interface ConcludeIssueResult {
    *
    * Carried out rather than recorded here, because whether the session ends on
    * this call is the caller's answer — a `stalled` aggregation keeps it open
-   * (`mcp/atomaton.ts`), and a comment recorded as the run's ending while the run
+   * (`mcp/lib/github/conclude.ts`), and a comment recorded as the run's ending while the run
    * went on would put the result footer on a comment that is not the ending.
    * The caller records it through `recordEndingComment` on exactly the paths
    * where its own meta carries `session_ends`.
