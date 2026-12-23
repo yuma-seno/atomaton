@@ -38,10 +38,15 @@ import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
 import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
+import { readFileSync } from "node:fs";
+import { posix } from "node:path";
+import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
+import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
+import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
 import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
 import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
-import { DEFAULTS_FILE } from "../../../../../domain/machinery/machinery-layout.ts";
-import { machineryPath } from "../../../../../adapters/runner/machinery.ts";
+import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
+import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
 import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
@@ -418,6 +423,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   refuseTurnLabels(labels, "A root issue");
 
   const defectKey = a.defect === null ? undefined : checkedDefectKey(a.defect);
+  if (a.path !== null) refuseDeliveredCopy(a.path, title, a.body ?? "");
 
   // Before anything is created. Two agents finding one defect used to file it twice,
   // and each filing now starts a run — so the duplicate check is what keeps that one
@@ -475,6 +481,79 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
     note: "Created as a root issue: it has no parent, by design rather than because a link failed.",
   });
+}
+
+/**
+ * Refuse an issue about a file a release delivered here, and leave the text for upstream.
+ *
+ * Judged by where the file came from, not by the repository: a project's own workflow is an
+ * update-overwritten path too, and filing about it here is its right. So a path is refused
+ * only when the release manifest lists it. Upstream itself writes these files' sources, so
+ * it files as before. The manifest is read from the machinery tree, which the branch under
+ * work cannot edit, and an unreadable one refuses: it cannot be told whose the file is.
+ *
+ * Nothing is filed in another repository: a person checks upstream's issues and files there.
+ */
+function refuseDeliveredCopy(given: string, title: string, body: string): void {
+  if (REPO === UPSTREAM_REPOSITORY) return;
+  // The spellings a run reads a path in: absolute under the checkout or under the machinery
+  // tree the tools run from, that tree's variable left unexpanded, `./`, or `file:line`.
+  const unexpanded = new RegExp(`^\\$(\\{${MACHINERY_ROOT_VAR}[^}]*\\}|${MACHINERY_ROOT_VAR})/`);
+  const bare = posix.normalize(given.replace(/(:\d+)+$/, "").replace(unexpanded, ""));
+  const root = machineryRoot();
+  const inMachinery = root === undefined ? "" : posix.relative(posix.resolve(root), posix.resolve(bare));
+  const base = inMachinery && !inMachinery.startsWith("../") ? posix.resolve(root!) : process.cwd();
+  const path = posix.isAbsolute(bare) ? posix.relative(base, bare) : bare;
+  if (!isOverwrittenByUpdate(path)) return;
+
+  let manifest: { version?: unknown; files?: unknown };
+  try {
+    manifest = JSON.parse(readFileSync(machineryPath(RELEASE_MANIFEST), "utf8"));
+  } catch (error) {
+    mcpFail(`Nothing was filed: ${RELEASE_MANIFEST} could not be read, so whether \`${path}\` is a delivered copy is unknown (${(error as Error).message}).`);
+  }
+  if (!Array.isArray(manifest.files)) {
+    mcpFail(`Nothing was filed: ${RELEASE_MANIFEST} lists no files, so whether \`${path}\` is a delivered copy is unknown.`);
+  }
+  if (!manifest.files.includes(path)) return;
+
+  // Fenced, so no mention, command line or tag in it acts from this thread; the fence is
+  // longer than any the text holds.
+  const filing = `Title: ${title}\n\nInstalled version: ${String(manifest.version)}\nPath: ${path}\n\n${withoutTags(body)}`;
+  const fence = "`".repeat(Math.max(3, ...(filing.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  const comment = [
+    `\`${path}\` is a copy a release delivered, so nothing was filed here and the copy is not to be patched.`,
+    "",
+    `**For a person:** check [${UPSTREAM_REPOSITORY}'s issues](https://github.com/${UPSTREAM_REPOSITORY}/issues?q=is%3Aissue), ` +
+      "open and closed, for the same defect. If there is none, file the text below there.",
+    "",
+    fence,
+    filing,
+    fence,
+  ].join("\n");
+
+  const node = nodeNumber();
+  const posted = node !== undefined && commentOnDetailed(REPO, node, comment).ok;
+  let unmarked = "this run has no issue or pull request";
+  if (node !== undefined) {
+    try {
+      // No hand-off check: the run is still going, and its own ending makes that one.
+      applyTurnLabels("with-person", REPO, String(node), { handoffCheck: false });
+      unmarked = "";
+    } catch (error) {
+      unmarked = (error as Error).message;
+    }
+  }
+  logOp("create_root_issue_refused", { path, posted, marked: unmarked === "" });
+  mcpFail(
+    `Nothing was filed: \`${path}\` is a copy a release delivered. Do not patch it; stop the work this defect blocks. ` +
+      (posted
+        ? `The text to file in ${UPSTREAM_REPOSITORY} is now a comment on #${node}. `
+        : `The text could NOT be posted as a comment, so put it in your closing message:\n\n${comment}\n\n`) +
+      (unmarked && `The waiting-for-person mark could NOT be set (${unmarked}); say so in your closing message. `) +
+      `If ${UPSTREAM_REPOSITORY} already has an issue for this (open or closed), give its number in your report. ` +
+      "End with no agent call, so the issue waits for a person.",
+  );
 }
 
 /**
