@@ -630,6 +630,17 @@ describe("parkedOn", () => {
     expect(parkedBody([awaitingChecks])).toBe(false);
   });
 
+  test("the request create_pr wrote for its pull request's checks is not a park on children", () => {
+    // No result comment, only `when=checks@`: read as a park, a pull request with nothing
+    // under it would be judged orphaned and its wait released while CI runs.
+    const request = comment(
+      24,
+      "2026-10-24T09:00:00Z",
+      "<!-- atomaton:ended=waiting answers=0 run=0 to=agent when=checks@abc123 -->",
+    );
+    expect(parkedBody([request])).toBe(false);
+  });
+
   test("a node whose newest event is not a waiting ending is not parked", () => {
     expect(
       parkedBody([park, comment(23, "2026-10-24T09:10:00Z", "<!-- atomaton:ended=done answers=41 run=9 -->")]),

@@ -600,12 +600,11 @@ export interface MachineryHold {
   /** The run that wrote the hold, when it was written inside a run. */
   readonly run?: number;
   /**
-   * The agent `create_pr` named to review once the checks of `head` are in. A hold that
-   * names one IS the request for that review (`request-thread.ts`): the pull request's
-   * own thread has no ending comment, and the `/<agent>` line in the body is not read.
+   * Read only, from a hold written before the request moved to its own tags: the reviewer
+   * `create_pr` named. Nothing writes it (`request-fields.ts` says when it can go).
    */
   readonly next?: string;
-  /** The agent that opened the pull request: a red verdict gives the request back to it. */
+  /** Read only, beside `next`: the agent that opened the pull request. */
   readonly from?: string;
 }
 

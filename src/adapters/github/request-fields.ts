@@ -16,9 +16,9 @@ export function requestFieldsOf(body: string): Omit<RequestEntry, "id"> {
   const took = TOOK_TAG.readProse(body);
   const red = RED_VERDICT_TAG.readProse(body);
   const hold = HOLD_TAG.readProse(body);
-  // `create_pr`'s hold on the pull request is the request for the reviewer it named: it waits
-  // for the checks of the head it was written for, and its own id is the ask. It answers no
-  // comment of this thread, hence `answers: 0`.
+  // Kept because `create_pr` used to write its request inside the hold (`next=`, `from=`): a
+  // pull request still waiting for CI at the upgrade has no other record of its reviewer.
+  // Delete this, with `HOLD_TAG`'s `next` and `from`, once no thread holds a hold with `next=`.
   const review: RequestEntry["ended"] =
     hold?.head !== undefined && hold.next !== undefined
       ? { verb: "waiting", answers: 0, to: "agent", checksSha: hold.head }

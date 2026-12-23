@@ -297,13 +297,17 @@ describe("an engineer's push handed to the reviewer, through the four scripts", 
 });
 
 /**
- * A pull request `create_pr` opened: its thread holds the validation hold the tool wrote,
- * which names the reviewer, the agent that opened it and the commit the checks are for.
+ * A pull request `create_pr` opened: the validation hold, and in the same comment the request
+ * naming the reviewer, the agent that opened it and the commit the checks are for.
  */
 function openedPullRequest(reviewer: string | undefined): Thread {
   const thread = new Thread();
+  const request =
+    reviewer === undefined
+      ? ""
+      : `<!-- atomaton:agent=engineer -->\n<!-- atomaton:next=${reviewer} -->\n<!-- atomaton:ended=waiting answers=0 run=0 to=agent when=checks@${PUSHED} -->\n`;
   thread.add(
-    `${HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42, ...(reviewer === undefined ? {} : { next: reviewer, from: "engineer" }) })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+    `${HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42 })}\n${request}Atomaton: CI is running on this pull request; the result routes what happens next.`,
     bot,
   );
   return thread;
@@ -316,6 +320,12 @@ describe("a pull request opened with create_pr(reviewer=...), through Validate P
     expect(verdict.out.next_agent).toBe("reviewer");
     expect(verdict.out.next_claim_kind).toBe("comment");
     expect(verdict.out.next_claim_id).toBe(String(thread.comments[0]!.id));
+  }, 30_000);
+
+  test("a hold written with next= before the upgrade still starts its reviewer on green", () => {
+    const thread = new Thread();
+    thread.add(HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42, next: "reviewer", from: "engineer" }), bot);
+    expect(validate(thread, "success").out.next_agent).toBe("reviewer");
   }, 30_000);
 
   test("red starts the agent that opened the pull request, not the reviewer", () => {

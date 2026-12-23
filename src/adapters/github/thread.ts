@@ -591,6 +591,15 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s
   return "";
 }
 
+/**
+ * Whether a `waiting` ending waits for checks rather than for a subtree. Read from the
+ * writer, not the word (#937, #965): `post-result-comment`'s hold is a result comment, and
+ * `create_pr`'s request on a pull request is none but names its head (`when=checks@`).
+ */
+function isCheckWait(body: string): boolean {
+  return isResultComment(body) || ENDED_TAG.readProse(body)?.checksSha !== undefined;
+}
+
 /** The newest `waiting` ending's time and the ask it holds open — a park's own record. */
 function newestWaiting<T extends DatedEntry>(
   entries: readonly T[],
@@ -599,11 +608,7 @@ function newestWaiting<T extends DatedEntry>(
     const entry = entries[index]!;
     if (entry.quoted) continue;
     const ended = ENDED_TAG.readProse(entry.body);
-    // `awaitingChecks` is read from the writer, not the word (#937, #965): the same
-    // `waiting` verb is a park when a session-ending tool wrote it and a validation's
-    // hold when `post-result-comment` wrote it, and only the latter carries
-    // `atomaton:changed` beside the agent tag.
-    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isResultComment(entry.body) };
+    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isCheckWait(entry.body) };
   }
   return undefined;
 }
@@ -688,7 +693,7 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
   }
   const park = comments[ending];
   if (park === undefined) return neither;
-  const awaitingChecks = isResultComment(park.body);
+  const awaitingChecks = isCheckWait(park.body);
   for (let index = ending + 1; index < comments.length; index += 1) {
     const entry = comments[index]!;
     if (entry.quoted) continue;
