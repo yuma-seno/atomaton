@@ -177,7 +177,6 @@ import { deferReason } from "../../adapters/github/quota-gate.ts";
 import { checksWaitMinutes, getLabel, getPatrolMode, getWorkflowName } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
-import { mirrorNames } from "../../domain/delivery/required-check.ts";
 import { eventOf, newestEventEntry } from "../../domain/work/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
@@ -317,7 +316,7 @@ function stripClosedNode(node: OpenNode, repo: string): void {
  * appending notices to its own context fails faster each time.
  */
 const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
-const NO_VALIDATION_RESULT = "GitHub gave no reason, and no validation result arrived for the head commit.";
+const NO_VERDICT = "GitHub gave no reason, and no validation verdict reached the head commit.";
 
 export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
   return withLLMContext(
@@ -346,7 +345,7 @@ export function validationRecordBody(attempt: number, refusal?: string, entryFai
     [
       PATROL_TAG.write(PATROL_REDISPATCHED),
       "",
-      "Atomaton: no validation result had arrived for this pull request, so the patrol started " +
+      "Atomaton: no validation verdict is on this pull request's head commit, so the patrol started " +
         `validation again (attempt ${attempt} of ${PATROL_ATTEMPT_LIMIT}).`,
       ...entryFailureLines(entryFailure),
       ...(refusal === undefined ? [] : ["", "GitHub refused this attempt:", "", "```text", refusal.replaceAll("```", "'''"), "```"]),
@@ -472,7 +471,7 @@ export function escalationBody(args: {
       ...(args.lastRefusal === undefined
         ? args.recordFailed === true || args.reason === "ci-running"
           ? []
-          : ["", args.agent === "validation" ? NO_VALIDATION_RESULT : NO_REFUSAL_TEXT]
+          : ["", args.agent === "validation" ? NO_VERDICT : NO_REFUSAL_TEXT]
         : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
       ...entryFailureLines(args.entryFailure),
       "",
@@ -594,11 +593,12 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" 
  *
  *   - a validation's hold is still the thread's newest turn event, whatever the head carries
  *     — a verdict ends it (the hand-off's marker, the hold's take-down, or an ending);
- *   - no hold stands and a context validation writes (`mirrorNames`) has no conclusion on the
- *     head — a first dispatch refused outright, or `Atomaton PR Entry` failing to start.
+ *   - no hold stands and no validation's verdict is on the head (`headVerdictWritten`) — a
+ *     first dispatch refused outright, `Atomaton PR Entry` failing to start, or a validation
+ *     cancelled after CI had started.
  *
- * A concluded head whose mirror disagrees with CI's run as it stands now (a person's Re-run)
- * is validated again too. Every open pull request is in scope, whoever opened it. All of
+ * A verdict whose mirror disagrees with CI's run as it stands now (a person's Re-run) is
+ * validated again too. Every open pull request is in scope, whoever opened it. All of
  * these must hold:
  *
  *   - the clock has run past a validation's start-up window (`VALIDATION_HOLD_STALE_MINUTES`,
@@ -640,18 +640,21 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
   }
   if (live.live) return "skipped";
 
-  const { standing: pullRequest, refs } = gatherMergeSignals(repo, number, (why) => {
+  const { standing: pullRequest, refs, headVerdictWritten } = gatherMergeSignals(repo, number, (why) => {
     throw new Error(why);
   });
-  if (!pullRequest.isOpen) return undefined;
+  // Not `headStarted`: a validation cancelled after CI started leaves CI's checks green and
+  // everything it does besides CI undone (#2203). A standing hold is restarted even over a
+  // verdict: it says one was asked for and has not reported.
   const newestEvent = newestEventEntry(standing.comments, readers);
   const held = newestEvent !== undefined && readers.isMachineryHold(newestEvent.body);
+  // A person's Re-run of CI changes nothing on the head but leaves the mirror behind.
   const mirrorBehind = pullRequest.checks.some((check) => check.stale);
-  const concluded = mirrorNames(pullRequest.requiredChecks).every((name) => {
-    const verdict = pullRequest.checks.find((check) => check.name === name)?.standing;
-    return verdict === "passing" || verdict === "failing";
-  });
-  if (!held && concluded && !mirrorBehind) return undefined;
+  if (!pullRequest.isOpen || (!held && headVerdictWritten && !mirrorBehind)) {
+    // Not an unvalidated head: the ordinary judgement (a standing handoff) is still owed.
+    log(`#${number}: the head already carries a validation's verdict or the pull request is closed, so no validation is restarted`);
+    return undefined;
+  }
 
   // A push that just moved the head has not had its window yet. Without a standing hold
   // nothing dates the wait but the pull request's creation, which a later push does not move.
@@ -666,9 +669,9 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
     since = pushedAt;
   }
 
-  // A concluded head behind its mirror has nothing to wait for.
+  // A head whose verdict is behind its mirror has nothing to wait for.
   const running =
-    !(concluded && mirrorBehind) &&
+    !(headVerdictWritten && mirrorBehind) &&
     (pullRequest.activeRuns.length > 0 || pullRequest.checks.some((check) => check.standing === "pending"));
   const overdue = running && Date.now() - since >= PATROL_STALL_MS;
   if (running && !overdue) {
@@ -736,6 +739,19 @@ function restartValidation(
   /** CI on the head is unfinished past the stall limit, so a person is told without a restart. */
   overdue = false,
 ): Verdict | undefined {
+  // Here rather than at the callers, so no restart can go out without it: the validation is
+  // given a branch NAME, and a fork's name resolves to this repository's branch of that
+  // name, whose verdict would then be written on the fork's head.
+  const origin = readPullRequest<{ isCrossRepository?: boolean }>(repo, number, ["isCrossRepository"]);
+  if (!origin.known) {
+    log(`#${number}: whether the head is a fork's did not answer (${origin.why}), so nothing is restarted`);
+    return "skipped";
+  }
+  if (origin.value.isCrossRepository !== false) {
+    log(`#${number}: the head is a fork's, so no validation is restarted`);
+    return undefined;
+  }
+
   const records = patrolRecords(standing.comments);
   if (records.escalated) return undefined;
   const entryFailure = startupFailedEntryRun(repo, branch);
@@ -760,7 +776,7 @@ function restartValidation(
       entryFailure,
     });
     log(
-      `#${number}: ${overdue ? "CI unfinished past the stall limit" : `${records.attempts} validation restarts and no result`}, so ` +
+      `#${number}: ${overdue ? "CI unfinished past the stall limit" : `${records.attempts} validation restarts and no verdict`}, so ` +
         `${told ? "a person was told" : "nothing was written"}`,
     );
     return told ? "escalated" : "skipped";
@@ -794,7 +810,7 @@ function restartValidation(
  * pointer to a notice, so a failed read must not change what the patrol does).
  *
  * Such a run has no job and, being `pull_request_target`, carries the base branch's SHA — so
- * it never makes `headStarted` true, which is why the patrol can still start validation.
+ * it leaves no verdict on the head, which is why the patrol can still start validation.
  */
 function startupFailedEntryRun(repo: string, branch: string): string | undefined {
   const read = ghRead(

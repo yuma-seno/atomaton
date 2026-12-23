@@ -184,7 +184,7 @@ import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
-import { CHECK_JOB_NAME, mirrorNames } from "../../domain/delivery/required-check.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -719,6 +719,32 @@ function writeBackoffSeconds(): number[] {
   const configured = process.env.ATOMATON_CHECK_WRITE_BACKOFF_SECONDS;
   if (configured === undefined) return [5, 15, 45];
   return configured.split(",").map((part) => Number(part.trim()) || 0);
+}
+
+/**
+ * The names the verdict is mirrored under on the head commit.
+ *
+ * The required contexts the base branch names are in the list when there are any — the
+ * ruleset is what the mirror exists to satisfy. And `CHECK_JOB_NAME` is always, in
+ * addition, because on every base branch that requires no checks — a stacked pull request
+ * merging into another issue's branch, the shape the tree delivers through — the required
+ * list is empty, the loop below would write nothing, and the verdict CI reached would be
+ * recorded nowhere: the dispatched check run lands on the commit the workflow ran at (the
+ * default branch's), not on the head the pull request carries, so no reader of the head
+ * — `get_check_runs` from a run, a person's Checks tab, the merge machinery — could ever
+ * see what CI said. The issue that met this shape (#910) read a green round as "no check
+ * ever ran".
+ *
+ * The name is the machinery's own one (see `required-check.ts`): the same name a shipped
+ * ruleset requires, so the mirror a stacked base's verdict writes is the same kind of
+ * fact main's ruleset would ask for — an unrequired check run on the head, and a
+ * truthful one.
+ *
+ * Duplicates are removed with first-wins order, so a ruleset already naming
+ * `CHECK_JOB_NAME` adds nothing.
+ */
+export function mirrorNames(requiredContexts: readonly string[]): string[] {
+  return [...new Set([CHECK_JOB_NAME, ...requiredContexts])];
 }
 
 /**
@@ -1536,6 +1562,25 @@ function main(): void {
     );
   }
 
+  // What the update replaced, filed for a person to restore (#1374). An update overwrites
+  // the delivery tree with the release's files, so what this repository had written there
+  // is recomputed from the overwrite commit's own parent — never from the pull request's
+  // body, which is a claim — and filed as one issue per branch, which a re-validation finds.
+  //
+  // Here, before CI is asked for (#2203): a validation that stops to wait for CI returns
+  // below, and one cancelled after writing the checks would leave a green head with no
+  // issue. A follow-up that could not be established is therefore no pass. A tree that is
+  // already red keeps its own problems as the reason. Not moved to CI's green side: that
+  // is a second place filing the same issue, and CI would need to write issues.
+  if (updateExempt !== "") {
+    const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });
+    if (!followUp.done) {
+      const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;
+      log(`${why}`);
+      if (machineryProblems.length === 0 && deliverableProblems.length === 0) cannotCheck = why;
+    }
+  }
+
   // Not dispatched at all when the deliverable itself is inconsistent. CI would
   // either fail for an unrelated-looking reason or pass and say nothing, and the
   // verdict is decided either way: `decideValidationOutcome` reads the problems
@@ -1834,31 +1879,6 @@ function main(): void {
   // does not get here at all.
   if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
     closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
-  }
-
-  // The update's follow-up, and the one thing the first-stage check makes possible
-  // (#1374).
-  //
-  // An update overwrites the delivery tree with the release's own files, so a path this
-  // repository had written itself is replaced by the release's copy. The verdict above
-  // says the machinery a passing update deploys is the release's, byte for byte; what it
-  // cannot say is what the copy replaced. That is recomputed from the overwrite commit's
-  // own parent — never from the pull request's body, which is a claim — and filed as one
-  // issue per branch, so a re-validation finds the issue it would have written rather
-  // than opening another.
-  //
-  // Gated on the first stage's answer and not on the whole verdict: the restoring work is
-  // the same whether CI is green yet, and filing earlier is the safe direction, because
-  // the branch must not merge with the paths still missing. A pull request that is not an
-  // update writes nothing here — `updateExempt` is empty for it, and there would be no
-  // overwrite commit to read.
-  if (updateExempt !== "") {
-    fileUpdateFollowUp({
-      repo,
-      pullRequest: Number(values.number ?? 0),
-      branch,
-      headTree,
-    });
   }
 
   writeStepOutput({
