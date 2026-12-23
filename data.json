@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:25:50.121Z",
+  "generatedAt": "2026-12-23T15:28:15.051Z",
   "runNumber": "3889",
   "truncated": [],
   "issues": [
@@ -40,7 +40,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [],
           "updatedAt": "2026-12-23T15:13:55Z",
           "author": {
@@ -138,12 +138,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:25:38Z",
+          "updatedAt": "2026-12-23T15:28:11Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "atomaton",
           "issues": [
             2198
           ]
@@ -204,11 +205,11 @@
               "state": "OPEN",
               "turnState": "needs",
               "draft": false,
-              "checks": "NONE",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T15:16:31Z",
+              "updatedAt": "2026-12-23T15:27:23Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1424,7 +1425,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T15:17:20Z",
+          "updatedAt": "2026-12-23T15:26:29Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2350,7 +2351,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:18:40Z",
+          "updatedAt": "2026-12-23T15:27:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3623,7 +3624,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:25:32Z",
+      "updatedAt": "2026-12-23T15:28:10Z",
       "prs": []
     },
     {
@@ -3645,14 +3646,14 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "agent": "architect",
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:25:03Z",
+      "updatedAt": "2026-12-23T15:27:37Z",
       "prs": []
     },
     {
@@ -4385,6 +4386,27 @@
       "prs": []
     },
     {
+      "number": 2207,
+      "title": "search: #2085 の修正後にも、検索インデックスの push が commit_refs_rules で拒否された報告がある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2207",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T15:27:16Z",
+      "prs": []
+    },
+    {
       "number": 2203,
       "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2203",
@@ -4395,14 +4417,19 @@
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T14:55:16Z",
+      "updatedAt": "2026-12-23T15:27:03Z",
       "prs": []
     },
     {
@@ -42632,6 +42659,31 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2197,
+      "title": "Run Watch：成功で終わった初回の run では動かさない（API 削減）",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2197",
+      "state": "OPEN",
+      "turnState": "needs",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T15:27:12Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "reviewer",
+      "issues": []
+    },
+    {
       "number": 2192,
       "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
       "url": "https://github.com/yuma-seno/atomaton/pull/2192",
@@ -42690,31 +42742,6 @@
       "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-23T15:10:42Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "reviewer",
-      "issues": []
-    },
-    {
-      "number": 2197,
-      "title": "Run Watch：成功で終わった初回の run では動かさない（API 削減）",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2197",
-      "state": "OPEN",
-      "turnState": "needs",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-23T14:23:42Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
