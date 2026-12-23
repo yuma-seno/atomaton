@@ -1,0 +1,1 @@
+{"runId":"51459116070","attempt":"1","workflow":"Atomaton PR Closed","job":"strip-turn-labels","at":"2026-12-23T23:01:43.288Z","counts":{"api repos/:repo/issues/:n":2,"api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person":1,"pr view":1,"api repos/:repo/rules/branches/main":1,"api repos/:repo/commits/1266216c99f85afd05c39bde5215c7235442799c/check-runs":1}}
