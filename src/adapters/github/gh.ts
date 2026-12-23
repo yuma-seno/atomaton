@@ -90,18 +90,29 @@ function explainRefusal(result: { code: number; text: string }, env?: Record<str
   console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
 }
 
+/**
+ * How long one `run` child may take. `spawnSync` blocks the process, so no deadline a
+ * caller holds is looked at until the child is gone. This stops a hang, and is not a budget:
+ * it has to leave room for a release download or a long paginated read.
+ */
+const RUN_TIMEOUT_MS = 10 * 60_000;
+
 function run(cmd: string[], env?: Record<string, string | undefined>): RunResult {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: RUN_TIMEOUT_MS,
     ...(env === undefined ? {} : { env }),
   });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
-  };
+  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
+  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
+  if (!proc.exitedDueToTimeout) return { code: proc.exitCode ?? 1, stdout, stderr };
+  // A failure even if the child trapped the signal and exited 0: its output may be cut short.
+  // "timed out" is wording `looksTransient` and `classifyDispatchRejection` match, so a hung
+  // call is retried wherever a dropped connection would be.
+  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
+  return { code: 1, stdout, stderr: stderr ? `${stderr}\n${reason}` : reason };
 }
 
 /**
