@@ -5436,7 +5436,7 @@ describe("mcp/github.ts", () => {
      * `merge_pr` whose post-merge restart of #300 is refused. `parentState` answers the
      * read of #300 itself.
      */
-    const mergeWithRestartRefused = async (parentState: { stdout: string; code?: number }) => {
+    const mergeWithRestartRefused = async (parentState: { stdout: string; code?: number }, first: { match: string[]; stdout?: string; code?: number }[] = []) => {
       const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-busy-"));
       const opsLog = join(dir, "ops.log");
       const ghLog = join(dir, "gh.log");
@@ -5456,6 +5456,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...first,
               ...issueLinksGraphql(300, { parent: 299, children: [{ number: 301 }] }),
               ...issueLinksGraphql(301, { parent: 300 }),
               // #301, the child of the delivered issue, was asked for a moment ago.
@@ -5549,6 +5550,20 @@ describe("mcp/github.ts", () => {
       const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
       expect(rewrite.join(" ")).toContain("could not be read");
       expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
+    }, 30_000);
+
+    // #2198: a start that failed judged nothing, so it closes nothing.
+    test.each([
+      ["the request comment cannot be posted", { match: ["issues/300/comments", "POST"], code: 1, stdout: "HTTP 403: API rate limit exceeded" }],
+      ["GitHub rejects the start", { match: ["workflow", "run", "atomaton-runner.yml", "--field"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" }],
+    ])("merge_pr leaves the delivered issue open when %s, and says so there", async (_, failure) => {
+      const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) }, [nothingUnder(300), failure]);
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "not-started" });
+
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+      const notice = calls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "300") ?? [];
+      expect(notice.join(" ")).toContain("comment `/engineer`");
     }, 30_000);
 
     /**

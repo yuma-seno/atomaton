@@ -198,6 +198,21 @@ describe("dispatch-post-merge.ts", () => {
     expect(body).not.toContain("atomaton:dispatch=");
   }, 30_000);
 
+  // #2198: aggregating would report upward an issue nothing judged. The red step is the
+  // trace that survives when the notice cannot be written either.
+  test("when the request comment cannot be posted, fails and keeps the aggregate job down", () => {
+    const r = run(BODY, [
+      ...unlinkedIssue(17),
+      { match: ["api", "issues/17/comments", "POST"], code: 1, stdout: "HTTP 403: API rate limit exceeded" },
+      { match: ["issue", "comment"] },
+      open,
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("reinvoked=true");
+    const notice = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("comment `/engineer`");
+  }, 30_000);
+
   test("re-invokes the agent a tag on the thread names, when the body names none", () => {
     const r = run("just a body with no tags", [
       ...unlinkedIssue(17),

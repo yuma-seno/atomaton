@@ -355,10 +355,9 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
  * sub-issue, instead of silently closing that sub-issue here.
  *
  * The agent is named by the `atomaton:origin-agent` tag the pull request body
- * carries. The caller falls back to closing the issue directly when the dispatch was not
- * sent -- except on `refused-busy` (work under the issue is still running, #2083) and
- * `refused-unreadable` (the issue may well be open, #2106): nothing has been judged, so the
- * issue stays open.
+ * carries. Any answer but `dispatched` means nothing has judged the merge, so the caller
+ * neither closes the issue nor aggregates it (#2083, #2106, #2198). The refusals say so on
+ * the thread themselves; `failed` is the one that does not, so it is said here.
  *
  * ## The comment asks for a judgement, not for a closure
  *
@@ -380,12 +379,13 @@ export function dispatchPostMergeAgent(
   agent: string,
   notify?: string,
 ): DispatchOutcome {
-  return dispatchDirective(repo, subIssueNum, agent, {
+  // The tag the merged pull request carries, when it carried one: that is the person
+  // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
+  // is what this always used and what a pull request opened without the tag still gets.
+  const recipient = notify ?? resolveNotify(repo, subIssueNum);
+  const outcome = dispatchDirective(repo, subIssueNum, agent, {
     context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
-    // The tag the merged pull request carries, when it carried one: that is the person
-    // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
-    // is what this always used and what a pull request opened without the tag still gets.
-    notify: notify ?? resolveNotify(repo, subIssueNum),
+    notify: recipient,
     directive:
       "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
       "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
@@ -397,6 +397,16 @@ export function dispatchPostMergeAgent(
     // `RunnerDispatch.continuesChain`.
     continuesChain: true,
   });
+  if (outcome === "failed") {
+    // "Within an hour": a request comment that did land is re-dispatched by the patrol,
+    // and until then it holds the turn, so an earlier `/<agent>` would be removed.
+    const notice =
+      `${mentionPrefix(recipient)}Atomaton: the pull request for this issue merged, but \`${agent}\` could not be ` +
+      "started to judge it, so the issue was left open. If no run starts here within an hour, comment " +
+      `\`/${agent}\` to start it.`;
+    if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);
+  }
+  return outcome;
 }
 
 /**

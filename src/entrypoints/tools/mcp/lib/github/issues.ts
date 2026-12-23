@@ -1045,7 +1045,7 @@ async function closeIssueAndDispatch(
   });
 }
 
-/** closeIssueAndDispatch also triggers phase-gating/aggregation itself. Shared by mergePr()'s "close-directly" case and its "reinvoke failed" fallback. */
+/** closeIssueAndDispatch also triggers phase-gating/aggregation itself. mergePr()'s "close-directly" case: no origin agent is tagged to judge the merge. */
 export async function closeParentAndReport(
   parentIssue: number,
   /** `stackedMergeFields`' answer, carried through to the merge's own output. */
