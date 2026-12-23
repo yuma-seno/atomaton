@@ -169,7 +169,9 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
 }
 
 /**
- * Read one file from the tip of `branch`, without disturbing the working tree.
+ * A reader of the files at the tip of `branch`, without disturbing the working tree.
+ * Every read answers from the one commit that was the tip when this was called, so
+ * files that were saved together are read together.
  *
  * `restoreSession` with the branch as a parameter, minus its three-way answer: an
  * index that is not there and an index that could not be read are both "rebuild it
@@ -178,7 +180,7 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
  * reader which of the two stores they are looking at, and the two have opposite
  * rules about history.
  */
-export function restoreFromBranch(branch: string, targetPath: string): string | undefined {
+export function restoreFromBranch(branch: string): ((path: string) => string | undefined) | undefined {
   const fetched = gitRun("fetch", "origin", branch, "--depth=1");
   if (fetched.code !== 0) {
     // Silence here is what makes a rebuild loop invisible: the first save happens
@@ -190,13 +192,16 @@ export function restoreFromBranch(branch: string, targetPath: string): string | 
     console.error(`[atomaton-index] no stored index: git fetch ${branch} failed: ${fetched.stderr || fetched.stdout || "(no output)"}`);
     return undefined;
   }
-  if (gitRun("cat-file", "-e", `origin/${branch}:${targetPath}`).code !== 0) return undefined;
-  const shown = gitRun("show", `origin/${branch}:${targetPath}`);
-  return shown.code === 0 ? shown.stdout : undefined;
+  const tip = gitRun("rev-parse", "--verify", `origin/${branch}^{commit}`);
+  if (tip.code !== 0) return undefined;
+  return (path) => {
+    const shown = gitRun("show", `${tip.stdout}:${path}`);
+    return shown.code === 0 ? shown.stdout : undefined;
+  };
 }
 
 /**
- * Write one file as the ONLY commit on `branch`, discarding whatever was there.
+ * Write files as the ONLY commit on `branch`, discarding whatever was there.
  *
  * For data that is rewritten whole, whose old versions are worth nothing, and which
  * can be rebuilt if it is lost. The issue search index is all three -- see
@@ -205,8 +210,10 @@ export function restoreFromBranch(branch: string, targetPath: string): string | 
  * # Why this does not share `commitDataChanges`
  *
  * `commitDataChanges` reads the tip's tree in because it edits a tree it must preserve.
- * There is nothing to preserve here: the commit has no parent and one file, so it is
- * a blob, a tree and a commit -- without an index or a second copy of anything on disk.
+ * There is nothing to preserve here: the commit has no parent and only these files, so it
+ * is blobs, a tree and a commit -- without an index or a second copy of anything on disk.
+ * That also means it cannot disturb the agent's own checkout, which at this point in a
+ * run may hold uncommitted work.
  *
  * # Why the force-push is safe here and would not be on `atomaton-data`
  *
@@ -225,18 +232,21 @@ export function restoreFromBranch(branch: string, targetPath: string): string | 
  */
 export function saveAsOnlyCommit(
   branch: string,
-  targetPath: string,
-  content: string,
+  files: ReadonlyMap<string, string>,
   commitMessage: string,
 ): string | undefined {
   // commit-tree takes the committer from config, which is not set in a fresh checkout.
   gitRun("config", "user.email", "action@github.com");
   gitRun("config", "user.name", "GitHub Actions");
 
-  const blob = gitPipe(content, "hash-object", "-w", "--stdin");
-  if (blob.code !== 0) return `could not hash-object the index: ${blob.stderr || blob.stdout || "(no output)"}`;
-  const tree = gitPipe(`100644 blob ${blob.stdout}\t${targetPath}\n`, "mktree");
-  if (tree.code !== 0) return `could not mktree for ${targetPath}: ${tree.stderr || tree.stdout || "(no output)"}`;
+  let entries = "";
+  for (const [path, content] of files) {
+    const blob = gitPipe(content, "hash-object", "-w", "--stdin");
+    if (blob.code !== 0) return `could not hash-object ${path}: ${blob.stderr || blob.stdout || "(no output)"}`;
+    entries += `100644 blob ${blob.stdout}\t${path}\n`;
+  }
+  const tree = gitPipe(entries, "mktree");
+  if (tree.code !== 0) return `could not mktree for ${[...files.keys()].join(", ")}: ${tree.stderr || tree.stdout || "(no output)"}`;
   // No parent: the branch is one commit, now and after every later save.
   const commit = gitPipe(commitMessage, "commit-tree", tree.stdout);
   if (commit.code !== 0) return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
