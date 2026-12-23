@@ -99378,6 +99378,48 @@
       ]
     },
     {
+      "path": "sessions/issue-2102/reviewer.json",
+      "agent": "reviewer",
+      "messages": 73,
+      "calls": 32,
+      "failed": 3,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "read": 11,
+        "grep": 18,
+        "check_merge_readiness": 1,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T00:29:44Z",
+          "ended": "2026-12-23T00:30:59Z",
+          "seconds": 75,
+          "ended_because": "completed",
+          "messages": 73,
+          "compactions": 0,
+          "iterations": 23,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 18,
+              "read": 11
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2105/atomaton.json",
       "agent": "atomaton",
       "messages": 23,
@@ -174156,6 +174198,17 @@
       "runId": "51206315247",
       "attempt": "1",
       "workflow": "Atomaton Check",
+      "job": "atomaton-check",
+      "at": "2026-12-23T00:32:26.931Z",
+      "counts": {
+        "api repos/:repo/issues/:n/comments": 1
+      },
+      "artifactId": 17611830158
+    },
+    {
+      "runId": "51206315247",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
       "job": "checks-w1",
       "at": "2026-12-23T00:32:01.089Z",
       "counts": {
@@ -174182,6 +174235,24 @@
         "issue close": 1
       },
       "artifactId": 17611790710
+    },
+    {
+      "runId": "51209102136",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "plan-checks",
+      "at": "2026-12-23T00:32:14.596Z",
+      "counts": {},
+      "artifactId": 17611390596
+    },
+    {
+      "runId": "51209102136",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "atomaton-tools",
+      "at": "2026-12-23T00:32:27.492Z",
+      "counts": {},
+      "artifactId": 17611086250
     },
     {
       "runId": "51208797456",
