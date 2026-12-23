@@ -93,7 +93,7 @@ index e1bc328ab..bbc333064 100644
  Repository setup gaps such as a missing Atomaton label are not product decisions and must not change the decomposition. `create_sub_issue` provisions the required sub-issue label. If a creation call fails, read the tool error, correct the call when possible, and retry the child creation. Never replace a multi-child plan with a partial `/engineer` handoff on the root issue.
  
 diff --git a/src/content/prompt-template.md b/src/content/prompt-template.md
-index 71f5332fb..d09c33a10 100644
+index 71f5332fb..a1f4cf99c 100644
 --- a/src/content/prompt-template.md
 +++ b/src/content/prompt-template.md
 @@ -37,8 +37,8 @@ broken finishes this run and leaves the next one to meet it again.
@@ -107,14 +107,15 @@ index 71f5332fb..d09c33a10 100644
  
  **The reason outlives the decision and cannot be recovered from the result.**
  
-@@ -248,7 +248,9 @@ the line; work out whether the cause is the tool's own implementation under
+@@ -248,7 +248,10 @@ the line; work out whether the cause is the tool's own implementation under
  distributed machinery" for where that goes), the environment that runs it, or your
  use of it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
  links its issue under this run's own and is refused on a pull request run -- and
 -quote the line as it arrived with which call carried it. `create_root_issue` is for
 +quote the line as it arrived with which call carried it. Pass `defect` with the server's
 +name and how it failed: an open issue already filed under that key takes your report as
-+a comment, so file it without searching first. `create_root_issue` is for
++a comment. That match sees open issues only, so any search of closed ones asked for
++above is still yours to make. `create_root_issue` is for
  what belongs to no tree: the tools and the environment. A defect in the code of the
  tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes
  to the tree's owner with `report_to_owner`, which posts it on the owner's thread and
@@ -296,7 +297,7 @@ index b998ecdf4..45c5966fd 100644
  
  if (import.meta.main) main();
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index dfadef62e..c8fcec933 100644
+index 4bfc3c935..c380ea2b0 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -99,9 +99,15 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
