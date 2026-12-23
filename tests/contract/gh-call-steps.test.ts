@@ -95,6 +95,29 @@ describe("the closing gh-call steps", () => {
       .map(({ key }) => key);
     expect(without).toEqual([]);
   });
+
+  // A `gh` a step runs from bash goes around the counter in `adapters/github/gh.ts`.
+  test("every gh a step runs from bash is counted on the line before it", () => {
+    const counted = `>> "\${${GH_CALLS_FILE_ENV}:-/dev/null}"`;
+    const uncounted: string[] = [];
+    const direct: string[] = [];
+    for (const { key, job } of jobs) {
+      for (const step of job.steps ?? []) {
+        const lines = (step.run ?? "").split("\n");
+        lines.forEach((line, index) => {
+          if (!/(?:^|[\s($|;&])gh (?:api|issue|pr|run|release|label|repo|workflow)\b/.test(line)) return;
+          if (/^\s*(?:#|echo )/.test(line)) return;
+          direct.push(`${key}: ${step.name}`);
+          if (!lines.slice(0, index).reverse().find((before) => before.trim() !== "")?.includes(counted)) {
+            uncounted.push(`${key}: ${step.name}`);
+          }
+        });
+      }
+    }
+    // Found at all, so a pattern that stopped matching does not pass by finding nothing.
+    expect(direct.length).toBeGreaterThan(0);
+    expect(uncounted).toEqual([]);
+  });
 });
 
 describe("a tool server's gh calls", () => {

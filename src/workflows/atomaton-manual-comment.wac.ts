@@ -1,7 +1,7 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { IssueCommentCreatedEvent } from "@octokit/webhooks-types";
-import { Condition, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+import { Condition, countGhCallLine, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
@@ -338,7 +338,8 @@ const commandErrorStep = new TypedOutputsStep({
   // Not a turn comment: the command never parsed, so it never became an `asked` event
   // and there is no turn here to end. Writing an ending would put a turn on the thread
   // that nobody started.
-  run: `gh issue comment "\${NUMBER}" --body "${LLM_CONTEXT_TAG.write("exclude")}
+  run: `${countGhCallLine(["issue", "comment"])}
+gh issue comment "\${NUMBER}" --body "${LLM_CONTEXT_TAG.write("exclude")}
 Atomaton command error: \${ERROR}"
 `,
 });
