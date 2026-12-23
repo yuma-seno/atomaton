@@ -1,11 +1,12 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { renderDashboardData, type DashboardDataIssue, type Snapshot } from "./issue-tree-dashboard-data.ts";
-import { buildForest, renderDashboard, type IssueData, type TreeNode } from "./issue-tree-dashboard.ts";
+import { buildForest, IN_PROGRESS_LABEL, STATE_ORDER, type IssueData, type TreeNode } from "./issue-tree-dashboard.ts";
+import { dashboardView } from "./issue-tree-dashboard-view.ts";
 
 const NOW = Date.parse("2026-12-13T12:00:00Z");
+const view = dashboardView({ stateOrder: STATE_ORDER, inProgressLabel: IN_PROGRESS_LABEL });
 const GENERATED_AT = "2026-12-13T12:00:00.000Z";
-const META = { logoSvg: readFileSync("assets/logo.svg", "utf8"), repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
+const META = { repo: "owner/repo", runNumber: "42" };
 
 function issue(overrides: Partial<IssueData> & { number: number }): IssueData {
   return {
@@ -80,8 +81,8 @@ describe("renderDashboardData", () => {
     const data = renderDashboardData(SNAPSHOT, META, GENERATED_AT);
     expect(data.issues).toHaveLength(forest.length);
     data.issues.forEach((j, i) => check(j, forest[i]!));
-    // Every issue number in the JSON is a row in the HTML.
-    const html = renderDashboard(ISSUES, META, NOW);
+    // Every issue number in the JSON is a row on the page.
+    const html = view.board(data, NOW);
     for (const n of [1, 2, 3, 4]) expect(html).toContain(`#${n}`);
   });
 

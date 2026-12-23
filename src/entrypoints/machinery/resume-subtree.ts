@@ -109,6 +109,7 @@ function main(): void {
       continue;
     }
     const outcome = dispatchRunner({
+      resumedByPerson: true,
       context: `a resume on #${root} reached #${node.number}, which a stop had held`,
       agent,
       type: node.kind,

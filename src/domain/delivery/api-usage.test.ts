@@ -31,6 +31,14 @@ describe("CallCounter", () => {
     counter.record(["api", "rate_limit"]);
     expect(counter.summary()).toBe("[gh-calls] total=3 api repos/:repo/issues/:n=2 api rate_limit=1");
   });
+  test("a 304 is still a call, and the line says how many were not spent", () => {
+    const counter = new CallCounter();
+    counter.record(["api", "repos/o/r/issues/1"]);
+    counter.record(["api", "repos/o/r/issues/1"]);
+    counter.recordNotModified();
+    expect(counter.notModified).toBe(1);
+    expect(counter.summary()).toBe("[gh-calls] total=2 not-modified=1 api repos/:repo/issues/:n=2");
+  });
   test("a call that made several requests counts as that many", () => {
     const counter = new CallCounter();
     counter.record(["api", "--paginate", "repos/o/r/labels"], 3);

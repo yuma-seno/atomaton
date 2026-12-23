@@ -39,9 +39,17 @@ Atomaton writes one static HTML page showing every issue tree in the repository:
 
 A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it. A pull request that needs you or is running raises its issue's row, and so the parents', the same way a child does.
 
-**Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. You can read it as source on GitHub straight away. To serve it as a page, turn on GitHub Pages from that branch and the `/ (root)` folder; this is optional, see [GitHub settings](../setup/github-settings.md).
+**Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. It holds no issue data: it reads the `data.json` beside it and draws the tree in the browser, so it has to be served over HTTP. Turn on GitHub Pages from that branch and the `/ (root)` folder (optional, see [GitHub settings](../setup/github-settings.md)). Without Pages, serve a copy of the branch yourself:
 
-**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. The page checks for a newer version about every 10 seconds and refreshes in place; it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
+```sh
+git fetch origin atomaton-dashboard
+mkdir /tmp/dashboard && git archive origin/atomaton-dashboard index.html data.json | tar -x -C /tmp/dashboard
+python3 -m http.server --directory /tmp/dashboard   # then open http://localhost:8000
+```
+
+Opening `index.html` as a file does not work, because a browser does not let such a page read `data.json`. Whenever the page cannot read it, the page says why.
+
+**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. The page checks `data.json` for a newer version about every 10 seconds and redraws in place (ages are counted from the time the data was written); it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
 
 It holds every issue and pull request. Each walk is bounded at 200 pages of 80 items; past that the job warns and `data.json` names the walk in `truncated`.
 
@@ -53,7 +61,7 @@ The patrol's job `dashboard`, after each pass, reads everything when the last re
 
 ## `data.json`: the dashboard as data
 
-Beside `index.html`, the same commit carries `data.json`, built from the same issues and the same tree, so a tool can read the tree without parsing the page. It is at the root of the `atomaton-dashboard` branch (for example `https://raw.githubusercontent.com/OWNER/REPO/atomaton-dashboard/data.json`), and at `/data.json` when [GitHub Pages](../setup/github-settings.md) is on. `write-issue-tree-dashboard.ts --stdout --json` prints it without pushing.
+Beside `index.html`, the same commit carries `data.json`, built from the same issues and the same tree, the file the page draws and a tool can read. It is at the root of the `atomaton-dashboard` branch (for example `https://raw.githubusercontent.com/OWNER/REPO/atomaton-dashboard/data.json`), and at `/data.json` when [GitHub Pages](../setup/github-settings.md) is on. `write-issue-tree-dashboard.ts --stdout --json` prints it without pushing.
 
 Top level:
 
@@ -61,7 +69,8 @@ Top level:
 | --- | --- | --- |
 | `schemaVersion` | integer | `2` for this schema. |
 | `repo` | string | `owner/name`. |
-| `generatedAt` | string | ISO 8601 UTC time collecting began. |
+| `generatedAt` | string | ISO 8601 UTC time collecting for this write began. |
+| `fullReadAt` | string, optional | ISO 8601 UTC time the last read of everything began; an item may be as old as this. Absent until there has been one. |
 | `runNumber` | string, optional | The run that wrote it; absent when no run did. |
 | `truncated` | array of string | Walks that hit their bound (`issues`, `pullRequests`); empty when nothing is missing. |
 | `issues` | array | The root issues, in the page's order. |
@@ -85,5 +94,7 @@ Each issue:
 | `prs` | array | Pull requests delivering the issue. |
 
 Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `turnState` (`needs` \| `running` \| `open` \| `done`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE` when the head reported nothing), `labels`, `updatedAt`, `author`, `commenters`, `agent`, and `issues` (the issue numbers its branch or body names).
+
+**Reading it from a run.** The `get_issue_family` tool returns the parent, siblings and children of the run's own issue, with their pull requests, from this file. It fetches the branch with git and makes no API call. `generatedAt` is the last write, which re-read only part of the tree; an item may be as old as `fullReadAt`, and the tool prints both. `get_issue` and `get_pr` read an item live.
 
 **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.

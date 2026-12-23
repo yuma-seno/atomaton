@@ -206,6 +206,25 @@ function signalCommand(child: { pid: number }, signal: "SIGTERM" | "SIGKILL"): v
   }
 }
 
+/** The calls whose command has not settled yet, by call marker. */
+const runningCalls = new Map<string, { pid: number }>();
+
+/**
+ * End every running command, then this server: called when whoever started it is gone.
+ *
+ * A stop or a ceiling ends atoma from outside, and its signals do not reach here: they
+ * are sent as the runner and tool users, and this process and its commands belong to
+ * another. So the server ends its own, being the one that may. KILL with no grace,
+ * because nobody is left to read what a command would write on its way out.
+ */
+function endWithCaller(): void {
+  for (const [callId, child] of runningCalls) {
+    signalCommand(child, "SIGKILL");
+    signalMarked(callId, "SIGKILL");
+  }
+  process.exit(0);
+}
+
 /**
  * The exit status and signal a command the ceiling stopped is reported with.
  *
@@ -271,6 +290,7 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
     // started and not only the shell. See `signalCommand`.
     detached: true,
   });
+  runningCalls.set(callId, child);
 
   if (args.input_data !== undefined) {
     if (!child.stdin) throw new Error("Shell process stdin is unavailable");
@@ -322,6 +342,7 @@ async function executeShell(args: z.infer<typeof SHELL_EXECUTE_SCHEMA>): Promise
   } finally {
     clearTimeout(timer);
     if (killTimer) clearTimeout(killTimer);
+    runningCalls.delete(callId);
   }
   const stdout = outPipe.text();
   const stderr = errPipe.text();
@@ -401,6 +422,12 @@ async function main(): Promise<void> {
   // `domain/machinery/untrusted-servers.ts` is the one place that decides which side
   // of the uid split a shipped server is on; this is the one place that decision
   // reaches the serve boundary.
+  //
+  // The MCP transport does not watch for EOF, so without this the server outlives a
+  // killed atoma for as long as its command runs. The signals are for a stop that
+  // reaches this process itself.
+  process.stdin.once("end", endWithCaller);
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.once(signal, endWithCaller);
   await serveMcpServer({
     name: "atomaton-shell-mcp",
     version: "1.0.0",

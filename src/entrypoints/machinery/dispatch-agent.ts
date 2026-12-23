@@ -482,6 +482,14 @@ function main(): void {
       );
       return;
     }
+    // Held, not failed (#2073): the run is not to start until the sub-issues finish.
+    if (outcome === "refused-working-children") {
+      console.error(
+        `::notice::${agent} was named by the verdict on ${type} #${number} but no run was started: ` +
+          "sub-issues of the issue it belongs to are still working.",
+      );
+      return;
+    }
     const why =
       outcome === "unidentified"
         ? "the request it answers could not be identified, and a notice says so on the thread"

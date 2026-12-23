@@ -115,6 +115,18 @@ export async function mergePr(): Promise<string> {
       });
     case "reinvoke-origin-agent": {
       const outcome = dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+      // Sub-issues are still working there (#2073). Not a failed hand-off: closing the
+      // issue instead would close the work under it.
+      if (outcome === "refused-working-children") {
+        return JSON.stringify({
+          merged: true,
+          closed_issue: null,
+          parent_issue: handoff.parentIssue,
+          parent_outcome: "held",
+          ...stackedMerge,
+          note: `No agent was started on #${handoff.parentIssue}, because sub-issues there are still working. It is not closed; it is taken up when they finish.`,
+        });
+      }
       if (outcome === "dispatched") {
         return JSON.stringify({
           merged: true,
