@@ -4207,7 +4207,7 @@ describe("mcp/github.ts", () => {
           "github.ts",
           {
             jsonrpc: "2.0", id: 53, method: "tools/call",
-            params: { name: "create_root_issue", arguments: { defect: null, title: "Search server reports nothing", body: "Seen again on main.", defect: null } },
+            params: { name: "create_root_issue", arguments: { defect: null, title: "Search server reports nothing", body: "Seen again on main." } },
           },
           {
             ...fakeGhSeam(),
@@ -4286,7 +4286,7 @@ describe("mcp/github.ts", () => {
           "github.ts",
           {
             jsonrpc: "2.0", id: 55, method: "tools/call",
-            params: { name: "create_root_issue", arguments: { defect: null, title: "Search server reports nothing", body: "Seen again on main.", defect: null } },
+            params: { name: "create_root_issue", arguments: { defect: null, title: "Search server reports nothing", body: "Seen again on main." } },
           },
           {
             ...fakeGhSeam(),
@@ -4449,7 +4449,7 @@ describe("mcp/github.ts", () => {
           "github.ts",
           {
             jsonrpc: "2.0", id: 534, method: "tools/call",
-            params: { name: "create_root_issue", arguments: { defect: null, title: "Search server reports nothing", body: "Seen again on main.", defect: null } },
+            params: { name: "create_root_issue", arguments: { defect: null, title: "Search server reports nothing", body: "Seen again on main." } },
           },
           {
             ...fakeGhSeam(),
