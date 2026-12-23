@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T18:42:19.598Z",
-  "runNumber": "3959",
+  "generatedAt": "2026-12-23T18:43:43.873Z",
+  "runNumber": "3957",
   "truncated": [],
   "issues": [
     {
@@ -1272,7 +1272,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T18:41:06Z",
+              "updatedAt": "2026-12-23T18:43:40Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1461,13 +1461,13 @@
               "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2045",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T18:34:34Z",
+              "updatedAt": "2026-12-23T18:43:18Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1987,7 +1987,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T18:39:51Z",
+              "updatedAt": "2026-12-23T18:42:29Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3279,13 +3279,13 @@
               "title": "Remove the shipped release feature (release workflow and `release.bump`)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2049",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T18:39:02Z",
+              "updatedAt": "2026-12-23T18:43:00Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4530,7 +4530,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T18:40:50Z",
+          "updatedAt": "2026-12-23T18:42:36Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
