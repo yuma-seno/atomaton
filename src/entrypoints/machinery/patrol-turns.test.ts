@@ -1119,16 +1119,18 @@ describe("patrol-turns.ts", () => {
     const parked = ending(800, "waiting", 600, 30);
     parked.body += "\n<!-- atomaton:awaits=40 -->";
     const env = (state: string): FakeGhRule => ({ match: ["api", "issues/40"], stdout: JSON.stringify({ state }) });
-    const comments = [parked, comment(900, "/engineer", 3)];
+    const comments = [parked, marker(900, "engineer", 6)];
 
     const waiting = run(PASS, [env("open"), ...rulesWearing(comments, ["atomaton/in-progress"])]);
     expect(waiting.status).toBe(0);
     expect(dispatched(waiting.ghCalls)).toBeUndefined();
+    expect(waiting.stdout).toContain("1 open item(s) under this node");
     expect(waiting.ghCalls.some((call) => call.join(" ").includes("atomaton/waiting-for-person"))).toBe(false);
 
-    // The control: the same thread with that issue closed is a stranded request.
+    // The control: with that issue closed, the same thread is the pass's to act on again.
     const over = run(PASS, [env("closed"), ...rules(comments)]);
-    expect(dispatched(over.ghCalls)).toBeDefined();
+    expect(over.stdout).not.toContain("open item(s) under this node");
+    expect(over.stdout).toContain("1 escalated");
   });
 
   test("a stale hold on an issue is released to a person", () => {

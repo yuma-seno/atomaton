@@ -1,6 +1,6 @@
 /**
  * comment-read-sites.test.ts — nothing may list a node's comments behind
- * `adapters/github/thread.ts`'s `listComments`.
+ * `adapters/github/comment-list.ts`'s `listComments`.
  *
  * ## The failure this exists for
  *
@@ -34,7 +34,7 @@ import { join } from "node:path";
  * The one module allowed to read a node's comment list — `listComments`, which every
  * caller now goes through.
  */
-const THE_READER = "src/adapters/github/thread.ts";
+const THE_READER = "src/adapters/github/comment-list.ts";
 
 /**
  * The other places the per-node comments endpoint appears, and why each one is not a
@@ -78,7 +78,7 @@ function sourceFiles(): string[] {
 const ENDPOINT = /issues\/[^\s`]*\/comments/;
 
 describe("the places that read a node's comments", () => {
-  test("only thread.ts lists them", () => {
+  test("only comment-list.ts lists them", () => {
     const offenders = sourceFiles()
       .filter((path) => path !== THE_READER && !(path in NOT_A_READ))
       .filter((path) => ENDPOINT.test(readFileSync(path, "utf8")));
@@ -90,7 +90,7 @@ describe("the places that read a node's comments", () => {
   });
 
   /** And the reader itself reads them once, so a second read cannot grow inside it. */
-  test("thread.ts spells the endpoint once", () => {
+  test("comment-list.ts spells the endpoint once", () => {
     // A separate global copy: a `g` regex carries `lastIndex` between calls, so `.test`
     // on the one above would answer "no match" on every second file it is asked about.
     const found = readFileSync(THE_READER, "utf8").match(new RegExp(ENDPOINT, "g")) ?? [];

@@ -256,6 +256,7 @@ describe("threadStandingOn", () => {
     expect(result.readable && result.siblings).toEqual({
       source: "issue-tree",
       read: true,
+      awaited: [],
       children: [
         { number: 8, state: "open", launched: true, reported: false, merged: false },
         { number: 9, state: "done", launched: false, reported: true, merged: false },

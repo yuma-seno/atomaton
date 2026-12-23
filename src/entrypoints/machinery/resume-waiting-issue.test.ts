@@ -24,7 +24,8 @@ function run(rules: FakeGhRule[]) {
 const waiter = (comments: unknown[] = []): FakeGhRule[] => [
   { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
   { match: ["api", "issues/9/comments"], stdout: JSON.stringify([...comments, { id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
-  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open" }) },
+  // Wearing the label the handover writes, so the move reads back as landed.
+  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/waiting-for-person" }] }) },
   { match: ["workflow", "run"] },
   // #9 has no children, so nothing of its own is still working.
   { match: ["api", "graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null, subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },

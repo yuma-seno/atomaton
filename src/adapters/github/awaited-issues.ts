@@ -5,9 +5,10 @@
  * of "is work open under this node" adds this one, so the patrol, the labels and the ending
  * treat the wait as they treat a child.
  */
-import { AWAITS_TAG, ENDED_TAG } from "./tags.ts";
+import { actorOfUserType } from "./actor.ts";
+import { listComments } from "./comment-list.ts";
+import { AWAITS_TAG, ENDED_TAG, isQuotation } from "./tags.ts";
 import { readTargetState } from "./target-state.ts";
-import { readAskState } from "./thread.ts";
 
 /**
  * The open issues `number` is waiting for. Throws when the thread or an issue cannot be
@@ -15,9 +16,9 @@ import { readAskState } from "./thread.ts";
  */
 export function awaitedOpenOn(repo: string, number: number): number[] {
   const awaited = new Set<number>();
-  // The shaped read has already dropped a person's tags, so no person can park a node.
-  for (const { body, quoted } of readAskState(repo, number).comments) {
-    if (quoted) continue;
+  for (const { body = "", user } of listComments(repo, number)) {
+    // A tag is a record only where the machinery wrote it, so no person can park a node.
+    if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
     const on = AWAITS_TAG.readProse(body);
     if (on !== undefined) awaited.add(on);
     // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
