@@ -160,11 +160,16 @@ and does not work around it silently. It stops that line of work and:
    here, and then the answer is to update.
 2. **If one matches, gives its number** — and, when it was closed, the release it
    was fixed in if the thread says — instead of writing a new text.
-3. **If none matches, posts on this run's issue a ready-to-file text** for
-   `yuma-seno/atomaton`, written so that a person can file it without reading this
-   thread: the installed version (`version` in `.github/atomaton-release.json`),
-   the path of the file in this repository, a reproduction, the behaviour
-   expected and the behaviour seen.
+3. **If none matches, calls `create_root_issue` with `path`** set to the file in
+   this repository. For a file a release delivered, nothing is filed: the tool
+   posts the text for `yuma-seno/atomaton` on this run's issue, marks it as waiting
+   for a person, and answers with an error. That error is the expected result;
+   write the body so a person can file it unread: a reproduction, the behaviour
+   expected and the behaviour seen. The delivered definitions, prompt and skills
+   under `.github/atomaton/` are a project's to edit, so the tool does not refuse
+   them: for a defect in one as shipped, post the same text on the issue yourself,
+   with the installed version (`version` in `.github/atomaton-release.json`) and
+   the path, and do not call the tool.
 4. **Ends the run with no call** (or the one person this work belongs to), so the
    issue waits for a person, who checks the text and files it. Do not file it on
    `yuma-seno/atomaton` yourself: a run in another repository filing directly is
