@@ -1,7 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:42:19.838Z",
+  "generatedAt": "2026-12-23T13:43:22.923Z",
+  "runNumber": "472",
   "truncated": [],
   "issues": [
     {
@@ -4062,6 +4063,34 @@
       ]
     },
     {
+      "number": 2195,
+      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T13:43:14Z",
+      "prs": []
+    },
+    {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
@@ -4193,27 +4222,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2195,
-      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T13:39:21Z",
       "prs": []
     },
     {
@@ -42357,15 +42365,15 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2192,
-      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
+      "number": 2193,
+      "title": "ダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2193",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-23T13:42:17Z",
+      "updatedAt": "2026-12-23T13:42:23Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -42379,15 +42387,15 @@
       "issues": []
     },
     {
-      "number": 2193,
-      "title": "ダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2193",
+      "number": 2192,
+      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-23T13:09:20Z",
+      "updatedAt": "2026-12-23T13:42:17Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
