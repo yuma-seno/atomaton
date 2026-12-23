@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:08:43.014Z",
-  "runNumber": "3771",
+  "generatedAt": "2026-12-23T11:08:45.690Z",
+  "runNumber": "3769",
   "truncated": [],
   "issues": [
     {
@@ -2493,14 +2493,13 @@
               "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
               "url": "https://github.com/yuma-seno/atomaton/pull/2050",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/in-progress",
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T11:08:29Z",
+              "updatedAt": "2026-12-23T11:08:44Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
