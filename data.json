@@ -1,10 +1,34 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:40:59.088Z",
-  "runNumber": "4086",
+  "generatedAt": "2026-12-23T22:41:18.241Z",
+  "runNumber": "4085",
   "truncated": [],
   "issues": [
+    {
+      "number": 2239,
+      "title": "delegate_readonly_large に渡した task と context が届かず、空の依頼として返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2239",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:41:15Z",
+      "prs": []
+    },
     {
       "number": 2072,
       "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
@@ -3598,30 +3622,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2239,
-      "title": "delegate_readonly_large に渡した task と context が届かず、空の依頼として返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2239",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:40:29Z",
-      "prs": []
     },
     {
       "number": 1886,
