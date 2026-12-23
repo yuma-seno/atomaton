@@ -5969,8 +5969,15 @@ describe("mcp/github.ts", () => {
         );
         expect(r.result.isError).toBe(false);
         expect(r.result.content[0].text).toContain("atomaton_github");
-        // Asked twice, which is the whole point.
-        expect(readFileSync(log, "utf8").split("\n").filter(Boolean).length).toBe(2);
+        // The search was asked twice, which is the whole point. Counted by its own argv:
+        // the refusal also makes the one `gh api rate_limit` that names the bucket
+        // (`explainRefusal` in gh.ts), and that read is not a second try of the search.
+        const searches = readFileSync(log, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as string[])
+          .filter((argv) => argv[0] === "search" && argv[1] === "code");
+        expect(searches.length).toBe(2);
       } finally {
         removeTemp(dir);
       }

@@ -1,7 +1,7 @@
 import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
+import { countGhCallLine, DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
 import {
   COMMANDS_VAR,
   matrixJob,
@@ -601,6 +601,7 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
         run: [
           'parent=""',
           'if [ -n "${PR_HEAD}" ]; then',
+          `  ${countGhCallLine(["api", "repos/o/r/commits/:sha/branches-where-head"])}`,
           '  parent=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${PR_HEAD}/branches-where-head" \\',
           // stderr goes to a file so that a notice `gh` prints on success cannot end up in `parent`.
           `    --jq '[.[].name | select(test("^atomaton/issue-[0-9]+$")) | ltrimstr("atomaton/issue-")] | .[0] // ""' 2>"\${RUNNER_TEMP}/launch-parent.err") || {`,
