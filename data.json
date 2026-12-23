@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:49:19.325Z",
-  "runNumber": "3817",
+  "generatedAt": "2026-12-23T12:50:07.834Z",
+  "runNumber": "3816",
   "truncated": [],
   "issues": [
     {
@@ -1686,55 +1686,6 @@
       ]
     },
     {
-      "number": 2105,
-      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:40:15Z",
-      "prs": [
-        {
-          "number": 2119,
-          "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2119",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T08:33:40Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2105
-          ]
-        }
-      ]
-    },
-    {
       "number": 2141,
       "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2141",
@@ -2497,13 +2448,13 @@
           "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2113",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:42:45Z",
+          "updatedAt": "2026-12-23T12:49:58Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2655,13 +2606,13 @@
           "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2104",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:43:07Z",
+          "updatedAt": "2026-12-23T12:50:02Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2741,7 +2692,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:49:11Z",
+          "updatedAt": "2026-12-23T12:50:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4534,6 +4485,55 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T12:49:29Z",
+      "prs": [
+        {
+          "number": 2119,
+          "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2119",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:33:40Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2105
+          ]
+        }
+      ]
     },
     {
       "number": 2170,
