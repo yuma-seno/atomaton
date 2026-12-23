@@ -1,0 +1,858 @@
+diff --git a/src/content/README.md b/src/content/README.md
+index e5e84a6090..1af34a3649 100644
+--- a/src/content/README.md
++++ b/src/content/README.md
+@@ -129,7 +129,7 @@ added.
+ | `search` | Ranked search over this repository's issues and code. |
+ | `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. |
+ | `attachments` | The two directions a file moves. `fetch_attachment` saves a file a person attached under /tmp, so a document can be opened and edited — and then published — instead of being pasted into the conversation; it reads only GitHub's two attachment hosts and sends no credential. `publish_draft` puts drafts on a branch and returns a blob URL for each — plus, for an image, a raw URL and the `![alt](raw_url)` markdown that a comment renders in place, and, for a video, a thumbnail of its first frame with a play button on it and the markdown that shows it and links the video. The thumbnail is made with ffmpeg, which the runner installs with the other packages the shipped servers need; where it is missing the video is published alone and its answer says so. It is the whole delivery path for a file a run produces: GitHub's own upload endpoint refuses the token a run holds — `uploads.github.com` answers 404 to every POST from an Actions installation token, which is measured — so nothing is uploaded. |
+-| `atomaton_env` | Rebuilding the run's environment, and concluding the run's own issue. |
++| `atomaton_env` | Rebuilding the run's environment. |
+ | `delegate` | Runs one small piece of work in a sub-run and returns what it found. Offers the writing folders from `delegates.yaml`. |
+ | `delegate_readonly` | The same, with a sub-run that reads and searches and cannot change anything. |
+ 
+diff --git a/src/content/agent-definitions/auditor.md b/src/content/agent-definitions/auditor.md
+index 33361e7a93..ff811614f8 100644
+--- a/src/content/agent-definitions/auditor.md
++++ b/src/content/agent-definitions/auditor.md
+@@ -36,10 +36,8 @@ mcp_servers:
+   # See `delegates.yaml` for what this server offers and on which model — that is a
+   # project's setting — and read the tool descriptions for which to reach for.
+   - delegate_readonly
+-  # `request_close_issue`: an audit area dispatched as a sub-issue is closed by the
+-  # run that reported on it, which is what wakes the dispatcher to reconcile the
+-  # rest. `launch_sub_agent` is withheld by this server's own allowlist, so an
+-  # auditor cannot dispatch an agent.
++  # `reload_environment`. `launch_sub_agent` is withheld by this server's own
++  # allowlist, so an auditor cannot dispatch an agent.
+   - atomaton_env
+ ---
+ 
+diff --git a/src/content/agent-definitions/designer.md b/src/content/agent-definitions/designer.md
+index b3f70a221b..974ca38463 100644
+--- a/src/content/agent-definitions/designer.md
++++ b/src/content/agent-definitions/designer.md
+@@ -37,10 +37,8 @@ mcp_servers:
+   # spends is the one `actions/checkout` left in the checkout's own `.git/config`.
+   - attachments
+   - github
+-  # `reload_environment` and `request_close_issue` -- the same server the
+-  # engineer has, with `launch_sub_agent` withheld. A designer running on a
+-  # sub-issue closes that issue itself when the work is delivered, and neither
+-  # dispatches an agent nor merges anything.
++  # `reload_environment` -- the same server the engineer has, with
++  # `launch_sub_agent` withheld, so a designer cannot dispatch an agent.
+   - atomaton_env
+ ---
+ 
+diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
+index be63dc9d40..9a06b41bdd 100644
+--- a/src/content/agent-definitions/engineer.md
++++ b/src/content/agent-definitions/engineer.md
+@@ -23,7 +23,7 @@ mcp_servers:
+   # started, so this line is what makes `fetch_attachment` and `publish_draft`
+   # callable at all on an issue a person dispatches here.
+   - attachments
+-  # `reload_environment` and `request_close_issue` -- the same server the atomaton
++  # `reload_environment` -- the same server the atomaton
+   # has, with `launch_sub_agent` withheld, so an engineer cannot dispatch an agent.
+   # Atomaton ships both entries; neither is in config.yaml.
+   - atomaton_env
+diff --git a/src/domain/machinery/effective-tools.test.ts b/src/domain/machinery/effective-tools.test.ts
+index 8ce5c832d8..772e174e97 100644
+--- a/src/domain/machinery/effective-tools.test.ts
++++ b/src/domain/machinery/effective-tools.test.ts
+@@ -44,7 +44,7 @@ describe("the table itself", () => {
+ describe("compareToolSet", () => {
+   test("the shipped set passes", () => {
+     expect(compareToolSet(READONLY, ["read", "grep", "glob", "list"])).toBeUndefined();
+-    expect(compareToolSet(ENV, ["reload_environment", "request_close_issue"])).toBeUndefined();
++    expect(compareToolSet(ENV, ["reload_environment"])).toBeUndefined();
+   });
+ 
+   test("order is not part of the promise", () => {
+@@ -108,7 +108,6 @@ describe("compareToolSet", () => {
+   test("a prefixed server's withheld tools are caught the same way", () => {
+     const mismatch = compareToolSet(ENV, [
+       "reload_environment",
+-      "request_close_issue",
+       "launch_sub_agent",
+     ]);
+     expect(mismatch?.unexpected).toEqual(["launch_sub_agent"]);
+diff --git a/src/domain/machinery/effective-tools.ts b/src/domain/machinery/effective-tools.ts
+index fc4e61e78d..1ff9763da5 100644
+--- a/src/domain/machinery/effective-tools.ts
++++ b/src/domain/machinery/effective-tools.ts
+@@ -113,13 +113,11 @@ export const EXACT_TOOL_SETS: readonly ExactToolSet[] = [
+   {
+     server: "atomaton_env",
+     // `mcp/atomaton.ts` also offers `launch_sub_agent`. Withholding it is what
+-    // keeps an engineer from dispatching another agent; `request_close_issue`
+-    // stays, because concluding the issue it is working on is an engineer's own
+-    // post-merge outcome.
+-    tools: ["reload_environment", "request_close_issue"],
++    // keeps an engineer from dispatching another agent.
++    tools: ["reload_environment"],
+     promise:
+       "atomaton_env is the atomaton server with `launch_sub_agent` withheld, so an engineer can rebuild " +
+-      "its environment, conclude its own issue, and cannot dispatch another agent.",
++      "its environment and cannot dispatch another agent.",
+   },
+ ];
+ 
+diff --git a/src/entrypoints/defaults.yaml b/src/entrypoints/defaults.yaml
+index fa4104d82e..7d111abe06 100644
+--- a/src/entrypoints/defaults.yaml
++++ b/src/entrypoints/defaults.yaml
+@@ -236,7 +236,7 @@ tools:
+       hooks:
+         {}
+     atomaton_env:
+-      description: "Rebuilding the run's environment, and concluding the run's own issue."
++      description: "Rebuilding the run's environment."
+       unprefixed: true
+       command: bun
+       args:
+@@ -246,12 +246,11 @@ tools:
+         GH_TOKEN: "${GH_TOKEN}"
+       hooks:
+         # The same program as `atomaton`, with one tool withheld -- so an engineer can
+-        # rebuild its environment and conclude its own issue, and cannot dispatch an
+-        # agent. `launch_sub_agent` is what the core's own `duplicate_tool` check would
+-        # otherwise see this server claim a second time.
++        # rebuild its environment and cannot dispatch an agent. `launch_sub_agent` is
++        # what the core's own `duplicate_tool` check would otherwise see this server
++        # claim a second time.
+         tool_allowlist:
+           - reload_environment
+-          - request_close_issue
+     # The one server that starts another `atoma`. It holds the provider keys because
+     # a tool server receives a credential only through its `env:` block, and it hands
+     # them to the sub-run through `--credentials-file` rather than the environment --
+diff --git a/src/entrypoints/tools/lib/conclude-issue.ts b/src/entrypoints/tools/lib/conclude-issue.ts
+index 8cc7938f58..2875e62380 100644
+--- a/src/entrypoints/tools/lib/conclude-issue.ts
++++ b/src/entrypoints/tools/lib/conclude-issue.ts
+@@ -57,7 +57,7 @@ export interface ConcludeIssueResult {
+    *
+    * Carried out rather than recorded here, because whether the session ends on
+    * this call is the caller's answer — a `stalled` aggregation keeps it open
+-   * (`mcp/atomaton.ts`), and a comment recorded as the run's ending while the run
++   * (`mcp/lib/github/conclude.ts`), and a comment recorded as the run's ending while the run
+    * went on would put the result footer on a comment that is not the ending.
+    * The caller records it through `recordEndingComment` on exactly the paths
+    * where its own meta carries `session_ends`.
+diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
+index c631a64ad0..8201ed6ca0 100644
+--- a/src/entrypoints/tools/mcp/atomaton.ts
++++ b/src/entrypoints/tools/mcp/atomaton.ts
+@@ -7,16 +7,15 @@
+  * Tools:
+  *   - launch_sub_agent: Launch Atomaton agents on sub-issues and end the
+  *     atomaton session.
+- *   - request_close_issue: Conclude work on the current issue.
+  *   - reload_environment: Re-run the project's setup as a workflow step and start
+  *     a new run, for the things an agent cannot do to its own environment.
+  *
+- * Both tool responses include `_meta.session_ends: true` so the Atoma core
++ * Both tools' responses include `_meta.session_ends: true` so the Atoma core
+  * can detect that the session should terminate.
+  *
+  * IMPORTANT: this process's `process.stdout` IS the JSON-RPC transport --
+  * never `console.log()` anywhere in this file or in anything it calls
+- * in-process (dispatchSubAgent/concludeIssue and whatever they import);
++ * in-process (dispatchSubAgent and whatever it imports);
+  * always `console.error()` (stderr) for logging.
+  */
+ import { gh } from "../../../adapters/github/gh.ts";
+@@ -37,9 +36,7 @@ import { LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
+ import { turnCommentBody, turnHeader } from "../../../adapters/github/turn-comment.ts";
+ import { endingIdentity, runAgent } from "../lib/turn-identity.ts";
+ import { postTurnComment, recordEndingComment } from "../../../adapters/github/ending-comment.ts";
+-import { concludeIssue, type ConcludeIssueResult } from "../lib/conclude-issue.ts";
+ import { launchRefusal } from "../lib/launch-readiness.ts";
+-import { describeGateResult, needsAttention } from "../../../adapters/aggregation.ts";
+ import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
+ import { hardenCredentialHolder } from "../lib/harden.ts";
+ import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
+@@ -86,26 +83,6 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
+     .describe("List of {issue, agent} pairs to dispatch."),
+ });
+ 
+-const REQUEST_CLOSE_ISSUE_SCHEMA = z.object({
+-  summary: z
+-    .string()
+-    .min(1)
+-    .describe(
+-      "The body of the comment this call posts: what you concluded, and why the issue's work is " +
+-        "complete. The parent's aggregation reads this too, so it is the one place the conclusion " +
+-        "is written.",
+-    ),
+-  force: z
+-    .boolean()
+-    .optional()
+-    .describe(
+-      "Set it only when the branch still holds work you know is unwanted or has landed another way. " +
+-        "The tool checks the issue's branch and refuses the close while a merged pull request has " +
+-        "not landed its tip; force does not close either — it warns a person on the issue and asks " +
+-        "them to decide.",
+-    ),
+-});
+-
+ function mcpFail(message: string): never {
+   throw new Error(message);
+ }
+@@ -427,118 +404,6 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
+   };
+ }
+ 
+-async function handleRequestCloseIssue(args: z.infer<typeof REQUEST_CLOSE_ISSUE_SCHEMA>): Promise<McpToolResult> {
+-  // A pull request run has no issue to conclude, and this is the first thing the
+-  // call checks — before its arguments, because the refusal is about the node the
+-  // run sits on, not about what the caller passed.
+-  if (isPrRun()) {
+-    refusePrRun(
+-      "request_close_issue",
+-      "A pull request has no issue to conclude: its outcomes are the review it posts, a fix pushed with " +
+-        "commit_and_push, and merge_pr — and the issue it delivers is concluded by a run on that issue, " +
+-        "which merge_pr's post-merge dispatch starts.",
+-    );
+-  }
+-
+-  const summary = args.summary.trim();
+-
+-  if (!summary) mcpFail("summary must be a non-empty string");
+-
+-  const issueNumber = nodeNumber();
+-  if (issueNumber === undefined) {
+-    mcpFail("request_close_issue could not read this run's own issue number (the environment's NUMBER is unset or not a positive integer)");
+-  }
+-
+-  log(`Concluding issue #${issueNumber}`);
+-
+-  // The module's own type, not a copy of its shape. The copy had already fallen
+-  // behind: `concludeIssue` gained the aggregation outcome and this annotation
+-  // hid it.
+-  let result: ConcludeIssueResult;
+-  try {
+-    result = await concludeIssue(issueNumber, summary, args.force === true);
+-  } catch (e) {
+-    const message = (e as Error).message ?? String(e);
+-    log(`concludeIssue failed for #${issueNumber}: ${message}`);
+-    mcpFail(`Failed to conclude issue #${issueNumber}: ${message}`);
+-  }
+-
+-  // The branch gate's refusal, returned to the agent rather than thrown. It is a
+-  // refusal to act on — deliver the branch, then ask again — not a failure to
+-  // conclude, so it carries none of the "Failed to conclude" wrapping a thrown
+-  // error gets. The session stays open: the agent is the one caller that can
+-  // open the delivery pull request.
+-  if (result.outcome === "blocked") {
+-    mcpFail(result.message ?? "the close was blocked, and no reason was written down");
+-  }
+-
+-  // One sentence for both outcomes, because the difference between them is not
+-  // the agent's to act on or to relay. The human-authored branch used to answer
+-  // "it has NOT been closed automatically", and the agent — handed that as the
+-  // last thing it heard before ending — wrote it into its report, so a person
+-  // asking for work got a paragraph about which tool declined to do what (#933).
+-  // Who may close the issue is decided here; what the reader sees is the comment.
+-  const concluded = `Issue #${issueNumber} is concluded: your conclusion is on the issue.`;
+-
+-  if (result.outcome !== "closed") {
+-    // The close request is the comment this run ends on: the session ends here
+-    // whatever the person decides, so the machinery's footer goes onto it.
+-    recordEndingComment(result.commentId, String(issueNumber));
+-    return { text: `${concluded} Nothing else is yours to do here.`, meta: { session_ends: true } };
+-  }
+-
+-  // What the aggregation gate actually did, not merely that it ran. The old
+-  // wording -- "Phase-gating/aggregation for its parent has been checked" -- was
+-  // true of every outcome, including the ones where nothing was dispatched and
+-  // nothing will retry.
+-  const aggregation = result.aggregation;
+-  const stalled = aggregation !== undefined && needsAttention(aggregation);
+-  // The one answer, used twice: whether this call ends the session. Recorded from
+-  // here rather than inside `concludeIssue`, because a stalled gate keeps the
+-  // session open — the run goes on, and a comment recorded as its ending would put
+-  // the footer on a comment that is not the ending.
+-  const ends = !stalled;
+-  // Recorded on exactly the paths whose meta carries `session_ends` below: the
+-  // comment `concludeIssue` posted is this run's ending one only when the session
+-  // ends here, and the footer plus the metrics token line go on it only then.
+-  if (ends) recordEndingComment(result.commentId, String(issueNumber));
+-
+-  return {
+-    text: [
+-      concluded,
+-      aggregation ? describeGateResult(aggregation, issueNumber) : "",
+-      stalled
+-        ? "The parent was not re-invoked, and that is not yours to fix from here: what you found is " +
+-          "already on the parent's thread as a report, and this issue's own report is posted. The reason " +
+-          "is in the run log. End your turn without repeating it."
+-        : "Nothing else is yours to do here.",
+-    ]
+-      .filter(Boolean)
+-      .join(" "),
+-    // Ends only when something is going to happen next, matching create_pr and
+-    // launch_sub_agent.
+-    //
+-    // ## Why `stalled` keeps the session open, and what it does NOT do
+-    //
+-    // Keeping it open gives the model one more turn, and that is the whole of what it
+-    // does. The turn used to be justified as "you are the last thing able to act on
+-    // that: report it on the parent issue" -- and there is no such tool.
+-    // `request_close_issue` acts on the issue the run is already on; nothing in this
+-    // server comments on an arbitrary one. The instruction asked for something the
+-    // tool set cannot do, and
+-    // the run that closed #109 did the only thing left to it: posted a second comment
+-    // on its own thread saying the parent was out of reach (#143).
+-    //
+-    // So the message says what is true instead. `session_ends: true` on every outcome
+-    // would also be defensible -- nothing is waiting on this node, and the human-facing
+-    // sentence is already in the tool result for whoever reads the log -- but that is a
+-    // control-flow change rather than a wording one, and the failing path is now the
+-    // one thing #143 removed: the marker write cannot report `undetermined` on a
+-    // transient failure without also failing its own take-back.
+-    meta: ends ? { session_ends: true } : {},
+-  };
+-}
+-
+ const RELOAD_ENVIRONMENT_SCHEMA = z.object({
+   reason: z
+     .string()
+@@ -729,38 +594,6 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
+           "without `summary`; put anything the next run needs in the sub-issues' bodies."
+         : undefined,
+   }),
+-  defineMcpTool({
+-    name: "request_close_issue",
+-    // Scoped to the issue whose work has been delivered, not to every issue a run
+-    // ends on (#209). It used to claim this was the ONLY way to finish a run, which
+-    // is exactly the reading a run asked for an opinion or an investigation acted on:
+-    // with the report having no exit of its own, the close was the only one left. The
+-    // exit it must not crowd out is the plain one the machinery already posts -- the
+-    // closing message becomes the comment -- so the description names it rather than
+-    // warning against silence.
+-    description:
+-      "Conclude work on YOUR CURRENT issue and end your session. Use it for an issue whose " +
+-      "work has been delivered -- a merged pull request, a published document, a child's " +
+-      "report on its way back to its parent. Not for a question a person asked or an " +
+-      "investigation they are waiting on: end those by posting the report as your closing " +
+-      "message, leaving the issue open for them. Your summary is posted " +
+-      "as the comment this call ends on; a sub-issue's close fires its parent's " +
+-      "phase-gating. The branch is checked first: a close is refused while work is " +
+-      "undelivered, and a refusal keeps the turn. A conclusion -- closed or author asked -- " +
+-      "ends the session when the call returns. Refused on a pull request run, whose " +
+-      "outcome is merge_pr and the post-merge dispatch.",
+-    schema: REQUEST_CLOSE_ISSUE_SCHEMA,
+-    handler: handleRequestCloseIssue,
+-    // `reason` was retired (#15): it was the same judgement `summary` carries, printed
+-    // one line above it. A run restored from an older session still holds the call, so
+-    // the refusal says where that sentence belongs rather than only that the key is
+-    // unknown.
+-    guidance: (args) =>
+-      "reason" in args
+-        ? "`reason` is no longer an argument of request_close_issue. Put that sentence at the top " +
+-          "of `summary` — the comment this call posts — and call it again."
+-        : undefined,
+-  }),
+   defineMcpTool({
+     name: "reload_environment",
+     description:
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 6d5b0ee88a..119b569e62 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -14,6 +14,7 @@
+  *   the argument schemas the tools below are defined with
+  * - `bodies.ts`   — what a body posted as an issue or a pull request has to survive first
+  * - `issues.ts`   — the issue tree: filing, reading, children, comments, closing
++ * - `conclude.ts` — concluding the run's own issue
+  * - `pr-write.ts` — opening a pull request, updating one's body, and amending the
+  *   machinery on the base branch
+  * - `git.ts`      — the local git work on this run's branch: commit, push, sync, base merge
+@@ -53,6 +54,7 @@ import {
+   log,
+ } from "./lib/github/plumbing.ts";
+ import { closeSubIssue, createRootIssue, reportToOwner, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
++import { REQUEST_CLOSE_ISSUE_SCHEMA, requestCloseIssue } from "./lib/github/conclude.ts";
+ import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
+ import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
+ import {
+@@ -90,6 +92,38 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+     schema: SUB_ISSUE_CLOSE_SCHEMA,
+     handler: closeSubIssue,
+   }),
++  defineMcpTool({
++    name: "request_close_issue",
++    // Scoped to the issue whose work has been delivered, not to every issue a run
++    // ends on (#209). It used to claim this was the ONLY way to finish a run, which
++    // is exactly the reading a run asked for an opinion or an investigation acted on:
++    // with the report having no exit of its own, the close was the only one left. The
++    // exit it must not crowd out is the plain one the machinery already posts -- the
++    // closing message becomes the comment -- so the description names it rather than
++    // warning against silence.
++    description:
++      "Conclude work on YOUR CURRENT issue and end your session. Use it for an issue whose " +
++      "work has been delivered -- a merged pull request, a published document, a child's " +
++      "report on its way back to its parent. Not for a question a person asked or an " +
++      "investigation they are waiting on: end those by posting the report as your closing " +
++      "message, leaving the issue open for them. Your summary is posted " +
++      "as the comment this call ends on; a sub-issue's close fires its parent's " +
++      "phase-gating. The branch is checked first: a close is refused while work is " +
++      "undelivered, and a refusal keeps the turn. A conclusion -- closed or author asked -- " +
++      "ends the session when the call returns. Refused on a pull request run, whose " +
++      "outcome is merge_pr and the post-merge dispatch.",
++    schema: REQUEST_CLOSE_ISSUE_SCHEMA,
++    handler: requestCloseIssue,
++    // `reason` was retired (#15): it was the same judgement `summary` carries, printed
++    // one line above it. A run restored from an older session still holds the call, so
++    // the refusal says where that sentence belongs rather than only that the key is
++    // unknown.
++    guidance: (args) =>
++      "reason" in args
++        ? "`reason` is no longer an argument of request_close_issue. Put that sentence at the top " +
++          "of `summary` — the comment this call posts — and call it again."
++        : undefined,
++  }),
+   defineMcpTool({
+     name: "report_to_owner",
+     description: "Report a defect you noticed in the code of the work tree this run is in -- a run on an `atomaton/issue-*` branch, an issue that has a parent, or a pull request that delivers one -- to the issue that owns the tree: the report is posted on its thread and the agent that was on it is asked to take it up. It decides whether to fix the defect itself or split it into a child; no issue is created and no run is started on anything but the owner. Use this INSTEAD of create_root_issue for such defects, which would be an issue with no parent that no tree counts and no owner chose; create_root_issue stays for what is not the tree's code -- a defect in the tools or the environment. The owner is found from this run's own node: an issue's parent, or the issue a pull request delivers. Refused on a run whose issue has no parent, since that run owns its tree and decides itself. This mutates GitHub and records the operation in Atomaton's audit log.",
+diff --git a/src/entrypoints/tools/mcp/lib/github/conclude.ts b/src/entrypoints/tools/mcp/lib/github/conclude.ts
+new file mode 100644
+index 0000000000..66e7ae63ea
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/github/conclude.ts
+@@ -0,0 +1,145 @@
++/**
++ * conclude.ts — `request_close_issue`: concluding the issue this run is on.
++ *
++ * On the `github` server beside `merge_pr` and `close_sub_issue` because that is the
++ * server a model names when it guesses: on a server of its own, calls to
++ * `mcp__github__request_close_issue` failed with "No such tool available" (#2223).
++ */
++import { describeGateResult, needsAttention } from "../../../../../adapters/aggregation.ts";
++import { recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
++import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
++import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
++import { concludeIssue, type ConcludeIssueResult } from "../../../lib/conclude-issue.ts";
++import { log, mcpFail } from "./plumbing.ts";
++
++export const REQUEST_CLOSE_ISSUE_SCHEMA = z.object({
++  summary: z
++    .string()
++    .min(1)
++    .describe(
++      "The body of the comment this call posts: what you concluded, and why the issue's work is " +
++        "complete. The parent's aggregation reads this too, so it is the one place the conclusion " +
++        "is written.",
++    ),
++  force: z
++    .boolean()
++    .optional()
++    .describe(
++      "Set it only when the branch still holds work you know is unwanted or has landed another way. " +
++        "The tool checks the issue's branch and refuses the close while a merged pull request has " +
++        "not landed its tip; force does not close either — it warns a person on the issue and asks " +
++        "them to decide.",
++    ),
++});
++
++export async function requestCloseIssue(args: z.infer<typeof REQUEST_CLOSE_ISSUE_SCHEMA>): Promise<McpToolResult> {
++  // A pull request run has no issue to conclude, and this is the first thing the
++  // call checks — before its arguments, because the refusal is about the node the
++  // run sits on, not about what the caller passed.
++  if (isPrRun()) {
++    refusePrRun(
++      "request_close_issue",
++      "A pull request has no issue to conclude: its outcomes are the review it posts, a fix pushed with " +
++        "commit_and_push, and merge_pr — and the issue it delivers is concluded by a run on that issue, " +
++        "which merge_pr's post-merge dispatch starts.",
++    );
++  }
++
++  const summary = args.summary.trim();
++
++  if (!summary) mcpFail("summary must be a non-empty string");
++
++  const issueNumber = nodeNumber();
++  if (issueNumber === undefined) {
++    mcpFail("request_close_issue could not read this run's own issue number (the environment's NUMBER is unset or not a positive integer)");
++  }
++
++  log(`Concluding issue #${issueNumber}`);
++
++  // The module's own type, not a copy of its shape. The copy had already fallen
++  // behind: `concludeIssue` gained the aggregation outcome and this annotation
++  // hid it.
++  let result: ConcludeIssueResult;
++  try {
++    result = await concludeIssue(issueNumber, summary, args.force === true);
++  } catch (e) {
++    const message = (e as Error).message ?? String(e);
++    log(`concludeIssue failed for #${issueNumber}: ${message}`);
++    mcpFail(`Failed to conclude issue #${issueNumber}: ${message}`);
++  }
++
++  // The branch gate's refusal, returned to the agent rather than thrown. It is a
++  // refusal to act on — deliver the branch, then ask again — not a failure to
++  // conclude, so it carries none of the "Failed to conclude" wrapping a thrown
++  // error gets. The session stays open: the agent is the one caller that can
++  // open the delivery pull request.
++  if (result.outcome === "blocked") {
++    mcpFail(result.message ?? "the close was blocked, and no reason was written down");
++  }
++
++  // One sentence for both outcomes, because the difference between them is not
++  // the agent's to act on or to relay. The human-authored branch used to answer
++  // "it has NOT been closed automatically", and the agent — handed that as the
++  // last thing it heard before ending — wrote it into its report, so a person
++  // asking for work got a paragraph about which tool declined to do what (#933).
++  // Who may close the issue is decided here; what the reader sees is the comment.
++  const concluded = `Issue #${issueNumber} is concluded: your conclusion is on the issue.`;
++
++  if (result.outcome !== "closed") {
++    // The close request is the comment this run ends on: the session ends here
++    // whatever the person decides, so the machinery's footer goes onto it.
++    recordEndingComment(result.commentId, String(issueNumber));
++    return { text: `${concluded} Nothing else is yours to do here.`, meta: { session_ends: true } };
++  }
++
++  // What the aggregation gate actually did, not merely that it ran. The old
++  // wording -- "Phase-gating/aggregation for its parent has been checked" -- was
++  // true of every outcome, including the ones where nothing was dispatched and
++  // nothing will retry.
++  const aggregation = result.aggregation;
++  const stalled = aggregation !== undefined && needsAttention(aggregation);
++  // The one answer, used twice: whether this call ends the session. Recorded from
++  // here rather than inside `concludeIssue`, because a stalled gate keeps the
++  // session open — the run goes on, and a comment recorded as its ending would put
++  // the footer on a comment that is not the ending.
++  const ends = !stalled;
++  // Recorded on exactly the paths whose meta carries `session_ends` below: the
++  // comment `concludeIssue` posted is this run's ending one only when the session
++  // ends here, and the footer plus the metrics token line go on it only then.
++  if (ends) recordEndingComment(result.commentId, String(issueNumber));
++
++  return {
++    text: [
++      concluded,
++      aggregation ? describeGateResult(aggregation, issueNumber) : "",
++      stalled
++        ? "The parent was not re-invoked, and that is not yours to fix from here: what you found is " +
++          "already on the parent's thread as a report, and this issue's own report is posted. The reason " +
++          "is in the run log. End your turn without repeating it."
++        : "Nothing else is yours to do here.",
++    ]
++      .filter(Boolean)
++      .join(" "),
++    // Ends only when something is going to happen next, matching create_pr and
++    // launch_sub_agent.
++    //
++    // ## Why `stalled` keeps the session open, and what it does NOT do
++    //
++    // Keeping it open gives the model one more turn, and that is the whole of what it
++    // does. The turn used to be justified as "you are the last thing able to act on
++    // that: report it on the parent issue" -- and there is no such tool.
++    // `request_close_issue` acts on the issue the run is already on; nothing in this
++    // server comments on an arbitrary one. The instruction asked for something the
++    // tool set cannot do, and
++    // the run that closed #109 did the only thing left to it: posted a second comment
++    // on its own thread saying the parent was out of reach (#143).
++    //
++    // So the message says what is true instead. `session_ends: true` on every outcome
++    // would also be defensible -- nothing is waiting on this node, and the human-facing
++    // sentence is already in the tool result for whoever reads the log -- but that is a
++    // control-flow change rather than a wording one, and the failing path is now the
++    // one thing #143 removed: the marker write cannot report `undetermined` on a
++    // transient failure without also failing its own take-back.
++    meta: ends ? { session_ends: true } : {},
++  };
++}
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 50a8d022c4..3343643667 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -6600,7 +6600,7 @@ describe("mcp/github.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 26, method: "tools/call",
+           params: {
+@@ -6662,7 +6662,7 @@ describe("mcp/github.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 27, method: "tools/call",
+           params: {
+@@ -6720,7 +6720,7 @@ describe("mcp/github.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 28, method: "tools/call",
+           params: {
+@@ -7243,7 +7243,7 @@ describe("mcp/atomaton.ts", () => {
+    */
+   test("request_close_issue refuses on a pull request run", async () => {
+     const r = await sendRequest(
+-      "atomaton.ts",
++      "github.ts",
+       {
+         jsonrpc: "2.0", id: 7, method: "tools/call",
+         params: { name: "request_close_issue", arguments: { summary: "done" } },
+@@ -7839,7 +7839,7 @@ describe("mcp/atomaton.ts", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-ending-comment-"));
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 40, method: "tools/call",
+           params: {
+@@ -7884,7 +7884,7 @@ describe("mcp/atomaton.ts", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-ending-comment-"));
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 41, method: "tools/call",
+           params: {
+@@ -7938,7 +7938,7 @@ describe("mcp/atomaton.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 42, method: "tools/call",
+           params: {
+@@ -8023,16 +8023,16 @@ describe("mcp/atomaton.ts", () => {
+    * optional while `summary` is required.
+    */
+   test("the session-ending schemas carry no reporting-only argument", async () => {
+-    const r = await sendRequest("atomaton.ts", {
+-      jsonrpc: "2.0", id: 43, method: "tools/list", params: {},
+-    });
+-    const byName = new Map((r.result.tools as { name: string; inputSchema: any }[]).map((t) => [t.name, t]));
++    const schemaOf = async (server: string, tool: string) => {
++      const r = await sendRequest(server, { jsonrpc: "2.0", id: 43, method: "tools/list", params: {} });
++      return (r.result.tools as { name: string; inputSchema: any }[]).find((t) => t.name === tool)!.inputSchema;
++    };
+ 
+-    const close = byName.get("request_close_issue")!.inputSchema;
++    const close = await schemaOf("github.ts", "request_close_issue");
+     expect(Object.keys(close.properties)).toEqual(["summary", "force"]);
+     expect(close.required).toEqual(["summary"]);
+ 
+-    const launch = byName.get("launch_sub_agent")!.inputSchema;
++    const launch = await schemaOf("atomaton.ts", "launch_sub_agent");
+     expect(Object.keys(launch.properties)).toEqual(["tasks"]);
+   });
+ 
+@@ -8057,8 +8057,20 @@ describe("mcp/atomaton.ts", () => {
+    * description is resent on every turn of every run holding the tool, so the next
+    * clause goes inside that, not on top of it.
+    */
++  // On `github` because that is the server a model names when it guesses (#2223). Two
++  // servers offering it would be refused by the core for an agent holding both.
++  test("request_close_issue is served by github and not by atomaton", async () => {
++    const names = async (server: string) => {
++      const r = await sendRequest(server, { jsonrpc: "2.0", id: 51, method: "tools/list", params: {} });
++      return (r.result.tools as { name: string }[]).map((t) => t.name);
++    };
++
++    expect(await names("github.ts")).toContain("request_close_issue");
++    expect(await names("atomaton.ts")).not.toContain("request_close_issue");
++  });
++
+   test("request_close_issue is for delivered work, and names the exit it is not", async () => {
+-    const r = await sendRequest("atomaton.ts", { jsonrpc: "2.0", id: 50, method: "tools/list", params: {} });
++    const r = await sendRequest("github.ts", { jsonrpc: "2.0", id: 50, method: "tools/list", params: {} });
+     const d = (r.result.tools as { name: string; description: string }[]).find(
+       (t) => t.name === "request_close_issue",
+     )!.description;
+@@ -8111,7 +8123,7 @@ describe("mcp/atomaton.ts", () => {
+    */
+   test("request_close_issue explains the retired `reason` argument", async () => {
+     const r = await sendRequest(
+-      "atomaton.ts",
++      "github.ts",
+       {
+         jsonrpc: "2.0", id: 44, method: "tools/call",
+         params: { name: "request_close_issue", arguments: { reason: "done", summary: "It landed in #123." } },
+@@ -8160,7 +8172,7 @@ describe("mcp/atomaton.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 52, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+@@ -8202,7 +8214,7 @@ describe("mcp/atomaton.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 53, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+@@ -8239,7 +8251,7 @@ describe("mcp/atomaton.ts", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1801-"));
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 1801, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+@@ -8271,7 +8283,7 @@ describe("mcp/atomaton.ts", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1802-"));
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 1802, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+@@ -8303,7 +8315,7 @@ describe("mcp/atomaton.ts", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unreadable-children-"));
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 54, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
+@@ -8343,7 +8355,7 @@ describe("mcp/atomaton.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 46, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "All six children landed." } },
+@@ -8381,7 +8393,7 @@ describe("mcp/atomaton.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 45, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "It is done." } },
+@@ -8411,7 +8423,7 @@ describe("mcp/atomaton.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 48, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
+@@ -8448,7 +8460,7 @@ describe("mcp/atomaton.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 47, method: "tools/call",
+           params: {
+@@ -8506,7 +8518,7 @@ describe("mcp/atomaton.ts", () => {
+     const log = join(dir, "gh.log");
+     try {
+       const r = await sendRequest(
+-        "atomaton.ts",
++        "github.ts",
+         {
+           jsonrpc: "2.0", id: 49, method: "tools/call",
+           params: { name: "request_close_issue", arguments: { summary: "It landed." } },
+diff --git a/tests/e2e/request-close-issue-aggregation.e2e.test.ts b/tests/e2e/request-close-issue-aggregation.e2e.test.ts
+index 3da336ce45..b3a3074342 100644
+--- a/tests/e2e/request-close-issue-aggregation.e2e.test.ts
++++ b/tests/e2e/request-close-issue-aggregation.e2e.test.ts
+@@ -41,7 +41,7 @@ import { setupFakeGh } from "./fake-gh.ts";
+ import { startMockLlmServer } from "./mock-llm-server.ts";
+ import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from "./run-atoma.ts";
+ 
+-const ATOMA_MCP_SCRIPT = join(REPO_ROOT, "dist/.github/atomaton-runtime/tools/mcp/atomaton.ts");
++const ATOMA_MCP_SCRIPT = join(REPO_ROOT, "dist/.github/atomaton-runtime/tools/mcp/github.ts");
+ 
+ /** The parent whose children are all done, and the child being concluded. */
+ const PARENT = 5;
+@@ -248,14 +248,14 @@ name: e2e-test-orchestrator
+ description: Minimal orchestrator agent for E2E testing.
+ model: test-model
+ provider: openai
+-mcp_servers: ["atomaton"]
++mcp_servers: ["github"]
+ ---
+ You are a test orchestrator agent.
+ `,
+       );
+       writeFileSync(
+         join(dir, "tools.yaml"),
+-        `atomaton:
++        `github:
+   unprefixed: true
+   command: bun
+   args: ["run", "${posixPath(ATOMA_MCP_SCRIPT)}"]
+diff --git a/tests/e2e/request-close-issue.e2e.test.ts b/tests/e2e/request-close-issue.e2e.test.ts
+index b66986d9fd..1400bc81c9 100644
+--- a/tests/e2e/request-close-issue.e2e.test.ts
++++ b/tests/e2e/request-close-issue.e2e.test.ts
+@@ -2,8 +2,8 @@
+  * request-close-issue.e2e.test.ts — real end-to-end test for the
+  * `request_close_issue` tool's human-authored-issue path: the actual
+  * `atoma` binary, its real inference loop and real MCP client, against the
+- * REAL, compiled `dist/.github/atomaton-runtime/tools/mcp/atomaton.ts` MCP server,
+- * with a fake `gh` CLI so the real chain (mcp/atomaton.ts ->
++ * REAL, compiled `dist/.github/atomaton-runtime/tools/mcp/github.ts` MCP server,
++ * with a fake `gh` CLI so the real chain (mcp/github.ts ->
+  * conclude-issue -> adapters/github/notify.ts's resolveNotify() -> gh) runs
+  * without touching the real GitHub API.
+  *
+@@ -23,9 +23,9 @@ import { setupFakeGh } from "./fake-gh.ts";
+ import { startMockLlmServer } from "./mock-llm-server.ts";
+ import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from "./run-atoma.ts";
+ 
+-const ATOMA_MCP_SCRIPT = join(REPO_ROOT, "dist/.github/atomaton-runtime/tools/mcp/atomaton.ts");
++const ATOMA_MCP_SCRIPT = join(REPO_ROOT, "dist/.github/atomaton-runtime/tools/mcp/github.ts");
+ 
+-describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/atomaton.ts", () => {
++describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/github.ts", () => {
+   test("agent calls request_close_issue for a human-authored issue", async () => {
+     const mock = startMockLlmServer([
+       { toolCalls: [{ id: "call_1", name: "request_close_issue", arguments: { summary: "All done. Shipped it." } }] },
+@@ -52,7 +52,7 @@ name: e2e-test-orchestrator
+ description: Minimal orchestrator agent for E2E testing.
+ model: test-model
+ provider: openai
+-mcp_servers: ["atomaton"]
++mcp_servers: ["github"]
+ ---
+ You are a test orchestrator agent.
+ `,
+@@ -60,7 +60,7 @@ You are a test orchestrator agent.
+ 
+       writeFileSync(
+         join(dir, "tools.yaml"),
+-        `atomaton:
++        `github:
+   # Every shipped server is unprefixed, so request_close_issue is the name
+   # the model sees and the name the core dispatches on.
+   unprefixed: true
