@@ -1,19 +1,17 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:00:44.198Z",
-  "runNumber": "3852",
+  "generatedAt": "2026-12-23T14:01:17.123Z",
+  "runNumber": "3850",
   "truncated": [],
   "issues": [
     {
       "number": 2140,
       "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2140",
-      "state": "running",
+      "state": "open",
       "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
+      "labels": [],
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -31,7 +29,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T14:00:36Z",
+      "updatedAt": "2026-12-23T14:01:14Z",
       "prs": [
         {
           "number": 2164,
@@ -2605,11 +2603,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:58:16Z",
+          "updatedAt": "2026-12-23T14:00:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -42417,11 +42415,13 @@
       "title": "Run Watch：成功で終わった初回の run では動かさない（API 削減）",
       "url": "https://github.com/yuma-seno/atomaton/pull/2197",
       "state": "OPEN",
-      "turnState": "open",
+      "turnState": "needs",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-23T13:51:47Z",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T14:01:05Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
