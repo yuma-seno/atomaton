@@ -1,7 +1,7 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { PullRequestClosedEvent } from "@octokit/webhooks-types";
-import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { countGhCallLine, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { isOwnPullRequest, githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
@@ -459,7 +459,8 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
         // turn is moved by the aggregation dispatch, not by this line, so writing an
         // `ended` tag here would put an ending on the parent's thread that the parent's
         // run did not produce. It keeps the `llm-context=exclude` tag it always had.
-        run: `gh issue comment "$PARENT" --repo "$REPO" --body \\
+        run: `${countGhCallLine(["issue", "comment"])}
+gh issue comment "$PARENT" --repo "$REPO" --body \\
   "${LLM_CONTEXT_TAG.write("exclude")}
 PR #\${PR_NUMBER} merged: \${PR_TITLE} (\${PR_URL})"
 `,
