@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:23:03.690Z",
+  "generatedAt": "2026-12-23T10:26:14.704Z",
   "runNumber": "471",
   "truncated": [],
   "issues": [
@@ -37,11 +37,13 @@
           "title": "Stop Claude Code cutting off tool calls after 60 seconds",
           "url": "https://github.com/yuma-seno/atomaton/pull/2058",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T10:19:44Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T10:24:06Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3010,7 +3012,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-23T01:57:11Z",
+              "updatedAt": "2026-12-23T10:25:30Z",
               "prs": []
             },
             {
@@ -4130,13 +4132,14 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T10:22:56Z",
+      "updatedAt": "2026-12-23T10:26:13Z",
       "prs": []
     },
     {
@@ -42089,7 +42092,7 @@
       "draft": false,
       "checks": "NONE",
       "labels": [],
-      "updatedAt": "2026-12-23T10:18:35Z",
+      "updatedAt": "2026-12-23T10:24:11Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
