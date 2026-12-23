@@ -1,7 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:45:56.926Z",
+  "generatedAt": "2026-12-23T12:47:51.535Z",
+  "runNumber": "3814",
   "truncated": [],
   "issues": [
     {
@@ -716,17 +717,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:43:36Z",
+          "updatedAt": "2026-12-23T12:47:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2062
           ]
@@ -1993,7 +1994,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -2498,7 +2499,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -2656,7 +2657,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -2734,13 +2735,13 @@
           "title": "create_root_issue refuses an issue about a delivered copy",
           "url": "https://github.com/yuma-seno/atomaton/pull/2063",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:44:18Z",
+          "updatedAt": "2026-12-23T12:47:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4540,9 +4541,7 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/2170",
       "state": "done",
       "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
+      "labels": [],
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4559,7 +4558,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T12:44:25Z",
+      "updatedAt": "2026-12-23T12:46:16Z",
       "prs": []
     },
     {
@@ -42323,7 +42322,7 @@
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2026-12-23T12:44:21Z",
+      "updatedAt": "2026-12-23T12:47:05Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -42334,6 +42333,24 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "agent": "reviewer",
+      "issues": []
+    },
+    {
+      "number": 2192,
+      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T12:46:42Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
       "issues": []
     },
     {
