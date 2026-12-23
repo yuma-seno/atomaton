@@ -30,7 +30,7 @@ import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.
 import { leftoversOf } from "../../../domain/machinery/update-plan.ts";
 import { overwritePlan } from "./overwrite-plan.ts";
 import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
-import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, git, gitOrFail, trailerOf, trailersOf } from "./git-read.ts";
+import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, committedPaths, gitOrFail, trailerOf, trailersOf, treeContents } from "./git-read.ts";
 import { releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
 
 function log(message: string): void {
@@ -122,48 +122,6 @@ function releaseAt(lookup: ReleaseLookup, tag: string): ReleaseFiles | { why: st
   return read;
 }
 
-/**
- * Every requested path's content in `commit`'s tree, as git holds it.
- *
- * One `cat-file --batch` for the whole list rather than one spawn per path: the list is
- * a release's file list, and a few hundred processes to read a few hundred files is time
- * spent on the wrong thing in a job that is already waiting on CI. A path the commit does
- * not carry is simply absent from the map, which is what a deleted file is.
- *
- * Bytes are decoded because the release's own copy is a string — `lib/release-files.ts`
- * takes the asset as text and asserts it at publish time — and the two sides have to be
- * compared as the same kind of thing.
- */
-function treeContents(root: string, commit: string, paths: readonly string[]): Map<string, string> | { why: string } {
-  const contents = new Map<string, string>();
-  if (paths.length === 0) return contents;
-  const run = Bun.spawnSync({
-    cmd: ["git", "-C", root, "cat-file", "--batch"],
-    stdin: Buffer.from(`${paths.map((path) => `${commit}:${path}`).join("\n")}\n`, "utf8"),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if ((run.exitCode ?? 1) !== 0) {
-    const stderr = run.stderr?.toString("utf8").trim() ?? "";
-    return { why: `could not read ${commit.slice(0, 12)}'s tree: ${stderr || `git exited ${run.exitCode}`}` };
-  }
-  const out = run.stdout ?? Buffer.alloc(0);
-  let cursor = 0;
-  for (const path of paths) {
-    const headerEnd = out.indexOf(0x0a, cursor);
-    if (headerEnd < 0) break;
-    const header = out.subarray(cursor, headerEnd).toString("utf8");
-    cursor = headerEnd + 1;
-    // `<sha> <type> <size>` — or `<request> missing`, which is the path being absent.
-    const size = /^[0-9a-f]+ \w+ (\d+)$/.exec(header);
-    const length = Number(size?.[1] ?? "");
-    if (size === null || !Number.isFinite(length)) continue;
-    contents.set(path, out.subarray(cursor, cursor + length).toString("utf8"));
-    cursor += length + 1;
-  }
-  return contents;
-}
-
 export interface OverwrittenPathsInput {
   /** The pull request's tree: a checkout of its head branch, history included. */
   readonly root: string;
@@ -239,9 +197,9 @@ export function modifiedLeftovers(input: {
   readonly base: ReleaseFiles;
   readonly target: ReleaseFiles;
 }): { modified: readonly string[] } | { why: string } {
-  const listed = gitOrFail(input.root, ["ls-tree", "-r", "--name-only", "HEAD", ".github"], "list the head tree's .github files");
+  const listed = committedPaths(input.root, "HEAD", ".github");
   if ("why" in listed) return listed;
-  const leftovers = leftoversOf(input.target.manifest, listed.stdout.split("\n").filter((line) => line !== ""));
+  const leftovers = leftoversOf(input.target.manifest, listed.paths);
   if (leftovers.length === 0) return { modified: [] };
   const contents = treeContents(input.root, "HEAD", leftovers);
   if ("why" in contents) return contents;

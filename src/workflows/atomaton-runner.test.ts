@@ -57,6 +57,13 @@ describe("the runner's two users and the one privilege between them", () => {
     );
   });
 
+  test("podman uses cgroupfs, since the tool users have no systemd user session", () => {
+    const run = runOf("Put the tool servers on users without sudo");
+    expect(run).toContain(
+      `printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf`,
+    );
+  });
+
   test("there is one sudoers rule, and it reaches downward only", () => {
     const run = runOf("Put the tool servers on users without sudo");
     // One rule, and it asks for nothing environment-shaped: the wrapper carries a

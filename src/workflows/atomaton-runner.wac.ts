@@ -646,6 +646,13 @@ sudo useradd -M -U -s /usr/sbin/nologin "${UNTRUSTED_USER}" 2>/dev/null || true
 id "${UNTRUSTED_USER}"
 sudo install -d -o "${UNTRUSTED_USER}" -g "${UNTRUSTED_USER}" -m 0700 "/run/user/$(id -u ${UNTRUSTED_USER})"
 
+# The tool users have no systemd user session, so podman's default systemd cgroup
+# manager fails a build's RUN step with "sd-bus call: Access denied" -- it warns
+# that it falls back to cgroupfs, and does not for that call. A drop-in rather
+# than containers.conf, which the image may already own.
+sudo install -d /etc/containers/containers.conf.d
+printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf >/dev/null
+
 # The one privilege the tool user has: run a command as the untrusted user.
 #
 # Downward only. It names the target user rather than ALL, so there is no rule
