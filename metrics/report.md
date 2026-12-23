@@ -32,13 +32,13 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 **Ran to an end without a report:** 172 of 770 sessions whose last run the core recorded as `completed` — 22.3%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**611,486,110 tokens** over 1,071 runs that reported them, **99.4% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**611,370,471 tokens** over 1,070 runs that reported them, **99.4% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**91% of that prompt was served from cache**, over the 1,048 of 1,071 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**91% of that prompt was served from cache**, over the 1,047 of 1,070 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 324,492 | 1,292,449 | 3,600,761 | 9,592,390 | 611,486,110 |
+| tokens per run | 324,856 | 1,298,037 | 3,600,761 | 9,592,390 | 611,370,471 |
 | messages per session | 48 | 132 | 258 | 345 | 48,779 |
 
 | agent | sessions | share |
@@ -740,22 +740,21 @@ Skills never loaded:
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-1872` | 1 |
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-1911` | 1 |
 | Atomaton Manual Comment | `issue comment` | 1 |
-| **Atomaton PR Closed** | (all) | 13 |
-| Atomaton PR Closed | `api repos/:repo/issues/:n` | 3 |
-| Atomaton PR Closed | `api repos/:repo/issues/:n/comments` | 3 |
+| **Atomaton Entry** | (all) | 10 |
+| Atomaton Entry | `api repos/:repo/issues/:n` | 7 |
+| Atomaton Entry | `api repos/:repo/collaborators/yuma-seno/permission` | 3 |
+| **Atomaton PR Closed** | (all) | 10 |
+| Atomaton PR Closed | `api repos/:repo/issues/:n` | 2 |
+| Atomaton PR Closed | `api repos/:repo/issues/:n/comments` | 2 |
 | Atomaton PR Closed | `pr view` | 2 |
 | Atomaton PR Closed | `api graphql` | 1 |
 | Atomaton PR Closed | `api repos/:repo/commits/15adcf8bc250c4b3019cec2a0e814bc65f821fee/check-runs` | 1 |
 | Atomaton PR Closed | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 1 |
 | Atomaton PR Closed | `api repos/:repo/rules/branches/main` | 1 |
-| Atomaton PR Closed | `issue comment` | 1 |
-| **Atomaton Entry** | (all) | 10 |
-| Atomaton Entry | `api repos/:repo/issues/:n` | 7 |
-| Atomaton Entry | `api repos/:repo/collaborators/yuma-seno/permission` | 3 |
 | **Atomaton Deploy** | (all) | 1 |
 | Atomaton Deploy | `api repos/:repo/git/matching-refs/tags` | 1 |
 
-Total: 7500 calls.
+Total: 7497 calls.
 
 ### By hour
 
