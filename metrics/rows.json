@@ -110769,6 +110769,60 @@
       ]
     },
     {
+      "path": "sessions/issue-2208/engineer.json",
+      "agent": "engineer",
+      "messages": 36,
+      "calls": 16,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "conventions",
+        "japanese"
+      ],
+      "reported": false,
+      "tools": {
+        "load_skill": 2,
+        "bash": 5,
+        "get_issue_comments": 2,
+        "grep": 1,
+        "read": 4,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "open": 1,
+        "other": 1,
+        "search": 1,
+        "edit": 2
+      },
+      "runs": [
+        {
+          "started": "2026-12-23T15:35:10Z",
+          "ended": "2026-12-23T15:45:26Z",
+          "seconds": 616,
+          "ended_because": "completed",
+          "messages": 36,
+          "compactions": 0,
+          "iterations": 12,
+          "server_calls": {
+            "files": {
+              "grep": 1,
+              "read": 4
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue_comments": 2
+            },
+            "shell": {
+              "bash": 5
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2209/engineer.json",
       "agent": "engineer",
       "messages": 50,
@@ -110859,6 +110913,55 @@
             },
             "shell": {
               "bash": 13
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2211/architect.json",
+      "agent": "architect",
+      "messages": 100,
+      "calls": 48,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese",
+        "invariant-shape"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 2,
+        "read": 28,
+        "grep": 11,
+        "search_issues": 3,
+        "glob": 2,
+        "search_code": 1,
+        "delegate_readonly_large": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T15:41:35Z",
+          "ended": "2026-12-23T15:45:17Z",
+          "seconds": 222,
+          "ended_because": "completed",
+          "messages": 100,
+          "compactions": 0,
+          "iterations": 17,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "glob": 2,
+              "grep": 11,
+              "read": 28
+            },
+            "search": {
+              "search_code": 1,
+              "search_issues": 3
             }
           },
           "loop_recoveries": 0
