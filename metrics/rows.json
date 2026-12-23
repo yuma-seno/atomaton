@@ -97568,6 +97568,52 @@
       ]
     },
     {
+      "path": "sessions/issue-2062/reviewer.json",
+      "agent": "reviewer",
+      "messages": 33,
+      "calls": 12,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "grep": 5,
+        "check_merge_readiness": 1,
+        "read": 3,
+        "delegate_readonly_large": 1,
+        "load_skill": 1,
+        "list_prs": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T12:36:48Z",
+          "ended": "2026-12-23T12:39:06Z",
+          "seconds": 138,
+          "ended_because": "completed",
+          "messages": 33,
+          "compactions": 0,
+          "iterations": 8,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "grep": 5,
+              "read": 3
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "list_prs": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-207/atomaton.json",
       "agent": "atomaton",
       "messages": 306,
@@ -165909,6 +165955,112 @@
           "compactions": 0,
           "iterations": 1,
           "server_calls": {},
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2130/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 94,
+      "calls": 40,
+      "failed": 3,
+      "refused": 1,
+      "skills": [
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 2,
+        "bash": 20,
+        "read": 4,
+        "fetch": 2,
+        "write": 2,
+        "grep": 1,
+        "delegate": 1,
+        "commit_and_push": 3,
+        "reload_environment": 1,
+        "create_pr": 1,
+        "get_issue_comments": 1,
+        "update_pr": 1,
+        "check_merge_readiness": 1
+      },
+      "acts": {
+        "other": 16,
+        "edit": 4
+      },
+      "runs": [
+        {
+          "started": "2026-12-23T00:04:46Z",
+          "ended": "2026-12-23T00:12:18Z",
+          "seconds": 452,
+          "ended_because": "completed",
+          "messages": 60,
+          "compactions": 0,
+          "iterations": 28,
+          "server_calls": {
+            "atomaton_env": {
+              "reload_environment": 1
+            },
+            "delegate": {
+              "delegate": 1
+            },
+            "files": {
+              "grep": 1,
+              "read": 4,
+              "write": 2
+            },
+            "github": {
+              "commit_and_push": 1
+            },
+            "shell": {
+              "bash": 13
+            },
+            "web": {
+              "fetch": 2
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T00:20:26Z",
+          "ended": "2026-12-23T00:45:54Z",
+          "seconds": 1528,
+          "ended_because": "completed",
+          "messages": 76,
+          "compactions": 0,
+          "iterations": 18,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue_comments": 1
+            },
+            "shell": {
+              "bash": 4
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T11:40:34Z",
+          "ended": "2026-12-23T11:55:42Z",
+          "seconds": 908,
+          "ended_because": "completed",
+          "messages": 93,
+          "compactions": 0,
+          "iterations": 14,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1,
+              "commit_and_push": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 3
+            }
+          },
           "loop_recoveries": 0
         }
       ]
