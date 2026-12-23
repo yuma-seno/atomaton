@@ -657,7 +657,9 @@ async function main(): Promise<void> {
     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word
     // would suppress this on exactly the runs it is for. `decide-reask.ts` restores the
     // session when its second turn died, so the entry read here is the aborted run's.
-    loopAbort: loopAbortFromSession(readSession(values.session)),
+    // A stopped run may not have saved its session, so its last entry can be an
+    // earlier run's abort.
+    loopAbort: endedBecause === "stopped" ? undefined : loopAbortFromSession(readSession(values.session)),
   });
 
   // Written, then read back before this step says a word about it. The comment IS the

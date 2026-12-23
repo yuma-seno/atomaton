@@ -33,7 +33,7 @@ import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.t
 import { NOT_ONE_CALL } from "../../domain/work/ending-calls.ts";
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
 import { buildAgentEnv } from "./lib/agent-env.ts";
-import { launchAtoma } from "./lib/atoma-launch.ts";
+import { launchAtoma, STOPPED, STOP_WATCH_LOG } from "./lib/atoma-launch.ts";
 import { requireFlags } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -128,6 +128,7 @@ async function main(): Promise<void> {
     toolsFile: values["tools-file"]!,
     credentialsFile: values["credentials-file"]!,
     stopFile,
+    stopWatchLog: join(runDir, STOP_WATCH_LOG),
     session,
     logsFile: join(runDir, "atomaton_logs.txt"),
     appendLogs: true,
@@ -166,7 +167,9 @@ async function main(): Promise<void> {
     // fragment, sometimes nothing -- is published beside the first turn's report
     // rather than over it. A stop ends the turn; it does not unsay the report the
     // run already delivered, and replacing it left the thread with the fragment.
-    exitCode = "2";
+    // `STOPPED` stays itself: atoma was ended from outside, so nothing downstream
+    // may take the session's last record for this turn's.
+    exitCode = secondExit === STOPPED ? String(STOPPED) : "2";
     const stopped = existsSync(outputAgain) ? readFileSync(outputAgain, "utf8") : "";
     if (stopped.length > 0) writeFileSync(output, beside(output, stopped));
     rmSync(outputAgain, { force: true });
