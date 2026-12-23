@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:42:39.587Z",
-  "runNumber": "3985",
+  "generatedAt": "2026-12-23T19:43:28.045Z",
+  "runNumber": "2021",
   "truncated": [],
   "issues": [
     {
@@ -757,7 +757,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T19:42:37Z",
+              "updatedAt": "2026-12-23T19:42:46Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -896,12 +896,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T19:40:55Z",
+          "updatedAt": "2026-12-23T19:43:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2204
           ]
@@ -947,12 +948,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T19:41:19Z",
+          "updatedAt": "2026-12-23T19:43:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2206
           ]
@@ -4333,7 +4335,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T19:42:20Z",
+      "updatedAt": "2026-12-23T19:43:25Z",
       "prs": [
         {
           "number": 2226,
@@ -4377,8 +4379,28 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T19:30:06Z",
-      "prs": []
+      "updatedAt": "2026-12-23T19:43:13Z",
+      "prs": [
+        {
+          "number": 2227,
+          "title": "fix: request_close_issue を github サーバーへ移す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2227",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:43:28Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2223
+          ]
+        }
+      ]
     },
     {
       "number": 1974,
