@@ -250,7 +250,8 @@ use of it; open an issue for it with `create_root_issue` -- not `create_sub_issu
 links its issue under this run's own and is refused on a pull request run -- and
 quote the line as it arrived with which call carried it. Pass `defect` with the server's
 name and how it failed: an open issue already filed under that key takes your report as
-a comment, so file it without searching first. `create_root_issue` is for
+a comment. That match sees open issues only, so any search of closed ones asked for
+above is still yours to make. `create_root_issue` is for
 what belongs to no tree: the tools and the environment. A defect in the code of the
 tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes
 to the tree's owner with `report_to_owner`, which posts it on the owner's thread and
