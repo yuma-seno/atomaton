@@ -1486,6 +1486,36 @@ describe("generated workflows", () => {
     expect(finder?.run, "the parent is output only when a launch is waiting").toContain("launch-gate-waiting");
   });
 
+  // Exact, because a scope missing here fails only on a private repository, which this one
+  // is not: the read is refused and the held children are never started.
+  test("the jobs that find and settle a held launch hold what a private repository requires", () => {
+    const jobs = load("atomaton-check.yml").jobs ?? {};
+    expect(jobs[CHECK_JOB_NAME]?.permissions).toEqual({ contents: "read", issues: "read" });
+    expect(jobs["launch-gate"]?.permissions).toEqual({
+      contents: "read",
+      actions: "write",
+      issues: "write",
+      "pull-requests": "read",
+    });
+  });
+
+  test("a refused branch read leaves a warning on the run and does not fail the step", () => {
+    const run = step(stepsIn("atomaton-check.yml", CHECK_JOB_NAME), "Find the parent branch whose head this commit is").run!;
+    const dir = mkdtempSync(join(tmpdir(), "launch-parent-"));
+    try {
+      writeFileSync(join(dir, "gh"), "#!/bin/sh\necho 'gh: Resource not accessible by integration (HTTP 403)' >&2\nexit 1\n", { mode: 0o755 });
+      const result = Bun.spawnSync(["bash", "-eo", "pipefail", "-c", run], {
+        env: { PATH: `${dir}:${process.env.PATH}`, PR_HEAD: "abc1234", RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "out") },
+      });
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout.toString()).toContain("::warning::launch-gate was not opened");
+      expect(result.stdout.toString()).toContain("HTTP 403");
+      expect(readFileSync(join(dir, "out"), "utf8")).toBe("parent=\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("the shipped workflows cover the paths a project's pipeline needs", () => {
     const check = load("atomaton-check.yml");
     // Without this a person's pull request gets no check at all: an agent's is
