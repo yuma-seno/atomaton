@@ -1,8 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:18:31.424Z",
-  "runNumber": "3779",
+  "generatedAt": "2026-12-23T11:19:59.413Z",
   "truncated": [],
   "issues": [
     {
@@ -2229,13 +2228,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:18:08Z",
+          "updatedAt": "2026-12-23T11:19:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             1957
           ]
@@ -42212,6 +42211,29 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2074,
+      "title": "エージェント定義に、木の形を崩さない決まりを足す",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2074",
+      "state": "CLOSED",
+      "turnState": "done",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-23T11:19:33Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "reviewer",
+      "issues": []
+    },
+    {
       "number": 2186,
       "title": "Take Atomaton v0.45.27 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2186",
@@ -42372,31 +42394,6 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "issues": []
-    },
-    {
-      "number": 2074,
-      "title": "エージェント定義に、木の形を崩さない決まりを足す",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2074",
-      "state": "OPEN",
-      "turnState": "needs",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-22T19:47:19Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "reviewer",
       "issues": []
     },
     {
