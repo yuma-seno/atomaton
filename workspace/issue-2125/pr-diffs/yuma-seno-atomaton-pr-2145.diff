@@ -1,5 +1,5 @@
 diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
-index d35cfa492..2ca263534 100644
+index d35cfa492..2c3731afe 100644
 --- a/src/workflows/atomaton-runner.test.ts
 +++ b/src/workflows/atomaton-runner.test.ts
 @@ -359,3 +359,42 @@ describe("the ancestor-branch gate", () => {
@@ -7,7 +7,7 @@ index d35cfa492..2ca263534 100644
    });
  });
 +
-+/** A refused label move or a spent API quota must not keep the next agent from starting (#2125). */
++/** A refused label move or the run-end bookkeeping must not keep the next agent from starting (#2125). */
 +describe("starting the next agent", () => {
 +  type Step = { name?: string; if?: string; "continue-on-error"?: unknown };
 +  const steps = (): Step[] => runnerSteps() as Step[];
@@ -36,7 +36,7 @@ index d35cfa492..2ca263534 100644
 +    expect(step(LABEL_MOVE)["continue-on-error"]).toBeUndefined();
 +  });
 +
-+  test("the metrics report spends its API calls after every step that starts somebody", () => {
++  test("the metrics report runs after every step that starts somebody", () => {
 +    const names = steps().map((candidate) => candidate.name);
 +    const report = names.indexOf("Write the metrics report");
 +    for (const name of [...STARTERS, "Wake the children held on this branch"]) {
@@ -46,10 +46,10 @@ index d35cfa492..2ca263534 100644
 +  });
 +});
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index b7ff9a524..6413db696 100644
+index 4b6ed6590..90351e18d 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
-@@ -861,17 +861,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -862,16 +862,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
        "restored-tree": restoreWorkspaceStep.outputs.restored_tree,
      })}\n`,
    }),
@@ -61,13 +61,12 @@ index b7ff9a524..6413db696 100644
 -    name: "Write the metrics report",
 -    if: "always()",
 -    shell: "bash",
--    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
 -    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
 -  }),
    // Both dashboard steps never fail the job: the script turns every failure of its
    // own into a `::warning::`, because a dashboard that breaks the run it reports on
    // is a dashboard nobody asked for (#1307).
-@@ -972,6 +961,19 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -973,6 +963,18 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
    // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
    preClaimFailureCommentStep,
    preClaimFailureLabelStep,
@@ -75,13 +74,12 @@ index b7ff9a524..6413db696 100644
 +  // failed is one of the more interesting rows in the report, and the failure is
 +  // already reported elsewhere. The script never fails the job either way -- see its
 +  // module comment for why a report must not become the thing that breaks the work.
-+  // And after every step that starts somebody: it spends many API calls, and spent ahead
-+  // of them it can leave the hand-off no quota (#2125).
++  // And after every step that starts somebody, so the time it takes over every stored
++  // session never delays the hand-off (#2125).
 +  new TypedOutputsStep({
 +    name: "Write the metrics report",
 +    if: "always()",
 +    shell: "bash",
-+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
 +    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
 +  }),
    new TypedOutputsStep({
