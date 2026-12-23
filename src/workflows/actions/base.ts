@@ -401,9 +401,10 @@ export type GhCallKeeping = "data-branch" | "artifact";
  * The closing pair that keeps one `GhCallRecord` per job: sum the job's file and keep
  * it, then upload whatever the first step left as the artifact `gh-calls-<key>`.
  *
- * `data-branch` makes the first step commit the record to `atomaton-data` instead, and leave
- * nothing to upload unless that push fails -- the upload's `if-no-files-found: ignore`
- * is what makes the second step a no-op then. Each artifact is one more thing patrol
+ * `data-branch` makes the first step commit the record to `atomaton-data` instead. It writes
+ * the file before the push and removes it once the push lands, so a push the timeout below
+ * ends still leaves the file to upload; after a push that landed there is nothing, and the
+ * upload's `if-no-files-found: ignore` is what makes the second step a no-op then. Each artifact is one more thing patrol
  * has to list and download, so every job that may push, does.
  *
  * Both steps are `if: always()` -- a failed job spent its calls too -- and both
