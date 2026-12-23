@@ -1,0 +1,2710 @@
+{
+  "sha": "63e89263be95b62e7b406a146293880f979205a6",
+  "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/63e89263be95b62e7b406a146293880f979205a6",
+  "tree": [
+    {
+      "path": ".dockerignore",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9a645d8171b597354e6a5409aa7f89a3c8043daf",
+      "size": 56,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/9a645d8171b597354e6a5409aa7f89a3c8043daf"
+    },
+    {
+      "path": ".github",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "c93d28f362197c2b8713a16d495e8bb5a8df4ad6",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/c93d28f362197c2b8713a16d495e8bb5a8df4ad6"
+    },
+    {
+      "path": ".github/atomaton-release.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "663dff9a7159ba28a2910d9bc6422bb971a11bfd",
+      "size": 12058,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/663dff9a7159ba28a2910d9bc6422bb971a11bfd"
+    },
+    {
+      "path": ".github/atomaton-runtime",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "8c5ee297d48b6cd8520998b8371ddab1d03312a7",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/8c5ee297d48b6cd8520998b8371ddab1d03312a7"
+    },
+    {
+      "path": ".github/atomaton-runtime/config-declaration.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "55455ec40f53a31daa97dc1cf15324f02b863514",
+      "size": 3909,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/55455ec40f53a31daa97dc1cf15324f02b863514"
+    },
+    {
+      "path": ".github/atomaton-runtime/defaults.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fa4104d82efac40c8c76b6c4c4918718b634d271",
+      "size": 19206,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/fa4104d82efac40c8c76b6c4c4918718b634d271"
+    },
+    {
+      "path": ".github/atomaton-runtime/local-scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d85c1bedfd1746e0aacb861db8c83eadf64131ed",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/d85c1bedfd1746e0aacb861db8c83eadf64131ed"
+    },
+    {
+      "path": ".github/atomaton-runtime/local-scripts/update.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "36e7b14d11733f2de04fa66c9f9856baf16443c3",
+      "size": 249934,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/36e7b14d11733f2de04fa66c9f9856baf16443c3"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9f8a9049e7808585166488397700f36d239d042b",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/9f8a9049e7808585166488397700f36d239d042b"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/aggregate-sub-issues.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "91b2207ff105c04865d5d6ca5576a2abd5b4b9af",
+      "size": 176757,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/91b2207ff105c04865d5d6ca5576a2abd5b4b9af"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/ask-again.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "0b7bc413104e5c90dee84b799abbf6f4df55f62e",
+      "size": 14486,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0b7bc413104e5c90dee84b799abbf6f4df55f62e"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/auto-merge.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a62805488342078e094b41da3a094b07618f1b19",
+      "size": 144853,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/a62805488342078e094b41da3a094b07618f1b19"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/check-ending.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "99e892dca1ac3cc5ce424429709cb076837a41fd",
+      "size": 18112,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/99e892dca1ac3cc5ce424429709cb076837a41fd"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/check-live-tools.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "ef8c1b1d416061a8b422c8d7da80c6d04f765393",
+      "size": 136373,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ef8c1b1d416061a8b422c8d7da80c6d04f765393"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/check-sub-issue-closure.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "1d2a61d77a271301d7992005647b6bd35c9ce95b",
+      "size": 27356,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/1d2a61d77a271301d7992005647b6bd35c9ce95b"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/check-verdict.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "4b03c9f771ab0f037bf2b02e1581453ad409dedd",
+      "size": 3709,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/4b03c9f771ab0f037bf2b02e1581453ad409dedd"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/checkout-issue-branch.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "b26b1e513ddd17a76a978a22582a4a7adf715cf2",
+      "size": 4929,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b26b1e513ddd17a76a978a22582a4a7adf715cf2"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/checkout-pr-branch.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "b5202586fb925712d76d5dae4136f8ff5326f05c",
+      "size": 4592,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b5202586fb925712d76d5dae4136f8ff5326f05c"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/claim-turn.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "3233c0d40eea324351c3fbf20f9f87bc0014258f",
+      "size": 95530,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3233c0d40eea324351c3fbf20f9f87bc0014258f"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/clone-declared-repositories.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "fb6560c996df010929cdd4c3b17fe80609c5bb5c",
+      "size": 5770,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/fb6560c996df010929cdd4c3b17fe80609c5bb5c"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/close-with-remove-branch.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "18bd2ea15c9f1f7abafd22f0091fd1dced2e0af9",
+      "size": 61045,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/18bd2ea15c9f1f7abafd22f0091fd1dced2e0af9"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/collect-metrics.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e19700992d04cc863651c0b953c514618ae2f62c",
+      "size": 34980,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e19700992d04cc863651c0b953c514618ae2f62c"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/compose-agent-def.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "d55468eb60c7e9d15faeba3e1b336e0a2902aa9a",
+      "size": 124839,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d55468eb60c7e9d15faeba3e1b336e0a2902aa9a"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/decide-reask.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "9ce64c5f7727dfc66b723f2f529deb217703ddc6",
+      "size": 131726,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/9ce64c5f7727dfc66b723f2f529deb217703ddc6"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/decide-turn-ending.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "3dd0ece5de39a66972e7d5474ec09f511fbc39a1",
+      "size": 126241,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3dd0ece5de39a66972e7d5474ec09f511fbc39a1"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-agent.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "13786c745795f4a2402010ca5f3af4c7ece5d0b5",
+      "size": 214882,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/13786c745795f4a2402010ca5f3af4c7ece5d0b5"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-cd.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c7c3234370068da9a71d5cd58cf0feda83f6904d",
+      "size": 65254,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c7c3234370068da9a71d5cd58cf0feda83f6904d"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-ci.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "1e7493917e953dd96f502714637c34794c83c147",
+      "size": 65282,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/1e7493917e953dd96f502714637c34794c83c147"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-deploy-entry.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "358d3dde16e2c2590ca705d44f148d6fa17b54f4",
+      "size": 68155,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/358d3dde16e2c2590ca705d44f148d6fa17b54f4"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-if-siblings-done.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "0048929150ee83e8ad0b1481f4c6e1074e9343bb",
+      "size": 176724,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0048929150ee83e8ad0b1481f4c6e1074e9343bb"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-new-tags.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "53fd88c95b959545c193d7a2182a748c970bb879",
+      "size": 69431,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/53fd88c95b959545c193d7a2182a748c970bb879"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-post-merge.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "92364f840be5cb688d819e3bff2e6d1f52b68260",
+      "size": 169645,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/92364f840be5cb688d819e3bff2e6d1f52b68260"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-pr-validation.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "15f7106ba413ccfb5d86b037d068c4a4fccce769",
+      "size": 58474,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/15f7106ba413ccfb5d86b037d068c4a4fccce769"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/dispatch-update.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c4d3c94c193c46eddb0668dffc73051e452f98d2",
+      "size": 33141,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c4d3c94c193c46eddb0668dffc73051e452f98d2"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/expire-checks-wait.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "1f4990a960c191368b5785e815e0886b10c4dffd",
+      "size": 160527,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/1f4990a960c191368b5785e815e0886b10c4dffd"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/fetch-events.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "89485a25e9c64746868906a8138008ad9106b4b5",
+      "size": 63148,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/89485a25e9c64746868906a8138008ad9106b4b5"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/grant-tool-traversal.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c4a7fe6f5b0ff6d4656f85e9c01d55095b2cd577",
+      "size": 5842,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c4a7fe6f5b0ff6d4656f85e9c01d55095b2cd577"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/guard-command-on-closed.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "65801dde6322461db4994f473562c6048471a500",
+      "size": 22077,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/65801dde6322461db4994f473562c6048471a500"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/guard-comment-during-run.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "fb2052a59746fe4b66c7fef09322afc412ec1c8b",
+      "size": 104221,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/fb2052a59746fe4b66c7fef09322afc412ec1c8b"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/inject-callees-notice.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "4d37638546a022372712e45bffeaf87b46f03861",
+      "size": 4784,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/4d37638546a022372712e45bffeaf87b46f03861"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/inject-dispatcher-notice.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "b735d0e0ce0c4079fa03c53d6153b462f843d903",
+      "size": 3700,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b735d0e0ce0c4079fa03c53d6153b462f843d903"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/inject-ending-rejection.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "82a7c353c072fc1be9cd78134356f131cafb92cc",
+      "size": 5100,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/82a7c353c072fc1be9cd78134356f131cafb92cc"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/inject-loop-continuation.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "09c76ed758290494cfd7d1e04afa0f3c6f359af1",
+      "size": 6719,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/09c76ed758290494cfd7d1e04afa0f3c6f359af1"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/inject-uncommitted-notice.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "f31b1376f4c1387ea0d43f8bea9447392e4d007f",
+      "size": 2886,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f31b1376f4c1387ea0d43f8bea9447392e4d007f"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/launch-atoma.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "682789d30a52855b42214771a0881ddda16c79b6",
+      "size": 12015,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/682789d30a52855b42214771a0881ddda16c79b6"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/launch-gate-waiting.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7ccaa71db1c5c35d4e002fcf379f151cb12020b2",
+      "size": 35662,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/7ccaa71db1c5c35d4e002fcf379f151cb12020b2"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/launch-gate.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a682d41d87cdb87d96e078a9d2e858fec7a1b6fb",
+      "size": 187440,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/a682d41d87cdb87d96e078a9d2e858fec7a1b6fb"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/log-rate-limit.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "efadd82af164e24c4272e397fe60a8c12d586978",
+      "size": 6771,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/efadd82af164e24c4272e397fe60a8c12d586978"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/manage-dispatch-loop.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "76cb740d868d12682d05b9f83399c3a27fe6b4fe",
+      "size": 67048,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/76cb740d868d12682d05b9f83399c3a27fe6b4fe"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/manage-turn-labels.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "44bdaa64ee6a2a7a1f68ec1c3367769530597f52",
+      "size": 150961,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/44bdaa64ee6a2a7a1f68ec1c3367769530597f52"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/merge-pr.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "6e6e2a88a750cb12886eab78b292dddb23412d78",
+      "size": 121171,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/6e6e2a88a750cb12886eab78b292dddb23412d78"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/merge-tool-packages.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "9ae5448635886c1eebe38ac0ba710698e726f9b9",
+      "size": 13975,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/9ae5448635886c1eebe38ac0ba710698e726f9b9"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/notify-limit-reached.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "18432172ad9f06fd1cc506bc8703988bd79cfb00",
+      "size": 124638,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/18432172ad9f06fd1cc506bc8703988bd79cfb00"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/notify-new-release.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "f490a7f6ca99c02c9ba0d69470bfb11f29c165ab",
+      "size": 99554,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f490a7f6ca99c02c9ba0d69470bfb11f29c165ab"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/notify-pr-rejected.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "bcec62f561965dd523247784db9b24f2a570f304",
+      "size": 127221,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/bcec62f561965dd523247784db9b24f2a570f304"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/parse-comment-command.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "23cc40021fbc9d405cf4e899b9be3c91603d599e",
+      "size": 22866,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/23cc40021fbc9d405cf4e899b9be3c91603d599e"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/parse-pr-metadata.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "2c2a60d7d5a2246ae83cd97e44bbc7caaad0d753",
+      "size": 13612,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2c2a60d7d5a2246ae83cd97e44bbc7caaad0d753"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/patrol-runner-health.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3f5056a222330b1ad4b7df7e5652a38e4415aad4",
+      "size": 27822,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3f5056a222330b1ad4b7df7e5652a38e4415aad4"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/patrol-turns.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "84bd1800e1ccaea6c85b44c840b91961fe7a18a1",
+      "size": 265515,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/84bd1800e1ccaea6c85b44c840b91961fe7a18a1"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/plan-checks.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "97a2c65d1ae9267fa7f730fc16bc6ca27affa6de",
+      "size": 42512,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/97a2c65d1ae9267fa7f730fc16bc6ca27affa6de"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/plan-deploy.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "7d0c1120365d5079a4ea02b6bbd74eaa234abec7",
+      "size": 58513,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/7d0c1120365d5079a4ea02b6bbd74eaa234abec7"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/plan-environment-extras.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "fe2a991f64efe90fc84808b69cce5da80082332b",
+      "size": 44662,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/fe2a991f64efe90fc84808b69cce5da80082332b"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/post-loop-limit-notice.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "cba023eab32aad8481f50919799725aeb5e3305f",
+      "size": 22614,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/cba023eab32aad8481f50919799725aeb5e3305f"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/post-result-comment.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "19e5a5ab95303238477d6761141393eaab16b85b",
+      "size": 171823,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/19e5a5ab95303238477d6761141393eaab16b85b"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/prune-atomaton-data.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "6027729c102d0c8ca3e68be85c715641d5779c24",
+      "size": 43690,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/6027729c102d0c8ca3e68be85c715641d5779c24"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/read-callees.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "cb7053f270f5b0dd77e1e4a36c579bfcc33c7ab0",
+      "size": 36361,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/cb7053f270f5b0dd77e1e4a36c579bfcc33c7ab0"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/read-run-ending.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c8412965f6a70b9ea0f8f33450a0d991bb8375b3",
+      "size": 6216,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c8412965f6a70b9ea0f8f33450a0d991bb8375b3"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/read-secret-names.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "6ce8851f4b42e6136c29943054711a8d6cbf2358",
+      "size": 16306,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/6ce8851f4b42e6136c29943054711a8d6cbf2358"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/reconcile-github-session.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "9ccc58f4807277f34c932f2ad6bd3bb22fa22c02",
+      "size": 20137,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/9ccc58f4807277f34c932f2ad6bd3bb22fa22c02"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/reconcile-run-ending.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "91e9a7095cfa7d3ca95b426deb2c4c9c0bdfbc85",
+      "size": 175545,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/91e9a7095cfa7d3ca95b426deb2c4c9c0bdfbc85"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/record-gh-calls.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "587f76c8728a4b9950c510b559b40658efaa9076",
+      "size": 12968,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/587f76c8728a4b9950c510b559b40658efaa9076"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/record-run-metadata.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "b25973085dc32b4889d4607a4188d477feb937e5",
+      "size": 3769,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b25973085dc32b4889d4607a4188d477feb937e5"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/redact-stream.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "dfa15497b44d57d749c7ff2c5a94960e75dddbdb",
+      "size": 2265,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/dfa15497b44d57d749c7ff2c5a94960e75dddbdb"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/release-pr.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "336224fd1f55f555b9ed1ec470fcee3412a9b7a6",
+      "size": 84792,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/336224fd1f55f555b9ed1ec470fcee3412a9b7a6"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/release-verify-entry.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "8cba02509d9adb070ee680dc86ab8b6fd3d73160",
+      "size": 14644,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/8cba02509d9adb070ee680dc86ab8b6fd3d73160"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/reopen-if-branch-remains.ts",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "abb37c6c2def5a5dc803a52220664fcff4a32ae7",
+      "size": 33111,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/abb37c6c2def5a5dc803a52220664fcff4a32ae7"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/report-cancelled-run.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "23ea515bbdee36edba3448258bb8105823d345ed",
+      "size": 135598,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/23ea515bbdee36edba3448258bb8105823d345ed"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/report-config-findings.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "ebaf29f1a2823d5bb0e694bd1c676b7fba6a2e6c",
+      "size": 162196,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ebaf29f1a2823d5bb0e694bd1c676b7fba6a2e6c"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/report-pre-claim-failure.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "682d18cba1c4dabb70f94d47b38d7a6872ceda58",
+      "size": 135449,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/682d18cba1c4dabb70f94d47b38d7a6872ceda58"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/request-stop.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "2efcf5b22cf8108375f84f10fca9b7565940f81a",
+      "size": 178202,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2efcf5b22cf8108375f84f10fca9b7565940f81a"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resolve-entry-agent.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "2fe677a2ed92a779f436d9b393f3ca2d5526ced0",
+      "size": 21697,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2fe677a2ed92a779f436d9b393f3ca2d5526ced0"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resolve-issue-branch.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "e5f2e266afc9279dfcf15a4216576554b7a83e5f",
+      "size": 75537,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e5f2e266afc9279dfcf15a4216576554b7a83e5f"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resolve-notify.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "ecc8779f5253bdd9c4b0d442072c9d47df9693db",
+      "size": 28519,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ecc8779f5253bdd9c4b0d442072c9d47df9693db"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resolve-orchestrator-parent.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "19f1b00a8f8775c0b1aae476f082b91249c753ff",
+      "size": 26497,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/19f1b00a8f8775c0b1aae476f082b91249c753ff"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resolve-pr-branch.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "238306d0dc37bf047278681228a7a73f126b54ff",
+      "size": 21983,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/238306d0dc37bf047278681228a7a73f126b54ff"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resolve-reranker.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "43cddf45887552e151e8e20ec2ec1a4005b13998",
+      "size": 40540,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/43cddf45887552e151e8e20ec2ec1a4005b13998"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resolve-resume-agent.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "d46ed2c8b2b5cbcc1fcb8b95f8cff2a8e4831665",
+      "size": 38982,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d46ed2c8b2b5cbcc1fcb8b95f8cff2a8e4831665"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/restore-agent-session.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "0a5eddfba674963bdbc976def67b52f335025e4b",
+      "size": 10230,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0a5eddfba674963bdbc976def67b52f335025e4b"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/restore-workspace.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "f3337c2fec0ba29c487e27dfeaf830053828a504",
+      "size": 33265,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f3337c2fec0ba29c487e27dfeaf830053828a504"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resume-subtree.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "3a03b3a5acd21d7c1354c592875981392ba6e02a",
+      "size": 167846,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3a03b3a5acd21d7c1354c592875981392ba6e02a"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/resume-waiting-issue.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "6c95394ade54db655f835a8288e73ff91d762562",
+      "size": 161014,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/6c95394ade54db655f835a8288e73ff91d762562"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/run-environment-setup.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "bfb883fbd73be71c9120939ec7421848a79425c9",
+      "size": 40511,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/bfb883fbd73be71c9120939ec7421848a79425c9"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/save-agent-session.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "a763d43542db86c61a69aa284c316fa5b6aab007",
+      "size": 26112,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/a763d43542db86c61a69aa284c316fa5b6aab007"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/save-workspace.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "3f3fa9dee77ef08367030592b694cfddd0368453",
+      "size": 10367,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3f3fa9dee77ef08367030592b694cfddd0368453"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/scan-secrets.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "96a72cf7065fff5a518596d8373f27b1197ddc67",
+      "size": 45890,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/96a72cf7065fff5a518596d8373f27b1197ddc67"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/stop-on-close.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "d67d76562e3646c057812f92172435df2d256f19",
+      "size": 68128,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d67d76562e3646c057812f92172435df2d256f19"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/stop-on-pr-close.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "e92acb5d2a185be831485d33c832c5b074d07765",
+      "size": 51596,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e92acb5d2a185be831485d33c832c5b074d07765"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/summarize-run.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "2d7335273e200af5c18fb0061086b92923de5f03",
+      "size": 3734,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2d7335273e200af5c18fb0061086b92923de5f03"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/sync-ancestor-branches.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "8d4fd665586286269590551dd3e12881bea90d4b",
+      "size": 208644,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/8d4fd665586286269590551dd3e12881bea90d4b"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/update-atomaton.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "d2ba1a3e819b393d194b3a200c62796d17d4da8d",
+      "size": 249972,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d2ba1a3e819b393d194b3a200c62796d17d4da8d"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/validate-deliverable.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "836bd810611146ff49f987c4d096ded7c0aec7c8",
+      "size": 187990,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/836bd810611146ff49f987c4d096ded7c0aec7c8"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/validate-pull-request.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c008c222976fc52cc37d30e3d54400225f724c3e",
+      "size": 214723,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c008c222976fc52cc37d30e3d54400225f724c3e"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/verify-followed-definitions.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "2f388d530c959cfee57ad5870a23a4c78fd23436",
+      "size": 5873,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2f388d530c959cfee57ad5870a23a4c78fd23436"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/verify-update-overwrite.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "602175179b5b4f14174ed336f3e60ba38f2dbcd0",
+      "size": 25107,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/602175179b5b4f14174ed336f3e60ba38f2dbcd0"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/wait-for-required-check.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "06852337f58c16f7430700e0d8de413c5b8d8feb",
+      "size": 9442,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/06852337f58c16f7430700e0d8de413c5b8d8feb"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/wake-held-children.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "35968a7d8c9c10c155d342c03c4e818fe2a99690",
+      "size": 168806,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/35968a7d8c9c10c155d342c03c4e818fe2a99690"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/warn-runs-on.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "5aca45aaf9008cd7b2d6ac04ea1bed938c38f2f3",
+      "size": 16240,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/5aca45aaf9008cd7b2d6ac04ea1bed938c38f2f3"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/watch-for-stop.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "f1f54d707032f1a264d99fdb0399546c95282c62",
+      "size": 20519,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f1f54d707032f1a264d99fdb0399546c95282c62"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/write-credentials-file.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c9191b94f5bc7123643ba970c0cba3eb5ed529c7",
+      "size": 4655,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c9191b94f5bc7123643ba970c0cba3eb5ed529c7"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/write-issue-tree-dashboard.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "019431248296c1cbfe0305b86ac9bf32a7d7fa28",
+      "size": 97538,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/019431248296c1cbfe0305b86ac9bf32a7d7fa28"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/write-metrics-report.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "69dbd7466bbbe0ad2eaa88aa7da7bd344e9080eb",
+      "size": 57285,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/69dbd7466bbbe0ad2eaa88aa7da7bd344e9080eb"
+    },
+    {
+      "path": ".github/atomaton-runtime/scripts/write-tools-file.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "db4a11689169f5a8615b6ecbbcfdec31ef73777b",
+      "size": 18694,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/db4a11689169f5a8615b6ecbbcfdec31ef73777b"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d928a5a56a5a2868cbce390aa71b381ac0604315",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/d928a5a56a5a2868cbce390aa71b381ac0604315"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/hooks",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "952a18ba6d655a49bac779ebe90ca804ee3154b1",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/952a18ba6d655a49bac779ebe90ca804ee3154b1"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/hooks/archive-before-compaction.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "3a54d866c09e20d9bfe8c259454713c06791f156",
+      "size": 6957,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3a54d866c09e20d9bfe8c259454713c06791f156"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/hooks/delegate-shell-guard.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "b1ecca77ebb54336d4feace9447454499187d52f",
+      "size": 15627,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b1ecca77ebb54336d4feace9447454499187d52f"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/hooks/files-guard.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "ef073995df7018c1c958da83ec75ab2e03577e85",
+      "size": 2306,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ef073995df7018c1c958da83ec75ab2e03577e85"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/hooks/note-file-opened.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "586e4febf42b3dbe07ea66bf0ef40b2b9e6aa1b6",
+      "size": 947,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/586e4febf42b3dbe07ea66bf0ef40b2b9e6aa1b6"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/hooks/shell-guard.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c912b94862049f100f3d7decf401d64873f2ab24",
+      "size": 15583,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c912b94862049f100f3d7decf401d64873f2ab24"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/hooks/workspace-guard.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "dde5d67aa913af60f0a65cfcdd6b7ae49fc662e1",
+      "size": 4003,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/dde5d67aa913af60f0a65cfcdd6b7ae49fc662e1"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d34d4333a789bf91605fb7415e1d637163575e35",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/d34d4333a789bf91605fb7415e1d637163575e35"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/atomaton.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "10ec9d978290d452f06db0810654a5e827cfb1dd",
+      "size": 820646,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/10ec9d978290d452f06db0810654a5e827cfb1dd"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/attachments.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "950af067a1e94020ca972e381edae6d9e86aff1e",
+      "size": 675206,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/950af067a1e94020ca972e381edae6d9e86aff1e"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/delegate.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "c8c83c2c5fd552524407b6d4f2463296c91b893b",
+      "size": 635687,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c8c83c2c5fd552524407b6d4f2463296c91b893b"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/files.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "4e823a8b2e07f0d6e81523d64557cd0817456016",
+      "size": 628662,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/4e823a8b2e07f0d6e81523d64557cd0817456016"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/github-public.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "0f2d9eceb3ff79e17ea6449d83901f05be6dfad8",
+      "size": 637737,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0f2d9eceb3ff79e17ea6449d83901f05be6dfad8"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/github.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "61f033a880a8278aba6dcf8c6d71506bc699f570",
+      "size": 991243,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/61f033a880a8278aba6dcf8c6d71506bc699f570"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/search.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "6bd1de025097deeeb026468631ded60ead82b39a",
+      "size": 689162,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/6bd1de025097deeeb026468631ded60ead82b39a"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/shell.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "888ba9fb64795ede487b03fe2abceac152127400",
+      "size": 613033,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/888ba9fb64795ede487b03fe2abceac152127400"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/mcp/web.ts",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "1db4370c71dd05f45bc6df31c31f9fac6ca1cc8e",
+      "size": 616333,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/1db4370c71dd05f45bc6df31c31f9fac6ca1cc8e"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/packages.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "869fbe53ab96f5f5f1b677ba74d2381d9a478e46",
+      "size": 109,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/869fbe53ab96f5f5f1b677ba74d2381d9a478e46"
+    },
+    {
+      "path": ".github/atomaton-runtime/tools/run_as_untrusted.sh",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fac9ef24f95486514b19e4ae95d1f31597995e58",
+      "size": 4041,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/fac9ef24f95486514b19e4ae95d1f31597995e58"
+    },
+    {
+      "path": ".github/atomaton",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "7d17fe44288f2b1998de8b7e20fccca6db631564",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/7d17fe44288f2b1998de8b7e20fccca6db631564"
+    },
+    {
+      "path": ".github/atomaton/README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e5e84a609076915cde0f68e130c2cfca64f68042",
+      "size": 18710,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e5e84a609076915cde0f68e130c2cfca64f68042"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "57b429f94ce58dc01ac1c033c08ab9e88b7fbf2e",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/57b429f94ce58dc01ac1c033c08ab9e88b7fbf2e"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions/antigravity-engineer.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8823a37b85e9481b096bce00f54cbd855304abe3",
+      "size": 10699,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/8823a37b85e9481b096bce00f54cbd855304abe3"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions/antigravity-reviewer.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "621de3a9e409431c0b03568619895af800a5dce8",
+      "size": 11545,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/621de3a9e409431c0b03568619895af800a5dce8"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions/architect.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6b12669c1a25b74c4d481e9e6dd721811354e4bc",
+      "size": 7327,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/6b12669c1a25b74c4d481e9e6dd721811354e4bc"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions/atomaton.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e892dc3a5a1942d16b9dad680f78c46ff078fe9d",
+      "size": 17124,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e892dc3a5a1942d16b9dad680f78c46ff078fe9d"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions/auditor.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4280770ba4e671b2ce2deb2e5e21b8a3fc199c52",
+      "size": 6191,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/4280770ba4e671b2ce2deb2e5e21b8a3fc199c52"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions/designer.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8ab4c7024800c8bded78d6e11a407735d75f2085",
+      "size": 8231,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/8ab4c7024800c8bded78d6e11a407735d75f2085"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions/engineer.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "13abb99144b22bf2fbe927ad71beb1b867a5b0a3",
+      "size": 11760,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/13abb99144b22bf2fbe927ad71beb1b867a5b0a3"
+    },
+    {
+      "path": ".github/atomaton/agent-definitions/reviewer.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b85861ce8480cf8f79067b6520663e8fef045b6a",
+      "size": 13940,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b85861ce8480cf8f79067b6520663e8fef045b6a"
+    },
+    {
+      "path": ".github/atomaton/config.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ef894c302302fb2a7586ea4df0cd0dd83d10e7e8",
+      "size": 14570,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ef894c302302fb2a7586ea4df0cd0dd83d10e7e8"
+    },
+    {
+      "path": ".github/atomaton/delegates",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "ac5f3acab9dfe8cdbd3afb0a915a7382d62cc3ff",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/ac5f3acab9dfe8cdbd3afb0a915a7382d62cc3ff"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "7f0eb9292742bb263e4bddc5c936d70f443d53e7",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/7f0eb9292742bb263e4bddc5c936d70f443d53e7"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate/agent.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "296e8c05eadb59ca85b6334c3172fe40627de0a4",
+      "size": 3629,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/296e8c05eadb59ca85b6334c3172fe40627de0a4"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate/tools.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ad297341f8e420862555584fe89b06e8570795a6",
+      "size": 3522,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ad297341f8e420862555584fe89b06e8570795a6"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_large",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "5d160f317ed584e2f273f1a25396e83a2ce5ea9c",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/5d160f317ed584e2f273f1a25396e83a2ce5ea9c"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_large/agent.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c6c4ab91ced3912b5d1f0dc48e0989cf299414ce",
+      "size": 3158,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c6c4ab91ced3912b5d1f0dc48e0989cf299414ce"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_large/tools.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ad297341f8e420862555584fe89b06e8570795a6",
+      "size": 3522,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ad297341f8e420862555584fe89b06e8570795a6"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_readonly",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "ab6495b546ed3b6a563550c3d94e42a54d8bb7bd",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/ab6495b546ed3b6a563550c3d94e42a54d8bb7bd"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_readonly/agent.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "adbaed4c70885ba45b74954613b2496c67346035",
+      "size": 3596,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/adbaed4c70885ba45b74954613b2496c67346035"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_readonly/tools.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ca917bb56454e21cde6165afddfd9add9d92c401",
+      "size": 1512,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ca917bb56454e21cde6165afddfd9add9d92c401"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_readonly_large",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "fdeb73b2c7fb1f840fc446d48baf0a109a0921e3",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/fdeb73b2c7fb1f840fc446d48baf0a109a0921e3"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_readonly_large/agent.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bebd69621ae02179cfdc28d1eb9320db249ec9fc",
+      "size": 2770,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/bebd69621ae02179cfdc28d1eb9320db249ec9fc"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegate_readonly_large/tools.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ca917bb56454e21cde6165afddfd9add9d92c401",
+      "size": 1512,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ca917bb56454e21cde6165afddfd9add9d92c401"
+    },
+    {
+      "path": ".github/atomaton/delegates/delegates.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "55c914b13763bb45bff44c3de0f04c821c0ae911",
+      "size": 1787,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/55c914b13763bb45bff44c3de0f04c821c0ae911"
+    },
+    {
+      "path": ".github/atomaton/models.yaml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "58cf03d770390fab26f1c686132ba8ef6639ba84",
+      "size": 3384,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/58cf03d770390fab26f1c686132ba8ef6639ba84"
+    },
+    {
+      "path": ".github/atomaton/prompt-template.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "db74af4bb7e24ba98938fbfb807d94029d58a330",
+      "size": 30697,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/db74af4bb7e24ba98938fbfb807d94029d58a330"
+    },
+    {
+      "path": ".github/atomaton/rulesets",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "5250664d00e7f2831e4febd70308d00508bdd8ef",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/5250664d00e7f2831e4febd70308d00508bdd8ef"
+    },
+    {
+      "path": ".github/atomaton/rulesets/main.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e587b9e9583d280a0ddebfceddc374b915c03dc4",
+      "size": 836,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e587b9e9583d280a0ddebfceddc374b915c03dc4"
+    },
+    {
+      "path": ".github/atomaton/scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "f603f988bec828d089e3a63f21f69c75314611d7",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/f603f988bec828d089e3a63f21f69c75314611d7"
+    },
+    {
+      "path": ".github/atomaton/scripts/release.sh",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "e6c32ef552c773fec5bd7840da889f3a464b6a41",
+      "size": 5932,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e6c32ef552c773fec5bd7840da889f3a464b6a41"
+    },
+    {
+      "path": ".github/atomaton/skills",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e58762ec1bcb22c08b31635a55c9898a2922c9e1",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/e58762ec1bcb22c08b31635a55c9898a2922c9e1"
+    },
+    {
+      "path": ".github/atomaton/skills/delivery",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "234614a29150c8081c7fb35317233ef13fc1f24d",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/234614a29150c8081c7fb35317233ef13fc1f24d"
+    },
+    {
+      "path": ".github/atomaton/skills/delivery/pipeline-setup",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "4130e5d53fc0d2a2e1a523e74492e97c5587524d",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/4130e5d53fc0d2a2e1a523e74492e97c5587524d"
+    },
+    {
+      "path": ".github/atomaton/skills/delivery/pipeline-setup/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "edb9cffc3ffb60c10056c2585fc11d8e43a74b7b",
+      "size": 13687,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/edb9cffc3ffb60c10056c2585fc11d8e43a74b7b"
+    },
+    {
+      "path": ".github/atomaton/skills/design",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "89eac60f7dcee4934c9277865730794cc9a9b216",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/89eac60f7dcee4934c9277865730794cc9a9b216"
+    },
+    {
+      "path": ".github/atomaton/skills/design/diagram",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "4109aebc69b9d3682fe09fb344ca2a93fc0ef16d",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/4109aebc69b9d3682fe09fb344ca2a93fc0ef16d"
+    },
+    {
+      "path": ".github/atomaton/skills/design/diagram/LICENSE.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "278a025954e9a31a4a47c8bb006d3e067895bd45",
+      "size": 1063,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/278a025954e9a31a4a47c8bb006d3e067895bd45"
+    },
+    {
+      "path": ".github/atomaton/skills/design/diagram/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e73d51c6c1b249babef6f058dc3d3c6488f2aacf",
+      "size": 4252,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e73d51c6c1b249babef6f058dc3d3c6488f2aacf"
+    },
+    {
+      "path": ".github/atomaton/skills/design/diagram/scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "7c4598d0e38a4ce475ba56c1b2134e485b245244",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/7c4598d0e38a4ce475ba56c1b2134e485b245244"
+    },
+    {
+      "path": ".github/atomaton/skills/design/diagram/scripts/render.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d78587d176d08ea590bf419bfc6a1901091c1de4",
+      "size": 24458,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d78587d176d08ea590bf419bfc6a1901091c1de4"
+    },
+    {
+      "path": ".github/atomaton/skills/design/diagram/scripts/spec.schema.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9e2988236e569291ed74232d51c52cc72ff0ff95",
+      "size": 4500,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/9e2988236e569291ed74232d51c52cc72ff0ff95"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "97fe828e8cd30c6eae9b0a4249374fc3320a3eb3",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/97fe828e8cd30c6eae9b0a4249374fc3320a3eb3"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/LICENSE.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "413f9f6d7af3096206e95d46059ec2f46d5113bf",
+      "size": 3109,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/413f9f6d7af3096206e95d46059ec2f46d5113bf"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/NOTICE.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "25c720d01f19d9bbac609b23ba9e6dda98e7c4e2",
+      "size": 2634,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/25c720d01f19d9bbac609b23ba9e6dda98e7c4e2"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d716ded3cf1c1f3ad76465d05bd0535612392c62",
+      "size": 8420,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d716ded3cf1c1f3ad76465d05bd0535612392c62"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "6247aafce6058ffe5f5c0336c21ec4076a2961d9",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/6247aafce6058ffe5f5c0336c21ec4076a2961d9"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/scripts/check.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a6dd84ad8975250b21daca5749da2beb71eb0e5d",
+      "size": 12745,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/a6dd84ad8975250b21daca5749da2beb71eb0e5d"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/scripts/deps.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e21cd628ee7e58c718b0743f92fcd4d0f647f691",
+      "size": 8268,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e21cd628ee7e58c718b0743f92fcd4d0f647f691"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/scripts/doctor.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ddadfab86961a691802f14e8ef4f99b602a1f3b1",
+      "size": 6619,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ddadfab86961a691802f14e8ef4f99b602a1f3b1"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/scripts/make-video.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bff0af0dbb0b8a17d707d0f56e31ff45ba4501b2",
+      "size": 11592,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/bff0af0dbb0b8a17d707d0f56e31ff45ba4501b2"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/scripts/preview-plan.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b840c74e1ddd1d10613a9fd103b444a594587091",
+      "size": 951,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b840c74e1ddd1d10613a9fd103b444a594587091"
+    },
+    {
+      "path": ".github/atomaton/skills/design/explainer-video/template.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d5efff08626abcf94a240f8b30b2e5937baa89b1",
+      "size": 16267,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d5efff08626abcf94a240f8b30b2e5937baa89b1"
+    },
+    {
+      "path": ".github/atomaton/skills/design/screenshot",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "15d9d36036eac078ab56d58c976e3b1fb7446fb8",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/15d9d36036eac078ab56d58c976e3b1fb7446fb8"
+    },
+    {
+      "path": ".github/atomaton/skills/design/screenshot/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c7d679e77cafd1be5b778b6522bb99c067e6bdfb",
+      "size": 5098,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c7d679e77cafd1be5b778b6522bb99c067e6bdfb"
+    },
+    {
+      "path": ".github/atomaton/skills/design/screenshot/scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "4f2703427bc440007f91e9b6a40a32de59765498",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/4f2703427bc440007f91e9b6a40a32de59765498"
+    },
+    {
+      "path": ".github/atomaton/skills/design/screenshot/scripts/shot.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b29dcd40fe1112c5d0219f1ef78a1b4c8651c31e",
+      "size": 9227,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b29dcd40fe1112c5d0219f1ef78a1b4c8651c31e"
+    },
+    {
+      "path": ".github/atomaton/skills/design/screenshot/templates",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "6d9c59a9b2beab89baf2b2fa4161f9531d33f524",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/6d9c59a9b2beab89baf2b2fa4161f9531d33f524"
+    },
+    {
+      "path": ".github/atomaton/skills/design/screenshot/templates/comparison-table.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a389c31c3c6afff59b3471f03aba8b4d1680331d",
+      "size": 2305,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/a389c31c3c6afff59b3471f03aba8b4d1680331d"
+    },
+    {
+      "path": ".github/atomaton/skills/design/screenshot/templates/steps.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2e60d617b5416beff618a3aafdfa9cfb4a8bab49",
+      "size": 2354,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2e60d617b5416beff618a3aafdfa9cfb4a8bab49"
+    },
+    {
+      "path": ".github/atomaton/skills/design/screenshot/templates/summary-card.html",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a38366057c2f6c4a18f3be7ec20c7304c8499611",
+      "size": 1720,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/a38366057c2f6c4a18f3be7ec20c7304c8499611"
+    },
+    {
+      "path": ".github/atomaton/skills/design/vector-design",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "594218aa8509c71c3367e0bfe55b6bb9b01c4a3a",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/594218aa8509c71c3367e0bfe55b6bb9b01c4a3a"
+    },
+    {
+      "path": ".github/atomaton/skills/design/vector-design/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8aa1d62d721f134a424a064fe25aa96b0637fbbb",
+      "size": 9434,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/8aa1d62d721f134a424a064fe25aa96b0637fbbb"
+    },
+    {
+      "path": ".github/atomaton/skills/design/visual-design",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "cf3093b0cd977fa17c2969a64154368bcc6a7641",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/cf3093b0cd977fa17c2969a64154368bcc6a7641"
+    },
+    {
+      "path": ".github/atomaton/skills/design/visual-design/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ceda13e7324b192850b0d01bc95bbc5279a0a206",
+      "size": 4436,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ceda13e7324b192850b0d01bc95bbc5279a0a206"
+    },
+    {
+      "path": ".github/atomaton/skills/docs",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d8c2eb92e0121d35ccea310938e2080e5cb6ae91",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/d8c2eb92e0121d35ccea310938e2080e5cb6ae91"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9951a40207c89fd28403010671e315973f7bf65b",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/9951a40207c89fd28403010671e315973f7bf65b"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aac11cbd53a843e19b395d1d1df7427d71e089e0",
+      "size": 19101,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/aac11cbd53a843e19b395d1d1df7427d71e089e0"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/assets",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "beb83c30c79b96bb62465142a12e615b1a6075fe",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/beb83c30c79b96bb62465142a12e615b1a6075fe"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/assets/templates",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "a32a69b7029bfbf18953b47ef8c8ee2fa57c0309",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/a32a69b7029bfbf18953b47ef8c8ee2fa57c0309"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/assets/templates/book.fods",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8f44f3d0ccd2d946e18d307526d53970f04f6329",
+      "size": 23028,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/8f44f3d0ccd2d946e18d307526d53970f04f6329"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/assets/templates/deck.fodp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d86bacacfedd082463e0bb2438f6572a61209b3a",
+      "size": 12953,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d86bacacfedd082463e0bb2438f6572a61209b3a"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/assets/templates/report.fodt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "636c58286c7c4982302e734f6f515bb07972dbff",
+      "size": 18442,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/636c58286c7c4982302e734f6f515bb07972dbff"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9ce1e142ee5cc1a206ab1682908e3e30fbd6b7fb",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/9ce1e142ee5cc1a206ab1682908e3e30fbd6b7fb"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/scripts/customer-doc.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ef077aec301c41d04b99c9003397dc8137adef0a",
+      "size": 21999,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ef077aec301c41d04b99c9003397dc8137adef0a"
+    },
+    {
+      "path": ".github/atomaton/skills/docs/customer-doc/scripts/deps.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "101512f7de40cb4087e61cea702430ee0507f8b6",
+      "size": 14324,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/101512f7de40cb4087e61cea702430ee0507f8b6"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "1f1a855e7f401f48738b97fde7574505d53c6733",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/1f1a855e7f401f48738b97fde7574505d53c6733"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/environment",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "83a1e21c8ed44488cc1d26344ce72d2557ab7aed",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/83a1e21c8ed44488cc1d26344ce72d2557ab7aed"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/environment/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "23f4bec8301250ee8764ab2fe04ef76ba96ebd8b",
+      "size": 4815,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/23f4bec8301250ee8764ab2fe04ef76ba96ebd8b"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/invariant-shape",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "463c0eb6633848d0c9c69ef6d76df0e69cd1ddf7",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/463c0eb6633848d0c9c69ef6d76df0e69cd1ddf7"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/invariant-shape/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "18d0bb9d3dc18ccc044d4f264447a5d29d2d5030",
+      "size": 4679,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/18d0bb9d3dc18ccc044d4f264447a5d29d2d5030"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/object-design",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "1b7635c8d9e2ca6172c869177c6b36720e9a21c0",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/1b7635c8d9e2ca6172c869177c6b36720e9a21c0"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/object-design/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4bc3093c24b69cf1153ff2cd6abfa192a28262c3",
+      "size": 1248,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/4bc3093c24b69cf1153ff2cd6abfa192a28262c3"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/project-bootstrap",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "fdf3a998848406d4f1f3fa52f5fe982228f4066a",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/fdf3a998848406d4f1f3fa52f5fe982228f4066a"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/project-bootstrap/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3e169204c1cfd24eadeb44ae5082da67d82fbc8a",
+      "size": 2183,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3e169204c1cfd24eadeb44ae5082da67d82fbc8a"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/secrets-in-a-check",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d09092e5f54cbdfae2d7e9067f741c6153363039",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/d09092e5f54cbdfae2d7e9067f741c6153363039"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/secrets-in-a-check/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2000c82808ea15325e85f8a88c499a023d2aba2a",
+      "size": 4780,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2000c82808ea15325e85f8a88c499a023d2aba2a"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/testing",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "ce48d566a8f55951901d3f7f2120c676e2839960",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/ce48d566a8f55951901d3f7f2120c676e2839960"
+    },
+    {
+      "path": ".github/atomaton/skills/engineering/testing/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "77ca6782f17826e039df585a57fca80e54781cb7",
+      "size": 2542,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/77ca6782f17826e039df585a57fca80e54781cb7"
+    },
+    {
+      "path": ".github/atomaton/skills/research",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9db8ab85d75a3ee74f82d64dfa82161378195cb6",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/9db8ab85d75a3ee74f82d64dfa82161378195cb6"
+    },
+    {
+      "path": ".github/atomaton/skills/research/reference-repos",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "623c37ddbe3118bc396efd2aa3773aa740cbe22a",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/623c37ddbe3118bc396efd2aa3773aa740cbe22a"
+    },
+    {
+      "path": ".github/atomaton/skills/research/reference-repos/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5b8402b4175558fa897b32a79c44025adb39443d",
+      "size": 7253,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/5b8402b4175558fa897b32a79c44025adb39443d"
+    },
+    {
+      "path": ".github/atomaton/skills/research/web-search",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "66c681b6e7a76d50cd4a50438a059793dce97406",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/66c681b6e7a76d50cd4a50438a059793dce97406"
+    },
+    {
+      "path": ".github/atomaton/skills/research/web-search/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7b73115e4c04cb3f5f7b7b4730f8868eedc9a572",
+      "size": 4899,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/7b73115e4c04cb3f5f7b7b4730f8868eedc9a572"
+    },
+    {
+      "path": ".github/atomaton/skills/security",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "1131d757f2555939af314722029369573991a037",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/1131d757f2555939af314722029369573991a037"
+    },
+    {
+      "path": ".github/atomaton/skills/security/agent-prompt-surface",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "fecca50bcd7f3024d22d4b1c1f26c7cac371b1a3",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/fecca50bcd7f3024d22d4b1c1f26c7cac371b1a3"
+    },
+    {
+      "path": ".github/atomaton/skills/security/agent-prompt-surface/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "990b45bd908625de7eebb70ca81f5c010fcd6031",
+      "size": 6137,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/990b45bd908625de7eebb70ca81f5c010fcd6031"
+    },
+    {
+      "path": ".github/atomaton/skills/security/gh-actions-surface",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9c41b59ad1bfa9b80f4d68a0e23777ab22a70c1d",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/9c41b59ad1bfa9b80f4d68a0e23777ab22a70c1d"
+    },
+    {
+      "path": ".github/atomaton/skills/security/gh-actions-surface/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2aadfa46a79dbd4280d4806ca212c682a4597d2b",
+      "size": 5147,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2aadfa46a79dbd4280d4806ca212c682a4597d2b"
+    },
+    {
+      "path": ".github/atomaton/skills/security/on-demand-audit",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "23cad80ca2af0ef868a633b5d6ec7dd3aa7cfc17",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/23cad80ca2af0ef868a633b5d6ec7dd3aa7cfc17"
+    },
+    {
+      "path": ".github/atomaton/skills/security/on-demand-audit/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0f807c1d5cf603bb12db65d964d4aaed7c9ac102",
+      "size": 18698,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0f807c1d5cf603bb12db65d964d4aaed7c9ac102"
+    },
+    {
+      "path": ".github/atomaton/skills/writing",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "85f22c1cd44f9c83c2cd8b0bb1bf87aa2bbbfd08",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/85f22c1cd44f9c83c2cd8b0bb1bf87aa2bbbfd08"
+    },
+    {
+      "path": ".github/atomaton/skills/writing/japanese",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e35953cc088b87e2fa7ff00172e81d8bcc5834b9",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/e35953cc088b87e2fa7ff00172e81d8bcc5834b9"
+    },
+    {
+      "path": ".github/atomaton/skills/writing/japanese/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e8acbc9cb046d0f55ac02a92f4c652d3b99d3dbe",
+      "size": 7607,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e8acbc9cb046d0f55ac02a92f4c652d3b99d3dbe"
+    },
+    {
+      "path": ".github/rulesets",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "5250664d00e7f2831e4febd70308d00508bdd8ef",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/5250664d00e7f2831e4febd70308d00508bdd8ef"
+    },
+    {
+      "path": ".github/rulesets/main.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e587b9e9583d280a0ddebfceddc374b915c03dc4",
+      "size": 836,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e587b9e9583d280a0ddebfceddc374b915c03dc4"
+    },
+    {
+      "path": ".github/workflows",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "c330186fb83184ae5d43dd6bed7772d33a08cad1",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/c330186fb83184ae5d43dd6bed7772d33a08cad1"
+    },
+    {
+      "path": ".github/workflows/atomaton-check.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4599629f48fc6f596dd47369ebfcb9c99ab6c924",
+      "size": 79161,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/4599629f48fc6f596dd47369ebfcb9c99ab6c924"
+    },
+    {
+      "path": ".github/workflows/atomaton-deploy-entry.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8e79e70fe1a65da3986e40f5bff4ca12ffe33123",
+      "size": 3788,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/8e79e70fe1a65da3986e40f5bff4ca12ffe33123"
+    },
+    {
+      "path": ".github/workflows/atomaton-deploy.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "937f02eaa64a11005679ee48ae4077f8781488c3",
+      "size": 39004,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/937f02eaa64a11005679ee48ae4077f8781488c3"
+    },
+    {
+      "path": ".github/workflows/atomaton-entry.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "47d80334be842b6324bb676250281a1c2a4a37fc",
+      "size": 3826,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/47d80334be842b6324bb676250281a1c2a4a37fc"
+    },
+    {
+      "path": ".github/workflows/atomaton-manual-comment.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d84695b8e4147fc081bfd9e99f7cd6936bee1acc",
+      "size": 10884,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d84695b8e4147fc081bfd9e99f7cd6936bee1acc"
+    },
+    {
+      "path": ".github/workflows/atomaton-new-release.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c7e7c5dc83f19a216ebf8550354906e5253807cf",
+      "size": 3194,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c7e7c5dc83f19a216ebf8550354906e5253807cf"
+    },
+    {
+      "path": ".github/workflows/atomaton-patrol.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "628336f789dece02e469535b6a83d4eada9c4887",
+      "size": 10144,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/628336f789dece02e469535b6a83d4eada9c4887"
+    },
+    {
+      "path": ".github/workflows/atomaton-pr-closed.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "01c47972f6ccf617748a83b5a9531627a21b169b",
+      "size": 22682,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/01c47972f6ccf617748a83b5a9531627a21b169b"
+    },
+    {
+      "path": ".github/workflows/atomaton-pr-entry.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "26a64aa124df9ab0348dd9970d8ae0e4fb946a16",
+      "size": 3487,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/26a64aa124df9ab0348dd9970d8ae0e4fb946a16"
+    },
+    {
+      "path": ".github/workflows/atomaton-release.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6377d6ba76ef5c33958352dd8dc8fb6662622e48",
+      "size": 6760,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/6377d6ba76ef5c33958352dd8dc8fb6662622e48"
+    },
+    {
+      "path": ".github/workflows/atomaton-run-watch.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "45ff84edfbd67112a14365f007e33d56087e0f09",
+      "size": 4251,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/45ff84edfbd67112a14365f007e33d56087e0f09"
+    },
+    {
+      "path": ".github/workflows/atomaton-runner.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "01a60c3fb4839b5bfd3c37b7812749557722315d",
+      "size": 91765,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/01a60c3fb4839b5bfd3c37b7812749557722315d"
+    },
+    {
+      "path": ".github/workflows/atomaton-sub-issue-closed.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "63b51a118d8fbe9eb4578233af990eb4801e320e",
+      "size": 22628,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/63b51a118d8fbe9eb4578233af990eb4801e320e"
+    },
+    {
+      "path": ".github/workflows/atomaton-update.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0fe6da6e4947c90776a05850d2aa607b861380a2",
+      "size": 3491,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0fe6da6e4947c90776a05850d2aa607b861380a2"
+    },
+    {
+      "path": ".github/workflows/atomaton-validate-pr.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "06a0fd2b0d9194d685c229a9f87423eff85b933e",
+      "size": 26486,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/06a0fd2b0d9194d685c229a9f87423eff85b933e"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "23dcc2ab019d90165396cf20bf4d3f3c4aeaab54",
+      "size": 24484,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/23dcc2ab019d90165396cf20bf4d3f3c4aeaab54"
+    },
+    {
+      "path": ".gitignore",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "db5c6e7ba0d62d30419b0fb5fdeeb2dd32d28404",
+      "size": 609,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/db5c6e7ba0d62d30419b0fb5fdeeb2dd32d28404"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b3bd67bfee5ba5845f23ea29f775ab30cc99dc9f",
+      "size": 3827,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b3bd67bfee5ba5845f23ea29f775ab30cc99dc9f"
+    },
+    {
+      "path": "Cargo.lock",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7058826aab6a036decc0e531014055d254f81a5b",
+      "size": 69257,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/7058826aab6a036decc0e531014055d254f81a5b"
+    },
+    {
+      "path": "Cargo.toml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "28de995c0845fcef656b061c18ad7620c86ecbbc",
+      "size": 1999,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/28de995c0845fcef656b061c18ad7620c86ecbbc"
+    },
+    {
+      "path": "Dockerfile",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3de8f761872ffb4097becbbe80a0bf3cccb6f2a9",
+      "size": 1116,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3de8f761872ffb4097becbbe80a0bf3cccb6f2a9"
+    },
+    {
+      "path": "Dockerfile.dev",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "13eb746864d866adc0a909c110076b69e0357d34",
+      "size": 1400,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/13eb746864d866adc0a909c110076b69e0357d34"
+    },
+    {
+      "path": "LICENSE",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4afd674becfc3b35fbe39489a10345232ef38a60",
+      "size": 1066,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/4afd674becfc3b35fbe39489a10345232ef38a60"
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "14d4307fbd5f8e5e8f4478b36657abdfeab44e6e",
+      "size": 4206,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/14d4307fbd5f8e5e8f4478b36657abdfeab44e6e"
+    },
+    {
+      "path": "docs",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e2a89b6ea386e702b178a58cc068c408cb383aae",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/e2a89b6ea386e702b178a58cc068c408cb383aae"
+    },
+    {
+      "path": "docs/agents.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f02003bbf8105069d266fb37bc542a46d79d4222",
+      "size": 9152,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f02003bbf8105069d266fb37bc542a46d79d4222"
+    },
+    {
+      "path": "docs/assets",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "689312f2239621e9256616277055b2edff8724c2",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/689312f2239621e9256616277055b2edff8724c2"
+    },
+    {
+      "path": "docs/assets/hero.svg",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5180e1ef7271bc69b71576de5a2833fc29a6b16a",
+      "size": 1830,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/5180e1ef7271bc69b71576de5a2833fc29a6b16a"
+    },
+    {
+      "path": "docs/assets/terminal-run.svg",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3e402c7f955d86efb11026e50d5f7106c230c462",
+      "size": 1501,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3e402c7f955d86efb11026e50d5f7106c230c462"
+    },
+    {
+      "path": "docs/assets/terminal-validate.svg",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "829d1cc3a9de464d04a9cfbef116950accaf31d5",
+      "size": 1140,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/829d1cc3a9de464d04a9cfbef116950accaf31d5"
+    },
+    {
+      "path": "docs/configuration.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7949ceb9a8cf2de4cf1f8a4067c96d1de9992fb4",
+      "size": 7788,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/7949ceb9a8cf2de4cf1f8a4067c96d1de9992fb4"
+    },
+    {
+      "path": "docs/getting-started.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bbdc18f1fb9d1031759d8f93a015a7717e71cb1e",
+      "size": 5010,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/bbdc18f1fb9d1031759d8f93a015a7717e71cb1e"
+    },
+    {
+      "path": "docs/providers.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "081464990ce05262a0c32e499b40fa3034792afb",
+      "size": 11991,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/081464990ce05262a0c32e499b40fa3034792afb"
+    },
+    {
+      "path": "docs/runtime.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "26baa354e22f0f8d12000d4140ca54e47047c1e0",
+      "size": 22421,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/26baa354e22f0f8d12000d4140ca54e47047c1e0"
+    },
+    {
+      "path": "docs/skills.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f28a85c411b14721ec72c43b9a711e3e3ef41079",
+      "size": 2754,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f28a85c411b14721ec72c43b9a711e3e3ef41079"
+    },
+    {
+      "path": "docs/tools.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "64ed28be863b11dafd9e401d3c1e08380a47f0f7",
+      "size": 12358,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/64ed28be863b11dafd9e401d3c1e08380a47f0f7"
+    },
+    {
+      "path": "docs/troubleshooting.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c7f9f80491778feb1c8f4dcfe018de29ef01c279",
+      "size": 13158,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c7f9f80491778feb1c8f4dcfe018de29ef01c279"
+    },
+    {
+      "path": "rust-toolchain.toml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6360c1888da69d2599c73ae7732b64a5b863d011",
+      "size": 66,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/6360c1888da69d2599c73ae7732b64a5b863d011"
+    },
+    {
+      "path": "scripts",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "56b8b717bcfa861d181522543b016eaa3a533c05",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/56b8b717bcfa861d181522543b016eaa3a533c05"
+    },
+    {
+      "path": "scripts/antigravity-hook-meta-probe.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ffad6ca6b6dcc92ec80665e6cfbaccad11623a03",
+      "size": 25647,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ffad6ca6b6dcc92ec80665e6cfbaccad11623a03"
+    },
+    {
+      "path": "scripts/e2e",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "eccdecb1f1d98856f9991fd7fc67f415c040b4fd",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/eccdecb1f1d98856f9991fd7fc67f415c040b4fd"
+    },
+    {
+      "path": "scripts/e2e/README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "12b4a5c79f083773c5a5af4fd6c1f2c0605a2704",
+      "size": 1916,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/12b4a5c79f083773c5a5af4fd6c1f2c0605a2704"
+    },
+    {
+      "path": "scripts/e2e/hook.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b264cc1807bae17ce6bc367d59dcc70f6a8ed23d",
+      "size": 2516,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b264cc1807bae17ce6bc367d59dcc70f6a8ed23d"
+    },
+    {
+      "path": "scripts/e2e/mcp-server.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d2f9247e4e258d83adfa3ae299270d956beb7ed2",
+      "size": 7246,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d2f9247e4e258d83adfa3ae299270d956beb7ed2"
+    },
+    {
+      "path": "scripts/e2e/run.mjs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d3d73494bfeb9144e0aa6733844e17990b96f341",
+      "size": 22358,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/d3d73494bfeb9144e0aa6733844e17990b96f341"
+    },
+    {
+      "path": "src",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "f1564996a0f4a31c6e8aa8489759ec14928a6a65",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/f1564996a0f4a31c6e8aa8489759ec14928a6a65"
+    },
+    {
+      "path": "src/application",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "31b4d0c0c52b597d0b540672576155bfad47c763",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/31b4d0c0c52b597d0b540672576155bfad47c763"
+    },
+    {
+      "path": "src/application/mod.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "10320351dc5ea9a5e4af4745adfb6e2651dcb65c",
+      "size": 50,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/10320351dc5ea9a5e4af4745adfb6e2651dcb65c"
+    },
+    {
+      "path": "src/application/runner",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "325fc66649023e4a5bc49b3508acbaf6e345777e",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/325fc66649023e4a5bc49b3508acbaf6e345777e"
+    },
+    {
+      "path": "src/application/runner/acp.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "14ba85cd5407a7bc5026761e9ef73d1565ae22a3",
+      "size": 44527,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/14ba85cd5407a7bc5026761e9ef73d1565ae22a3"
+    },
+    {
+      "path": "src/application/runner/execution.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "56e01a176f6f29335e21900d6f62bdeb5f7b7ebd",
+      "size": 74897,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/56e01a176f6f29335e21900d6f62bdeb5f7b7ebd"
+    },
+    {
+      "path": "src/application/runner/mod.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b236f43bc6e338c840cb6254b317de1d478f6610",
+      "size": 41428,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b236f43bc6e338c840cb6254b317de1d478f6610"
+    },
+    {
+      "path": "src/application/runner/report.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f151800dcbe6a9f61496d1549acdd954f835aa56",
+      "size": 23187,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f151800dcbe6a9f61496d1549acdd954f835aa56"
+    },
+    {
+      "path": "src/application/tools.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "580e34c69e14df1fb47c0c75125629307e864afb",
+      "size": 21700,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/580e34c69e14df1fb47c0c75125629307e864afb"
+    },
+    {
+      "path": "src/application/validator.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "627d902d3db0ac65f258044424a2b4b851a623df",
+      "size": 39253,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/627d902d3db0ac65f258044424a2b4b851a623df"
+    },
+    {
+      "path": "src/cli.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0ce16a568d9aa3fb689f84ad8cd22cb832d0235e",
+      "size": 14027,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0ce16a568d9aa3fb689f84ad8cd22cb832d0235e"
+    },
+    {
+      "path": "src/domain",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "abc1e3e1f88a93a30e3509395897be667aeb167c",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/abc1e3e1f88a93a30e3509395897be667aeb167c"
+    },
+    {
+      "path": "src/domain/agent.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "384d5a3e5855dfac602cae80590d62983993ade0",
+      "size": 4546,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/384d5a3e5855dfac602cae80590d62983993ade0"
+    },
+    {
+      "path": "src/domain/context_budget.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "41c3b8f04dab2e389b7b91f7ab482507b956f606",
+      "size": 37068,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/41c3b8f04dab2e389b7b91f7ab482507b956f606"
+    },
+    {
+      "path": "src/domain/mod.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "01b105eb5a73949efb16a8a8cdaee20f36322058",
+      "size": 181,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/01b105eb5a73949efb16a8a8cdaee20f36322058"
+    },
+    {
+      "path": "src/domain/ports.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4237c368bede832029baf1a8486bd7d41802f9e9",
+      "size": 25179,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/4237c368bede832029baf1a8486bd7d41802f9e9"
+    },
+    {
+      "path": "src/domain/repetition.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "32ffa393ca41a29f8fdbd6fe5a5ad519e32ea512",
+      "size": 22802,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/32ffa393ca41a29f8fdbd6fe5a5ad519e32ea512"
+    },
+    {
+      "path": "src/domain/session.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f713b3f95975e45de7b63d60b8d7be8b06fc4a0a",
+      "size": 26986,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f713b3f95975e45de7b63d60b8d7be8b06fc4a0a"
+    },
+    {
+      "path": "src/domain/skill.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0f6cb307336243caf463a111d017bc99f48cc3bc",
+      "size": 6064,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0f6cb307336243caf463a111d017bc99f48cc3bc"
+    },
+    {
+      "path": "src/domain/tool.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0c2d6cae7b2170f71893faf8ffd33401aac29f1c",
+      "size": 11900,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0c2d6cae7b2170f71893faf8ffd33401aac29f1c"
+    },
+    {
+      "path": "src/domain/tool_health.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0bb9a06a775603549f9aa81ef0ac23f4542abdef",
+      "size": 19738,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0bb9a06a775603549f9aa81ef0ac23f4542abdef"
+    },
+    {
+      "path": "src/domain/tool_loop.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "40273b9ccd418366720e22ca0a314bfe0efca3e1",
+      "size": 42200,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/40273b9ccd418366720e22ca0a314bfe0efca3e1"
+    },
+    {
+      "path": "src/domain/tool_output.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1f46cfbf437654f7a5096558b15101fe668e3de1",
+      "size": 8303,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/1f46cfbf437654f7a5096558b15101fe668e3de1"
+    },
+    {
+      "path": "src/infra",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "bdd1a985ff8d47b8329d9d0daa23d69ca9e92743",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/bdd1a985ff8d47b8329d9d0daa23d69ca9e92743"
+    },
+    {
+      "path": "src/infra/acp.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "daaf907e2bb1744c1948e0cf0bbd3ecc7aced7e3",
+      "size": 74287,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/daaf907e2bb1744c1948e0cf0bbd3ecc7aced7e3"
+    },
+    {
+      "path": "src/infra/cli_env.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "17b1a7c595155434462816c3a85c7daa1963cf61",
+      "size": 12211,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/17b1a7c595155434462816c3a85c7daa1963cf61"
+    },
+    {
+      "path": "src/infra/config.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7be5c97deb1a4f861a423f90ce7cb21d42a8ae82",
+      "size": 17045,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/7be5c97deb1a4f861a423f90ce7cb21d42a8ae82"
+    },
+    {
+      "path": "src/infra/credentials.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b4f6452e2f13aa9b5949f2d853a965b7f1233faf",
+      "size": 22923,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b4f6452e2f13aa9b5949f2d853a965b7f1233faf"
+    },
+    {
+      "path": "src/infra/hooks.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2062688a342531efe5b1dc0a8d66b82f0a8961ea",
+      "size": 20167,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/2062688a342531efe5b1dc0a8d66b82f0a8961ea"
+    },
+    {
+      "path": "src/infra/llm",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "2a9222e450e86ab080cbd4fcb9ace0a71273096a",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/2a9222e450e86ab080cbd4fcb9ace0a71273096a"
+    },
+    {
+      "path": "src/infra/llm/anthropic.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f37f2f4ff566a3946fa755517e7e35a686064d72",
+      "size": 42794,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f37f2f4ff566a3946fa755517e7e35a686064d72"
+    },
+    {
+      "path": "src/infra/llm/antigravity.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1095e8ee4bdad64a24d88677a713109dc165560a",
+      "size": 15769,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/1095e8ee4bdad64a24d88677a713109dc165560a"
+    },
+    {
+      "path": "src/infra/llm/claude_code.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "59f3f69e1b9be3a93852647c5a98760dec08edee",
+      "size": 12343,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/59f3f69e1b9be3a93852647c5a98760dec08edee"
+    },
+    {
+      "path": "src/infra/llm/codex.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ca9a87fb89765ca0073f5fab8623d68c3e3a4738",
+      "size": 11092,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/ca9a87fb89765ca0073f5fab8623d68c3e3a4738"
+    },
+    {
+      "path": "src/infra/llm/copilot.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dd36a646c0fac581dd5b256b0d37e37e75cae49b",
+      "size": 7528,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/dd36a646c0fac581dd5b256b0d37e37e75cae49b"
+    },
+    {
+      "path": "src/infra/llm/mod.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3d253d8f457503ac5c1f670963f69956553f3ed5",
+      "size": 83994,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3d253d8f457503ac5c1f670963f69956553f3ed5"
+    },
+    {
+      "path": "src/infra/llm/openai.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "75d733d0ec0faf31b2556d346720e7f5964c3a6f",
+      "size": 2707,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/75d733d0ec0faf31b2556d346720e7f5964c3a6f"
+    },
+    {
+      "path": "src/infra/llm/openai_responses.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3923cdeded67a805e6a6c3a429d4cde27c68c1c6",
+      "size": 52152,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/3923cdeded67a805e6a6c3a429d4cde27c68c1c6"
+    },
+    {
+      "path": "src/infra/llm/shared.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "77d5410128c1780b3f8ad8d38941852596749701",
+      "size": 116193,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/77d5410128c1780b3f8ad8d38941852596749701"
+    },
+    {
+      "path": "src/infra/machine_line.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9e3c63773484dc89cbe878088a81b3eb222884dc",
+      "size": 4693,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/9e3c63773484dc89cbe878088a81b3eb222884dc"
+    },
+    {
+      "path": "src/infra/mcp.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "62cbccc50a58c59dd291ef902fcef45199b660c3",
+      "size": 95276,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/62cbccc50a58c59dd291ef902fcef45199b660c3"
+    },
+    {
+      "path": "src/infra/mcp_bridge.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "37381ee03dbfc51f5d69b6f2e277f8690602c72e",
+      "size": 30757,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/37381ee03dbfc51f5d69b6f2e277f8690602c72e"
+    },
+    {
+      "path": "src/infra/mod.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "531a7f6f8c082678287f146b837873af7a711655",
+      "size": 405,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/531a7f6f8c082678287f146b837873af7a711655"
+    },
+    {
+      "path": "src/infra/persistence",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "4d4f3ff5a15766db3ba0cb334fcde508eb2b43fe",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/4d4f3ff5a15766db3ba0cb334fcde508eb2b43fe"
+    },
+    {
+      "path": "src/infra/persistence/agent_def.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8cac82f95afb2b63bc0eacfc4693bb8ee7e1db1e",
+      "size": 3228,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/8cac82f95afb2b63bc0eacfc4693bb8ee7e1db1e"
+    },
+    {
+      "path": "src/infra/persistence/mod.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a62335f158c0726b6c2fc7ecc67cfb5ee4ba9b04",
+      "size": 69,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/a62335f158c0726b6c2fc7ecc67cfb5ee4ba9b04"
+    },
+    {
+      "path": "src/infra/persistence/session.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "15248c95329ba7011b1469b0a4ef3e38b1dfc2dc",
+      "size": 3135,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/15248c95329ba7011b1469b0a4ef3e38b1dfc2dc"
+    },
+    {
+      "path": "src/infra/persistence/skill.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b229919553b31f1418fea0841d7ff864d2e3759b",
+      "size": 11857,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/b229919553b31f1418fea0841d7ff864d2e3759b"
+    },
+    {
+      "path": "src/infra/persistence/tool_def.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e9d8cb395c89cb1858bc7a64e45e6e2a9ae6cd29",
+      "size": 29081,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/e9d8cb395c89cb1858bc7a64e45e6e2a9ae6cd29"
+    },
+    {
+      "path": "src/infra/process_protection.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "14f24b0c27658fcc23620705caadcda46517df03",
+      "size": 5468,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/14f24b0c27658fcc23620705caadcda46517df03"
+    },
+    {
+      "path": "src/infra/template.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bc317ab73725f105f89b286ed04ccbb86d689f5f",
+      "size": 19819,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/bc317ab73725f105f89b286ed04ccbb86d689f5f"
+    },
+    {
+      "path": "src/infra/timeouts.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "57acda4be30200838728d8341d3fa6d1f78eb736",
+      "size": 2356,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/57acda4be30200838728d8341d3fa6d1f78eb736"
+    },
+    {
+      "path": "src/lib.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f7a553d2ea19f9b648ad95b3651e33edf1c3c96e",
+      "size": 142,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/f7a553d2ea19f9b648ad95b3651e33edf1c3c96e"
+    },
+    {
+      "path": "src/main.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5422b8fa9331aea9f5d2d02a8a24012b86a85970",
+      "size": 12234,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/5422b8fa9331aea9f5d2d02a8a24012b86a85970"
+    },
+    {
+      "path": "tests",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "ff992d748f2d3d349ea6f9fb5b78818a704bb43c",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/ff992d748f2d3d349ea6f9fb5b78818a704bb43c"
+    },
+    {
+      "path": "tests/common",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9acea53e043c9eadf879ab692d8d4c6cc4174666",
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/trees/9acea53e043c9eadf879ab692d8d4c6cc4174666"
+    },
+    {
+      "path": "tests/common/mock_llm.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "09ceab134279c0cfea7cddafcb9ce29e51512413",
+      "size": 3440,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/09ceab134279c0cfea7cddafcb9ce29e51512413"
+    },
+    {
+      "path": "tests/common/mock_mcp.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5740ddd3d43406f502c06698be575f741e58525d",
+      "size": 4281,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/5740ddd3d43406f502c06698be575f741e58525d"
+    },
+    {
+      "path": "tests/common/mod.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c0d08c6ae9221190fc04eded46f0c2ba72da2e1a",
+      "size": 208,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/c0d08c6ae9221190fc04eded46f0c2ba72da2e1a"
+    },
+    {
+      "path": "tests/context_budget_test.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "06ddb883050bf4e17652851d3efbacc18f7d520a",
+      "size": 45172,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/06ddb883050bf4e17652851d3efbacc18f7d520a"
+    },
+    {
+      "path": "tests/integration_test.rs",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0c73ccefe1bca8b57f38875524edc284252ad5e9",
+      "size": 129099,
+      "url": "https://api.github.com/repos/yuma-seno/atoma/git/blobs/0c73ccefe1bca8b57f38875524edc284252ad5e9"
+    }
+  ],
+  "truncated": false
+}
