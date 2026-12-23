@@ -1,11 +1,35 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:54:43.843Z",
+  "generatedAt": "2026-12-23T23:55:55.194Z",
   "fullReadAt": "2026-12-23T23:46:38.961Z",
-  "runNumber": "4137",
+  "runNumber": "4134",
   "truncated": [],
   "issues": [
+    {
+      "number": 2247,
+      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T23:55:52Z",
+      "prs": []
+    },
     {
       "number": 2054,
       "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
@@ -4474,29 +4498,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2247,
-      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T23:49:00Z",
-      "prs": []
     },
     {
       "number": 2195,
@@ -43345,11 +43346,9 @@
       "state": "MERGED",
       "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-23T23:54:29Z",
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T23:54:46Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
