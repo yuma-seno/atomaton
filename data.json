@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:47:56.949Z",
-  "runNumber": "3816",
+  "generatedAt": "2026-12-23T12:48:31.358Z",
+  "runNumber": "3815",
   "truncated": [],
   "issues": [
     {
@@ -42316,13 +42316,13 @@
       "title": "gh の呼び出しを漏れなく数え、拒否のときは当たった枠をログに出す",
       "url": "https://github.com/yuma-seno/atomaton/pull/2180",
       "state": "OPEN",
-      "turnState": "running",
+      "turnState": "needs",
       "draft": false,
       "checks": "FAILURE",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-23T12:47:05Z",
+      "updatedAt": "2026-12-23T12:48:11Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -42334,6 +42334,23 @@
         }
       ],
       "agent": "reviewer",
+      "issues": []
+    },
+    {
+      "number": 2193,
+      "title": "ダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2193",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-23T12:48:03Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
       "issues": []
     },
     {
