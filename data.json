@@ -1,80 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:35:54.945Z",
-  "runNumber": "4081",
+  "generatedAt": "2026-12-23T22:36:42.187Z",
+  "runNumber": "4083",
   "truncated": [],
   "issues": [
-    {
-      "number": 2072,
-      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:32:56Z",
-      "prs": [
-        {
-          "number": 2184,
-          "title": "test(search): search の 2 つのツールが 45 秒を超える読み込みを待つことを固定する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2184",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-23T22:31:31Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2072
-          ]
-        },
-        {
-          "number": 2097,
-          "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2097",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T10:46:43Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2072
-          ]
-        }
-      ]
-    },
     {
       "number": 2071,
       "title": "ダッシュボードのバグを改善",
@@ -1649,13 +1579,13 @@
           "title": "取り込みの比較で、利用先の側をコミットの中身から読む",
           "url": "https://github.com/yuma-seno/atomaton/pull/2216",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T22:18:41Z",
+          "updatedAt": "2026-12-23T22:36:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3430,6 +3360,99 @@
       ]
     },
     {
+      "number": 2239,
+      "title": "delegate_readonly_large に渡した task と context が届かず、空の依頼として返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2239",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:36:40Z",
+      "prs": []
+    },
+    {
+      "number": 2072,
+      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:36:33Z",
+      "prs": [
+        {
+          "number": 2184,
+          "title": "test(search): search の 2 つのツールが 45 秒を超える読み込みを待つことを固定する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2184",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T22:31:31Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2072
+          ]
+        },
+        {
+          "number": 2097,
+          "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2097",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T10:46:43Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2072
+          ]
+        }
+      ]
+    },
+    {
       "number": 1886,
       "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1886",
@@ -3557,7 +3580,7 @@
           "state": "MERGED",
           "turnState": "done",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [],
           "updatedAt": "2026-12-23T22:35:10Z",
           "author": {
@@ -3963,13 +3986,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:34:20Z",
+          "updatedAt": "2026-12-23T22:36:18Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2060
           ]
@@ -4673,7 +4696,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -4716,27 +4739,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:51:21Z",
-      "prs": []
-    },
-    {
-      "number": 2239,
-      "title": "delegate_readonly_large に渡した task と context が届かず、空の依頼として返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2239",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:35:48Z",
       "prs": []
     },
     {
