@@ -458,7 +458,7 @@ index 0ad1c24c2..52e51f90d 100644
      if (outcome === "dispatched") started.push(node.number);
      else console.error(`::warning::could not resume ${agent} on #${node.number} (${outcome}).`);
 diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
-index f8c50c7b7..20ee63896 100644
+index 46538ec67..6c56b8622 100644
 --- a/src/workflows/atomaton-manual-comment.wac.ts
 +++ b/src/workflows/atomaton-manual-comment.wac.ts
 @@ -275,11 +275,15 @@ const resumeStep = new TypedOutputsStep(
