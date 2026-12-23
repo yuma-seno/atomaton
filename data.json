@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:30:10.962Z",
-  "runNumber": "3784",
+  "generatedAt": "2026-12-23T11:31:47.682Z",
+  "runNumber": "3785",
   "truncated": [],
   "issues": [
     {
@@ -836,13 +836,13 @@
           "title": "Stop Claude Code cutting off tool calls after 60 seconds",
           "url": "https://github.com/yuma-seno/atomaton/pull/2058",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:28:12Z",
+          "updatedAt": "2026-12-23T11:30:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1485,7 +1485,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:28:19Z",
+          "updatedAt": "2026-12-23T11:31:39Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4413,32 +4413,6 @@
       "prs": []
     },
     {
-      "number": 2177,
-      "title": "エージェントのツールと、PR の検査・巡回・run の見張りの API 呼び出しを、まとめて減らす",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2177",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T09:55:30Z",
-      "prs": []
-    },
-    {
       "number": 2103,
       "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2103",
@@ -4661,6 +4635,32 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2177,
+      "title": "エージェントのツールと、PR の検査・巡回・run の見張りの API 呼び出しを、まとめて減らす",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2177",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:30:29Z",
       "prs": []
     },
     {
