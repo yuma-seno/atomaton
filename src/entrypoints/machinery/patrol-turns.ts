@@ -62,7 +62,8 @@
  *   patrol and the dispatch hold cannot disagree about it. The one exception is a hold
  *   older than `VALIDATION_HOLD_STALE_MINUTES` on a pull request with no run for the node and
  *   nothing started for its head: that is a validation whose request for CI was refused, and
- *   the patrol starts it again (`patrolUnvalidatedHead`).
+ *   the patrol starts it again (`patrolUnvalidatedHead`), and so it does a validation that
+ *   stopped to wait for CI and was not resumed (`patrolParkedValidation`).
  * - **Anything with a run.** `liveRunForNode` lists every workflow that can be running
  *   for the node — the runner, the two entry workflows, and a validation (#1318); a
  *   queued or running run for the node is `fresh`, and the pass stops. A failed listing
@@ -166,8 +167,13 @@ import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+import { aboutHead, listCiRuns } from "../../adapters/actions/ci-run.ts";
+import { readCiWaitOn } from "../../adapters/github/ci-wait-read.ts";
+import { readPullRequest } from "../../adapters/github/pull-request.ts";
+import { ciWaitExpired } from "../../domain/delivery/ci-wait.ts";
+import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { deferReason } from "../../adapters/github/quota-gate.ts";
-import { getLabel, getPatrolMode } from "../../adapters/runner/config.ts";
+import { checksWaitMinutes, getLabel, getPatrolMode, getWorkflowName } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
@@ -614,6 +620,9 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" 
  * attempts are counted and escalated by the same records as an agent's.
  */
 function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+  const parked = patrolParkedValidation(repo, node, standing, runs);
+  if (parked !== undefined) return parked;
+
   const number = node.number;
   const heldAt = newestValidationHoldAt(listComments(repo, number));
   if (heldAt !== undefined && standing.holder !== "machine") return undefined;
@@ -652,9 +661,67 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
     if (!validationHoldStale(pushedAt, Date.now()) && !validationStranded(repo, number, pushedAt)) return undefined;
   }
 
+  return restartValidation(repo, number, standing, refs.headRefName, { head: refs.headRefOid });
+}
+
+/**
+ * A head whose validation stopped to wait for CI (`ci-wait.ts`): left alone while the run is
+ * going, and started again where CI's last job did not do it — the run concluded and the
+ * record still stands — or where the wait has used up its time, which the validation then
+ * says.
+ *
+ * `undefined` is "no validation is waiting on this head".
+ */
+function patrolParkedValidation(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+  const number = node.number;
+  const read = readPullRequest<{ headRefOid?: string; state?: string }>(repo, number, ["headRefOid", "state"]);
+  const head = read.known ? (read.value.headRefOid ?? "") : "";
+  if (!head || (read.known && read.value.state !== "OPEN")) return undefined;
+  const found = readCiWaitOn(repo, head);
+  if (!found.known) {
+    log(`#${number}: the head's checks did not answer (${found.why}), so nothing is restarted`);
+    return "skipped";
+  }
+  const wait = found.record;
+  if (!wait) return undefined;
+
+  const live = liveRunForNode(repo, number, undefined, runs());
+  if (!live.read || live.live) return "skipped";
+
+  // Runs from before the wait are earlier answers, not the one being waited for: adopting an
+  // older failure is what left a commit red for ever (#811). `since` is cut to the second,
+  // which is all GitHub dates a run by.
+  const since = Math.floor(Date.parse(wait.since) / 1000) * 1000;
+  const workflow = getWorkflowName("ci", DEFAULT_CI_WORKFLOW);
+  const run = listCiRuns(repo, workflow)
+    .filter((candidate) => candidate.event === "workflow_dispatch" && aboutHead(candidate, head))
+    .filter((candidate) => candidate.id === wait.run || Date.parse(candidate.created_at) >= since)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+
+  const overdue = ciWaitExpired(wait, checksWaitMinutes() * 60, Date.now());
+  if (run && run.status !== "completed" && !overdue) return "skipped";
+  if (!run && !validationHoldStale(since, Date.now())) return "skipped";
+
+  log(`#${number}: a validation is waiting on CI and ${run ? `run ${run.id} is ${run.status}` : "no run was found"}`);
+  return restartValidation(repo, number, standing, wait.branch, {
+    head,
+    ask: wait.ask,
+    askedByPerson: wait.askedByPerson,
+    ...(run === undefined ? {} : { ciRun: run.id }),
+  });
+}
+
+/** Start a validation again, counted and escalated by the same records as an agent's. */
+function restartValidation(
+  repo: string,
+  number: number,
+  standing: ReadableStanding,
+  branch: string,
+  options: { head: string; ciRun?: number; ask?: string; askedByPerson?: boolean },
+): Verdict | undefined {
   const records = patrolRecords(standing.comments);
   if (records.escalated) return undefined;
-  const entryFailure = startupFailedEntryRun(repo, refs.headRefName);
+  const entryFailure = startupFailedEntryRun(repo, branch);
   // The request this chain stands on: the hold, else the refusal the last dispatch left,
   // else the newest thing on the thread. A pull request with no comment at all is anchored
   // to its own number, which no claim names — the escalation's guard then finds nothing to
@@ -682,8 +749,8 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
   }
 
   let refusal: string | undefined;
-  const started = dispatchPrValidation(repo, number, refs.headRefName, {
-    head: refs.headRefOid,
+  const started = dispatchPrValidation(repo, number, branch, {
+    ...options,
     onRefused: (cause) => {
       refusal = cause;
     },
@@ -890,7 +957,7 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
   }
 
   const outcome = requestResolution(repo, hold.on, number, log);
-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
+  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy") {
     log(`#${number}: the request to resolve #${hold.on} was not started — ${outcome}`);
     return "refused";
   }
@@ -1072,7 +1139,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
   // came of it, which is what the limit counts. The thread having moved under the decision
   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
+  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy") {
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }
