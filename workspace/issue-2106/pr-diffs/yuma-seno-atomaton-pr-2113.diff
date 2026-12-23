@@ -1,8 +1,20 @@
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 3a1d676af..336a0ddb9 100644
+index 3a1d676af..dbfa59092 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
-@@ -919,6 +919,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
+@@ -353,8 +353,9 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
+  *
+  * The agent is named by the `atomaton:origin-agent` tag the pull request body
+  * carries. The caller falls back to closing the issue directly when the dispatch was not
+- * sent -- except on `refused-busy`: work under the issue is still running, so nothing has
+- * been judged and the issue stays open (#2083).
++ * sent -- except on `refused-busy` (work under the issue is still running, #2083) and
++ * `refused-unreadable` (the issue may well be open, #2106): nothing has been judged, so the
++ * issue stays open.
+  *
+  * ## The comment asks for a judgement, not for a closure
+  *
+@@ -919,6 +920,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
        return "Work under the issue is running, so nothing was started on it.";
      case "refused-closed":
        return "The issue is closed, so nothing was started on it and nothing will be.";
@@ -34,7 +46,7 @@ index d8fd1b1c8..5f01bb07c 100644
      expect(notice).toContain("atomaton:ended=refused answers=900 run=42");
    });
 diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
-index 337628670..748146157 100644
+index 337628670..d23c4a556 100644
 --- a/src/adapters/actions/dispatch.ts
 +++ b/src/adapters/actions/dispatch.ts
 @@ -356,6 +356,8 @@ export interface RunnerDispatch {
@@ -61,7 +73,7 @@ index 337628670..748146157 100644
    /**
     * Work under the target is running or asked for, or that could not be read (#2083).
     * Nobody was dispatched. A person who asked is told; a start the machinery began says
-@@ -511,7 +518,10 @@ function refuseClosedTarget(
+@@ -511,19 +518,39 @@ function refuseClosedTarget(
    state: TargetState,
    blocker: Extract<StartBlock, { kind: "blocked" }> | undefined,
    commandedByPerson: boolean,
@@ -73,7 +85,24 @@ index 337628670..748146157 100644
    const log = d.log ?? ((message: string) => console.error(message));
    // A start the machinery began says nothing on the thread: nobody is waiting for it, and
    // a notice about a parent or a stop is noise a person did not ask for. A hand-off's
-@@ -521,9 +531,11 @@ function refuseClosedTarget(
+   // ending rides in the notice, so one that names an ending still posts (#194). What
+   // stays is the log and the take-down below, which keeps the patrol from re-asking.
++  // A directive dispatch wrote the request itself, and an unread target is probably open:
++  // left as written it reads as a run still coming, and nobody is told how to start one.
++  // Rewritten in place, as `refuseBusyTarget` does.
++  if (!state.known && d.directive !== undefined && d.markerCommentId !== undefined) {
++    const notice = dispatchRefusedNotice({
++      agent: d.agent,
++      number: Number(d.number),
++      context: d.context,
++      state,
++      notify: d.notify ?? "",
++    });
++    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
++    log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)})`);
++    return outcome;
++  }
+   if (!commandedByPerson && d.refusalEnding === undefined) {
      log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)}); no notice posted`);
      closeAskOf(d, {
        kind: "never-run",
@@ -87,7 +116,7 @@ index 337628670..748146157 100644
    }
    // A pull request that is closed gets no comment at all (#1688): a merged one cannot
    // be resumed, so the notice gives a person nothing to do, and an unmerged one was
-@@ -551,9 +563,9 @@ function refuseClosedTarget(
+@@ -551,9 +578,9 @@ function refuseClosedTarget(
      // its own way of reporting. What is lost is the person being told, which is worth a
      // line in the log that says so rather than an exception that hides the refusal.
      if (code !== 0) {
@@ -99,7 +128,7 @@ index 337628670..748146157 100644
      }
    }
    // And the request itself comes down (#822). Nothing will be dispatched onto a closed
-@@ -563,9 +575,11 @@ function refuseClosedTarget(
+@@ -563,9 +590,11 @@ function refuseClosedTarget(
    // refusal notice, so the notice explaining the refusal is the one above it.
    closeAskOf(d, {
      kind: "never-run",
@@ -113,6 +142,34 @@ index 337628670..748146157 100644
  }
  
  function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undefined, state: TargetState): string {
+@@ -573,6 +602,15 @@ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undef
+   return state.known ? "not open" : `state not readable: ${state.why}`;
+ }
+ 
++/** Turn a directive's marker into the notice of its refusal, keeping what was asked. */
++function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, directive: string, notice: string): void {
++  const log = d.log ?? ((message: string) => console.error(message));
++  const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(directive)}`);
++  const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`;
++  const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
++  if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
++}
++
+ /**
+  * Refuse to start an agent on a node whose descendants are working (#2083).
+  *
+@@ -598,10 +636,7 @@ function refuseBusyTarget(
+   if (d.directive !== undefined && d.markerCommentId !== undefined) {
+     // Left as written, the comment is a request for a run that nothing will start, and it
+     // reads as work asked for to every check above this node.
+-    const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(d.directive)}`);
+-    const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`;
+-    const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+-    if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
++    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
+   } else if (commandedByPerson || d.refusalEnding !== undefined) {
+     const body = [...refusalEndingLines(d), notice].join("\n");
+     const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
 diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
 index 74c04e702..795fe6d10 100644
 --- a/src/adapters/aggregation.test.ts
@@ -215,6 +272,60 @@ index 173e5ebf4..a41c5c7d1 100644
      console.error(
        `::error::${agent} was named by the verdict on ${type} #${number} but no run was started (${outcome}): ${why}. ` +
          "Nothing else will start it.",
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+index 368e694bb..d6e409444 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+@@ -180,6 +180,24 @@ describe("dispatch-post-merge.ts", () => {
+     expect(body).not.toContain("atomaton:dispatch=");
+   });
+ 
++  // #2106: an unread state is not a finished issue.
++  test("with the issue's state unreadable, says so on the thread and keeps the aggregate job down", () => {
++    const r = run(BODY, [
++      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
++      { match: ["api", "issues/comments/555", "--method", "PATCH"] },
++      { match: ["workflow", "run"] },
++      { match: ["api", "issues/"], code: 1, stdout: "HTTP 403: API rate limit exceeded" },
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.output).toContain("reinvoked=true");
++    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
++    const rewrite = r.ghCalls.find((c) => c.includes("PATCH")) ?? [];
++    const body = rewrite[rewrite.indexOf("-f") + 1] ?? "";
++    expect(body).toContain("could not be read");
++    expect(body).toContain("comment `/engineer`");
++    expect(body).not.toContain("atomaton:dispatch=");
++  }, 30_000);
++
+   test("re-invokes the agent a tag on the thread names, when the body names none", () => {
+     const r = run("just a body with no tags", [
+       ...unlinkedIssue(17),
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
+index a08022616..9fa0251b7 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.ts
+@@ -25,7 +25,9 @@
+  * ## What it writes
+  *
+  * `reinvoked=true` when the origin agent was dispatched, so the aggregate job stands
+- * down (the judgement re-invokes the parent once the sub-issue is closed). Otherwise
++ * down (the judgement re-invokes the parent once the sub-issue is closed), and when the
++ * start was refused because work under the issue is running or its state could not be
++ * read, since nothing judged it. Otherwise
+  * `false`, and the aggregate job runs as before: there was no origin agent to ask, or
+  * the dispatch failed, and aggregating is the fallback either way — the same fallback
+  * `mergePr` takes when its own `dispatchPostMergeAgent` fails.
+@@ -109,6 +111,9 @@ function main(): void {
+         // judged this issue, so it is not to be reported upward as finished.
+         say(`Work under #${handoff.parentIssue} is running, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
+         writeStepOutput({ reinvoked: true });
++      } else if (outcome === "refused-unreadable") {
++        say(`The state of #${handoff.parentIssue} could not be read, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
++        writeStepOutput({ reinvoked: true });
+       } else if (outcome === "dispatched") {
+         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
+         writeStepOutput({ reinvoked: true });
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
 index 86ac4978c..d8934cfcc 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
@@ -293,11 +404,110 @@ index e9f23dca5..c631a64ad 100644
    if (outcome !== "dispatched") {
      // The hand-off above says a rebuild is happening and this agent will continue; nothing
      // was started, so no run will ever claim it (#1045). Taking it back is the same shape
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index 2b3e8bf33..da9b1d0cc 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -136,6 +136,17 @@ export async function mergePr(): Promise<string> {
+           note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
+         });
+       }
++      if (outcome === "refused-unreadable") {
++        log(`mergePr: the state of #${handoff.parentIssue} could not be read, so it was left open`);
++        return JSON.stringify({
++          merged: true,
++          closed_issue: null,
++          parent_issue: handoff.parentIssue,
++          parent_outcome: "unreadable",
++          ...stackedMerge,
++          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: its state could not be read. How to start it is on its thread, unless that write failed too.`,
++        });
++      }
+       // The preferred handoff (re-invoking the origin agent) failed to
+       // dispatch -- fall back to closing the parent directly ourselves,
+       // same as the "close-directly" case below.
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 76a5e5089..7afae122b 100644
+index 76a5e5089..8be8068c6 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -8415,6 +8415,37 @@ describe("mcp/atomaton.ts", () => {
+@@ -5425,13 +5425,16 @@ describe("mcp/github.ts", () => {
+       }
+     }, 30_000);
+ 
+-    test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
++    /**
++     * `merge_pr` whose post-merge restart of #300 is refused. `parentState` answers the
++     * read of #300 itself.
++     */
++    const mergeWithRestartRefused = async (parentState: { stdout: string; code?: number }) => {
+       const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-busy-"));
+       const opsLog = join(dir, "ops.log");
+       const ghLog = join(dir, "gh.log");
+       const configDir = makeConfigDir({ merge: { policy: "auto" } });
+-      try {
+-        const r = await sendRequest(
++      const r = await sendRequest(
+           "github.ts",
+           {
+             jsonrpc: "2.0", id: 47, method: "tools/call",
+@@ -5503,26 +5506,42 @@ describe("mcp/github.ts", () => {
+                   body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+                 },
+               ]) },
+-              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
++              { match: ["api", "repos/owner/repo/issues/300"], ...parentState },
+               linkHistoryRule(300, null),
+               { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
+               { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+             ]),
+           },
+         );
+-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+-        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "busy" });
+-
+-        const calls = readFileSync(ghLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+-        expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
+-        expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+-        const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
+-        expect(rewrite.join(" ")).toContain("still running: #301");
+-        expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
+-      } finally {
+-        removeTemp(dir);
+-        rmSync(configDir, { recursive: true, force: true });
+-      }
++      const calls = readFileSync(ghLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++      removeTemp(dir);
++      rmSync(configDir, { recursive: true, force: true });
++      return { r, calls };
++    };
++
++    test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
++      const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) });
++      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "busy" });
++
++      expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
++      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
++      const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
++      expect(rewrite.join(" ")).toContain("still running: #301");
++      expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
++    }, 30_000);
++
++    // #2106: an unread state is not a finished issue.
++    test("merge_pr leaves the delivered issue open when its state cannot be read, and says so there", async () => {
++      const { r, calls } = await mergeWithRestartRefused({ code: 1, stdout: "HTTP 403: API rate limit exceeded" });
++      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "unreadable" });
++
++      expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
++      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
++      const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
++      expect(rewrite.join(" ")).toContain("could not be read");
++      expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
+     }, 30_000);
+ 
+     /**
+@@ -8415,6 +8434,37 @@ describe("mcp/atomaton.ts", () => {
        rmSync(dir, { recursive: true, force: true });
      }
    }, 15000);
