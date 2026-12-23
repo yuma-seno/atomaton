@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:43:39.018Z",
-  "runNumber": "3758",
+  "generatedAt": "2026-12-23T10:44:24.189Z",
+  "runNumber": "3759",
   "truncated": [],
   "issues": [
     {
@@ -1903,13 +1903,13 @@
           "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
           "url": "https://github.com/yuma-seno/atomaton/pull/2097",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:41:26Z",
+          "updatedAt": "2026-12-23T10:44:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2096,7 +2096,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:43:23Z",
+          "updatedAt": "2026-12-23T10:44:22Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2611,11 +2611,13 @@
               "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
               "url": "https://github.com/yuma-seno/atomaton/pull/2050",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
-              "labels": [],
-              "updatedAt": "2026-12-23T08:47:50Z",
+              "labels": [
+                "atomaton/waiting-for-person"
+              ],
+              "updatedAt": "2026-12-23T10:43:46Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
