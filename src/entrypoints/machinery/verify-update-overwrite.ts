@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * verify-update-overwrite.ts — is an update pull request's machinery the machinery of
- * the release it overwrote from, byte for byte?
+ * the release it overwrote from, byte for byte, with workflows GitHub would load?
  *
  * ## The problem this replaces
  *
@@ -45,7 +45,7 @@
  * is needed: a head whose machinery is a genuine newer release's, byte for byte, is safe
  * whoever wrote it.
  *
- * Three conditions, all required:
+ * Four conditions, all required:
  *
  * 1. The release is NEWER than the base's. The baseline is the default branch's own
  *    manifest, never the tree's, and the release is downloaded by tag from
@@ -62,6 +62,9 @@
  *    bun looks them up from the script's directory — are the BASE's, unchanged. A matching
  *    runtime run with a planted preload is not the release's behaviour. A project's own
  *    `package.json` is legitimate, so it is the difference from the base that is refused.
+ * 4. GitHub would load the release's workflow files, as far as `workflow-load.ts` can tell.
+ *    A genuine release can ship one it refuses, and nothing else reads it before the merge.
+ *    The check doing the reading is the installed release's, not the incoming one's.
  *
  * The list of paths comes from THAT RELEASE and from this script, never from the tree being
  * judged: a tree that chose which of its files are compared would choose none.
@@ -104,6 +107,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
+import { workflowLoadProblems } from "../../domain/delivery/workflow-load.ts";
 import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
 import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
 import { git, gitOrFail } from "./lib/git-read.ts";
@@ -487,6 +491,12 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
     }
   }
   if (differing.length > 0) return refused(differing);
+
+  // Reached only with the tree's workflows equal to the release's, so these are the tree's.
+  const unloadable = workflowLoadProblems(shipped);
+  if (unloadable.length > 0) {
+    return refused(unloadable.map((problem) => `${tag}'s release ships a workflow GitHub would refuse: ${problem}`));
+  }
 
   return { kind: "exempted", tag, commit, paths: listed.length };
 }
