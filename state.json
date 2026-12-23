@@ -16585,9 +16585,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-23T10:14:57.687Z",
-      "parentReadAt": "2026-12-23T10:14:57.687Z",
-      "parentNumber": 1958
+      "readAt": "2026-12-23T11:08:56.416Z",
+      "parentNumber": 1958,
+      "parentReadAt": "2026-12-23T10:14:57.687Z"
     },
     {
       "number": 2043,
