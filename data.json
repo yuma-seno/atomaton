@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:46:46.951Z",
-  "runNumber": "3759",
+  "generatedAt": "2026-12-23T10:47:49.986Z",
+  "runNumber": "3760",
   "truncated": [],
   "issues": [
     {
@@ -1345,13 +1345,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:44:58Z",
+          "updatedAt": "2026-12-23T10:47:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2125
           ]
@@ -2004,13 +2004,13 @@
           "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2092",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:42:37Z",
+          "updatedAt": "2026-12-23T10:47:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2292,13 +2292,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:45:56Z",
+          "updatedAt": "2026-12-23T10:47:37Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2056
           ]
