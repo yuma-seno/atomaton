@@ -1,7 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:57:45.030Z",
+  "generatedAt": "2026-12-23T09:02:57.114Z",
+  "runNumber": "3699",
   "truncated": [],
   "issues": [
     {
@@ -214,7 +215,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -265,7 +266,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -3786,6 +3787,50 @@
       ]
     },
     {
+      "number": 2149,
+      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2149",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T09:02:54Z",
+      "prs": [
+        {
+          "number": 2171,
+          "title": "fix: claude-code で 60 秒を超えるツール呼び出しが打ち切られないようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2171",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T09:01:59Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2149
+          ]
+        }
+      ]
+    },
+    {
       "number": 2141,
       "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2141",
@@ -3828,30 +3873,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2149,
-      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2149",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:40:11Z",
-      "prs": []
     },
     {
       "number": 2163,
