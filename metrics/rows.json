@@ -102888,6 +102888,66 @@
       ]
     },
     {
+      "path": "sessions/issue-2144/atomaton.json",
+      "agent": "atomaton",
+      "messages": 57,
+      "calls": 26,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "bash": 11,
+        "get_issue": 2,
+        "get_workflow_run": 1,
+        "get_issue_comments": 3,
+        "publish_draft": 1,
+        "get_job_log": 2,
+        "fetch": 4,
+        "search_issues": 1,
+        "load_skill": 1
+      },
+      "acts": {
+        "other": 8,
+        "open": 1,
+        "edit": 2
+      },
+      "runs": [
+        {
+          "started": "2026-12-23T08:04:54Z",
+          "ended": "2026-12-23T08:07:10Z",
+          "seconds": 136,
+          "ended_because": "completed",
+          "messages": 57,
+          "compactions": 0,
+          "iterations": 19,
+          "server_calls": {
+            "attachments": {
+              "publish_draft": 1
+            },
+            "github": {
+              "get_issue": 2,
+              "get_issue_comments": 3,
+              "get_job_log": 2,
+              "get_workflow_run": 1
+            },
+            "search": {
+              "search_issues": 1
+            },
+            "shell": {
+              "bash": 11
+            },
+            "web": {
+              "fetch": 4
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-216/engineer.json",
       "agent": "engineer",
       "messages": 207,
