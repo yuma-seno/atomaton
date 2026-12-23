@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:37:35.938Z",
-  "runNumber": "3605",
+  "generatedAt": "2026-12-23T00:37:51.793Z",
+  "runNumber": "3601",
   "issues": [
     {
       "number": 2102,
@@ -144,7 +144,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:35:20Z"
+          "updatedAt": "2026-12-23T00:37:55Z"
         }
       ]
     },
@@ -2218,6 +2218,30 @@
       "prs": []
     },
     {
+      "number": 2114,
+      "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2114",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:37:48Z",
+      "prs": [
+        {
+          "number": 2121,
+          "title": "子 Issue の PR が、親のブランチ未作成を理由に main へ向かないようにする (#2114)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2121",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T00:32:34Z"
+        }
+      ]
+    },
+    {
       "number": 2127,
       "title": "merge_base_into_branch が取り込みと push に成功しても「The operation timed out.」を返す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2127",
@@ -2230,30 +2254,6 @@
       },
       "updatedAt": "2026-12-23T00:37:31Z",
       "prs": []
-    },
-    {
-      "number": 2114,
-      "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2114",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:35:42Z",
-      "prs": [
-        {
-          "number": 2121,
-          "title": "子 Issue の PR が、親のブランチ未作成を理由に main へ向かないようにする (#2114)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2121",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:32:34Z"
-        }
-      ]
     },
     {
       "number": 2118,
