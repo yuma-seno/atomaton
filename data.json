@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:17:47.229Z",
-  "runNumber": "3803",
+  "generatedAt": "2026-12-23T12:19:34.286Z",
+  "runNumber": "3800",
   "truncated": [],
   "issues": [
     {
@@ -1373,7 +1373,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:17:35Z",
+          "updatedAt": "2026-12-23T12:19:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2086,13 +2086,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:06:33Z",
+          "updatedAt": "2026-12-23T12:19:29Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2093
           ]
@@ -2733,7 +2733,7 @@
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T01:56:36Z",
+              "updatedAt": "2026-12-23T12:18:56Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2744,7 +2744,6 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "agent": "engineer",
               "issues": [
                 2043
               ]
@@ -3504,13 +3503,11 @@
           "title": "Declare release.bump for this repository (#1991)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2041",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T10:29:46Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T12:18:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
