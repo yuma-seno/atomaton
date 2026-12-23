@@ -2,8 +2,8 @@ import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { WorkflowRunCompletedEvent } from "@octokit/webhooks-types";
-import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
-import { githubEvent } from "./actions/github-context.ts";
+import { Condition, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
@@ -77,6 +77,32 @@ import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile
  * labelled node in the repository forever, and the label enumeration it needed was
  * the one place the machinery read a label instead of the thread.
  *
+ * ## Why a green run is not watched
+ *
+ * The job runs only for a watched run that did NOT conclude `success`, or that is a
+ * re-run (`WATCHED` below). A green first attempt that claimed a turn has already
+ * closed it from inside, or it would not be green: the runner's "Close the claim of a run that left no ending" step runs for every
+ * claimed run (`always()`, no `continue-on-error`), writes the missing-ending notice when
+ * the run left no ending, and turns the job red when that notice does not land — or when
+ * it could not read the thread to tell, the one case it writes nothing (the job's last
+ * step fails it, so the hand-off steps before it still run — unless the run's result
+ * comment, which is its ending, posted). Its stand-down is the same
+ * handover judgment this watch makes (#998), on the same ask and run. A green run that
+ * claimed nothing has nothing for this watch to settle either: `settleHandoverNeverTaken`
+ * leaves a green conclusion alone (#848).
+ *
+ * A re-run is the exception, because it keeps the run id: its claim step finds the earlier
+ * attempt's claim — same id, its run not finished, since this attempt is that run — and
+ * backs off without taking the turn (`claim-turn.ts`). The attempt then ends green with
+ * the earlier attempt's claim standing unanswered, and nothing inside it owns that claim
+ * (its claim step said `claimed=false`). That is a green run this watch still settles, and
+ * a rare one, so re-runs are watched whatever they concluded.
+ *
+ * What a green run's watch still did was move the labels; the runner moves its own (`always()`), and the patrol's `reconcileLabels` is the
+ * catch-all for a run that does not call the runner — a comment that only talked, a pull
+ * request's command routed to validation (#1769). Most of this workflow's runs were green
+ * runs of the Manual Comment workflow, one per comment, each paying for a thread read.
+ *
  * #252's residual holes stay holes by decision: GitHub itself down (nobody can
  * write anything), a run queued forever (its trigger never fires), and a deleted
  * node (nowhere to post) leave the red run as the only signal, and re-running it
@@ -101,6 +127,13 @@ import { ref as reconcileRunEndingRef } from "../entrypoints/machinery/reconcile
  * reconciliation subsumes the older one's — it reads the thread as it stands now,
  * and one notice for the jam as it stands is the outcome, not two for how it got
  * there.
+ *
+ * The group sits on the JOB, not the workflow. A green first attempt still starts a
+ * run of this workflow, whose job the condition skips ("Why a green run is not
+ * watched"); on the workflow, that run would queue in the node's group and, being the
+ * newest, take the one pending slot from a failure's watch for the same node — and,
+ * doing nothing, reconcile nothing in its place. On the job, the group is entered by a
+ * job that runs.
  */
 const CONCURRENCY_GROUP =
   "atomaton-run-watch-\${{ github.event_name }}-\${{ github.event.workflow_run.display_title }}";
@@ -115,6 +148,16 @@ const CONCURRENCY_GROUP =
  * event stays named: the expression is cheap, and a future second trigger that has no
  * watched run inherits the separation for free.
  */
+
+/**
+ * The job's condition: the watched run did not conclude `success`, or it is a re-run. See
+ * "Why a green run is not watched" in the module comment. A skipped job reads no API.
+ */
+const WATCHED = JobCondition.from(
+  Condition.isNot(githubEventRaw<WorkflowRunCompletedEvent>((e) => e.workflow_run.conclusion), "success").or(
+    Condition.of(`${githubEventRaw<WorkflowRunCompletedEvent>((e) => e.workflow_run.run_attempt)} > 1`),
+  ),
+);
 
 export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
   name: "Atomaton Run Watch",
@@ -143,10 +186,11 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
       types: ["completed"],
     },
   },
-  concurrency: { group: CONCURRENCY_GROUP, "cancel-in-progress": false },
   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
 }).addJob(
   new DefinedJob("watch", {
+    if: WATCHED,
+    concurrency: { group: CONCURRENCY_GROUP, "cancel-in-progress": false },
     ghCalls: "data-branch",
     "runs-on": runsOn("watch"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
