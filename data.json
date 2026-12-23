@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:47:05.651Z",
-  "runNumber": "3842",
+  "generatedAt": "2026-12-23T13:47:33.410Z",
+  "runNumber": "3840",
   "truncated": [],
   "issues": [
     {
@@ -1257,7 +1257,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T13:46:37Z",
+              "updatedAt": "2026-12-23T13:47:30Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -42365,9 +42365,9 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2193,
-      "title": "ダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2193",
+      "number": 2192,
+      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
       "state": "OPEN",
       "turnState": "running",
       "draft": false,
@@ -42375,7 +42375,7 @@
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2026-12-23T13:46:56Z",
+      "updatedAt": "2026-12-23T13:47:24Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -42389,9 +42389,9 @@
       "issues": []
     },
     {
-      "number": 2192,
-      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
+      "number": 2193,
+      "title": "ダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2193",
       "state": "OPEN",
       "turnState": "running",
       "draft": false,
@@ -42399,7 +42399,7 @@
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2026-12-23T13:43:31Z",
+      "updatedAt": "2026-12-23T13:46:56Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
