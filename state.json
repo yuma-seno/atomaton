@@ -1,0 +1,1975 @@
+{
+  "schemaVersion": 1,
+  "repo": "yuma-seno/atomaton",
+  "truncated": [],
+  "issues": [
+    {
+      "number": 1845,
+      "title": "子の PR が、遅れた枝のまま親に入り、親の枝で初めてテストが食い違う",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:04:18Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 1911,
+      "title": "保留の印を requestOf の表示だけにする（#1898 の 4/6）",
+      "labels": [
+        "atomaton/sub-issue",
+        "atomaton/launched",
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T01:57:11Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 1999,
+      "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
+      "labels": [
+        "atomaton/sub-issue"
+      ],
+      "updatedAt": "2026-12-22T21:40:51Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "labels": [],
+      "updatedAt": "2026-12-23T00:46:54Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-22T21:06:37Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2055,
+      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:32:10Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2062,
+      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:28:54Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2066,
+      "title": "全テストを含むコマンドがタイムアウトした後、シェルの呼び出しがすべてタイムアウトする",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:59:10Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2068,
+      "title": "shell ツールが全テスト実行の後、echo にも応答しなくなる",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:59:08Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2071,
+      "title": "ダッシュボードのバグを改善",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:14:51Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2076,
+      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-22T23:04:19Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2077,
+      "title": "list_prs・list_issues の総件数が取れない（GraphQL の変数名 $repo の渡し忘れ）",
+      "labels": [],
+      "updatedAt": "2026-12-23T04:11:41Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-23T02:26:27Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "labels": [
+        "atomaton/in-progress",
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:08:26Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2083,
+      "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
+      "labels": [
+        "atomaton/in-progress",
+        "atomaton/sub-issue",
+        "atomaton/launched"
+      ],
+      "updatedAt": "2026-12-22T21:40:13Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2084,
+      "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
+      "labels": [
+        "atomaton/sub-issue",
+        "atomaton/launched",
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T01:07:30Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2085,
+      "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
+      "labels": [],
+      "updatedAt": "2026-12-23T03:21:21Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2087,
+      "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す",
+      "labels": [
+        "atomaton/sub-issue",
+        "atomaton/launched",
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:20:16Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentNumber": 2071,
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2102,
+      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T00:08:59Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2103,
+      "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:59:18Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T00:08:42Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2106,
+      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-22T22:34:13Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2109,
+      "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T01:49:37Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2112,
+      "title": "shell の bash ツールが一度時間切れすると、以後 echo も時間切れになる",
+      "labels": [],
+      "updatedAt": "2026-12-22T21:07:07Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2114,
+      "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
+      "labels": [],
+      "updatedAt": "2026-12-23T00:37:48Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2116,
+      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:49:59Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2117,
+      "title": "launch-gate が、最後は success になった CI を「赤」として親を起こした（#2076）",
+      "labels": [],
+      "updatedAt": "2026-12-22T22:59:31Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2118,
+      "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
+      "labels": [],
+      "updatedAt": "2026-12-22T23:00:25Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2122,
+      "title": "shell の bash が一度時間切れになると、以後 `echo ok` も時間切れになる",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:58:48Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2123,
+      "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T01:33:53Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2125,
+      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:05:08Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2127,
+      "title": "merge_base_into_branch が取り込みと push に成功しても「The operation timed out.」を返す",
+      "labels": [],
+      "updatedAt": "2026-12-23T00:37:31Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2128,
+      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:14:45Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2129,
+      "title": "shell の bash が、テスト全体の実行後に `echo ok` でも時間切れになる",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:43:13Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2131,
+      "title": "shell の bash が、長いコマンドが一度タイムアウトした後は `echo ok` にも応答しなくなる",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:43:16Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2133,
+      "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:21:20Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2134,
+      "title": "Issue ツリーのダッシュボードを差分の書き換えにし、全体の読み直しは patrol で 1 時間に 1 回にする",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T01:51:51Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2135,
+      "title": "メトリクス記録 作業1: 1 コミットで push する保存と、記録の突き合わせ",
+      "labels": [
+        "atomaton/sub-issue",
+        "atomaton/launched"
+      ],
+      "updatedAt": "2026-12-23T03:18:18Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentNumber": 2133,
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2136,
+      "title": "メトリクス記録 作業2: ジョブの終わりに API 回数を push か artifact で残す",
+      "labels": [
+        "atomaton/sub-issue"
+      ],
+      "updatedAt": "2026-12-23T01:48:18Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2137,
+      "title": "メトリクス記録 作業3: patrol が記録とコメントを回収して台帳にまとめる",
+      "labels": [
+        "atomaton/sub-issue"
+      ],
+      "updatedAt": "2026-12-23T01:48:23Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2138,
+      "title": "メトリクス記録 作業4: 報告を atomaton-data の読み取りだけに切り替える",
+      "labels": [
+        "atomaton/sub-issue"
+      ],
+      "updatedAt": "2026-12-23T01:48:27Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2139,
+      "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T02:00:47Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2140,
+      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-23T08:01:49Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "architect",
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T08:01:43Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2142,
+      "title": "shell ツールが全テストの実行後に応答しなくなり、以後の呼び出しがすべてタイムアウトする",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:19:42Z",
+      "state": "CLOSED",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2144,
+      "title": "load_skill が一覧にあるのに、呼ぶと「No such tool available」になる",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T08:01:26Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2146,
+      "title": "進めない子が、未完了で閉じて親へ返し、親が同じ枝のまま開き直せるようにする",
+      "labels": [],
+      "updatedAt": "2026-12-23T03:03:11Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2147,
+      "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:25:55Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2148,
+      "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
+      "labels": [],
+      "updatedAt": "2026-12-23T03:48:44Z",
+      "state": "OPEN",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2149,
+      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T08:00:50Z",
+      "state": "OPEN",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "readAt": "2026-12-23T08:03:48.340Z",
+      "parentReadAt": "2026-12-23T08:03:48.340Z"
+    }
+  ],
+  "prs": [
+    {
+      "number": 2039,
+      "title": "Cap the artifacts one metrics report downloads at a constant",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-22T15:06:01Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "reviewer",
+      "issues": [
+        2034
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2040,
+      "title": "Take Atomaton v0.45.23 onto this tree",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-22T12:30:01Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2041,
+      "title": "Declare release.bump for this repository (#1991)",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-22T15:22:43Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        1991
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2044,
+      "title": "更新のたびに全リリースを取り直すのをやめ、更新元の 1 件とだけ比べる (#2035)",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-22T13:40:53Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "reviewer",
+      "issues": [
+        2035
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2045,
+      "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T01:56:36Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "engineer",
+      "issues": [
+        2043
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2049,
+      "title": "Remove the shipped release feature (release workflow and `release.bump`)",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T01:56:30Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "engineer",
+      "issues": [
+        2047
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2050,
+      "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:24:06Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        2042
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2051,
+      "title": "fix: Claude Code が長いツール呼び出しを打ち切らないようにする (#2046)",
+      "state": "CLOSED",
+      "draft": false,
+      "checks": "FAILURE",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-22T18:51:49Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "reviewer",
+      "issues": [
+        2046
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2058,
+      "title": "Stop Claude Code cutting off tool calls after 60 seconds",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T02:24:05Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "engineer",
+      "issues": [
+        2048
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2061,
+      "title": "1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037)",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "FAILURE",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-23T01:59:02Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        2037
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2063,
+      "title": "create_root_issue refuses an issue about a delivered copy",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "FAILURE",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:28:59Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        1957
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2064,
+      "title": "Ask again when a closing call is glued to the end of a sentence",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:27:08Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2052
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2067,
+      "title": "親・兄弟・子の Issue と PR の今の状態を 1 回で返す get_issue_family を追加",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [],
+      "updatedAt": "2026-12-23T02:44:07Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2053
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2069,
+      "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "FAILURE",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:59:43Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        2060
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2070,
+      "title": "run が最後まで終わらなかったら、作業ツリーを退避用の枝に残し、次の run で展開する",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-retry"
+      ],
+      "updatedAt": "2026-12-23T02:01:00Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "engineer",
+      "issues": [
+        2056
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2074,
+      "title": "エージェント定義に、木の形を崩さない決まりを足す",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-22T19:47:19Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "reviewer",
+      "issues": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2081,
+      "title": "release: declare 0.45.24",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-22T21:22:03Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2091,
+      "title": "list_prs と list_issues が総件数を返すように直す",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T04:08:12Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "reviewer",
+      "issues": [
+        2077
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2092,
+      "title": "fix: get_workflow_run が失敗したジョブを必ず返し、残りも読めるようにする (#2075)",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-23T01:59:00Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        2075
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2094,
+      "title": "子孫が動いているノードでは、エージェントを起こさない (#2083)",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-22T19:55:50Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2083
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2096,
+      "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T02:08:03Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        2054
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2097,
+      "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T08:03:36Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2072
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2098,
+      "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T08:03:31Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2095
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2101,
+      "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す (#2087)",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T03:16:57Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        2087
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2104,
+      "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:07:01Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        2093
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2107,
+      "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-22T19:43:23Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "reviewer",
+      "issues": [
+        2082
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2108,
+      "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T01:57:44Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [
+        2073
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2110,
+      "title": "fix(search): 検索インデックスは issue だけを保存し、ファイルを分ける",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T03:16:25Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "reviewer",
+      "issues": [
+        2085
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2111,
+      "title": "非公開のリポジトリでも、CI 通過後に保留中の子が起動するようにする",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:42:28Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [
+        2109
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2113,
+      "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:20:44Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [
+        2106
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2115,
+      "title": "Take Atomaton v0.45.24 onto this tree",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-22T22:53:57Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2119,
+      "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T08:02:53Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "reviewer",
+      "issues": [
+        2105
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2120,
+      "title": "create_root_issue: 同じ鍵の欠陥報告は、開いている Issue へのコメントにする",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:07:04Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2102
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2121,
+      "title": "子 Issue の PR が、親のブランチ未作成を理由に main へ向かないようにする (#2114)",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T00:32:34Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "reviewer",
+      "issues": [
+        2114
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2124,
+      "title": "!resume を木の形のまま再開し、下に作業が残るノードは子待ちに戻す",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T03:05:14Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [
+        2084
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2126,
+      "title": "auto-merge: status の書き手を、creator を返す API で読む",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T01:42:36Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2116
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2130,
+      "title": "GitHubが読み込めないワークフローを含むリリースの取り込みPRを赤にする",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T02:05:02Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [
+        2030
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2132,
+      "title": "plan-checks が Bun のキャッシュ復元の遅れで打ち切られないようにする",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-23T08:02:17Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2123
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2143,
+      "title": "metrics: 1 コミットで push する保存と、記録の突き合わせ (#2135)",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T03:09:08Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "reviewer",
+      "issues": [
+        2135
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2145,
+      "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-23T08:03:38Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "issues": [
+        2125
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2150,
+      "title": "metrics: ジョブの API 回数の記録を atomaton-data に直接コミットする（#2133 の作業 2）",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T05:27:45Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": [
+        2136
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2151,
+      "title": "metrics: patrol が記録とコメントと artifact を日ごとの台帳に回収する（#2133 の作業 3）",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T05:28:42Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": [
+        2137
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2152,
+      "title": "報告を台帳と記録のファイルだけで作り、GitHub を呼ばない（#2133 の作業 4・#2138）",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T05:30:24Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": [
+        2138
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2153,
+      "title": "ダッシュボードの書き込みを、ノードのまわりだけ読む形にする（#2134）",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T06:45:43Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": [
+        2134
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2154,
+      "title": "metrics の記録と報告を、GitHub を読み直さない形にする（#2133）",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T06:13:24Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": [
+        2133
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2155,
+      "title": "release: declare 0.45.25",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T06:33:17Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2156,
+      "title": "Take Atomaton v0.45.25 onto this tree",
+      "state": "CLOSED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T08:00:35Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "issues": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2157,
+      "title": "ダッシュボードの直し（#2071 のうち #2087・#2134）を main に入れる",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T07:09:11Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": [
+        2071
+      ],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2158,
+      "title": "release: declare 0.45.26",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T07:28:00Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    },
+    {
+      "number": 2159,
+      "title": "Take Atomaton v0.45.26 onto this tree",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T08:00:53Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": [],
+      "readAt": "2026-12-23T08:03:48.340Z"
+    }
+  ]
+}
