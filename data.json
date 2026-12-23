@@ -1,10 +1,56 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:06:44.695Z",
-  "runNumber": "4047",
+  "generatedAt": "2026-12-23T22:13:17.924Z",
+  "runNumber": "4068",
   "truncated": [],
   "issues": [
+    {
+      "number": 2233,
+      "title": "atoma を止めても、別ユーザーで動く shell コマンドのプロセスが残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2233",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:10:15Z",
+      "prs": [
+        {
+          "number": 2235,
+          "title": "fix(shell): atoma を止めたら、実行中の shell コマンドも終わらせる (#2233)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2235",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T22:09:39Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2233
+          ]
+        }
+      ]
+    },
     {
       "number": 2195,
       "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
@@ -225,13 +271,13 @@
           "title": "fix: request_close_issue を github サーバーへ移す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2227",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:06:39Z",
+          "updatedAt": "2026-12-23T22:13:02Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -242,7 +288,6 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "engineer",
           "issues": [
             2223
           ]
@@ -1392,13 +1437,13 @@
           "title": "Set podman's cgroup manager to cgroupfs on the runner",
           "url": "https://github.com/yuma-seno/atomaton/pull/2224",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T22:06:09Z",
+          "updatedAt": "2026-12-23T22:11:23Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1575,7 +1620,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T21:38:15Z",
+          "updatedAt": "2026-12-23T22:12:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1627,7 +1672,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T21:38:33Z",
+          "updatedAt": "2026-12-23T22:12:39Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1760,12 +1805,17 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T21:55:41Z",
+          "updatedAt": "2026-12-23T22:12:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "agent": "engineer",
           "issues": [
             2140
@@ -2511,7 +2561,7 @@
           "draft": false,
           "checks": "SUCCESS",
           "labels": [],
-          "updatedAt": "2026-12-23T20:58:45Z",
+          "updatedAt": "2026-12-23T22:09:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3451,6 +3501,154 @@
       ]
     },
     {
+      "number": 2183,
+      "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2183",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2190,
+          "title": "本体: 承認済みで遅れているだけの PR を、順番待ちの列で機械が取り込んでマージする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2190",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "parent": 2183,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T22:10:21Z",
+          "prs": []
+        },
+        {
+          "number": 2189,
+          "title": "準備: マージ後処理を機械からも呼べるようにし、判定後の push がマージに入らないようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2189",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 2183,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T21:56:10Z",
+          "prs": [
+            {
+              "number": 2194,
+              "title": "準備: マージ後処理を機械からも呼べるようにし、判定した head だけをマージする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2194",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T21:51:54Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2189
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 2
+      },
+      "updatedAt": "2026-12-23T22:10:22Z",
+      "prs": []
+    },
+    {
+      "number": 1974,
+      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [
+        {
+          "number": 1979,
+          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "parent": 1974,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T11:27:18Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-23T22:08:19Z",
+      "prs": []
+    },
+    {
       "number": 2196,
       "title": "走っている run に !stop を出しても、道具の呼び出しが返らないと job の上限まで止まらない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2196",
@@ -3562,149 +3760,6 @@
       "prs": []
     },
     {
-      "number": 2183,
-      "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2183",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2190,
-          "title": "本体: 承認済みで遅れているだけの PR を、順番待ちの列で機械が取り込んでマージする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2190",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "parent": 2183,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T12:37:29Z",
-          "prs": []
-        },
-        {
-          "number": 2189,
-          "title": "準備: マージ後処理を機械からも呼べるようにし、判定後の push がマージに入らないようにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2189",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 2183,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T21:56:10Z",
-          "prs": [
-            {
-              "number": 2194,
-              "title": "準備: マージ後処理を機械からも呼べるようにし、判定した head だけをマージする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2194",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T21:51:54Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2189
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 2
-      },
-      "updatedAt": "2026-12-23T22:01:08Z",
-      "prs": []
-    },
-    {
-      "number": 2233,
-      "title": "atoma を止めても、別ユーザーで動く shell コマンドのプロセスが残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2233",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T21:59:31Z",
-      "prs": [
-        {
-          "number": 2235,
-          "title": "fix(shell): atoma を止めたら、実行中の shell コマンドも終わらせる (#2233)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2235",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-23T21:58:34Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2233
-          ]
-        }
-      ]
-    },
-    {
       "number": 2073,
       "title": "report_to_owner を消し、子が動いている間に親を起こさない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2073",
@@ -3737,11 +3792,13 @@
           "title": "マージ済みの子でも run が動いていれば、親を起こさない (#2073)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2231",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-23T21:47:38Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T22:10:37Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3848,54 +3905,6 @@
       ]
     },
     {
-      "number": 1974,
-      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [
-        {
-          "number": 1979,
-          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "parent": 1974,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T11:27:18Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-23T18:31:59Z",
-      "prs": []
-    },
-    {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1872",
@@ -3966,11 +3975,13 @@
                   "title": "create_pr の reviewer への依頼を、保留の印から専用のタグに移す（#1911）",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2236",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
-                  "checks": "NONE",
-                  "labels": [],
-                  "updatedAt": "2026-12-23T22:05:31Z",
+                  "checks": "PENDING",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-23T22:09:32Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -43177,6 +43188,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2237,
+      "title": "Take Atomaton v0.45.29 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2237",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T22:10:50Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2230,
       "title": "release: declare 0.45.29",
