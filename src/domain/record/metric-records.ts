@@ -148,13 +148,17 @@ export function parseCallRecord(key: string, text: string): GhCallRecord | undef
   const id = parseCallKey(key);
   const v = jsonObject(text);
   if (!id || !v) return undefined;
-  const { workflow, job, at, counts, coreUsed } = v;
+  const { workflow, job, at, counts, coreUsed, graphqlUsed } = v;
   if (typeof workflow !== "string" || typeof job !== "string" || typeof at !== "string") return undefined;
   if (!isObject(counts) || !Object.values(counts).every(isCount)) return undefined;
   const record: GhCallRecord = { runId: id.runId, attempt: id.attempt, workflow, job, at, counts: counts as Record<string, number> };
   if (isObject(coreUsed)) {
     const { start, end } = coreUsed;
     record.coreUsed = { ...(isCount(start) ? { start } : {}), ...(isCount(end) ? { end } : {}) };
+  }
+  if (isObject(graphqlUsed)) {
+    const { start, end } = graphqlUsed;
+    record.graphqlUsed = { ...(isCount(start) ? { start } : {}), ...(isCount(end) ? { end } : {}) };
   }
   return record;
 }

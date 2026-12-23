@@ -7,11 +7,11 @@
  * `workflows/atomaton-sub-issue-closed.wac.ts` as an issue closes — so a node that
  * ends `needs you` stops reading that way the moment the close lands, rather than on
  * the next run's start. It collects every issue with its sub-issue parent, its pull
- * requests and the people in both, renders the page the approved design
- * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) specifies, and pushes it
- * to the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
- * nothing more than "branch: atomaton-dashboard / root". `data.json` and `state.json` go in
- * the same commit, all three from the same state (schemas: `docs/concepts/issue-tree.md`).
+ * requests and the people in both, and pushes `data.json` with the page that draws it to
+ * the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
+ * nothing more than "branch: atomaton-dashboard / root". The page holds no data
+ * (`domain/record/issue-tree-dashboard-page.ts`). `state.json`, which `data.json` is built
+ * from, goes in the same commit (schemas: `docs/concepts/issue-tree.md`).
  *
  * Usage:
  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] (--node N | --rebuild-if-stale)
@@ -25,9 +25,10 @@
  * not a run leaves it off: the header then carries no run number at all (see
  * `WriteDashboardArgs`).
  *
- * `--stdout` prints the page instead of pushing it, which is how to look at it
- * without touching the branch; with `--json` it prints `data.json` instead. It always reads
- * everything, since it does not fetch the branch.
+ * `--stdout` prints instead of pushing, which is how to look at the page without
+ * touching the branch: the page alone (it reads nothing), or `data.json` with `--json`
+ * (it reads everything, since it does not fetch the branch). Save both into one folder
+ * and serve it over HTTP.
  *
  * ## A dashboard must never be the thing that breaks the run
  *
@@ -78,14 +79,12 @@ import { ghGraphqlRead, ghGraphqlReadLookups, gitRun, type RunResult } from "../
 import { defineScript } from "./lib/script-ref.ts";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import type {
-  DashboardMeta,
   MachineState,
   Person,
   PrData,
 } from "../../domain/record/issue-tree-dashboard.ts";
-import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
+import { renderDashboardPage } from "../../domain/record/issue-tree-dashboard-page.ts";
 import {
-  assembleSnapshot,
   renderDashboardData,
   type IssueRecord,
   type LinkedPr,
@@ -125,9 +124,9 @@ export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
 const BRANCH = "atomaton-dashboard";
 /** The page's name on that branch, at the root so Pages can serve the branch as-is. */
 const PAGE_PATH = "index.html";
-/** The same tree as data, beside the page, written from the same state. */
+/** The tree as data, beside the page that draws it. */
 const DATA_PATH = "data.json";
-/** What both are rendered from, with each item's read time (`issue-tree-dashboard-state.ts`). */
+/** What `data.json` is built from, with each item's read time (`issue-tree-dashboard-state.ts`). */
 const STATE_PATH = "state.json";
 
 /**
@@ -144,8 +143,21 @@ const PUSH_ATTEMPTS = 10;
 const PUSH_WAIT_MAX_MS = 3_000;
 /** The most GraphQL requests a write around one node makes (#2134). */
 export const MAX_REQUESTS = 10;
-/** How many of the most recently updated issues, and of pull requests, a write around a node reads. */
-const RECENT = 50;
+/**
+ * How many of the most recently updated issues, and of pull requests, a write around a node reads.
+ *
+ * The page sizes here sit just under where GitHub charges another point for a request,
+ * measured with `rateLimit(dryRun: true)` on these fields: the recent page costs 3 at 50
+ * and 2 at 49, a page of the walk over issues 2 at 76 and 1 at 74, and one over pull
+ * requests 2 at 50 and 1 at 49. GraphQL has its own hourly bucket, and these reads were a
+ * large part of what emptied it. A field added to `ISSUE_FIELDS` or `PR_FIELDS` moves the
+ * boundary, so measure again when one is.
+ */
+export const RECENT = 49;
+/** Issues in one page of the walk over everything. See `RECENT`. */
+export const ISSUES_PAGE = 74;
+/** Pull requests in one page of the walk over everything. See `RECENT`. */
+export const PRS_PAGE = 49;
 /** Issues and pull requests asked by number in one request, one alias each. */
 const BY_NUMBER_BATCH = 25;
 /** Issues whose parent a write around a node replays: one history request, as `link-history.ts` batches. */
@@ -232,7 +244,7 @@ const PR_FIELDS = `
 const ISSUES_QUERY = `
   query($owner: String!, $name: String!, $cursor: String) {
     repository(owner: $owner, name: $name) {
-      issues(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, CLOSED]) {
+      issues(first: ${ISSUES_PAGE}, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, CLOSED]) {
         pageInfo { hasNextPage endCursor }
         nodes {${ISSUE_FIELDS}
         }
@@ -243,7 +255,7 @@ const ISSUES_QUERY = `
 const PRS_QUERY = `
   query($owner: String!, $name: String!, $cursor: String) {
     repository(owner: $owner, name: $name) {
-      pullRequests(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, MERGED, CLOSED]) {
+      pullRequests(first: ${PRS_PAGE}, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, MERGED, CLOSED]) {
         pageInfo { hasNextPage endCursor }
         nodes {${PR_FIELDS}
         }
@@ -504,10 +516,6 @@ export function readAround(
   return { readAt, issues, prs, parents };
 }
 
-function utcClock(now: number): string {
-  return new Date(now).toISOString().slice(11, 16);
-}
-
 function log(message: string): void {
   console.error(`[dashboard] ${message}`);
 }
@@ -594,16 +602,12 @@ export function publishDashboard(
   }
 }
 
-/** The page and `data.json` for `snapshot`, as of `now`. */
-function renderFiles(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number): { html: string; data: string } {
-  const meta: DashboardMeta = { repo, logoSvg: LOGO_SVG, generatedAtUtc: utcClock(now), runNumber };
+/** `data.json` for `snapshot`, as of `now`. */
+function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number): string {
   if (snapshot.truncated.length > 0) {
     console.log(`::warning::Issue tree dashboard is incomplete: the ${snapshot.truncated.join(" and ")} walk hit its page bound`);
   }
-  return {
-    html: renderDashboard(assembleSnapshot(snapshot).issues, meta, now),
-    data: `${JSON.stringify(renderDashboardData(snapshot, meta, new Date(now).toISOString()), null, 2)}\n`,
-  };
+  return `${JSON.stringify(renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString()), null, 2)}\n`;
 }
 
 export interface WriteDashboardOptions {
@@ -650,14 +654,14 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
       const next = applyReading(state ?? emptyState(repo), reading);
       const snapshot = snapshotOf(next);
       count = snapshot.issues.length;
-      const { html, data } = renderFiles(snapshot, repo, runNumber, Date.parse(reading.readAt));
+      const data = renderData(snapshot, repo, runNumber, Date.parse(reading.readAt));
       // The commit says which run wrote the page, and a writer that is not a run says
       // only when — a close between two runs is the case that has no number.
       const message = runNumber === undefined
         ? `dashboard: between runs (${count} issues)`
         : `dashboard: after run ${runNumber} (${count} issues)`;
       return {
-        files: { [PAGE_PATH]: html, [DATA_PATH]: data, [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
+        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG), [DATA_PATH]: data, [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
         message,
       };
     },
@@ -685,8 +689,8 @@ async function main(): Promise<void> {
   const runNumber = values["run-number"];
 
   if (values.stdout) {
-    const { html, data } = renderFiles(collectAll(repoCoordinates(repo)), repo, runNumber, Date.now());
-    console.log(values.json ? data : html);
+    // The page holds no data, so printing it reads nothing.
+    console.log(values.json ? renderData(collectAll(repoCoordinates(repo)), repo, runNumber, Date.now()) : renderDashboardPage(LOGO_SVG));
     return;
   }
 

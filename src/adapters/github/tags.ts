@@ -402,9 +402,15 @@ export const SUPERSEDE_TAG = makeCompoundTag<{ supersede: number; by?: number; r
 export const PARENT_ISSUE_TAG = numericTag("parent-issue");
 /**
  * On an environment issue filed by `create_root_issue`: the issue that is waiting for it.
- * Read when the environment issue closes, to resume the waiting one.
+ * In the body, or on the first line of the machinery's comment when a later filing was
+ * added to an issue that already existed. Read when the environment issue closes, to resume the waiting one.
  */
 export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
+/**
+ * On the first line of a defect report's body: its key, `<source>/<kind>`
+ * (`domain/work/filed-issue.ts`). A later report with the same key is added to this issue.
+ */
+export const DEFECT_TAG = stringTag("defect", "[A-Za-z0-9_.-]+/[a-z_]+");
 /**
  * On the comment that resumes a waiting issue: the environment issue whose close wrote it.
  * Its presence on the thread is what keeps a second close of the same issue from
