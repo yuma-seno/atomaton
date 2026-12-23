@@ -54,6 +54,7 @@ export const atomatonEntry = new Workflow("atomaton-entry", {
   startJob(
     "route",
     {
+      ghCalls: "data-branch",
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // No `if:` on who opened the issue. Only an author who can write to the repository

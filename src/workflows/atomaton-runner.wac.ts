@@ -2,7 +2,7 @@ import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { GH_CALLS_FILE_ENV } from "../domain/delivery/api-usage.ts";
+import { GH_CALLS_FILE_ENV } from "../domain/record/gh-calls.ts";
 import { ghCallSteps, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
 import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
@@ -870,7 +870,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Write the metrics report",
     if: "always()",
     shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
     run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
   }),
   // Both dashboard steps never fail the job: the script turns every failure of its

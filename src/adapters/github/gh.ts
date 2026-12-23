@@ -17,7 +17,8 @@
  */
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
-import { CallCounter, ghCallLine } from "../../domain/delivery/api-usage.ts";
+import { CallCounter } from "../../domain/delivery/api-usage.ts";
+import { ghCallLine } from "../../domain/record/gh-calls.ts";
 import { appendGhCallLine } from "./gh-call-file.ts";
 import type { UpdateToken } from "./update-token.ts";
 
