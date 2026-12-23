@@ -5,6 +5,7 @@ import {
   looksRateLimited,
   parseCoreRateLimit,
   parseRateBuckets,
+  parseGraphqlRateLimit,
   rateLimitLine,
   refusalLine,
   splitDebugStderr,
@@ -41,10 +42,21 @@ describe("CallCounter", () => {
 });
 
 describe("rate limit", () => {
-  const response = { resources: { core: { limit: 1000, used: 40, remaining: 960, reset: 1_800_000_000 } } };
-  test("formats limit, used, remaining and reset", () => {
-    expect(rateLimitLine("start", parseCoreRateLimit(response)!, "2027-01-15T08:00:00.000Z")).toBe(
-      "[rate-limit] start core.limit=1000 core.used=40 core.remaining=960 core.reset=2027-01-15T08:00:00.000Z",
+  const response = {
+    resources: {
+      core: { limit: 1000, used: 40, remaining: 960, reset: 10 },
+      graphql: { limit: 5000, used: 4990, remaining: 10, reset: 20 },
+    },
+  };
+  const iso = (s: number) => `t${s}`;
+  test("formats limit, used, remaining and reset of core and graphql", () => {
+    expect(rateLimitLine("start", parseCoreRateLimit(response)!, iso, parseGraphqlRateLimit(response))).toBe(
+      "[rate-limit] start core.limit=1000 core.used=40 core.remaining=960 core.reset=t10 graphql.limit=5000 graphql.used=4990 graphql.remaining=10 graphql.reset=t20",
+    );
+  });
+  test("without graphql, shows core alone", () => {
+    expect(rateLimitLine("end", parseCoreRateLimit(response)!, iso, parseGraphqlRateLimit({ resources: { core: response.resources.core } }))).toBe(
+      "[rate-limit] end core.limit=1000 core.used=40 core.remaining=960 core.reset=t10",
     );
   });
   test("a response without core is null", () => {
@@ -105,13 +117,25 @@ describe("a refusal", () => {
   });
   test("names the empty bucket", () => {
     expect(refusalLine("\ngh: API rate limit exceeded (HTTP 403)\n{...}", buckets, iso)).toBe(
-      "[rate-limit] refused: gh: API rate limit exceeded (HTTP 403) -- empty: core used=5000/5000 reset=t10",
+      "[rate-limit] refused: gh: API rate limit exceeded (HTTP 403) -- empty: core -- core used=5000/5000 reset=t10, graphql used=3/5000 reset=t20",
+    );
+  });
+  test("a refused GraphQL call shows how much core had left", () => {
+    const graphqlEmpty = parseRateBuckets({
+      resources: {
+        core: { limit: 5000, used: 1195, remaining: 3805, reset: 10 },
+        graphql: { limit: 5000, used: 5000, remaining: 0, reset: 20 },
+        search: { limit: 30, used: 0, remaining: 30, reset: 30 },
+      },
+    });
+    expect(refusalLine("gh: API rate limit exceeded for installation ID 1.", graphqlEmpty, iso)).toBe(
+      "[rate-limit] refused: gh: API rate limit exceeded for installation ID 1. -- empty: graphql -- core used=1195/5000 reset=t10, graphql used=5000/5000 reset=t20",
     );
   });
   test("with no bucket empty, says it was a secondary limit and shows core and graphql", () => {
     const full = buckets.map((b) => ({ ...b, remaining: 1 }));
     expect(refusalLine("secondary rate limit", full, iso)).toBe(
-      "[rate-limit] refused: secondary rate limit -- no bucket empty, so a secondary limit: core used=5000/5000 reset=t10, graphql used=3/5000 reset=t20",
+      "[rate-limit] refused: secondary rate limit -- no bucket empty, so a secondary limit -- core used=5000/5000 reset=t10, graphql used=3/5000 reset=t20",
     );
   });
   test("with no buckets read, says the buckets are unknown", () => {

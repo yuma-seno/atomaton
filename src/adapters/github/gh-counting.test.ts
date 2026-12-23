@@ -119,7 +119,7 @@ describe("a refused call", () => {
     expect(r.code, r.stderr).toBe(0);
     const lines = r.stderr.split("\n").filter((line) => line.startsWith("[rate-limit]"));
     expect(lines).toEqual([
-      "[rate-limit] refused: gh: API rate limit exceeded for installation ID 1. (HTTP 403) -- empty: core used=5000/5000 reset=2027-01-15T08:00:00.000Z",
+      "[rate-limit] refused: gh: API rate limit exceeded for installation ID 1. (HTTP 403) -- empty: core -- core used=5000/5000 reset=2027-01-15T08:00:00.000Z, graphql used=12/5000 reset=2027-01-15T08:00:00.000Z",
     ]);
     // The look-up is a call of the job's too.
     expect(recorded()).toEqual({ "api repos/:repo/issues/:n": 2, "api rate_limit": 1 });
