@@ -38,7 +38,7 @@
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, withoutBookkeeping, z } from "../../../adapters/mcp/mcp-tool.ts";
 import { nodeNumber } from "../../../adapters/runner/run-node.ts";
 import { report } from "../../../adapters/mcp/mcp-report.ts";
-import { buildIndex, rankIssues, score, type Bm25Index, type Chunk } from "../../../shared/bm25.ts";
+import { buildIndex, rankIssues, score, type Chunk } from "../../../shared/bm25.ts";
 import { RERANKER_DEADLINE_MS, sharedLoad } from "../lib/shared-load.ts";
 import { corpusFrom } from "../../../domain/machinery/code-corpus.ts";
 import {
@@ -60,16 +60,18 @@ import { deferReason } from "../../../adapters/github/quota-gate.ts";
 import { gitRun } from "../../../adapters/github/gh.ts";
 import {
   INDEX_BRANCH,
-  INDEX_PATH,
   INDEX_VERSION,
   fetchIssues,
+  indexFiles,
   mergeIssues,
   newestTimestamp,
   planIndexLoad,
+  readIndexFiles,
   sweepIssues,
   withDerived,
   type IndexedIssue,
   type IssueIndex,
+  type StoredIndex,
 } from "../../../adapters/github/issue-index.ts";
 // Named for sessions because that is what the branch was built to hold, but
 // both take a path and content and care about neither. The index is stored the
@@ -180,20 +182,16 @@ function currentIssue(): number | undefined {
  * time this is slow.
  */
 function loadIndex(): IssueIndex {
-  const stored = restoreFromBranch(INDEX_BRANCH, INDEX_PATH);
-  let previous: IssueIndex | undefined;
-  if (stored) {
-    try {
-      const parsed = JSON.parse(stored) as IssueIndex;
-      if (parsed.version === INDEX_VERSION) previous = parsed;
-      else log(`index format ${parsed.version} is not ${INDEX_VERSION}; rebuilding it`);
-    } catch {
-      // Not a report: it rebuilds, the answer is correct, and it does not repeat.
-      // The word WARN is gone from the text because atoma's fallback channel reads
-      // severity out of the words -- leaving it would put this in front of an agent
-      // as a problem, which is the false positive this exists to remove.
-      log("the stored index was not valid JSON; rebuilding it");
-    }
+  const read = restoreFromBranch(INDEX_BRANCH);
+  let previous: StoredIndex | undefined;
+  if (read) {
+    const stored = readIndexFiles(read);
+    // Not a report: it rebuilds, the answer is correct, and it does not repeat.
+    // The word WARN is absent from the text because atoma's fallback channel reads
+    // severity out of the words -- it would put this in front of an agent as a
+    // problem, which is a false positive.
+    if ("unusable" in stored) log(`${stored.unusable}; rebuilding the index`);
+    else previous = stored;
   }
 
   // The backstop for the `?since=` cursor, which can skip an issue GitHub's listing
@@ -218,7 +216,7 @@ function loadIndex(): IssueIndex {
 
   if (previous && fresh.length === 0 && !sweep) {
     log(`index current: ${previous.issues.length} issues, nothing changed since ${since}`);
-    return previous.bm25 && previous.chunks ? previous : withDerived(previous);
+    return withDerived(previous);
   }
 
   const issues = mergeIssues(swept ?? previous?.issues ?? [], fresh);
@@ -236,7 +234,7 @@ function loadIndex(): IssueIndex {
   // not save" twice in one run with no cause behind it is not diagnosable from the
   // outside, and the report -- not the log -- is where the run that pays the cost
   // reads what is wrong.
-  const reason = saveAsOnlyCommit(INDEX_BRANCH, INDEX_PATH, JSON.stringify(index), `atomaton: issue search index (${issues.length} issues)`);
+  const reason = saveAsOnlyCommit(INDEX_BRANCH, indexFiles(index), `atomaton: issue search index (${issues.length} issues)`);
   if (reason) {
     // Reported, not just logged: the next search rebuilds, and so does the one
     // after it. A cost that repeats is one somebody can fix.
@@ -375,9 +373,9 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
   }
 
   const index = loadIndex();
-  const chunks = index.chunks as Chunk[] | undefined;
-  const bm25 = index.bm25 as Bm25Index | undefined;
-  if (!chunks?.length || !bm25) {
+  const chunks = index.chunks;
+  const bm25 = index.bm25;
+  if (!chunks.length) {
     throw new Error(
       "The issue index holds no issues, so nothing was searched. An index that never filled looks exactly like " +
         "a repository with no issues, and this cannot tell them apart: `list_issues` answers directly, and " +

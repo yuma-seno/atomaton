@@ -127,6 +127,8 @@ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { commandsIn } from "../../domain/work/comment-command.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
 import { startBlocker } from "../../domain/work/start-blocker.ts";
+import { dispatchBusyNotice } from "../../domain/work/closed-target.ts";
+import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -460,6 +462,34 @@ async function main(): Promise<void> {
     }
     if (verdict.kind === "unreadable") {
       console.error(`claim-turn: could not read #${verdict.node} (${verdict.why}); continuing`);
+    }
+    // Something under the node may have been asked for since the dispatch (#2083).
+    const under = values.type === "issue" ? busyDescendants(repo, number, runId) : undefined;
+    if (under !== undefined && under.kind !== "idle") {
+      console.error(`claim-turn: work under #${number} is not idle; releasing the claim without starting the agent`);
+      release();
+      record(false, ask);
+      const notice = dispatchBusyNotice({
+        agent: (values.agent ?? "").trim(),
+        number,
+        busy: under.kind === "busy" ? under.numbers : [],
+        ...(under.kind === "unreadable" ? { why: under.why } : {}),
+        notify: "",
+      });
+      mustSucceed(
+        gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${withLLMContext("exclude", notice)}`),
+        `post the refusal on #${number}`,
+      );
+      closeAsk({
+        repo,
+        number,
+        askId: ask,
+        closing: {
+          kind: "never-run",
+          reason: "Nothing is started on an issue while work under it is running, so this command was not run.",
+        },
+      });
+      return;
     }
     closeOlderCommands(repo, number, ask, runId, (values.agent ?? "").trim(), thread, (message) =>
       console.error(`claim-turn: ${message}`),
