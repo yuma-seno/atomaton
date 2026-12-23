@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T03:18:58.569Z",
-  "runNumber": "3658",
+  "generatedAt": "2026-12-23T03:19:47.913Z",
+  "runNumber": "3651",
   "issues": [
     {
       "number": 2133,
@@ -455,7 +455,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T03:17:42Z"
+          "updatedAt": "2026-12-23T03:19:44Z"
         }
       ]
     },
@@ -1924,30 +1924,6 @@
       ]
     },
     {
-      "number": 2085,
-      "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2085",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T03:16:27Z",
-      "prs": [
-        {
-          "number": 2110,
-          "title": "fix(search): 検索インデックスは issue だけを保存し、ファイルを分ける",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2110",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T03:16:25Z"
-        }
-      ]
-    },
-    {
       "number": 2140,
       "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2140",
@@ -2252,6 +2228,30 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2085,
+      "title": "search: issue-index.json が大きくなりすぎて atomaton-index への push が拒否され、毎回インデックスを作り直している",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2085",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T03:19:08Z",
+      "prs": [
+        {
+          "number": 2110,
+          "title": "fix(search): 検索インデックスは issue だけを保存し、ファイルを分ける",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2110",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T03:16:25Z"
+        }
+      ]
     },
     {
       "number": 2142,
