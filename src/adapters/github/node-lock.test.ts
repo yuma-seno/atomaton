@@ -12,7 +12,7 @@
  * an hour. The two answers that must never come back dead are the run that exists and the
  * listing that failed.
  *
- * A child process with `ATOMATON_FAKE_GH`, the seam `workflow-runs.test.ts` uses: mutating
+ * A child process with `ATOMATON_FAKE_GH`: mutating
  * PATH and calling a `gh`-shelling function in the long-lived bun:test process has given
  * wrong results before.
  */
