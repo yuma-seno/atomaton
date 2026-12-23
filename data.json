@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:14:47.081Z",
-  "runNumber": "3631",
+  "generatedAt": "2026-12-23T02:15:12.191Z",
+  "runNumber": "3634",
   "issues": [
+    {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:15:11Z",
+      "prs": []
+    },
     {
       "number": 2139,
       "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
@@ -235,7 +249,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:13:09Z"
+          "updatedAt": "2026-12-23T02:15:07Z"
         }
       ]
     },
@@ -454,20 +468,6 @@
           "updatedAt": "2026-12-23T01:58:59Z"
         }
       ]
-    },
-    {
-      "number": 2079,
-      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T18:35:05Z",
-      "prs": []
     },
     {
       "number": 2071,
