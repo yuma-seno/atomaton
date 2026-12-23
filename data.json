@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:25:23.415Z",
-  "runNumber": "1968",
+  "generatedAt": "2026-12-23T15:25:50.121Z",
+  "runNumber": "3889",
   "truncated": [],
   "issues": [
     {
@@ -132,13 +132,13 @@
           "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2200",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:08:59Z",
+          "updatedAt": "2026-12-23T15:25:38Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3623,7 +3623,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:25:20Z",
+      "updatedAt": "2026-12-23T15:25:32Z",
       "prs": []
     },
     {
