@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:52:36.912Z",
-  "runNumber": "3819",
+  "generatedAt": "2026-12-23T12:53:01.464Z",
+  "runNumber": "3812",
   "truncated": [],
   "issues": [
     {
@@ -1943,13 +1943,13 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T12:52:06Z",
+          "updatedAt": "2026-12-23T12:53:00Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2833,13 +2833,11 @@
           "title": "親・兄弟・子の Issue と PR の今の状態を 1 回で返す get_issue_family を追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2067",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T12:52:25Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T12:52:58Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4160,13 +4158,14 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "engineer",
           "parent": 2183,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T12:35:55Z",
+          "updatedAt": "2026-12-23T12:52:47Z",
           "prs": []
         },
         {
