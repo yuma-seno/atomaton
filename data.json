@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:44:47.893Z",
-  "fullReadAt": "2026-12-23T22:42:44.486Z",
-  "runNumber": "4131",
+  "generatedAt": "2026-12-23T23:45:09.117Z",
+  "runNumber": "4124",
   "truncated": [],
   "issues": [
     {
@@ -4646,6 +4645,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-23T14:52:38Z",
+      "prs": []
+    },
+    {
+      "number": 2247,
+      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T23:45:02Z",
       "prs": []
     },
     {
