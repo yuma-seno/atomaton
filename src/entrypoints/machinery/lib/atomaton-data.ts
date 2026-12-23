@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { gitRun } from "../../../adapters/github/gh.ts";
+import { gitRun, gitRunWith } from "../../../adapters/github/gh.ts";
 import { ARCHIVE_DIR, sessionDir, workspaceDir } from "../../../domain/machinery/data-layout.ts";
 
 /**
@@ -169,7 +169,9 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
 }
 
 /**
- * Read one file from the tip of `branch`, without disturbing the working tree.
+ * A reader of the files at the tip of `branch`, without disturbing the working tree.
+ * Every read answers from the one commit that was the tip when this was called, so
+ * files that were saved together are read together.
  *
  * `restoreSession` with the branch as a parameter, minus its three-way answer: an
  * index that is not there and an index that could not be read are both "rebuild it
@@ -178,7 +180,7 @@ function gitPipe(input: string, ...args: string[]): { code: number; stdout: stri
  * reader which of the two stores they are looking at, and the two have opposite
  * rules about history.
  */
-export function restoreFromBranch(branch: string, targetPath: string): string | undefined {
+export function restoreFromBranch(branch: string): ((path: string) => string | undefined) | undefined {
   const fetched = gitRun("fetch", "origin", branch, "--depth=1");
   if (fetched.code !== 0) {
     // Silence here is what makes a rebuild loop invisible: the first save happens
@@ -190,25 +192,28 @@ export function restoreFromBranch(branch: string, targetPath: string): string | 
     console.error(`[atomaton-index] no stored index: git fetch ${branch} failed: ${fetched.stderr || fetched.stdout || "(no output)"}`);
     return undefined;
   }
-  if (gitRun("cat-file", "-e", `origin/${branch}:${targetPath}`).code !== 0) return undefined;
-  const shown = gitRun("show", `origin/${branch}:${targetPath}`);
-  return shown.code === 0 ? shown.stdout : undefined;
+  const tip = gitRun("rev-parse", "--verify", `origin/${branch}^{commit}`);
+  if (tip.code !== 0) return undefined;
+  return (path) => {
+    const shown = gitRun("show", `${tip.stdout}:${path}`);
+    return shown.code === 0 ? shown.stdout : undefined;
+  };
 }
 
 /**
- * Write one file as the ONLY commit on `branch`, discarding whatever was there.
+ * Write files as the ONLY commit on `branch`, discarding whatever was there.
  *
  * For data that is rewritten whole, whose old versions are worth nothing, and which
  * can be rebuilt if it is lost. The issue search index is all three -- see
  * `adapters/github/issue-index.ts` for what keeping its history cost before this existed.
  *
- * # Why this does not use a worktree
+ * # Why this does not share `commitDataChanges`
  *
- * `saveSession` checks out a worktree because it edits a tree it must preserve. There
- * is nothing to preserve here: the commit has no parent and one file, so it can be
- * built out of plumbing -- a blob, a tree, a commit -- without a checkout, an index,
- * or a second copy of anything on disk. That also means it cannot disturb the agent's
- * own checkout, which at this point in a run may hold uncommitted work.
+ * `commitDataChanges` reads the tip's tree in because it edits a tree it must preserve.
+ * There is nothing to preserve here: the commit has no parent and only these files, so it
+ * is blobs, a tree and a commit -- without an index or a second copy of anything on disk.
+ * That also means it cannot disturb the agent's own checkout, which at this point in a
+ * run may hold uncommitted work.
  *
  * # Why the force-push is safe here and would not be on `atomaton-data`
  *
@@ -227,19 +232,21 @@ export function restoreFromBranch(branch: string, targetPath: string): string | 
  */
 export function saveAsOnlyCommit(
   branch: string,
-  targetPath: string,
-  content: string,
+  files: ReadonlyMap<string, string>,
   commitMessage: string,
 ): string | undefined {
-  // commit-tree takes the committer from config, which is not set in a fresh
-  // checkout; the same two lines `saveSession` runs before it creates the branch.
+  // commit-tree takes the committer from config, which is not set in a fresh checkout.
   gitRun("config", "user.email", "action@github.com");
   gitRun("config", "user.name", "GitHub Actions");
 
-  const blob = gitPipe(content, "hash-object", "-w", "--stdin");
-  if (blob.code !== 0) return `could not hash-object the index: ${blob.stderr || blob.stdout || "(no output)"}`;
-  const tree = gitPipe(`100644 blob ${blob.stdout}\t${targetPath}\n`, "mktree");
-  if (tree.code !== 0) return `could not mktree for ${targetPath}: ${tree.stderr || tree.stdout || "(no output)"}`;
+  let entries = "";
+  for (const [path, content] of files) {
+    const blob = gitPipe(content, "hash-object", "-w", "--stdin");
+    if (blob.code !== 0) return `could not hash-object ${path}: ${blob.stderr || blob.stdout || "(no output)"}`;
+    entries += `100644 blob ${blob.stdout}\t${path}\n`;
+  }
+  const tree = gitPipe(entries, "mktree");
+  if (tree.code !== 0) return `could not mktree for ${[...files.keys()].join(", ")}: ${tree.stderr || tree.stdout || "(no output)"}`;
   // No parent: the branch is one commit, now and after every later save.
   const commit = gitPipe(commitMessage, "commit-tree", tree.stdout);
   if (commit.code !== 0) return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
@@ -260,101 +267,255 @@ function gitIn(cwd: string, ...args: string[]): { code: number; stdout: string; 
 }
 
 /**
- * Remove the throwaway worktree, and never by throwing.
- *
- * Both callers run while a failure is on its way out — the push retries lost, or the
- * worktree could not be added — and a raise from the cleanup would replace the reason
- * with its own: the reader would learn that a temp directory was busy and lose what
- * actually went wrong. `git worktree remove` first so git's own bookkeeping does not
- * keep naming a directory that is gone; neither step can report anything a save cares
- * about, and the OS owns whatever survives.
+ * How often a push to `atomaton-data` is tried. Every rejected round means another writer's
+ * push landed, so this many writers at once all get through.
  */
-function discardWorktree(worktreeDir: string): void {
-  gitRun("worktree", "remove", "--force", worktreeDir);
-  try {
-    rmSync(worktreeDir, { recursive: true, force: true });
-  } catch {
-    // A full or read-only disk can refuse even this. Nothing about the save depends on
-    // it, and the operating system cleans /tmp up either way.
-  }
+const PUSH_ATTEMPTS = 10;
+
+/** Random, so writers rejected by the same push do not all come back at the same instant. */
+function pushBackoff(attempt: number): void {
+  if (attempt < PUSH_ATTEMPTS) Bun.sleepSync(Math.random() * Math.min(attempt, 5) * 1000);
+}
+
+/** What one commit on `atomaton-data` changes. Paths are relative to the branch's root. */
+export interface DataChanges {
+  writes?: readonly { path: string; content: string }[];
+  /** A path that is already gone is not an error. */
+  deletes?: readonly string[];
 }
 
 /**
- * Writes `content` to `targetPath` on the `atomaton-data` branch and pushes it,
- * retrying on push races (parallel agents -- e.g. sibling sub-issue
- * engineers running at the same time -- each write to their own uniquely
- * named target path, but all push to the SAME atomaton-data branch, so a race
- * is expected, not exceptional).
- *
- * Uses a separate git worktree (unlike `restoreSession`, which is a safe
- * read-only `git show`) so the CURRENT checkout/branch -- which may hold the
- * agent's own real, possibly-uncommitted code changes at this point in the
- * job -- is never disturbed.
- *
- * Undefined when the session is written and pushed (or the content was already
- * identical -- a no-op "save"). Otherwise why it was not, the shape
- * `saveAsOnlyCommit` answers with and for the same reason: the caller's notice has
- * to be able to say what failed, and a `false` threw that away. The reason is
- * bounded to git's own stderr: no session content and no credential travels either
- * way.
+ * Who a commit on `atomaton-data` is by, passed per process rather than written to the
+ * checkout's config: the job's own `git` calls after this one should not change author.
  */
-export function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {
-  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
-    gitRun("config", "user.email", "action@github.com");
-    gitRun("config", "user.name", "GitHub Actions");
+const DATA_IDENTITY: Record<string, string> = {
+  GIT_AUTHOR_NAME: "GitHub Actions",
+  GIT_AUTHOR_EMAIL: "action@github.com",
+  GIT_COMMITTER_NAME: "GitHub Actions",
+  GIT_COMMITTER_EMAIL: "action@github.com",
+};
+
+const DATA_REFSPEC = `+refs/heads/${DATA_BRANCH}:refs/remotes/origin/${DATA_BRANCH}`;
+
+/**
+ * How a job fetches the tip it commits on.
+ *
+ * A checkout that already holds `origin/atomaton-data` -- the runner, which restored its
+ * session from it -- fetches as it always has: only what is new since. A checkout that
+ * does not -- every small job that only records its own API calls -- takes the tip's
+ * commit and trees and none of its files: the branch is hundreds of megabytes of
+ * sessions and workspaces, which a job that adds one small file has no use for, and
+ * which a full fetch took minutes to download at the end of a five-minute job (#2136).
+ *
+ * The filtered fetch leaves `remote.origin.partialclonefilter` set, which would make every
+ * later fetch of another ref in the same job leave its files behind too. It is unset
+ * again. The checkout stays a partial clone all the same -- the `promisor` flag and
+ * `repositoryformatversion = 1` remain -- because that is what lets git treat the files
+ * it skipped as fetchable rather than as corruption: a later command that reads one of
+ * them downloads that one file then.
+ */
+function dataFetcher(): () => { code: number; stdout: string; stderr: string } {
+  if (gitRun("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${DATA_BRANCH}`).code === 0) {
+    return () => gitRun("fetch", "origin", DATA_REFSPEC);
+  }
+  return () => {
+    const fetched = gitRun("fetch", "--depth=1", "--filter=blob:none", "origin", DATA_REFSPEC);
+    gitRun("config", "--unset", "remote.origin.partialclonefilter");
+    return fetched;
+  };
+}
+
+/**
+ * Applies `changes` to the `atomaton-data` branch as ONE commit and pushes it, retrying
+ * on push races (parallel jobs each write their own paths, but all push to the SAME
+ * branch, so a race is expected, not exceptional). A retry applies the same changes to
+ * the new tip, so a caller that rewrites a file from what it read must be that file's
+ * only writer.
+ *
+ * Built out of plumbing on a temporary index -- the tip's tree read in, the changes
+ * written over it, a tree and a commit made from that -- so nothing is checked out: the
+ * CURRENT checkout, which may hold the agent's own uncommitted work at this point in the
+ * job, is never touched, and the branch's other files never have to be on disk. `write-tree
+ * --missing-ok` is what keeps them off it: without it, git downloads every file the
+ * filtered fetch skipped just to confirm it exists. Writing over a path that already
+ * exists does download that path's old version (git reads it while staging), and a
+ * delete may too; a job that only adds its own new file downloads nothing.
+ *
+ * Undefined when the changes are pushed (or the branch already matched them). Otherwise
+ * why they were not, the shape `saveAsOnlyCommit` answers with and for the same reason:
+ * the caller's notice has to be able to say what failed. The reason is bounded to git's
+ * own stderr: no file content and no credential travels either way.
+ */
+export function commitDataChanges(changes: DataChanges, commitMessage: string): string | undefined {
+  const exists = () => gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 0;
+  if (!exists()) {
     // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
-    const commit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${DATA_BRANCH} session store`).stdout;
-    const created = gitRun("push", "origin", `${commit}:refs/heads/${DATA_BRANCH}`);
-    if (created.code !== 0) {
+    const commit = gitRunWith(
+      { env: DATA_IDENTITY },
+      "commit-tree",
+      "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+      "-m",
+      `init: ${DATA_BRANCH} session store`,
+    );
+    // An empty commit id would make the push below `:refs/heads/atomaton-data` -- a delete.
+    if (commit.code !== 0 || commit.stdout === "") {
+      return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
+    }
+    const created = gitRun("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
+    // Another first writer may have created it in between, which is as good.
+    if (created.code !== 0 && !exists()) {
       return `could not create ${DATA_BRANCH}: ${created.stderr || created.stdout || "(no output)"}`;
     }
   }
 
-  const fetched = gitRun("fetch", "origin", DATA_BRANCH);
-  if (fetched.code !== 0) {
-    return `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}`;
-  }
-  const worktreeDir = mkdtempSync(join(tmpdir(), "atomaton-data-wt-"));
-  const added = gitRun("worktree", "add", worktreeDir, `origin/${DATA_BRANCH}`);
-  if (added.code !== 0) {
-    discardWorktree(worktreeDir);
-    return `could not check out ${DATA_BRANCH}: ${added.stderr || added.stdout || "(no output)"}`;
-  }
-
+  const fetchTip = dataFetcher();
+  const indexDir = mkdtempSync(join(tmpdir(), "atomaton-data-index-"));
+  const index = { env: { ...DATA_IDENTITY, GIT_INDEX_FILE: join(indexDir, "index") } };
+  const tip = `refs/remotes/origin/${DATA_BRANCH}`;
   let why: string | undefined;
   try {
-    gitIn(worktreeDir, "config", "user.email", "action@github.com");
-    gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
+    for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++) {
+      const fetched = fetchTip();
+      if (fetched.code !== 0) {
+        why = `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}`;
+        // The first fetch failing says the remote cannot be read at all. A later one is a
+        // writer that is already racing, and a hiccup then is worth another round.
+        if (attempt === 1) return why;
+        console.error(`Fetch attempt ${attempt} failed -- retrying...`);
+        pushBackoff(attempt);
+        continue;
+      }
+      const read = gitRunWith(index, "read-tree", tip);
+      if (read.code !== 0) return `could not read ${DATA_BRANCH}: ${read.stderr || read.stdout || "(no output)"}`;
 
-    for (let attempt = 1; attempt <= 5; attempt++) {
-      gitIn(worktreeDir, "fetch", "origin", DATA_BRANCH);
-      gitIn(worktreeDir, "reset", "--hard", `origin/${DATA_BRANCH}`);
-
-      const fullTarget = join(worktreeDir, targetPath);
-      mkdirSync(dirname(fullTarget), { recursive: true });
-      writeFileSync(fullTarget, content);
-      gitIn(worktreeDir, "add", targetPath);
-
-      if (gitIn(worktreeDir, "diff", "--cached", "--quiet").code === 0) {
-        return undefined;
+      // `--index-info` takes every path from the branch's root wherever the job's cwd is;
+      // `--force-remove <path>` would take a delete relative to the cwd. Mode 0 removes.
+      const entries: string[] = [];
+      for (const { path, content } of changes.writes ?? []) {
+        const blob = gitRunWith({ env: {}, stdin: content }, "hash-object", "-w", "--stdin");
+        if (blob.code !== 0) return `could not hash-object ${path}: ${blob.stderr || blob.stdout || "(no output)"}`;
+        entries.push(`100644 ${blob.stdout}\t${path}`);
+      }
+      for (const path of changes.deletes ?? []) entries.push(`0 ${"0".repeat(40)}\t${path}`);
+      if (entries.length > 0) {
+        const staged = gitRunWith({ ...index, stdin: `${entries.join("\n")}\n` }, "update-index", "--index-info");
+        if (staged.code !== 0) return `could not stage the changes: ${staged.stderr || staged.stdout || "(no output)"}`;
       }
 
-      gitIn(worktreeDir, "commit", "-m", commitMessage);
+      const tree = gitRunWith(index, "write-tree", "--missing-ok");
+      if (tree.code !== 0) return `could not write-tree: ${tree.stderr || tree.stdout || "(no output)"}`;
+      if (tree.stdout === gitRun("rev-parse", `${tip}^{tree}`).stdout) return undefined;
 
-      const pushed = gitIn(worktreeDir, "push", "origin", `HEAD:${DATA_BRANCH}`);
-      if (pushed.code === 0) {
-        return undefined;
-      }
+      const commit = gitRunWith(index, "commit-tree", tree.stdout, "-p", tip, "-m", commitMessage);
+      // As above: an empty commit id would make the push a delete of the branch.
+      if (commit.code !== 0 || commit.stdout === "") return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
+
+      const pushed = gitRun("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
+      if (pushed.code === 0) return undefined;
       why = `could not push to ${DATA_BRANCH}: ${pushed.stderr || pushed.stdout || "(no output)"}`;
 
-      console.error(`Push attempt ${attempt} failed (concurrent push) -- resetting and retrying with a fresh pull...`);
-      Bun.sleepSync(attempt * 2000);
+      console.error(`Push attempt ${attempt} failed (concurrent push) -- refetching and retrying...`);
+      pushBackoff(attempt);
     }
   } finally {
-    discardWorktree(worktreeDir);
+    try {
+      rmSync(indexDir, { recursive: true, force: true });
+    } catch {
+      // Nothing about the save depends on it, and the operating system cleans /tmp up.
+    }
   }
 
-  return why ?? `could not write ${targetPath} to ${DATA_BRANCH}`;
+  return why ?? `could not commit to ${DATA_BRANCH}`;
+}
+
+/**
+ * Fetch the tip of `atomaton-data` to read files from, the way `commitDataChanges` fetches
+ * it to write: in a checkout that does not hold the branch yet, its commit and trees and
+ * none of its files. `readDataFiles` then downloads the few files a reader wants.
+ *
+ * `absent` when the branch does not exist yet -- a repository whose jobs have kept
+ * nothing -- which a reader takes as empty rather than as a failure.
+ */
+export function fetchDataTip(): { kind: "fetched" } | { kind: "absent" } | { kind: "failed"; why: string } {
+  const fetched = dataFetcher()();
+  if (fetched.code === 0) return { kind: "fetched" };
+  // 2 is ls-remote's "no such ref"; anything else is the remote not answering.
+  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 2) return { kind: "absent" };
+  return { kind: "failed", why: `could not fetch ${DATA_BRANCH}: ${fetched.stderr || fetched.stdout || "(no output)"}` };
+}
+
+/** `git` with bytes in and bytes out, for the object batches whose contents are not lines. */
+function gitBytes(args: string[], stdin: string, env: Record<string, string> = {}): { code: number; stdout: Buffer; stderr: string } {
+  const proc = Bun.spawnSync({ cmd: ["git", ...args], stdin: Buffer.from(stdin), stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } });
+  return { code: proc.exitCode ?? 1, stdout: proc.stdout ?? Buffer.alloc(0), stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "" };
+}
+
+/** How many objects one fetch asks for: an argv, so not unbounded. */
+const FETCH_BATCH = 500;
+
+/**
+ * The files under `pathspecs` at the fetched tip of `atomaton-data`, with their contents.
+ *
+ * After `fetchDataTip`'s filtered fetch none of the files is here. Reading them one at a
+ * time would download them one at a time -- one request each, and a collection reads
+ * dozens -- so the missing ones are asked for in one fetch by object id first. The ids are
+ * found missing with lazy fetching off (`GIT_NO_LAZY_FETCH`), or the check itself would
+ * download them one by one. A batch that fails is not the end: the read after it still
+ * downloads each missing file as it reaches it, only slower.
+ */
+export function readDataFiles(pathspecs: readonly string[]): { files: { path: string; content: string }[] } | { why: string } {
+  const tip = `refs/remotes/origin/${DATA_BRANCH}`;
+  const listed = gitRun("ls-tree", "-r", "-z", tip, "--", ...pathspecs);
+  if (listed.code !== 0) return { why: `could not list ${pathspecs.join(" ")}: ${listed.stderr || listed.stdout || "(no output)"}` };
+  const entries = listed.stdout
+    .split("\0")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [meta = "", path = ""] = line.split("\t");
+      return { oid: meta.split(" ")[2] ?? "", type: meta.split(" ")[1], path };
+    })
+    .filter((e) => e.type === "blob");
+  if (entries.length === 0) return { files: [] };
+  const oids = entries.map((e) => e.oid);
+
+  const check = gitBytes(["cat-file", "--batch-check"], `${oids.join("\n")}\n`, { GIT_NO_LAZY_FETCH: "1" });
+  const missing = check.stdout
+    .toString("utf8")
+    .split("\n")
+    .filter((line) => line.endsWith(" missing"))
+    .map((line) => line.split(" ")[0]!);
+  for (let i = 0; i < missing.length; i += FETCH_BATCH) {
+    const fetched = gitRun(
+      "-c",
+      "fetch.negotiationAlgorithm=noop",
+      "fetch",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--recurse-submodules=no",
+      "origin",
+      ...missing.slice(i, i + FETCH_BATCH),
+    );
+    if (fetched.code !== 0) console.error(`Could not fetch ${DATA_BRANCH}'s files in one batch; reading them one by one: ${fetched.stderr || fetched.stdout}`);
+  }
+
+  const read = gitBytes(["cat-file", "--batch"], `${oids.join("\n")}\n`);
+  if (read.code !== 0) return { why: `could not read ${pathspecs.join(" ")}: ${read.stderr || "(no output)"}` };
+  const files: { path: string; content: string }[] = [];
+  let at = 0;
+  for (const { oid, path } of entries) {
+    const eol = read.stdout.indexOf(0x0a, at);
+    const header = read.stdout.subarray(at, eol).toString("utf8").split(" ");
+    if (eol < 0 || header[0] !== oid || header[1] !== "blob") return { why: `could not read ${path}: ${header.join(" ")}` };
+    const size = Number(header[2]);
+    files.push({ path, content: read.stdout.subarray(eol + 1, eol + 1 + size).toString("utf8") });
+    at = eol + 1 + size + 1;
+  }
+  return { files };
+}
+
+/** `commitDataChanges` for one session file. */
+export function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {
+  return commitDataChanges({ writes: [{ path: targetPath, content }] }, commitMessage);
 }
 
 /**
@@ -379,7 +540,7 @@ export function archiveSession(
     gitIn(worktreeDir, "config", "user.email", "action@github.com");
     gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
 
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++) {
       gitIn(worktreeDir, "fetch", "origin", DATA_BRANCH);
       gitIn(worktreeDir, "reset", "--hard", `origin/${DATA_BRANCH}`);
 
@@ -399,7 +560,7 @@ export function archiveSession(
       }
 
       console.error(`Archive push attempt ${attempt} failed -- retrying with the latest ${DATA_BRANCH} branch.`);
-      Bun.sleepSync(attempt * 2000);
+      pushBackoff(attempt);
     }
   } finally {
     gitRun("worktree", "remove", "--force", worktreeDir);
@@ -584,7 +745,7 @@ function copyWorkspace(source: string, destination: string): string[] | undefine
  * merged. `git add --all <prefix>` after removing
  * the old tree stages the deletions along with the additions.
  *
- * The retry loop is `saveSession`'s, for the same reason: sibling agents on
+ * The retry loop is `commitDataChanges`'s, for the same reason: sibling agents on
  * decomposed issues push to this branch concurrently, and a rejected push means
  * someone else got there first rather than that anything is wrong.
  */
@@ -618,7 +779,7 @@ export function saveWorkspace(
     gitIn(worktreeDir, "config", "user.email", "action@github.com");
     gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
 
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++) {
       gitIn(worktreeDir, "fetch", "origin", DATA_BRANCH);
       gitIn(worktreeDir, "reset", "--hard", `origin/${DATA_BRANCH}`);
 
@@ -704,7 +865,7 @@ export function saveWorkspace(
       }
 
       console.error(`[${DATA_BRANCH}] workspace push attempt ${attempt} failed (concurrent push) -- retrying`);
-      Bun.sleepSync(attempt * 2000);
+      pushBackoff(attempt);
     }
   } finally {
     gitRun("worktree", "remove", "--force", worktreeDir);

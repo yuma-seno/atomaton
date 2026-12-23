@@ -499,7 +499,11 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // empty agent, refused before anything was sent — which `dispatchFailedNotice` cannot
   // quote; `withDispatchFailureNotice` says which of the two it is.
   let rejection: { readonly cause: string; readonly attempts: number } | undefined;
+  let unreadable = "";
   const outcome = dispatchRunner({
+    onUnreadable: (why) => {
+      unreadable = why;
+    },
     context,
     agent,
     type: "issue",
@@ -589,6 +593,11 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     takeBackDispatchTag();
     return { kind: "parent-closed" };
   }
+  // Not knowing is not closed (#2106): the claim comes back so a later close aggregates.
+  if (outcome === "refused-unreadable") {
+    const why = `could not read the state of #${opts.parent} (${unreadable})`;
+    return withNotice(opts, { kind: "undetermined", why }, takeBackMarker(why));
+  }
   // The parent already had an agent asked for on it, so this dispatch stood down. The
   // marker has to come back for the same reason as a failure: it claims an aggregation
   // that did not happen, and the run that was asked for first is not this one. If that
@@ -604,6 +613,16 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     } catch (error) {
       return withNotice(opts, { kind: "undetermined", why: `could not count #${opts.parent}'s open sub-issues: ${(error as Error).message}` });
     }
+  }
+  // Work is still running under the parent (#2083). The claim is taken back so a later
+  // close aggregates, and the thread is told: a child a person started wakes nobody.
+  if (outcome === "refused-busy") {
+    takeBackMarker(`work under #${opts.parent} is still running`);
+    const line =
+      `Atomaton: #${opts.closedNum} completed, but \`${agent}\` was not started on #${opts.parent} because work under it ` +
+      `is still running. If nothing wakes it when that finishes, comment \`/${agent}\` here (\`!stop\` stops the work first).`;
+    commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
+    return { kind: "parent-busy" };
   }
   // The other refusal of a marker: a PEER's marker was older, so it is the one carrying
   // this completion and the parent is woken by it (#1196). Nothing is left undone, and
@@ -793,15 +812,18 @@ function stoppedParentNotice(opts: DispatchGateOptions, stopId: number): Dispatc
  * non-zero — and it is said in the log, because that is now the only place left that
  * knows the notice is missing.
  */
-function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): DispatchGateResult {
+function withNotice(opts: DispatchGateOptions, result: DispatchGateResult, canRetry = true): DispatchGateResult {
   if (result.kind !== "undetermined") return result;
   const body = withLLMContext(
     "exclude",
     `Atomaton: this sub-issue's completion could not be aggregated into this issue — ` +
       `${result.why}.\n\n` +
       `Nothing will retry on its own, and the work under this issue is done. ` +
-      `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
-      `sub-issues again to retry the aggregation.`,
+      (canRetry
+        ? `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
+          `sub-issues again to retry the aggregation.`
+        : `Fix the cause and comment \`/atomaton\` here to continue. Closing a sub-issue again ` +
+          `will not retry it, because the aggregation marker could not be removed.`),
   );
   // The exit code is READ, not caught. `gh` returns a result and does not throw, so the
   // `try { … } catch { }` that used to stand here caught nothing at all: a failed post

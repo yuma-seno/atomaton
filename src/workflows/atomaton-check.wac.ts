@@ -24,6 +24,7 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 import { ref as checkVerdictRef } from "../entrypoints/machinery/check-verdict.ts";
 import { ref as launchGateRef } from "../entrypoints/machinery/launch-gate.ts";
 import { ref as launchGateWaitingRef } from "../entrypoints/machinery/launch-gate-waiting.ts";
+import { ref as signalValidationRef } from "../entrypoints/machinery/signal-validation.ts";
 
 /** The step of the verdict job that finds the parent branch, and the job that settles its launch. */
 const LAUNCH_PARENT_STEP_ID = "launch_parent";
@@ -573,7 +574,9 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
     if: JobCondition.always(),
     "runs-on": runsOn("default"),
     "timeout-minutes": 5,
-    permissions: { contents: "read" },
+    // `issues: read` is for the launch record on the parent's thread. A public repository
+    // answers that read without it; a private one refuses it, and the held launch stayed held.
+    permissions: { contents: "read", issues: "read" },
     // The parent whose launch this run's commit may be holding up, for `launch-gate`.
     outputs: { parent: `\${{ steps.${LAUNCH_PARENT_STEP_ID}.outputs.parent }}` },
   },
@@ -582,7 +585,7 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
     ...setupBunSteps(),
     // Which parent branch has this commit as its head, if any. It is a lookup, not a
     // decision: a branch name is the only thing read, from the API and never from the
-    // tree, and the step reaches nothing but `contents: read`. It runs BEFORE the verdict
+    // tree, and the step only reads (the branches, then the parent's thread). It runs BEFORE the verdict
     // because a red verdict fails the job and skips every later step. `launch-gate`
     // does the rest, in a job of its own so that `actions: write` and `issues: write`
     // are held by a job that runs none of the branch's code.
@@ -599,13 +602,17 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
           'parent=""',
           'if [ -n "${PR_HEAD}" ]; then',
           '  parent=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${PR_HEAD}/branches-where-head" \\',
-          `    --jq '[.[].name | select(test("^atomaton/issue-[0-9]+$")) | ltrimstr("atomaton/issue-")] | .[0] // ""') || parent=""`,
+          // stderr goes to a file so that a notice `gh` prints on success cannot end up in `parent`.
+          `    --jq '[.[].name | select(test("^atomaton/issue-[0-9]+$")) | ltrimstr("atomaton/issue-")] | .[0] // ""' 2>"\${RUNNER_TEMP}/launch-parent.err") || {`,
+          '    echo "::warning::launch-gate was not opened, because the branches at ${PR_HEAD} could not be read: $(tr \'\\n\' \' \' < "${RUNNER_TEMP}/launch-parent.err")"',
+          '    parent=""',
+          "  }",
           "fi",
           // Only a parent whose thread carries a launch record is worth a job. Every agent's
           // pull request has its own `atomaton/issue-N` as its head, so without this the
           // launch-gate job -- and its concurrency group, which cancels a queued run -- would
-          // be part of every pull request's CI. An unreadable thread skips the job; the patrol
-          // settles a record nothing else did.
+          // be part of every pull request's CI. An unreadable thread skips the job with a warning
+          // on the run (the script's own); the patrol settles a record nothing else did.
           'if [ -n "${parent}" ]; then',
           `  ${scriptCommandWithArgs(WORKTREE_MACHINERY, launchGateWaitingRef, { repo: "\${GITHUB_REPOSITORY}", parent: "\${parent}" })} || parent=""`,
           "fi",
@@ -688,7 +695,9 @@ export const launchGateJob = new DefinedJob(
     if: JobCondition.of("!cancelled()").and(JobCondition.isNot(checkResultJob.rawOutputs.parent, "")),
     "runs-on": runsOn("default"),
     "timeout-minutes": 15,
-    permissions: { contents: "read", actions: "write", issues: "write" },
+    // `pull-requests: read`: starting a child first asks whether anything under it is busy,
+    // which reads its linked pull requests, and an unreadable answer there refuses the start.
+    permissions: { contents: "read", actions: "write", issues: "write", "pull-requests": "read" },
     concurrency: {
       group: `atomaton-launch-gate-\${{ ${checkResultJob.rawOutputs.parent} }}`,
       "cancel-in-progress": false,
@@ -709,6 +718,44 @@ export const launchGateJob = new DefinedJob(
         parent: checkResultJob.outputs.parent,
         sha: PR_HEAD_REF,
         result: `\${{ ${checkResultJob.rawResult} }}`,
+        "run-id": "${{ github.run_id }}",
+      })}\n`,
+    }),
+  ],
+);
+
+/**
+ * Starts the validation that stopped to wait for this run.
+ *
+ * The last job, so the verdict it resumes to read is already in: validation dispatches this
+ * workflow, leaves a record on the head commit (`ci-wait.ts`) and ends. Whether anything is
+ * waiting is read from that record rather than from an input, because a run this workflow's
+ * other starters began can be the one a validation adopted.
+ *
+ * `always()`, so a red or cancelled run is reported like a green one. A job of its own for
+ * the reason `launch-gate` is: `actions: write` with none of the branch's code. The script
+ * never fails, because the run's conclusion is the pull request's verdict; a signal that
+ * does not arrive is found by the patrol.
+ */
+export const signalValidationJob = new DefinedJob(
+  "signal-validation",
+  {
+    needs: [checkResultJob],
+    if: JobCondition.of("always() && inputs.pr_head != ''"),
+    "runs-on": runsOn("default"),
+    "timeout-minutes": 15,
+    permissions: { contents: "read", actions: "write", checks: "read", "pull-requests": "read" },
+  },
+  [
+    defaultBranchCheckout("Checkout the default branch, which holds the machinery"),
+    ...setupBunSteps(),
+    new TypedOutputsStep({
+      name: "Start the validation waiting on this commit's CI",
+      shell: "bash",
+      env: { GH_TOKEN: "${{ github.token }}", [PR_HEAD_VAR]: PR_HEAD_REF },
+      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, signalValidationRef, {
+        repo: "\${GITHUB_REPOSITORY}",
+        head: `\${${PR_HEAD_VAR}}`,
         "run-id": "${{ github.run_id }}",
       })}\n`,
     }),
@@ -751,4 +798,4 @@ export const atomatonCheck = new Workflow("atomaton-check", {
   // GitHub: the check run a ruleset reads is written by atomaton-validate-pr, which
   // holds `checks: write` for that one purpose.
   permissions: { contents: "read" },
-}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob, launchGateJob]);
+}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob, launchGateJob, signalValidationJob]);

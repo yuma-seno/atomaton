@@ -72,14 +72,14 @@ export interface CountOpenSiblingsOptions {
 }
 
 /**
- * How many tasks the parent's newest unsettled launch-gate record holds (0 when there is
- * none, and 0 when the CI it waits for is stranded: nothing will ever answer it, and
+ * The sub-issues the parent's newest unsettled launch-gate record holds (none when there
+ * is no record, and none when the CI it waits for is stranded: nothing will ever answer it, and
  * counting it keeps the parent from being woken to collect its children).
  */
-function heldLaunchTasks(repo: string, parent: number): number {
+export function heldLaunchTasks(repo: string, parent: number): number[] {
   const standing = gateStanding(gateEntries(listComments(repo, parent)));
-  if (standing === undefined || standing.done !== undefined) return 0;
-  return commitCiStranded(repo, standing.record.sha) ? 0 : standing.record.tasks.length;
+  if (standing === undefined || standing.done !== undefined) return [];
+  return commitCiStranded(repo, standing.record.sha) ? [] : standing.record.tasks.map((task) => task.issue);
 }
 
 /**
@@ -101,7 +101,7 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
   // A launch held for CI has children no run was started on yet, so nothing below counts
   // them -- and with every earlier child closed the count would reach zero and wake the
   // parent into concluding over work it has not handed out. Its tasks count as working.
-  return heldLaunchTasks(opts.repo, opts.parent) + unfinishedChildren(links.children, opts).length;
+  return heldLaunchTasks(opts.repo, opts.parent).length + unfinishedChildren(links.children, opts).length;
 }
 
 /**
@@ -189,7 +189,7 @@ function goingOnAfterMerge(repo: string, child: number, heldOn: number): boolean
 function waitsOnlyOn(repo: string, node: number, heldOn: number): boolean {
   if (isHeldOn(repo, node, heldOn)) return true;
   // Not the requests: a sub-issue's start lands on its parent's thread and reads there as one.
-  if (runsOn(repo, node) || heldLaunchTasks(repo, node) > 0) return false;
+  if (runsOn(repo, node) || heldLaunchTasks(repo, node).length > 0) return false;
   const links = issueLinks(repo, node);
   if (links.unavailable) throw new Error(`could not read the sub-issues of #${node}: ${links.unavailable}`);
   if (unfinishedChildren(links.children, { repo, parent: node }).length === 0) return false;

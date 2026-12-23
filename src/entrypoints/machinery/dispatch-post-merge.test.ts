@@ -2,10 +2,24 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { makeConfigDir, runWithFakeGh, scriptPath, linkHistoryRule } from "./testing/harness.ts";
+import { makeConfigDir, runWithFakeGh, scriptPath, linkHistoryRule, unlinkedIssue } from "./testing/harness.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { wasLaunched } from "../../domain/work/thread.ts";
+
+const subIssuesOf = (children: number[]): string =>
+  JSON.stringify({
+    data: {
+      repository: {
+        issueOrPullRequest: {
+          __typename: "Issue",
+          subIssues: { nodes: children.map((number) => ({ number })) },
+          closedByPullRequestsReferences: { nodes: [] },
+          timelineItems: { nodes: [] },
+        },
+      },
+    },
+  });
 
 /**
  * `dispatch-post-merge.ts` is the workflow half of the post-merge judgement: it reads
@@ -102,6 +116,7 @@ describe("dispatch-post-merge.ts", () => {
 
   test("re-invokes the origin agent when the parent is open", () => {
     const r = run(BODY, [
+      ...unlinkedIssue(17),
       // The trigger comment, then the dispatch. `dispatchRunner` posts its marker
       // (`--jq .id`), reads the thread to confirm it (`--paginate`), then dispatches.
       // The thread read must SHOW the marker id 555: that is the freshness probe, and
@@ -165,10 +180,54 @@ describe("dispatch-post-merge.ts", () => {
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
 
+  test("with work under the issue running, says so on the thread and keeps the aggregate job down", () => {
+    const r = run(BODY, [
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/comments/555", "--method", "PATCH"] },
+      // #18, the child, was asked for a moment ago.
+      {
+        match: ["api", "issues/18/comments", "--paginate"],
+        stdout: JSON.stringify([{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]),
+      },
+      { match: ["run", "list"], stdout: "[]" },
+      { match: ["graphql", "subIssues", "number=17"], stdout: subIssuesOf([18]) },
+      { match: ["graphql", "subIssues", "number=18"], stdout: subIssuesOf([]) },
+      linkHistoryRule(17, null),
+      linkHistoryRule(18, 17),
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+    const rewrite = r.ghCalls.find((c) => c.includes("PATCH")) ?? [];
+    const body = rewrite[rewrite.indexOf("-f") + 1] ?? "";
+    expect(body).toContain("still running: #18");
+    expect(body).toContain("!stop");
+    expect(body).not.toContain("atomaton:dispatch=");
+  });
+
+  // #2106: an unread state is not a finished issue.
+  test("with the issue's state unreadable, says so on the thread and keeps the aggregate job down", () => {
+    const r = run(BODY, [
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/comments/555", "--method", "PATCH"] },
+      { match: ["workflow", "run"] },
+      { match: ["api", "issues/"], code: 1, stdout: "HTTP 403: API rate limit exceeded" },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+    const rewrite = r.ghCalls.find((c) => c.includes("PATCH")) ?? [];
+    const body = rewrite[rewrite.indexOf("-f") + 1] ?? "";
+    expect(body).toContain("could not be read");
+    expect(body).toContain("comment `/engineer`");
+    expect(body).not.toContain("atomaton:dispatch=");
+  }, 30_000);
+
   test("re-invokes the agent a tag on the thread names, when the body names none", () => {
     const r = run("just a body with no tags", [
-      linkHistoryRule(17, null),
-      { match: ["graphql", "number=17"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
+      ...unlinkedIssue(17),
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
       {
         match: ["api", "issues/17/comments", "--paginate"],

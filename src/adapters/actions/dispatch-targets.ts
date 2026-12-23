@@ -127,6 +127,8 @@ export function dispatchPrValidation(
     askedByPerson?: boolean;
     /** What started this validation — the person's command, the push comment, the parked ending. Not the dispatched run's claim (#1230). */
     ask?: string | number;
+    /** The CI run that resumes a validation waiting on it (`ci-wait.ts`). */
+    ciRun?: number;
     /**
      * The head commit this validation is for, when the caller knows it (#1318).
      *
@@ -182,6 +184,7 @@ export function dispatchPrValidation(
     // person's command to settle, and its request is the thread's: a comment, or the
     // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).
     "-f", `ask=${options.ask ?? ""}`,
+    ...(options.ciRun === undefined ? [] : ["-f", `ci_run=${options.ciRun}`]),
   ];
   const startRun = () =>
     dispatchWorkflowRetrying(context, PR_VALIDATION_WORKFLOW, dispatchArgs, {
@@ -351,8 +354,10 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
  * sub-issue, instead of silently closing that sub-issue here.
  *
  * The agent is named by the `atomaton:origin-agent` tag the pull request body
- * carries. Returns whether the dispatch was sent; the caller falls back to
- * closing the issue directly when it was not.
+ * carries. The caller falls back to closing the issue directly when the dispatch was not
+ * sent -- except on `refused-busy` (work under the issue is still running, #2083) and
+ * `refused-unreadable` (the issue may well be open, #2106): nothing has been judged, so the
+ * issue stays open.
  *
  * ## The comment asks for a judgement, not for a closure
  *
@@ -375,21 +380,21 @@ export function dispatchPostMergeAgent(
   notify?: string,
 ): DispatchOutcome {
   return dispatchDirective(repo, subIssueNum, agent, {
-      context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
-      // The tag the merged pull request carries, when it carried one: that is the person
-      // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
-      // is what this always used and what a pull request opened without the tag still gets.
-      notify: notify ?? resolveNotify(repo, subIssueNum),
-      directive:
-        "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
-        "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
-        "issue when they are met, and carry on with the work when they are not.",
-      // This dispatch is the merging run's own conclusion. The run sits on the pull
-      // request and the run it wakes sits on this issue, so the node comparison alone
-      // would log `dispatch-elsewhere` — and the merged pull request's result comment
-      // would then claim no agent will run next while one has just been started. See
-      // `RunnerDispatch.continuesChain`.
-      continuesChain: true,
+    context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
+    // The tag the merged pull request carries, when it carried one: that is the person
+    // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
+    // is what this always used and what a pull request opened without the tag still gets.
+    notify: notify ?? resolveNotify(repo, subIssueNum),
+    directive:
+      "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
+      "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
+      "issue when they are met, and carry on with the work when they are not.",
+    // This dispatch is the merging run's own conclusion. The run sits on the pull
+    // request and the run it wakes sits on this issue, so the node comparison alone
+    // would log `dispatch-elsewhere` — and the merged pull request's result comment
+    // would then claim no agent will run next while one has just been started. See
+    // `RunnerDispatch.continuesChain`.
+    continuesChain: true,
   });
 }
 
@@ -883,8 +888,12 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
       return "A run on this issue had already been asked for, so nobody was started twice.";
     case "refused-working-children":
       return "Sub-issues are still working under that issue, so nobody was started on it. The agent that takes it up when they finish reads its thread.";
+    case "refused-busy":
+      return "Work under the issue is running, so nothing was started on it.";
     case "refused-closed":
       return "The issue is closed, so nothing was started on it and nothing will be.";
+    case "refused-unreadable":
+      return `The issue's state could not be read, so nothing was started on it: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "unconfirmed":
       return `The start could not be confirmed, so nothing may be running: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "superseded":
@@ -978,6 +987,7 @@ function dispatchDirective(
     notify: request.notify ?? "",
     repo,
     markerCommentId,
+    directive: request.directive,
     ...(request.continuesChain === true ? { continuesChain: true } : {}),
     log,
   });

@@ -84,6 +84,10 @@ console.log(dispatchRunner({
     linkHistoryRule(301, 300, { state: opts.childState ?? "OPEN" }),
     links(301, []),
     ...parentChain(300),
+    // What the running-descendants gate (#2083) reads once this one lets a start through:
+    // no live run, and the run that claimed a child's turn has ended.
+    { match: ["run", "list"], stdout: "[]" },
+    { match: ["api", "actions/runs/2"], stdout: JSON.stringify({ status: "completed", created_at: "2026-01-01T00:00:00Z" }) },
     { match: ["api", `repos/owner/repo/issues/${number}/comments`, "POST"], stdout: "555" },
     // A child's body, which reading its outstanding requests asks for.
     { match: ["api", "repos/owner/repo/issues/301", ".body"], stdout: "" },

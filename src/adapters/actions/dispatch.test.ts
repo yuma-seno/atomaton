@@ -982,7 +982,7 @@ console.log(outcome);
 
   test("a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect", () => {
     const { outcome } = runHandoff({ target: 400, state: "open", stateFails: RATE_LIMITED });
-    expect(outcome).toBe("refused-closed");
+    expect(outcome).toBe("refused-unreadable");
   });
 
   test("a 404 on the state read still ends the turn as refused", () => {
@@ -992,7 +992,7 @@ console.log(outcome);
       withIdentity: true,
       stateFails: "gh: Not Found (HTTP 404)",
     });
-    expect(outcome).toBe("refused-closed");
+    expect(outcome).toBe("refused-unreadable");
     const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
     expect(notice).toContain("atomaton:ended=refused answers=900 run=42");
   });
@@ -1331,7 +1331,7 @@ console.log(outcome);
             // The take-down's own fresh read, which a sweep that removed the command would
             // make before it removed it. Unused by the code this test wants.
             { match: ["api", "issues/400/comments", "--paginate"], attempt: 4, stdout: afterClaim },
-            { match: ["issue", "comment"], stdout: "" },
+            { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
           ],
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
         },
@@ -1459,7 +1459,7 @@ console.log(outcome);
         { match: ["api", "repos/{owner}/{repo}/issues/400/comments", "POST"], stdout: "555" },
         { match: ["api", "repos/{owner}/{repo}/issues/400/comments"], stdout: JSON.stringify(threadWithMarker) },
         { match: ["api", "repos/{owner}/{repo}/issues/400"], stdout: JSON.stringify({ state: "open" }) },
-        { match: ["issue", "comment", "400"], stdout: "" },
+        { match: ["issue", "comment", "400"], notMatch: ["graphql"], stdout: "" },
         // `gh` answers `--repo {owner}/{repo}` with a 404: the placeholder is `gh api`'s
         // alone. This is the read that made every dead ask on the hand-off path `unknown`.
         { match: ["run", "list", "{owner}/{repo}"], code: 1, stdout: "HTTP 404: Not Found" },
@@ -1509,7 +1509,7 @@ console.log(outcome);
       thread: [handedOff, dead],
       env: { GITHUB_RUN_ID: "901" },
       beforeDispatch: [
-        { match: ["issue", "comment", "400"], stdout: "" },
+        { match: ["issue", "comment", "400"], notMatch: ["graphql"], stdout: "" },
         ...listings(),
         askRead(300, dead.body, "Bot"),
       ],
@@ -1642,7 +1642,7 @@ console.log(outcome);
       { match: ["api", `repos/owner/repo/issues/${opts.target}/comments`, "POST"], code: 1, stdout: "API rate limit exceeded" },
       threadRule(opts.target, []),
       { match: ["api", `repos/owner/repo/issues/${opts.target}`], stdout: JSON.stringify({ state: "open" }) },
-      { match: ["issue", "comment"], stdout: "" },
+      { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
       { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
     ];
     try {
