@@ -1,10 +1,39 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T16:21:23.953Z",
-  "runNumber": "3910",
+  "generatedAt": "2026-12-23T16:22:05.453Z",
+  "runNumber": "3923",
   "truncated": [],
   "issues": [
+    {
+      "number": 2195,
+      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T16:21:55Z",
+      "prs": []
+    },
     {
       "number": 1886,
       "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
@@ -63,13 +92,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T16:21:01Z",
+              "updatedAt": "2026-12-23T16:21:32Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2208
               ]
@@ -1012,35 +1041,6 @@
       ]
     },
     {
-      "number": 2195,
-      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T13:56:08Z",
-      "prs": []
-    },
-    {
       "number": 2167,
       "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2167",
@@ -1724,7 +1724,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T16:18:41Z",
+              "updatedAt": "2026-12-23T16:21:48Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1735,7 +1735,7 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "agent": "engineer",
+              "agent": "reviewer",
               "issues": [
                 2189
               ]
@@ -4233,6 +4233,55 @@
       ]
     },
     {
+      "number": 2204,
+      "title": "取り込みの PR が、前の版と同じ仕組みのファイルを全部「利用先が書き換えた」と数える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2204",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T16:21:30Z",
+      "prs": [
+        {
+          "number": 2216,
+          "title": "取り込みの比較で、利用先の側をコミットの中身から読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2216",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T16:21:27Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2204
+          ]
+        }
+      ]
+    },
+    {
       "number": 2206,
       "title": "patrol の「6 時間以上起動できなかった」知らせが、断られたものでなく、済んだもとの依頼の agent を名指す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2206",
@@ -4277,55 +4326,6 @@
           "commenters": [],
           "issues": [
             2206
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2204,
-      "title": "取り込みの PR が、前の版と同じ仕組みのファイルを全部「利用先が書き換えた」と数える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2204",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T16:21:13Z",
-      "prs": [
-        {
-          "number": 2216,
-          "title": "取り込みの比較で、利用先の側をコミットの中身から読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2216",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T16:21:12Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2204
           ]
         }
       ]
@@ -42904,13 +42904,13 @@
       "title": "gh の呼び出しを漏れなく数え、拒否のときは当たった枠をログに出す",
       "url": "https://github.com/yuma-seno/atomaton/pull/2180",
       "state": "OPEN",
-      "turnState": "running",
+      "turnState": "needs",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-23T16:21:01Z",
+      "updatedAt": "2026-12-23T16:22:00Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
