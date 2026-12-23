@@ -98361,6 +98361,61 @@
       ]
     },
     {
+      "path": "sessions/issue-2078/reviewer.json",
+      "agent": "reviewer",
+      "messages": 56,
+      "calls": 22,
+      "failed": 4,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "grep": 3,
+        "read": 5,
+        "get_pr": 1,
+        "fetch": 4,
+        "get_check_runs": 1,
+        "glob": 2,
+        "delegate_readonly_large": 1,
+        "check_merge_readiness": 3,
+        "delegate_readonly": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T09:52:33Z",
+          "ended": "2026-12-23T09:54:40Z",
+          "seconds": 127,
+          "ended_because": "completed",
+          "messages": 56,
+          "compactions": 0,
+          "iterations": 14,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly": 1,
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "glob": 2,
+              "grep": 3,
+              "read": 5
+            },
+            "github": {
+              "check_merge_readiness": 3,
+              "get_check_runs": 1,
+              "get_pr": 1,
+              "get_pr_diff": 1
+            },
+            "web": {
+              "fetch": 4
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2079/archive/engineer-1.json",
       "agent": "engineer",
       "messages": 131,
