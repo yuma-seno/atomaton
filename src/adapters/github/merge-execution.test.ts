@@ -281,6 +281,34 @@ describe("executeMerge", () => {
   });
 
   /**
+   * The verdict is about one head. GitHub enforces the comparison, so the fake stands in
+   * for it: it refuses a merge that names the judged head, as it would after a push, and
+   * accepts any other -- a call that stopped naming the head would merge and fail this.
+   */
+  test("a head that moved after the verdict is not merged", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...READY_READS,
+          { match: ["pr", "merge", "--match-head-commit", "abc123"], code: 1, stdout: "Head branch was modified" },
+          { match: ["pr", "merge"], stdout: "" },
+        ],
+        { actor: "agent" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok, answer.error).toBe(true);
+      expect(answer.stage).toBe("refused");
+      expect(answer.detail).toContain("Head branch was modified");
+      // Nothing that follows a merge follows a refused one.
+      expect(calls().some((argv) => argv.includes("DELETE"))).toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  /**
    * The machinery's exemption, bounded by the pull request rather than by a path list: a
    * marked, bot-authored pull request whose head carries the provenance status written by
    * the Actions bot, and whose files the kind allows. The cases of the rule itself are in
