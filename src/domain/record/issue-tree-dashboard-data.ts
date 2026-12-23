@@ -23,6 +23,10 @@ import {
 } from "./issue-tree-dashboard.ts";
 
 export const DASHBOARD_DATA_SCHEMA_VERSION = 2;
+/** The orphan branch the dashboard is the only thing on. */
+export const DASHBOARD_BRANCH = "atomaton-dashboard";
+/** The data file at the root of that branch. */
+export const DASHBOARD_DATA_PATH = "data.json";
 
 /** An issue before its pull requests are attached. */
 export type IssueRecord = Omit<IssueData, "prs">;
@@ -82,6 +86,8 @@ export interface DashboardData {
   repo: string;
   /** ISO 8601, UTC: when collecting began, so a change made after it is re-read next time. */
   generatedAt: string;
+  /** When the last read of every item began; a write between two such reads leaves most items as they were. */
+  fullReadAt?: string;
   runNumber?: string;
   truncated: readonly string[];
   issues: DashboardDataIssue[];
@@ -160,12 +166,14 @@ export function renderDashboardData(
   snapshot: Snapshot,
   meta: Pick<DashboardMeta, "repo" | "runNumber">,
   generatedAt: string,
+  fullReadAt?: string,
 ): DashboardData {
   const { issues, unlinked } = assembleSnapshot(snapshot);
   return {
     schemaVersion: DASHBOARD_DATA_SCHEMA_VERSION,
     repo: meta.repo,
     generatedAt,
+    ...(fullReadAt === undefined ? {} : { fullReadAt }),
     ...(meta.runNumber === undefined ? {} : { runNumber: meta.runNumber }),
     truncated: snapshot.truncated,
     issues: buildForest(issues).map((node) => issueOf(node, meta.repo)),

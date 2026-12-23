@@ -872,16 +872,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
       "restored-tree": restoreWorkspaceStep.outputs.restored_tree,
     })}\n`,
   }),
-  // After the session is saved, so this run counts itself. `always()`: a run that
-  // failed is one of the more interesting rows in the report, and the failure is
-  // already reported elsewhere. The script never fails the job either way -- see its
-  // module comment for why a report must not become the thing that breaks the work.
-  new TypedOutputsStep({
-    name: "Write the metrics report",
-    if: "always()",
-    shell: "bash",
-    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
-  }),
   // Both dashboard steps never fail the job: the script turns every failure of its
   // own into a `::warning::`, because a dashboard that breaks the run it reports on
   // is a dashboard nobody asked for (#1307).
@@ -982,6 +972,18 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
+  // After the session is saved, so this run counts itself. `always()`: a run that
+  // failed is one of the more interesting rows in the report, and the failure is
+  // already reported elsewhere. The script never fails the job either way -- see its
+  // module comment for why a report must not become the thing that breaks the work.
+  // And after every step that starts somebody, so the time it takes over every stored
+  // session never delays the hand-off (#2125).
+  new TypedOutputsStep({
+    name: "Write the metrics report",
+    if: "always()",
+    shell: "bash",
+    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
+  }),
   // After every other step of the run's own, so a red here changes the colour and skips
   // nothing (see the step's comment).
   failUnsettledClaimStep,
