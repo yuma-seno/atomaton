@@ -1,8 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:38:17.797Z",
-  "runNumber": "1922",
+  "generatedAt": "2026-12-23T12:39:31.737Z",
   "truncated": [],
   "issues": [
     {
@@ -138,8 +137,8 @@
           "number": 2042,
           "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2042",
-          "state": "running",
-          "subtreeState": "running",
+          "state": "done",
+          "subtreeState": "done",
           "labels": [
             "atomaton/in-progress",
             "atomaton/sub-issue",
@@ -157,7 +156,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T12:35:07Z",
+          "updatedAt": "2026-12-23T12:38:56Z",
           "prs": [
             {
               "number": 2050,
@@ -557,10 +556,10 @@
         }
       ],
       "progress": {
-        "done": 4,
+        "done": 5,
         "total": 7
       },
-      "updatedAt": "2026-12-23T12:33:35Z",
+      "updatedAt": "2026-12-23T12:38:59Z",
       "prs": [
         {
           "number": 2019,
@@ -623,12 +622,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:35:51Z",
+          "updatedAt": "2026-12-23T12:39:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2062
           ]
@@ -4418,32 +4418,6 @@
       "prs": []
     },
     {
-      "number": 2122,
-      "title": "shell の bash が一度時間切れになると、以後 `echo ok` も時間切れになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2122",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:57:15Z",
-      "prs": []
-    },
-    {
       "number": 2148,
       "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2148",
@@ -4588,6 +4562,32 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2122,
+      "title": "shell の bash が一度時間切れになると、以後 `echo ok` も時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2122",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T12:39:21Z",
       "prs": []
     },
     {
