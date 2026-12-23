@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:03:48.894Z",
-  "runNumber": "4066",
+  "generatedAt": "2026-12-23T22:05:35.135Z",
+  "runNumber": "4067",
   "truncated": [],
   "issues": [
     {
@@ -1366,17 +1366,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T22:01:41Z",
+          "updatedAt": "2026-12-23T22:05:10Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             1759
           ]
@@ -3471,9 +3471,10 @@
           "number": 2232,
           "title": "!stop が効いていない run を、巡回が外から cancel する",
           "url": "https://github.com/yuma-seno/atomaton/issues/2232",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -3488,7 +3489,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T22:02:05Z",
+          "updatedAt": "2026-12-23T22:05:21Z",
           "prs": []
         },
         {
@@ -3946,15 +3947,35 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "agent": "atomaton",
+              "agent": "engineer",
               "parent": 1898,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-23T21:30:39Z",
-              "prs": []
+              "updatedAt": "2026-12-23T22:05:15Z",
+              "prs": [
+                {
+                  "number": 2236,
+                  "title": "create_pr の reviewer への依頼を、保留の印から専用のタグに移す（#1911）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2236",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-23T22:05:31Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "issues": [
+                    1911
+                  ]
+                }
+              ]
             },
             {
               "number": 1910,
