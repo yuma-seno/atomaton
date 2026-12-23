@@ -175,7 +175,7 @@ import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
-import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+import { CHECK_JOB_NAME, mirrorNames } from "../../domain/delivery/required-check.ts";
 import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -702,32 +702,6 @@ function writeBackoffSeconds(): number[] {
   const configured = process.env.ATOMATON_CHECK_WRITE_BACKOFF_SECONDS;
   if (configured === undefined) return [5, 15, 45];
   return configured.split(",").map((part) => Number(part.trim()) || 0);
-}
-
-/**
- * The names the verdict is mirrored under on the head commit.
- *
- * The required contexts the base branch names are in the list when there are any — the
- * ruleset is what the mirror exists to satisfy. And `CHECK_JOB_NAME` is always, in
- * addition, because on every base branch that requires no checks — a stacked pull request
- * merging into another issue's branch, the shape the tree delivers through — the required
- * list is empty, the loop below would write nothing, and the verdict CI reached would be
- * recorded nowhere: the dispatched check run lands on the commit the workflow ran at (the
- * default branch's), not on the head the pull request carries, so no reader of the head
- * — `get_check_runs` from a run, a person's Checks tab, the merge machinery — could ever
- * see what CI said. The issue that met this shape (#910) read a green round as "no check
- * ever ran".
- *
- * The name is the machinery's own one (see `required-check.ts`): the same name a shipped
- * ruleset requires, so the mirror a stacked base's verdict writes is the same kind of
- * fact main's ruleset would ask for — an unrequired check run on the head, and a
- * truthful one.
- *
- * Duplicates are removed with first-wins order, so a ruleset already naming
- * `CHECK_JOB_NAME` adds nothing.
- */
-export function mirrorNames(requiredContexts: readonly string[]): string[] {
-  return [...new Set([CHECK_JOB_NAME, ...requiredContexts])];
 }
 
 /**
