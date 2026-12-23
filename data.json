@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:15:07.343Z",
-  "runNumber": "1777",
+  "generatedAt": "2026-12-23T00:16:05.745Z",
+  "runNumber": "3585",
   "issues": [
     {
       "number": 2102,
@@ -1892,6 +1892,20 @@
       ]
     },
     {
+      "number": 2116,
+      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:16:04Z",
+      "prs": []
+    },
+    {
       "number": 2030,
       "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
       "url": "https://github.com/yuma-seno/atomaton/issues/2030",
@@ -1903,20 +1917,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T00:15:05Z",
-      "prs": []
-    },
-    {
-      "number": 2116,
-      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:12:41Z",
       "prs": []
     },
     {
