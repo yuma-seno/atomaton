@@ -1,5 +1,5 @@
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 0d2099d16..b2d5cc18f 100644
+index 4cadff738..f7a413d86 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -77,6 +77,7 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -10,7 +10,7 @@ index 0d2099d16..b2d5cc18f 100644
  
  // Every workflow name this module starts is a constant in
  // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
-@@ -379,6 +380,14 @@ export function dispatchPostMergeAgent(
+@@ -380,6 +381,14 @@ export function dispatchPostMergeAgent(
    agent: string,
    notify?: string,
  ): DispatchOutcome {
@@ -26,10 +26,10 @@ index 0d2099d16..b2d5cc18f 100644
      context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
      // The tag the merged pull request carries, when it carried one: that is the person
 diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
-index 74c04e702..37e9fd467 100644
+index 795fe6d10..53198860c 100644
 --- a/src/adapters/aggregation.test.ts
 +++ b/src/adapters/aggregation.test.ts
-@@ -400,6 +400,22 @@ describe("aggregation.ts dispatch gate", () => {
+@@ -415,6 +415,22 @@ describe("aggregation.ts dispatch gate", () => {
      expect(ghCalls.some((c) => c.includes("comment") && c.some((a) => a.includes("was not started")))).toBe(false);
    });
  
@@ -53,7 +53,7 @@ index 74c04e702..37e9fd467 100644
      const { kind, ghCalls } = runGate([
        ...subIssues(11),
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index a6eea1ef1..1ad9221ab 100644
+index 5fa64b46d..a431fd223 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
 @@ -37,6 +37,7 @@
@@ -529,7 +529,7 @@ index 1bb2c2ff8..e63a55e0b 100644
 +  return { launchedOpenUnder: pullRequests + working + (siblings.awaited?.length ?? 0) };
  }
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
-index 368e694bb..fdcc82708 100644
+index d6e409444..b43dea5cd 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
 @@ -153,6 +153,18 @@ describe("dispatch-post-merge.ts", () => {
@@ -552,18 +552,18 @@ index 368e694bb..fdcc82708 100644
      const r = run(BODY, [
        { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
-index a08022616..68a7f03a0 100644
+index 9fa0251b7..829d7d38f 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.ts
-@@ -107,7 +107,7 @@ function main(): void {
+@@ -109,7 +109,7 @@ function main(): void {
        if (outcome === "refused-busy") {
          // `reinvoked` stands the aggregate job down, and it has to here too: nothing
          // judged this issue, so it is not to be reported upward as finished.
 -        say(`Work under #${handoff.parentIssue} is running, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
 +        say(`#${handoff.parentIssue} is busy or waiting, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
          writeStepOutput({ reinvoked: true });
-       } else if (outcome === "dispatched") {
-         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
+       } else if (outcome === "refused-unreadable") {
+         say(`The state of #${handoff.parentIssue} could not be read, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
 diff --git a/src/entrypoints/machinery/lib/thread-standing.test.ts b/src/entrypoints/machinery/lib/thread-standing.test.ts
 index 2f725c0c5..52325360d 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.test.ts
@@ -1141,7 +1141,7 @@ index 53b6718b5..3e24033ca 100644
  
  /**
 diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
-index 2b3e8bf33..92add25ba 100644
+index da9b1d0cc..07ef02a85 100644
 --- a/src/entrypoints/tools/mcp/lib/github/merge.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
 @@ -133,7 +133,7 @@ export async function mergePr(): Promise<string> {
@@ -1152,7 +1152,7 @@ index 2b3e8bf33..92add25ba 100644
 +          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, it is waiting for an environment issue, or one of those could not be read. Its thread says which.`,
          });
        }
-       // The preferred handoff (re-invoking the origin agent) failed to
+       if (outcome === "refused-unreadable") {
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 index 30b78635c..62a2f3362 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
@@ -1172,7 +1172,7 @@ index 30b78635c..62a2f3362 100644
  });
  
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index db05311de..aef2cea46 100644
+index e6a0ea7a5..f84a8a92a 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -4184,7 +4184,7 @@ describe("mcp/github.ts", () => {
