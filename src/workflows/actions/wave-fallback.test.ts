@@ -25,7 +25,6 @@ const DEPLOY: WaveFallbackPolicy = {
     { output: "w1", repack: "map(. + {timeout_minutes: (.timeout_minutes // 60)})" },
     { output: "w2" },
   ],
-  fixed: { wait_minutes: "75" },
   repacked: "the one list was repacked",
   unrepackable: "there was no list to repack",
 };
@@ -94,7 +93,6 @@ describe("a planner older than the wave outputs", () => {
     ]);
     expect(first.map((entry) => entry.timeout_minutes), "and the budget the job reads").toEqual([60, 60]);
     expect(result.outputs.w2, "a slot the list never filled is empty, not absent").toBe("[]");
-    expect(result.outputs.wait_minutes, "and the wait a job reads even when it is skipped").toBe("75");
   });
 
   test("an entry that already named its own timeout keeps it", () => {
@@ -171,7 +169,7 @@ describe("a warning long enough to be folded", () => {
 
 describe("a planner that writes the wave outputs", () => {
   test("is left exactly as it answered, probe and all", () => {
-    const published = ["w1=[{\"name\":\"release\"}]", "w2=[]", "wait_minutes=20"];
+    const published = ["w1=[{\"name\":\"release\"}]", "w2=[]"];
     const result = run(DEPLOY, published);
 
     expect(result.exitCode).toBe(0);

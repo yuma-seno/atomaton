@@ -20,7 +20,7 @@
  * That is why this scans tokens rather than searching for characters.
  *
  * A number a workflow needs is computed where the number is known and published as a
- * job output — `wave-plan.ts`'s `waitAttempts` is what that looks like.
+ * job output.
  */
 
 /** A `${{ }}` body, with everything between the braces. */

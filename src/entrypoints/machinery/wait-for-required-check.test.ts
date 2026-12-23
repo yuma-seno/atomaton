@@ -10,8 +10,7 @@
  * answer, and a wait that stopped at one would recreate exactly the refused merge this
  * script exists to prevent.
  *
- * The wait's bounds come from the environment (the same seam `runWaitOptions()` uses),
- * which is what lets a test exercise a fifteen-minute timeout in milliseconds without
+ * The wait's bounds come from the environment, which is what lets a test exercise a fifteen-minute timeout in milliseconds without
  * a clock of its own.
  */
 import { describe, expect, test } from "bun:test";
