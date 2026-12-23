@@ -113662,6 +113662,50 @@
       ]
     },
     {
+      "path": "sessions/issue-2223/reviewer.json",
+      "agent": "reviewer",
+      "messages": 50,
+      "calls": 21,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "get_issue_comments": 1,
+        "read": 10,
+        "grep": 7,
+        "check_merge_readiness": 1,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T20:09:18Z",
+          "ended": "2026-12-23T20:10:06Z",
+          "seconds": 48,
+          "ended_because": "completed",
+          "messages": 50,
+          "compactions": 0,
+          "iterations": 15,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 7,
+              "read": 10
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue_comments": 1,
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-223/reviewer.json",
       "agent": "reviewer",
       "messages": 173,
