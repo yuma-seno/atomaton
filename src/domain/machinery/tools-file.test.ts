@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { isAbsolute } from "node:path";
-import { reservedServerNames, toolsFileFrom } from "./tools-file.ts";
+import { builtinNamespaceServerNames, reservedServerNames, toolsFileFrom } from "./tools-file.ts";
 import { toolDefaults } from "./shipped-servers.ts";
 import { TOOL_OUTPUT_BACKSTOP } from "../../shared/tool-output.ts";
 
@@ -208,6 +208,18 @@ describe("reservedServerNames", () => {
 
   test("ordinary names are not reserved", () => {
     expect(reservedServerNames({ servers: { shell: { command: "x" }, github: { command: "y" } } })).toEqual([]);
+  });
+});
+
+describe("builtinNamespaceServerNames", () => {
+  test("names a prefixed server whose tools would take the core's `builtin__` namespace", () => {
+    const servers = { builtin: { command: "x" }, builtin__x: { command: "y", unprefixed: false } };
+    expect(builtinNamespaceServerNames({ servers })).toEqual(["builtin", "builtin__x"]);
+  });
+
+  test("an unprefixed server and a merely similar name are accepted", () => {
+    const servers = { builtin: { command: "x", unprefixed: true }, builtin_skills: { command: "y" } };
+    expect(builtinNamespaceServerNames({ servers })).toEqual([]);
   });
 });
 
