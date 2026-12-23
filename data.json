@@ -1,9 +1,90 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T03:09:22.489Z",
-  "runNumber": "3653",
+  "generatedAt": "2026-12-23T03:10:20.386Z",
+  "runNumber": "3650",
   "issues": [
+    {
+      "number": 2133,
+      "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2133",
+      "state": "needs",
+      "parent": null,
+      "children": [
+        {
+          "number": 2135,
+          "title": "メトリクス記録 作業1: 1 コミットで push する保存と、記録の突き合わせ",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2135",
+          "state": "running",
+          "parent": 2133,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T03:09:40Z",
+          "prs": [
+            {
+              "number": 2143,
+              "title": "metrics: 1 コミットで push する保存と、記録の突き合わせ (#2135)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2143",
+              "state": "MERGED",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-23T03:09:08Z"
+            }
+          ]
+        },
+        {
+          "number": 2138,
+          "title": "メトリクス記録 作業4: 報告を atomaton-data の読み取りだけに切り替える",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2138",
+          "state": "open",
+          "parent": 2133,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T01:48:27Z",
+          "prs": []
+        },
+        {
+          "number": 2137,
+          "title": "メトリクス記録 作業3: patrol が記録とコメントを回収して台帳にまとめる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2137",
+          "state": "open",
+          "parent": 2133,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T01:48:23Z",
+          "prs": []
+        },
+        {
+          "number": 2136,
+          "title": "メトリクス記録 作業2: ジョブの終わりに API 回数を push か artifact で残す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2136",
+          "state": "open",
+          "parent": 2133,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T01:48:18Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 4
+      },
+      "updatedAt": "2026-12-23T03:09:46Z",
+      "prs": []
+    },
     {
       "number": 2080,
       "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
@@ -273,7 +354,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-23T03:07:58Z"
+          "updatedAt": "2026-12-23T03:10:15Z"
         }
       ]
     },
@@ -1865,87 +1946,6 @@
           "updatedAt": "2026-12-20T20:27:57Z"
         }
       ]
-    },
-    {
-      "number": 2133,
-      "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2133",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 2135,
-          "title": "メトリクス記録 作業1: 1 コミットで push する保存と、記録の突き合わせ",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2135",
-          "state": "running",
-          "parent": 2133,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T03:09:21Z",
-          "prs": [
-            {
-              "number": 2143,
-              "title": "metrics: 1 コミットで push する保存と、記録の突き合わせ (#2135)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2143",
-              "state": "MERGED",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-23T03:09:08Z"
-            }
-          ]
-        },
-        {
-          "number": 2138,
-          "title": "メトリクス記録 作業4: 報告を atomaton-data の読み取りだけに切り替える",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2138",
-          "state": "open",
-          "parent": 2133,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T01:48:27Z",
-          "prs": []
-        },
-        {
-          "number": 2137,
-          "title": "メトリクス記録 作業3: patrol が記録とコメントを回収して台帳にまとめる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2137",
-          "state": "open",
-          "parent": 2133,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T01:48:23Z",
-          "prs": []
-        },
-        {
-          "number": 2136,
-          "title": "メトリクス記録 作業2: ジョブの終わりに API 回数を push か artifact で残す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2136",
-          "state": "open",
-          "parent": 2133,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T01:48:18Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 4
-      },
-      "updatedAt": "2026-12-23T03:09:10Z",
-      "prs": []
     },
     {
       "number": 2140,
