@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:17:38.666Z",
-  "runNumber": "3886",
+  "generatedAt": "2026-12-23T15:21:10.266Z",
+  "runNumber": "477",
   "truncated": [],
   "issues": [
     {
@@ -1701,11 +1701,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:11:00Z",
+          "updatedAt": "2026-12-23T15:20:18Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2346,11 +2346,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:15:58Z",
+          "updatedAt": "2026-12-23T15:18:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3598,9 +3598,9 @@
       ]
     },
     {
-      "number": 2204,
-      "title": "取り込みの PR が、前の版と同じ仕組みのファイルを全部「利用先が書き換えた」と数える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2204",
+      "number": 2206,
+      "title": "patrol の「6 時間以上起動できなかった」知らせが、断られたものでなく、済んだもとの依頼の agent を名指す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2206",
       "state": "running",
       "subtreeState": "running",
       "labels": [
@@ -3622,7 +3622,36 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:16:34Z",
+      "updatedAt": "2026-12-23T15:21:00Z",
+      "prs": []
+    },
+    {
+      "number": 2204,
+      "title": "取り込みの PR が、前の版と同じ仕組みのファイルを全部「利用先が書き換えた」と数える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2204",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T15:20:29Z",
       "prs": []
     },
     {
