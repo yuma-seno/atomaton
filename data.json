@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T01:36:58.568Z",
-  "runNumber": "3611",
+  "generatedAt": "2026-12-23T01:41:00.215Z",
+  "runNumber": "465",
   "issues": [
     {
       "number": 2123,
@@ -72,7 +72,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:36:56Z"
+          "updatedAt": "2026-12-23T01:40:16Z"
         }
       ]
     },
@@ -399,7 +399,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:36:12Z"
+          "updatedAt": "2026-12-23T01:37:32Z"
         }
       ]
     },
@@ -2003,20 +2003,6 @@
       ]
     },
     {
-      "number": 2134,
-      "title": "Issue ツリーのダッシュボードを差分の書き換えにし、全体の読み直しは patrol で 1 時間に 1 回にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2134",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:31:12Z",
-      "prs": []
-    },
-    {
       "number": 2133,
       "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2133",
@@ -2027,7 +2013,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T01:31:10Z",
+      "updatedAt": "2026-12-23T01:40:58Z",
+      "prs": []
+    },
+    {
+      "number": 2134,
+      "title": "Issue ツリーのダッシュボードを差分の書き換えにし、全体の読み直しは patrol で 1 時間に 1 回にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2134",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:39:01Z",
       "prs": []
     },
     {
