@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:00:15.454Z",
-  "runNumber": "3970",
+  "generatedAt": "2026-12-23T19:00:43.621Z",
+  "runNumber": "3972",
   "truncated": [],
   "issues": [
     {
@@ -1455,13 +1455,11 @@
               "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2045",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "open",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-23T18:59:51Z",
+              "labels": [],
+              "updatedAt": "2026-12-23T19:00:31Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2848,12 +2846,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T19:00:10Z",
+          "updatedAt": "2026-12-23T19:00:21Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "engineer",
           "issues": [
             1957
           ]
