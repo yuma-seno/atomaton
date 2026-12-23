@@ -1,9 +1,33 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:29:18.789Z",
-  "runNumber": "3598",
+  "generatedAt": "2026-12-23T00:30:33.195Z",
+  "runNumber": "3594",
   "issues": [
+    {
+      "number": 2114,
+      "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2114",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:30:11Z",
+      "prs": [
+        {
+          "number": 2121,
+          "title": "子 Issue の PR が、親のブランチ未作成を理由に main へ向かないようにする (#2114)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2121",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T00:30:29Z"
+        }
+      ]
+    },
     {
       "number": 2102,
       "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
@@ -49,30 +73,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-22T23:02:34Z"
-        }
-      ]
-    },
-    {
-      "number": 2114,
-      "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2114",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:07:29Z",
-      "prs": [
-        {
-          "number": 2121,
-          "title": "子 Issue の PR が、親のブランチ未作成を理由に main へ向かないようにする (#2114)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2121",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:27:26Z"
         }
       ]
     },
@@ -1902,21 +1902,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T00:28:38Z",
-      "prs": []
-    },
-    {
-      "number": 2125,
-      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:28:32Z",
+      "updatedAt": "2026-12-23T00:30:32Z",
       "prs": []
     },
     {
@@ -1930,7 +1916,31 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T00:21:14Z",
+      "updatedAt": "2026-12-23T00:30:16Z",
+      "prs": [
+        {
+          "number": 2126,
+          "title": "auto-merge: status の書き手を、creator を返す API で読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2126",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T00:30:30Z"
+        }
+      ]
+    },
+    {
+      "number": 2125,
+      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:28:32Z",
       "prs": []
     },
     {
