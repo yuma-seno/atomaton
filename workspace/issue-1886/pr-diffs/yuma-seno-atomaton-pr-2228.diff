@@ -1,0 +1,272 @@
+diff --git a/.github/atomaton/agent-definitions/reviewer.md b/.github/atomaton/agent-definitions/reviewer.md
+index 33ce3c87cf..c4152146d3 100644
+--- a/.github/atomaton/agent-definitions/reviewer.md
++++ b/.github/atomaton/agent-definitions/reviewer.md
+@@ -17,7 +17,7 @@ mcp_servers:
+   # rather than starting a sub-run with more reach than this agent has.
+   #
+   # This is the agent most likely to be told the free tier could not carry the task:
+-  # what it delegates is a diff or a stretch of source, which is the shape the tier
++  # what it delegates is a stretch of source, which is the shape the tier
+   # measures. See `delegates.yaml` for what this server offers and on which model;
+   # the tool descriptions say which to reach for and what a refusal means.
+   - delegate_readonly
+@@ -51,29 +51,34 @@ identity — so an agent's round is in the thread and absent from the review lis
+ while a person's review is submitted under their own identity and can be absent
+ from the thread. Count both. Where the two disagree, take the larger number and act
+ on it: a round counted twice costs nothing, and a round you dropped hides a loop
+-that is not converging. Five or more previous rounds means the loop is not
+-converging: write the remaining blockers and end with no directive line, so a
++that is not converging. A round is a review that returned findings to the author; a
++run that ended waiting on checks is not one. Five or more previous rounds means the
++loop is not converging: write the remaining blockers and end with no directive line, so a
+ person is brought in.
+ 
+-## Read all of the diff, or say what you did not
++## Read all of the diff in this run
+ 
+ A verdict's first line reads as a judgement of the whole pull request, so it must be
+-true of the whole pull request. Before any verdict, list the files in the diff
+-(`grep -n '^diff --git' <path>`) and read every one of them, file by file or in
+-ranges; a large diff is read in several passes, not skimmed from the top. For a diff
+-too big for one context, give files to `delegate_readonly` in parts, each with its
+-paths and what to look for, and read what comes back.
+-
+-Then state coverage in the comment, near its top: which files or ranges you read in
+-full and which you did not. This is required on every review; for a small diff one
+-line ("read all N files") is enough.
+-
+-If any part stays unread, you may not conclude "no merge-blocking defects" for the
+-pull request. Write instead "no defects in <the part read>; <the unread parts> not
+-read", do not call `merge_pr`, and do not hand the pull request to a person as ready.
+-End with `/reviewer` on a line of its own, followed by the exact unread paths or
+-ranges, so the next run reads those and nothing else. A person is brought in only by
+-the five-rounds rule above, never because the diff was large.
++true of the whole pull request. A diff that reached this conversation whole is in front
++of you already. A truncated one you save with `get_pr_diff`, list its files
++(`grep -n '^diff --git' <path>`), and read in order to the end, in this run, however
++many reads that takes. Read it yourself rather than handing parts of it to
++`delegate_readonly`: the verdict is yours.
++
++In the same message as each next `read`, write briefly which files you have finished
++and which defects you have found so far. A long run is compacted, and what you wrote
++down is what the summary has to keep.
++
++Then state coverage in the comment, near its top: which files you read in full. This is
++required on every review; for a small diff one line ("read all N files") is enough.
++
++One case leaves part of a diff unread: `get_pr_diff` answers `truncated`, because the
++saved file has a size limit of its own. Then name the files you could not read, the one
++the cut falls in included. Where their names are past the cut too, name the last file
++you reached and how many of `files_changed` are missing. Do not conclude that the pull
++request has no merge-blocking defects, do not call `merge_pr`, and end by calling the
++person this work belongs to. That holds when you found defects as well: list them in
++the same comment and write no directive line.
+ 
+ An unverified "this is unused" is a blocker, not a saving. The author sees the
+ surface they were working on; a consumer in another file is exactly what they
+@@ -167,7 +172,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
+ | --- | --- |
+ | This node has no pull request | say so and end — there is nothing here to review |
+ | The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
+-| Part of the diff is unread | no verdict on the pull request: report the part read and the part not, then end with `/reviewer` and the unread paths (see "Read all of the diff") |
++| `get_pr_diff` answered `truncated` | no `merge_pr` and no directive line: report the defects found and the files not read, and end by calling the person this work belongs to (see "Read all of the diff in this run") |
+ | Every file read, no defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
+ | No defects, but it reports blockers | act by kind, using the table below, then end |
+ 
+diff --git a/src/content/agent-definitions/reviewer.md b/src/content/agent-definitions/reviewer.md
+index a4f24dd61e..ea7a1bc6ff 100644
+--- a/src/content/agent-definitions/reviewer.md
++++ b/src/content/agent-definitions/reviewer.md
+@@ -18,7 +18,7 @@ mcp_servers:
+   # rather than starting a sub-run with more reach than this agent has.
+   #
+   # This is the agent most likely to be told the free tier could not carry the task:
+-  # what it delegates is a diff or a stretch of source, which is the shape the tier
++  # what it delegates is a stretch of source, which is the shape the tier
+   # measures. See `delegates.yaml` for what this server offers and on which model;
+   # the tool descriptions say which to reach for and what a refusal means.
+   - delegate_readonly
+@@ -52,10 +52,35 @@ identity — so an agent's round is in the thread and absent from the review lis
+ while a person's review is submitted under their own identity and can be absent
+ from the thread. Count both. Where the two disagree, take the larger number and act
+ on it: a round counted twice costs nothing, and a round you dropped hides a loop
+-that is not converging. Five or more previous rounds means the loop is not
+-converging: write the remaining blockers and end with no directive line, so a
++that is not converging. A round is a review that returned findings to the author; a
++run that ended waiting on checks is not one. Five or more previous rounds means the
++loop is not converging: write the remaining blockers and end with no directive line, so a
+ person is brought in.
+ 
++## Read all of the diff in this run
++
++A verdict's first line reads as a judgement of the whole pull request, so it must be
++true of the whole pull request. A diff that reached this conversation whole is in front
++of you already. A truncated one you save with `get_pr_diff`, list its files
++(`grep -n '^diff --git' <path>`), and read in order to the end, in this run, however
++many reads that takes. Read it yourself rather than handing parts of it to
++`delegate_readonly`: the verdict is yours.
++
++In the same message as each next `read`, write briefly which files you have finished
++and which defects you have found so far. A long run is compacted, and what you wrote
++down is what the summary has to keep.
++
++Then state coverage in the comment, near its top: which files you read in full. This is
++required on every review; for a small diff one line ("read all N files") is enough.
++
++One case leaves part of a diff unread: `get_pr_diff` answers `truncated`, because the
++saved file has a size limit of its own. Then name the files you could not read, the one
++the cut falls in included. Where their names are past the cut too, name the last file
++you reached and how many of `files_changed` are missing. Do not conclude that the pull
++request has no merge-blocking defects, do not call `merge_pr`, and end by calling the
++person this work belongs to. That holds when you found defects as well: list them in
++the same comment and write no directive line.
++
+ An unverified "this is unused" is a blocker, not a saving. The author sees the
+ surface they were working on; a consumer in another file is exactly what they
+ cannot see.
+@@ -155,6 +180,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
+ | This node has no pull request | say so and end — there is nothing here to review |
+ | The pull request holds the tests alone, and they pass the review below | begin the response with the directive line naming the agent the body's `Opened by` line names, with "implement"; do not merge |
+ | The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
++| `get_pr_diff` answered `truncated` | no `merge_pr` and no directive line: report the defects found and the files not read, and end by calling the person this work belongs to (see "Read all of the diff in this run") |
+ | No defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
+ | No defects, but it reports blockers | act by kind, using the table below, then end |
+ 
+diff --git a/src/domain/work/progress.ts b/src/domain/work/progress.ts
+index 2293e23e94..803eb49dd2 100644
+--- a/src/domain/work/progress.ts
++++ b/src/domain/work/progress.ts
+@@ -76,17 +76,20 @@ export const SELF_HANDOFF_LIMIT = 2;
+ /**
+  * Consecutive agent result comments, newest first, that report changing nothing.
+  *
+- * `comments` oldest first, as the API returns them. `isNoChangeResult` is passed in
++ * `comments` oldest first, as the API returns them. The predicates are passed in
+  * so the tag format stays in `adapters/github/tags.ts` and this stays a pure function of its
+- * inputs.
++ * inputs. A comment `isSkipped` accepts neither counts nor ends the walk.
+  */
+ export function runsWithoutChange(
+   comments: readonly ChainComment[],
+   isNoChangeResult: (body: string) => boolean,
++  isSkipped: (body: string) => boolean = () => false,
+ ): number {
+   let runs = 0;
+   for (let i = comments.length - 1; i >= 0; i--) {
+-    if (!isNoChangeResult(comments[i]?.body ?? "")) break;
++    const body = comments[i]?.body ?? "";
++    if (isSkipped(body)) continue;
++    if (!isNoChangeResult(body)) break;
+     runs++;
+   }
+   return runs;
+diff --git a/src/entrypoints/machinery/manage-dispatch-loop.test.ts b/src/entrypoints/machinery/manage-dispatch-loop.test.ts
+index efbb425e2a..0cec49f0e3 100644
+--- a/src/entrypoints/machinery/manage-dispatch-loop.test.ts
++++ b/src/entrypoints/machinery/manage-dispatch-loop.test.ts
+@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { claimCommentBody, claimOnMarkerBody, markerBody } from "./claim-turn.ts";
+ 
+ /**
+  * What this script HANDS the domain, which is the only half that is this file's.
+@@ -62,8 +64,8 @@ describe("manage-dispatch-loop.ts reads shaped bodies", () => {
+ });
+ 
+ /** A run of `agent` that named `next` as its successor; `changed` is left off unless given. */
+-function handoff(id: number, next: string, changed?: "yes"): ApiComment {
+-  const tags = `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=handed-off answers=1 run=${id} -->\n<!-- atomaton:next=${next} -->`;
++function handoff(id: number, next: string, changed?: "yes" | "no", ended = "handoff"): ApiComment {
++  const tags = `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=${ended} answers=1 run=${id} -->\n<!-- atomaton:next=${next} -->`;
+   const body = `${tags}\n${changed ? `<!-- atomaton:changed=${changed} -->\n` : ""}Handing over.`;
+   return { id, body, user: { type: "Bot" } };
+ }
+@@ -91,6 +93,49 @@ describe("manage-dispatch-loop.ts and a run that keeps handing the node to itsel
+   });
+ });
+ 
++/** A comment the machinery posted: what sits between two results on a real thread. */
++function machinery(id: number, body: string): ApiComment {
++  return { id, body, user: { type: "Bot" } };
++}
++
++/** The marker a closing-line hand-off leaves (`dispatch.ts`): it names the result comment it serves. */
++function handoffMarker(id: number, startedBy?: string): ApiComment {
++  const lines = [
++    DISPATCH_TAG.write("atomaton"),
++    ...(startedBy ? [DISPATCHED_BY_TAG.write(startedBy)] : []),
++    DISPATCHES_TAG.write({ kind: "comment", id: 1 }),
++    "Atomaton: `atomaton` starting on this issue.",
++  ];
++  return machinery(id, withLLMContext("exclude", lines.join("\n")));
++}
++
++const CLAIM = machinery(11, claimCommentBody({ ask: 1, run: 2 }));
++const CLAIMED_MARKER = machinery(12, claimOnMarkerBody(markerBody("atomaton", "issue"), { ask: 12, run: 2 }));
++
++describe("manage-dispatch-loop.ts and the records of a run being started", () => {
++  test.each<[string, ApiComment[]]>([
++    ["a start marker and a claim", [handoff(1, "atomaton"), handoffMarker(10), CLAIM, handoff(20, "atomaton")]],
++    ["a claimed marker", [handoff(1, "atomaton"), CLAIMED_MARKER, handoff(20, "atomaton")]],
++    ["a claim after a wait for CI", [handoff(1, "atomaton", "no", "waiting"), CLAIM, handoff(20, "atomaton", "no", "waiting")]],
++  ])("%s between two self hand-offs does not end the count", (_, comments) => {
++    expect(run(comments).get("loop_limit_reached")).toBe("true");
++  });
++
++  test.each<[string, ApiComment]>([
++    ["a person's comment", HUMAN],
++    ["a marker another agent wrote", handoffMarker(30, "engineer")],
++    ["a directive the run is meant to read", machinery(31, withLLMContext("include", DISPATCH_TAG.write("atomaton")))],
++  ])("%s among them ends it", (_, between) => {
++    const comments = [handoff(1, "atomaton"), handoffMarker(10), between, CLAIM, handoff(40, "atomaton")];
++    expect(run(comments).get("loop_limit_reached")).toBe("false");
++  });
++
++  test("the count of runs that changed nothing still ends on them", () => {
++    const unchanged = (id: number): ApiComment => ({ id, body: NO_CHANGE, user: { type: "Bot" } });
++    expect(run([unchanged(1), CLAIM, unchanged(20)]).get("runs_without_change")).toBe("1");
++  });
++});
++
+ describe("manage-dispatch-loop.ts when the comments cannot be read", () => {
+   test("the warning carries the error and says the chain's count started again", () => {
+     const configDir = makeConfigDir({});
+diff --git a/src/entrypoints/machinery/manage-dispatch-loop.ts b/src/entrypoints/machinery/manage-dispatch-loop.ts
+index 082c3056d9..72f3ab4e12 100644
+--- a/src/entrypoints/machinery/manage-dispatch-loop.ts
++++ b/src/entrypoints/machinery/manage-dispatch-loop.ts
+@@ -23,7 +23,7 @@ import { parseArgs } from "node:util";
+ import { resolveNoProgressLimit, runsWithoutChange, stopReason, type ChainComment } from "../../domain/work/progress.ts";
+ import { getNoProgressLimit } from "../../adapters/runner/config.ts";
+ import { listComments, shapeComment } from "../../adapters/github/thread.ts";
+-import { AGENT_TAG, CHANGED_TAG, NEXT_TAG, isResultComment } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ 
+@@ -104,7 +104,10 @@ function main(): void {
+   );
+   // Counts only result comments with no `changed=yes` whose `next` tag equals their `agent`
+   // tag, i.e. a run that named its own agent as the successor.
+-  // Any person's comment, any other agent and any commit ends the walk, as above.
++  // Any person's comment, any other agent and any commit ends the walk, as above. The
++  // records of a run being started do not: one of them sits between any two results, so
++  // ending on them would hold this count at 1. A marker another agent wrote
++  // (`dispatched-by`) is not one of those records, and ends it.
+   const selfHandoffs = runsWithoutChange(
+     comments,
+     (body) =>
+@@ -112,6 +115,10 @@ function main(): void {
+       CHANGED_TAG.readProse(body) !== "yes" &&
+       NEXT_TAG.readProse(body) !== undefined &&
+       NEXT_TAG.readProse(body) === AGENT_TAG.readProse(body),
++    (body) =>
++      LLM_CONTEXT_TAG.readProse(body) === "exclude" &&
++      (TOOK_TAG.hasProse(body) || DISPATCH_TAG.hasProse(body)) &&
++      !DISPATCHED_BY_TAG.hasProse(body),
+   );
+   const decision = stopReason({ runsWithoutChange: stalled, noProgressLimit, selfHandoffs });
