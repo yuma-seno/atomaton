@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:37:08.365Z",
-  "runNumber": "4014",
+  "generatedAt": "2026-12-23T20:37:37.173Z",
+  "runNumber": "4017",
   "truncated": [],
   "issues": [
     {
@@ -39,13 +39,12 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:28:51Z",
+          "updatedAt": "2026-12-23T20:37:33Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
           "issues": [
             2223
           ]
@@ -1160,7 +1159,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:30:30Z",
+          "updatedAt": "2026-12-23T20:37:31Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1622,7 +1621,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:32:16Z",
+          "updatedAt": "2026-12-23T20:37:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2336,13 +2335,13 @@
               "title": "!stop を出した run を job の中で止める（開始前の !stop も拾う）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2201",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T20:20:02Z",
+              "updatedAt": "2026-12-23T20:37:25Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2407,7 +2406,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T20:29:27Z",
+          "updatedAt": "2026-12-23T20:37:18Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
