@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:48:52.241Z",
-  "runNumber": "3908",
+  "generatedAt": "2026-12-23T15:50:32.583Z",
+  "runNumber": "3906",
   "truncated": [],
   "issues": [
     {
@@ -40,17 +40,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:37:44Z",
+          "updatedAt": "2026-12-23T15:49:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2202
           ]
@@ -2260,7 +2260,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T15:13:13Z",
+          "updatedAt": "2026-12-23T15:49:22Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3563,32 +3563,38 @@
       ]
     },
     {
-      "number": 2214,
-      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
+      "number": 2203,
+      "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2203",
       "state": "running",
       "subtreeState": "running",
       "labels": [
         "atomaton/in-progress"
       ],
       "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:48:40Z",
+      "updatedAt": "2026-12-23T15:50:30Z",
       "prs": []
     },
     {
-      "number": 2203,
-      "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2203",
+      "number": 2211,
+      "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2211",
       "state": "running",
       "subtreeState": "running",
       "labels": [
@@ -3611,7 +3617,30 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T15:48:19Z",
+      "updatedAt": "2026-12-23T15:50:27Z",
+      "prs": []
+    },
+    {
+      "number": 2214,
+      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T15:48:40Z",
       "prs": []
     },
     {
@@ -4179,35 +4208,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-23T15:47:50Z",
-      "prs": []
-    },
-    {
-      "number": 2211,
-      "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2211",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T15:47:38Z",
       "prs": []
     },
     {
@@ -42865,7 +42865,7 @@
       "labels": [
         "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-23T15:48:05Z",
+      "updatedAt": "2026-12-23T15:50:03Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
