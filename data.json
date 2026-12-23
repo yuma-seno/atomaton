@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:29:26.102Z",
-  "runNumber": "3643",
+  "generatedAt": "2026-12-23T02:29:28.300Z",
+  "runNumber": "1820",
   "issues": [
     {
       "number": 2080,
@@ -2048,6 +2048,20 @@
       "prs": []
     },
     {
+      "number": 2140,
+      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2140",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:29:26Z",
+      "prs": []
+    },
+    {
       "number": 2062,
       "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2062",
@@ -2059,20 +2073,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T02:28:54Z",
-      "prs": []
-    },
-    {
-      "number": 2140,
-      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2140",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:28:06Z",
       "prs": []
     },
     {
