@@ -18,6 +18,8 @@
 import type { DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { classifyDispatchRejection, type DispatchRejection } from "../../domain/work/closed-target.ts";
 import { CallCounter } from "../../domain/delivery/api-usage.ts";
+import { ghCallLine } from "../../domain/record/gh-calls.ts";
+import { appendGhCallLine } from "./gh-call-file.ts";
 import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
@@ -41,7 +43,10 @@ function countCall(args: readonly string[]): void {
     process.on("exit", () => {
       const line = calls.summary();
       // stderr: machinery scripts print values on stdout that workflows and tests parse.
-      if (line !== "") console.error(line);
+      if (line === "") return;
+      console.error(line);
+      // The job-wide file is how an MCP process's calls reach its parent job's record.
+      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
     });
   }
   calls.record(args);
@@ -351,6 +356,39 @@ export function ghGraphqlRead<T = unknown>(
   variables: Record<string, string | number> = {},
 ): T {
   return graphqlResult<T>(ghRead(...graphqlArgs(query, variables)));
+}
+
+/**
+ * `ghGraphqlRead` for a query that looks things up by number, where a number that
+ * resolves to nothing -- deleted, transferred, a discussion -- is an answer, not a failure.
+ *
+ * GitHub answers such a lookup with the field null AND a `NOT_FOUND` error, and `gh`
+ * exits non-zero, so `ghGraphqlRead` throws and the other lookups in the same query are
+ * lost with it. Here the field stays null and the rest is the answer. Any other error
+ * still throws.
+ */
+export function ghGraphqlReadLookups<T = unknown>(
+  query: string,
+  variables: Record<string, string | number> = {},
+): T {
+  return lookupsResult<T>(ghRead(...graphqlArgs(query, variables)));
+}
+
+/** What a query of lookups returned: `NOT_FOUND` errors alone leave their fields null. */
+export function lookupsResult<T = unknown>(result: RunResult): T {
+  let parsed: { data?: unknown; errors?: unknown } | undefined;
+  try {
+    parsed = JSON.parse(result.stdout) as { data?: unknown; errors?: unknown };
+  } catch {
+    parsed = undefined;
+  }
+  const errors = parsed?.errors;
+  const onlyNotFound =
+    Array.isArray(errors) &&
+    errors.length > 0 &&
+    errors.every((error) => typeof error === "object" && error !== null && (error as { type?: unknown }).type === "NOT_FOUND");
+  if (onlyNotFound && parsed?.data !== undefined && parsed.data !== null) return parsed.data as T;
+  return graphqlResult<T>(result);
 }
 
 /**

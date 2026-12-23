@@ -71,23 +71,12 @@
 /**
  * The tools the core adds itself, so they are not read back as a server's.
  *
- * Two spellings hold the same tool. The prefix `atoma_builtin__` was the namespace
- * every built-in carried; the current core names its built-ins bare — `load_skill`
- * — because a name a model has to be taught to decorate is a name it calls wrong
- * (six all-time failed calls were exactly that guess). Runs against an atoma that
- * has not shipped the rename still advertise the prefixed spelling, so both are
- * recognized here. The bare list stays exact rather than endswith: the core refuses
- * an external server carrying the bare name at construction, so a bare `load_skill`
- * in an advertised set can only be the core's own.
- *
  * Filtered out before comparing, because nothing in this repository's configuration
  * decides whether they are there: they arrive with the binary, and a check that
  * listed them would fail on an atoma upgrade that had broken nothing. What is being
- * asserted is what the SERVER contributes.
+ * asserted is what the SERVER contributes. Exact names rather than suffixes: the core
+ * refuses an external server carrying one of them, so it can only be the core's own.
  */
-export const CORE_TOOL_PREFIX = "atoma_builtin__";
-
-/** The built-ins whose names the current core spells without a namespace. */
 export const CORE_TOOLS: readonly string[] = ["load_skill"];
 
 /** A server whose advertised tools are fixed, and the reason they are. */
@@ -153,9 +142,7 @@ export interface ToolSetMismatch {
  * caught by once already.
  */
 export function serverContributed(advertised: readonly string[]): string[] {
-  return advertised.filter(
-    (name) => !name.startsWith(CORE_TOOL_PREFIX) && !CORE_TOOLS.includes(name),
-  );
+  return advertised.filter((name) => !CORE_TOOLS.includes(name));
 }
 
 /**

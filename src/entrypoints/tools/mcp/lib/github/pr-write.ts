@@ -18,7 +18,7 @@ import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
 import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
-import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
+import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
 import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
@@ -296,15 +296,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // the roster could not be read (#823).
   const reviewerAgent = acceptedAddressee(resolution);
 
-  // Where this pull request aims is part of the tree, not a choice. A sub-issue's
-  // pull request targets its parent's branch, so the parent's work accumulates in
-  // one place and reaches the base as a single reviewed change; anything else
-  // targets the configured base branch — how an adopter says where day-to-day work
-  // lands, since a repo that develops on `develop` cannot have every agent PR aimed
-  // at the default branch. With none set, `gh` targets the default branch.
-  const base = stackedPrBase(REPO) ?? getBaseBranch();
   body = injectParentIssue(body, reviewer);
-  log(`createPr: title=${JSON.stringify(title)}, base=${JSON.stringify(base)}, REPO=${JSON.stringify(REPO)}`);
+  log(`createPr: title=${JSON.stringify(title)}, REPO=${JSON.stringify(REPO)}`);
 
   const branch = resolveBranch();
   log(`createPr: resolved branch=${JSON.stringify(branch)}`);
@@ -336,6 +329,15 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     );
   }
 
+  // Where this pull request aims is part of the tree, not a choice. A sub-issue's
+  // pull request targets its parent's branch, so the parent's work accumulates in
+  // one place and reaches the base as a single reviewed change; anything else
+  // targets the configured base branch — how an adopter says where day-to-day work
+  // lands, since a repo that develops on `develop` cannot have every agent PR aimed
+  // at the default branch. With none set, `gh` targets the default branch.
+  // Asked after every refusal above, because it can create the parent's branch.
+  const base = createPrBase(REPO) ?? getBaseBranch();
+  log(`createPr: base=${JSON.stringify(base)}`);
   const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
   if (body) cmd.push("--body", body);
   if (base) cmd.push("--base", base);
@@ -443,9 +445,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // below), which is a different fact about a different node.
   //
   const headSha = head.code === 0 ? head.stdout.trim() : "";
-  // The head is what makes the dispatch idempotent (#1318): `check_merge_readiness` in
-  // the same run dispatches for the same commit, and a second run for it cancels this
-  // one rather than reading anything new.
+  // The head is what makes the dispatch idempotent (#1318): a second dispatch for the same
+  // commit cancels this one rather than reading anything new.
   const validationDispatched = waitingCommentError === undefined && dispatchValidation(num, branch, { head: headSha });
   if (validationDispatched) {
     // The pull request's own hold (#965), posted only now. The `waiting` ending above is
@@ -585,7 +586,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   //
   // `base` is returned because it is resolved from the tree and the configured
   // base rather than chosen, and which one won decides whether merging this
-  // deploys. See `stackedPrBase`.
+  // deploys. See `createPrBase`.
   //
   // A hold or a notice the pull request does not carry is answered as a failure, not in
   // the log: the reason each one exists is somebody acting on it later, and a tool that
@@ -619,9 +620,9 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
                   `posted (${waitingCommentError}), so this run's ending has nowhere to land and the dispatch is ` +
                   "held — validation was NOT attempted: no required check will be written and no agent is " +
                   "scheduled to continue. ") +
-              `Call check_merge_readiness(pull_number: ${num}): a head commit nothing has started for is dispatched ` +
-              "a validation, which writes the check and, reading the request off the pull request's own " +
-              "thread, hands the turn to the agent that thread names — so a body naming a reviewer is started. " +
+              "Nothing this run can call starts one: check_merge_readiness only reads, and reports " +
+              "validation-not-started for this head until a person starts \"Atomaton Validate PR\" for the pull " +
+              "request, so tell the person this work belongs to. " +
               "Pushing again does not help, because this branch already holds its final commit.",
           }),
     }),

@@ -132,7 +132,7 @@ export function dispatchPrValidation(
      * The head commit this validation is for, when the caller knows it (#1318).
      *
      * The dedupe's key: several paths in one run start a validation for the same commit
-     * — the push, a readiness read, `create_pr` — and each dispatch cancels the previous
+     * — the push, `create_pr` — and each dispatch cancels the previous
      * run in the workflow's `concurrency` group. Asked with a head, this function reuses
      * the validation already running for it.
      *
@@ -328,7 +328,7 @@ function validationAlreadyRunning(repo: string, prNumber: number, head: string):
 }
 
 /** When the earliest hold naming `head` was written, or `undefined` if no hold names it. */
-function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {
+export function holdAnnouncing(repo: string, prNumber: number, head: string): string | undefined {
   let comments: readonly Comment[];
   try {
     comments = listComments(repo, prNumber);
@@ -352,8 +352,9 @@ function holdAnnouncing(repo: string, prNumber: number, head: string): string | 
  * sub-issue, instead of silently closing that sub-issue here.
  *
  * The agent is named by the `atomaton:origin-agent` tag the pull request body
- * carries. Returns whether the dispatch was sent; the caller falls back to
- * closing the issue directly when it was not.
+ * carries. The caller falls back to closing the issue directly when the dispatch was not
+ * sent -- except on `refused-busy`: work under the issue is still running, so nothing has
+ * been judged and the issue stays open (#2083).
  *
  * ## The comment asks for a judgement, not for a closure
  *
@@ -374,26 +375,24 @@ export function dispatchPostMergeAgent(
   subIssueNum: number,
   agent: string,
   notify?: string,
-): boolean {
-  return (
-    dispatchDirective(repo, subIssueNum, agent, {
-      context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
-      // The tag the merged pull request carries, when it carried one: that is the person
-      // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
-      // is what this always used and what a pull request opened without the tag still gets.
-      notify: notify ?? resolveNotify(repo, subIssueNum),
-      directive:
-        "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
-        "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
-        "issue when they are met, and carry on with the work when they are not.",
-      // This dispatch is the merging run's own conclusion. The run sits on the pull
-      // request and the run it wakes sits on this issue, so the node comparison alone
-      // would log `dispatch-elsewhere` — and the merged pull request's result comment
-      // would then claim no agent will run next while one has just been started. See
-      // `RunnerDispatch.continuesChain`.
-      continuesChain: true,
-    }) === "dispatched"
-  );
+): DispatchOutcome {
+  return dispatchDirective(repo, subIssueNum, agent, {
+    context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
+    // The tag the merged pull request carries, when it carried one: that is the person
+    // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
+    // is what this always used and what a pull request opened without the tag still gets.
+    notify: notify ?? resolveNotify(repo, subIssueNum),
+    directive:
+      "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
+      "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
+      "issue when they are met, and carry on with the work when they are not.",
+    // This dispatch is the merging run's own conclusion. The run sits on the pull
+    // request and the run it wakes sits on this issue, so the node comparison alone
+    // would log `dispatch-elsewhere` — and the merged pull request's result comment
+    // would then claim no agent will run next while one has just been started. See
+    // `RunnerDispatch.continuesChain`.
+    continuesChain: true,
+  });
 }
 
 /**
@@ -916,6 +915,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
     case "refused-outstanding":
     case "refused-peer":
       return "A run on this issue had already been asked for, so nobody was started twice.";
+    case "refused-busy":
+      return "Work under the issue is running, so nothing was started on it.";
     case "refused-closed":
       return "The issue is closed, so nothing was started on it and nothing will be.";
     case "unconfirmed":
@@ -1011,6 +1012,7 @@ function dispatchDirective(
     notify: request.notify ?? "",
     repo,
     markerCommentId,
+    directive: request.directive,
     ...(request.continuesChain === true ? { continuesChain: true } : {}),
     log,
   });

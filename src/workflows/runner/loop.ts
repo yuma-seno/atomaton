@@ -275,9 +275,8 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  *
  * One arm per ending, and `arm_checks` is that rule: a step runs once per run, so the
  * arming is a property of the shape rather than of a flag. It is deliberately NOT
- * suppressed by a dispatch that already happened. `check_merge_readiness` starts a
- * validation itself for a required check that has never run (`needsCiDispatch`), and
- * that dispatch names no ask of its own — the verdict's dispatch takes its request from
+ * suppressed by a dispatch that already happened. `create_pr` and `commit_and_push`
+ * start a validation that names no ask of its own — the verdict's dispatch takes its request from
  * the pull request's thread instead (#1230), whichever call that thread still carries.
  * Two runs in `atomaton-validate-<number>` cancel each other on that group, so arming
  * over the earlier one costs a cancelled start and is the only way the wait ends with a

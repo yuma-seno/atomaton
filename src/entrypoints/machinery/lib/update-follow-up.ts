@@ -25,7 +25,6 @@ import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from 
 import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
 import { git } from "./git-read.ts";
 import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
-import type { ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import type { ReleaseLookup } from "./release-files.ts";
 
 function log(message: string): void {
@@ -42,8 +41,6 @@ export interface FollowUpFiling {
   readonly headTree: string;
   /** Where a release's files come from. Injected so the comparison is testable without a network. */
   readonly release?: ReleaseLookup;
-  /** Every other release's files, for telling an edited leftover from an abandoned one. Injected for the same reason. */
-  readonly history?: (target: string) => ReleaseHistoryEntry[];
 }
 
 /**
@@ -69,12 +66,7 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
     );
     return { number: 0, opened: false, why: read.why };
   }
-  const left = modifiedLeftovers({
-    root: filing.headTree,
-    trail: read.trail,
-    ...(filing.release ? { release: filing.release } : {}),
-    ...(filing.history ? { history: filing.history } : {}),
-  });
+  const left = modifiedLeftovers({ root: filing.headTree, base: read.base, target: read.target });
   if ("why" in left) {
     log(`WARN the files the update left for a person could not be established: ${left.why} — the issue names none`);
   }

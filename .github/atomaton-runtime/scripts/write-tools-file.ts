@@ -9,20 +9,6 @@ import { parseArgs } from "util";
 // src/adapters/runner/config.ts
 import { readFileSync } from "fs";
 
-// src/domain/delivery/merge-readiness.ts
-var HEAD_WILL_CHANGE = new Set([
-  "not-open",
-  "draft",
-  "conflicting",
-  "behind",
-  "mergeability-unknown"
-]);
-var CI_WOULD_BE_WASTED = new Set([
-  ...HEAD_WILL_CHANGE,
-  "checks-pending",
-  "checks-failing"
-]);
-
 // src/domain/machinery/machinery-layout.ts
 var USER_ROOT = ".github/atomaton";
 var RUNTIME_ROOT = ".github/atomaton-runtime";
@@ -324,6 +310,7 @@ var CONFIG_SCHEMA = {
     },
     patrol: { children: { mode: null } },
     api_quota: { children: { defer_below: null } },
+    release: { children: { bump: { children: { command: null, paths: null } } } },
     agents: { children: { on_config_finding: null, on_agent_issue: null } },
     tools: {
       children: {

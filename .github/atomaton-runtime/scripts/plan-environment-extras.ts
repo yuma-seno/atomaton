@@ -151,20 +151,6 @@ function pathPatternProblem(pattern) {
   return "";
 }
 
-// src/domain/delivery/merge-readiness.ts
-var HEAD_WILL_CHANGE = new Set([
-  "not-open",
-  "draft",
-  "conflicting",
-  "behind",
-  "mergeability-unknown"
-]);
-var CI_WOULD_BE_WASTED = new Set([
-  ...HEAD_WILL_CHANGE,
-  "checks-pending",
-  "checks-failing"
-]);
-
 // src/domain/delivery/declared-secrets.ts
 var SECRET_SLOTS = 10;
 var SECRET_SLOT_PREFIX = "ATOMATON_SECRET_";
@@ -852,6 +838,7 @@ var CONFIG_SCHEMA = {
     },
     patrol: { children: { mode: null } },
     api_quota: { children: { defer_below: null } },
+    release: { children: { bump: { children: { command: null, paths: null } } } },
     agents: { children: { on_config_finding: null, on_agent_issue: null } },
     tools: {
       children: {
@@ -1007,6 +994,21 @@ function configProblems(facts) {
       const effective = configured || fallback;
       if (!present.has(effective)) {
         problems.push(`\`${section}.your_workflow\` resolves to '${effective}', which is not a file in .github/workflows/. ` + (configured ? "Check the name." : "The shipped default is missing from this repository."));
+      }
+    }
+  }
+  const release = isRecord5(config.release) ? config.release : {};
+  if (release.bump !== undefined) {
+    const bump = isRecord5(release.bump) ? release.bump : undefined;
+    if (bump === undefined) {
+      problems.push("`release.bump` must be a mapping with `command` and `paths`.");
+    } else {
+      if (typeof bump.command !== "string" || bump.command.trim() === "") {
+        problems.push("`release.bump.command` must be a non-empty command.");
+      }
+      const paths = bump.paths;
+      if (!Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== "string" || p.trim() === "")) {
+        problems.push("`release.bump.paths` must be a non-empty list of file paths.");
       }
     }
   }

@@ -160,6 +160,9 @@ class CallCounter {
     const key = endpointKey(args);
     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
   }
+  snapshot() {
+    return Object.fromEntries(this.counts);
+  }
   get total() {
     let sum = 0;
     for (const n of this.counts.values())
@@ -174,6 +177,24 @@ class CallCounter {
   }
 }
 
+// src/domain/record/gh-calls.ts
+var GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+function ghCallLine(line) {
+  return JSON.stringify(line);
+}
+
+// src/adapters/github/gh-call-file.ts
+import { appendFileSync, existsSync, readFileSync } from "fs";
+function appendGhCallLine(line, env = process.env) {
+  const file = env[GH_CALLS_FILE_ENV];
+  if (!file)
+    return;
+  try {
+    appendFileSync(file, `${line}
+`);
+  } catch {}
+}
+
 // src/adapters/github/gh.ts
 var calls = new CallCounter;
 var exitHookRegistered = false;
@@ -182,8 +203,10 @@ function countCall(args) {
     exitHookRegistered = true;
     process.on("exit", () => {
       const line = calls.summary();
-      if (line !== "")
-        console.error(line);
+      if (line === "")
+        return;
+      console.error(line);
+      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
     });
   }
   calls.record(args);
@@ -243,9 +266,6 @@ function retryRead(argv, attempt) {
     result = attempt();
   }
   return result;
-}
-function ghReadAs(token, ...args) {
-  return retryRead(args, () => ghAs(token, ...args));
 }
 function looksTransient(result) {
   const text = `${result.stderr} ${result.stdout}`;
@@ -389,6 +409,9 @@ function readControl(name, modifier) {
   };
 }
 var FENCED_NAME_RE = new RegExp("^`\\/(" + AGENT_NAME_PATTERN + ")`(.*)$");
+
+// src/domain/work/patrol-restart.ts
+var PATROL_STALL_MS = 6 * 3600000;
 
 // src/domain/work/handover.ts
 function holderOf(state) {
@@ -754,20 +777,22 @@ function proseOnly(text) {
 // src/domain/delivery/runner-health.ts
 var QUEUED_ALERT_MINUTES = 15;
 
-// src/domain/work/run-report.ts
+// src/domain/work/run-title.ts
 function parseRunTitle(displayTitle) {
-  const match = /^(?:(\S+) on )?#(\d+)$/.exec((displayTitle ?? "").trim());
+  const match = /^(?:(\S+) on )?#(\d+)(?: \[([a-z-]+)\])?$/.exec((displayTitle ?? "").trim());
   if (!match)
     return;
   const number = Number(match[2]);
   if (!Number.isInteger(number) || number <= 0)
     return;
-  return { agent: match[1], number };
+  const suffix = match[3];
+  if (suffix === undefined)
+    return { agent: match[1], number, kind: "turn" };
+  if (suffix === "manual-comment" && match[1] === undefined) {
+    return { agent: undefined, number, kind: "manual-comment" };
+  }
+  return;
 }
-var DIED = new Set(["failure", "cancelled", "timed_out", "startup_failure", "stale"]);
-
-// src/domain/work/patrol-restart.ts
-var PATROL_STALL_MS = 6 * 3600000;
 
 // src/adapters/github/run-status.ts
 var FINISHED_STATUS = "completed";
@@ -1046,7 +1071,7 @@ function replayedParent(repo, number, read = ghGraphqlRead) {
 }
 
 // src/adapters/runner/config.ts
-import { readFileSync } from "fs";
+import { readFileSync as readFileSync2 } from "fs";
 
 // src/domain/delivery/path-patterns.ts
 function pathMatches(file, pattern) {
@@ -1108,18 +1133,6 @@ function pathPatternProblem(pattern) {
 var CHECK_JOB_NAME = "atomaton-check";
 
 // src/domain/delivery/merge-readiness.ts
-var HEAD_WILL_CHANGE = new Set([
-  "not-open",
-  "draft",
-  "conflicting",
-  "behind",
-  "mergeability-unknown"
-]);
-var CI_WOULD_BE_WASTED = new Set([
-  ...HEAD_WILL_CHANGE,
-  "checks-pending",
-  "checks-failing"
-]);
 var DEFAULT_GOVERNED_PATHS = [".github/**"];
 function isGeneratedWorkflow(path) {
   return path.startsWith(".github/workflows/");
@@ -1212,7 +1225,7 @@ function unenforcedCheckBlockers(signals) {
   }
 }
 function stoodDown(blocker) {
-  return { ready: false, blockers: [blocker], needsCiDispatch: false, needsValidationDispatch: false };
+  return { ready: false, blockers: [blocker] };
 }
 function behindBlocker(lead) {
   return {
@@ -1310,7 +1323,7 @@ function decideMergeReadiness(standing, declared, actor) {
       continue;
     blockers.push({
       kind: "checks-stale",
-      detail: `required check "${context}" on the head commit is an older verdict than CI's own run of that name, ` + "which concluded passing later; the ruleset reads the mirror and not that run, so this merge is " + "refused until the mirror is written again with the newer conclusion"
+      detail: `required check "${context}" on the head commit is an older verdict than CI's own run of that name, ` + "which concluded passing later; the ruleset reads the mirror and not that run, so this merge is " + 'refused until the mirror is written again with the newer conclusion; a person must start "Atomaton Validate PR" for this pull request'
     });
   }
   const rulesetRequiresChecks = signals.requiredChecksEnforceable && signals.requiredChecks.length > 0;
@@ -1367,9 +1380,15 @@ function decideMergeReadiness(standing, declared, actor) {
       });
     }
   }
-  const needsCiDispatch = rulesetRequiresChecks && blockers.some((b) => b.kind === "checks-missing") && !blockers.some((b) => CI_WOULD_BE_WASTED.has(b.kind));
-  const needsValidationDispatch = !needsCiDispatch && !signals.validationInFlight && (blockers.some((b) => b.kind === "checks-stale") || !signals.headStarted) && !blockers.some((b) => HEAD_WILL_CHANGE.has(b.kind));
-  return { ready: blockers.length === 0, blockers, needsCiDispatch, needsValidationDispatch };
+  if (!signals.validationInFlight && !signals.headStarted) {
+    const rest = blockers.filter((b) => b.kind !== "checks-missing");
+    rest.push({
+      kind: "validation-not-started",
+      detail: "no validation was ever started for this head commit, so nothing has checked it; " + 'a person must start "Atomaton Validate PR" for this pull request'
+    });
+    return { ready: false, blockers: rest };
+  }
+  return { ready: blockers.length === 0, blockers };
 }
 function formatBlockers(blockers) {
   return blockers.map((b, i) => `${i + 1}. [${b.kind}] ${b.detail}`).join(`
@@ -2119,6 +2138,7 @@ var CONFIG_SCHEMA = {
     },
     patrol: { children: { mode: null } },
     api_quota: { children: { defer_below: null } },
+    release: { children: { bump: { children: { command: null, paths: null } } } },
     agents: { children: { on_config_finding: null, on_agent_issue: null } },
     tools: {
       children: {
@@ -2277,6 +2297,21 @@ function configProblems(facts) {
       }
     }
   }
+  const release = isRecord5(config.release) ? config.release : {};
+  if (release.bump !== undefined) {
+    const bump = isRecord5(release.bump) ? release.bump : undefined;
+    if (bump === undefined) {
+      problems.push("`release.bump` must be a mapping with `command` and `paths`.");
+    } else {
+      if (typeof bump.command !== "string" || bump.command.trim() === "") {
+        problems.push("`release.bump.command` must be a non-empty command.");
+      }
+      const paths = bump.paths;
+      if (!Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== "string" || p.trim() === "")) {
+        problems.push("`release.bump.paths` must be a non-empty list of file paths.");
+      }
+    }
+  }
   const chain = isRecord5(config.chain) ? config.chain : {};
   if (isRecord5(chain.labels)) {
     for (const [key, value] of Object.entries(chain.labels)) {
@@ -2289,9 +2324,9 @@ function configProblems(facts) {
 }
 
 // src/adapters/runner/deliverable-facts.ts
-import { existsSync, readdirSync, statSync } from "fs";
+import { existsSync as existsSync2, readdirSync, statSync } from "fs";
 function entriesIn(dir, cannot) {
-  if (!existsSync(dir))
+  if (!existsSync2(dir))
     return [];
   if (!statSync(dir).isDirectory()) {
     throw new Error(`\`${dir}\` exists but is not a directory, so ${cannot}`);
@@ -2325,7 +2360,7 @@ function parseConfig(text) {
 function readConfigFile(path) {
   let text;
   try {
-    text = readFileSync(path, "utf8");
+    text = readFileSync2(path, "utf8");
   } catch (error) {
     if (error.code === "ENOENT")
       return { status: "missing", path };
@@ -2881,7 +2916,8 @@ function gatherMergeSignals(repo, num, throwOnFailure) {
       headRefName: view.headRefName ?? "",
       baseRefName,
       headRefOid: sha,
-      authorLogin: view.author?.login ?? ""
+      body: view.body ?? "",
+      changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path)
     }
   };
 }
@@ -2903,6 +2939,12 @@ function mergeInputOn(repo, number, throwOnFailure) {
 
 // src/adapters/runner/ops-log.ts
 var OPS_LOG_PATH = process.env.ATOMATON_OPS_LOG ?? "/tmp/atomaton_ops.log";
+// src/adapters/github/sub-issue-report.ts
+var REPORT_FOLD_OPEN = "<details><summary>Report</summary>";
+var REPORT_OPENING = `${LLM_CONTEXT_TAG.write("include")}
+${REPORT_FOLD_OPEN}
+
+**Sub-issue #`;
 // src/adapters/github/branch-placement.ts
 var NO_BRANCH_MESSAGE = "This run is on a detached checkout with no local branch, so there is no branch to push: " + "commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.";
 
@@ -2962,6 +3004,67 @@ function deployDispatch(trigger, ref, options) {
   };
 }
 
+// src/domain/delivery/auto-merge.ts
+var PROVENANCE_CONTEXT = "atomaton/auto-merge";
+var PROVENANCE_CREATOR = "github-actions[bot]";
+var MARKER = /<!--\s*atomaton:auto-merge=([A-Za-z0-9_-]+)\s*-->/;
+function autoMergeMarkerKind(body) {
+  return MARKER.exec(body)?.[1];
+}
+var AUTO_MERGE_KINDS = {
+  release: {
+    token: "workflow",
+    filesProblem: ({ changedPaths }, { releasePaths }) => {
+      if (changedPaths === undefined)
+        return "the changed files could not be read";
+      if (releasePaths.length === 0)
+        return "`release.bump.paths` is not set";
+      if (changedPaths.length === 0)
+        return "it changes no file";
+      const outside = changedPaths.filter((path) => !pathClaimedBy(path, releasePaths));
+      return outside.length === 0 ? "" : `it changes files outside \`release.bump.paths\`: ${outside.join(", ")}`;
+    }
+  },
+  update: {
+    token: "update",
+    filesProblem: (_facts, { update }) => {
+      if (update === undefined)
+        return "no final verdict was given for the update";
+      return update.merge ? "" : update.why;
+    }
+  }
+};
+function autoMergeEligibility(facts, params) {
+  const refuse = (why) => ({
+    ok: false,
+    detail: `the machinery merges only a pull request marked for auto-merge and proven by its own job: ${why}`
+  });
+  const kindName = autoMergeMarkerKind(facts.body);
+  if (kindName === undefined)
+    return refuse("the body carries no `atomaton:auto-merge=<kind>` marker");
+  const kind = Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
+  if (kind === undefined)
+    return refuse(`the marker kind \`${kindName}\` is not one the machinery merges`);
+  if (!facts.authoredByBot)
+    return refuse("it was not opened by a bot");
+  if (facts.statuses === undefined)
+    return refuse("the head's commit statuses could not be read");
+  const status = facts.statuses.find((s) => s.context === PROVENANCE_CONTEXT);
+  if (status === undefined || status.state !== "success") {
+    return refuse(`the head ${facts.headSha} has no successful \`${PROVENANCE_CONTEXT}\` status`);
+  }
+  if (status.creator === undefined) {
+    return refuse(`who wrote the \`${PROVENANCE_CONTEXT}\` status could not be read`);
+  }
+  if (status.creator !== PROVENANCE_CREATOR) {
+    return refuse(`the \`${PROVENANCE_CONTEXT}\` status was written by \`${status.creator}\`, not \`${PROVENANCE_CREATOR}\``);
+  }
+  const problem = kind.filesProblem(facts, params);
+  if (problem !== "")
+    return refuse(problem);
+  return { ok: true, kind: kindName, token: kind.token };
+}
+
 // src/adapters/github/merge-execution.ts
 function log4(message) {
   console.error(`[atomaton-merge] ${message}`);
@@ -2982,7 +3085,7 @@ function executeMerge(request) {
     return { standing, declared, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
   }
   if (actor === "machinery") {
-    const permission = machineryMayMerge(verdict, refs, () => mergeIdentity(token));
+    const permission = machineryMayMerge(verdict, refs, readProvenance(repo, refs.headRefOid), request.autoMerge ?? { releasePaths: [] }, token === undefined ? "workflow" : "update");
     if (!permission.ok) {
       log4(`refusing #${number} for the machinery: ${permission.detail}`);
       return { standing, declared, refs, readiness, stage: "refused", detail: permission.detail };
@@ -3005,44 +3108,55 @@ function executeMerge(request) {
   if (actor === "agent") {
     if (!deleteMergedBranch(repo, refs.headRefName))
       branchRemains = refs.headRefName;
-    dispatchCd(refs.baseRefName);
   }
+  if (token === undefined)
+    dispatchCd(refs.baseRefName);
   return { standing, declared, refs, readiness, stage: "merged", detail: "", ...branchRemains ? { branchRemains } : {} };
 }
-function machineryMayMerge(signals, refs, identity) {
+function machineryMayMerge(signals, refs, provenance, params, mergingAs) {
   if (signals === undefined) {
     return {
       ok: false,
       detail: "the machinery merges only the pull requests it opened itself, and what this one says of itself " + "could not be read \u2014 so whether it is one of them is unknown"
     };
   }
-  if (signals.authoredByAgent)
-    return { ok: true };
-  const mine = identity();
-  if (!mine) {
+  const eligibility = autoMergeEligibility({
+    body: refs.body,
+    authoredByBot: signals.authoredByAgent,
+    changedPaths: refs.changedPaths,
+    headSha: refs.headRefOid,
+    statuses: provenance
+  }, params);
+  if (!eligibility.ok)
+    return eligibility;
+  if (eligibility.token !== mergingAs) {
     return {
       ok: false,
-      detail: "the machinery merges only the pull requests it opened itself, and the identity this merge is made as " + "could not be read \u2014 so whether this pull request is one of them is unknown"
+      detail: `a \`${eligibility.kind}\` pull request merges with the ${eligibility.token} token, and this merge is made with the ${mergingAs} one`
     };
   }
-  if (refs.authorLogin !== "" && refs.authorLogin === mine)
-    return { ok: true };
-  return {
-    ok: false,
-    detail: `the machinery merges only the pull requests it opened itself: this one was opened by ` + `"${refs.authorLogin || "(an author that could not be read)"}" and the merge is made as "${mine}"`
-  };
+  return { ok: true };
 }
-function mergeIdentity(token) {
-  const read = token === undefined ? ghRead("api", "user") : ghReadAs(token, "api", "user");
+function readProvenance(repo, sha) {
+  const read = ghRead("api", `repos/${repo}/commits/${sha}/statuses?per_page=100`, "--paginate");
   if (read.code) {
-    log4(`WARN could not read the identity this merge is made as: ${read.stderr || read.stdout}`);
-    return "";
+    log4(`WARN could not read the statuses on ${sha}: ${read.stderr || read.stdout}`);
+    return;
   }
   try {
-    return JSON.parse(read.stdout).login ?? "";
+    const pages = splitConcatenatedJson(read.stdout);
+    if (pages.length === 0 || !pages.every(Array.isArray)) {
+      log4(`WARN the statuses on ${sha} were not a list`);
+      return;
+    }
+    return pages.flat().map((s) => ({
+      context: s.context ?? "",
+      state: s.state ?? "",
+      creator: s.creator?.login
+    }));
   } catch {
-    log4("WARN the identity this merge is made as was not JSON");
-    return "";
+    log4("WARN the statuses were not JSON");
+    return;
   }
 }
 function deleteMergedBranch(repo, branch) {
@@ -3084,6 +3198,7 @@ function main() {
     repo,
     number,
     actor: "machinery",
+    autoMerge: { releasePaths: loadConfig().release?.bump?.paths ?? [] },
     throwOnFailure: (message) => {
       console.error(`::error::#${number} could not be judged for merging: ${message}`);
       process.exit(1);

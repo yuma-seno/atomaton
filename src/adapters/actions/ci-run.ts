@@ -155,8 +155,7 @@ export function waitable(run: CiRun): boolean {
  *
  * CI is dispatched more than once for the same head. `create_pr` starts a
  * validation, `commit_and_push` starts another, a person's `/agent` comment
- * starts a third, and `check_merge_readiness` starts one when it finds
- * validation missing -- and each of those used to run CI again from scratch. Where the
+ * starts a third -- and each of those used to run CI again from scratch. Where the
  * commit already carries a PASS, the second and third runs bought nothing but runner
  * time.
  *

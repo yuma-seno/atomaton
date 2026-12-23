@@ -86,29 +86,6 @@ export interface EndingWalkReaders extends Pick<TurnReaders, "ending"> {
   handover: (body: string) => WrappedUpHandover | undefined;
 }
 
-/** The node a watched run's title names, and the agent when the title carries one. */
-export interface RunTitle {
-  /**
-   * The agent the run was asked for, from the runner's title. `undefined` for an
-   * entry run, whose title carries the node alone; the notice reads that run's
-   * agent off the thread when it needs one.
-   */
-  readonly agent: string | undefined;
-  readonly number: number;
-}
-
-/**
- * The node a run's display title carries, or `undefined` when the title is not one
- * this machinery wrote.
- */
-export function parseRunTitle(displayTitle: string | undefined): RunTitle | undefined {
-  const match = /^(?:(\S+) on )?#(\d+)$/.exec((displayTitle ?? "").trim());
-  if (!match) return undefined;
-  const number = Number(match[2]);
-  if (!Number.isInteger(number) || number <= 0) return undefined;
-  return { agent: match[1], number };
-}
-
 /** A comment as this module reads it: what it says and when it was written. */
 export interface DatedComment {
   readonly body: string;

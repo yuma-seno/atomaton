@@ -41,8 +41,18 @@ import { safeEnd } from "../../shared/safe-end.ts";
  */
 export const INDEX_BRANCH = "atomaton-index";
 
-/** The index's name on its own branch, at the root because nothing else is there. */
+/** The file that says what the index is made of, at the root because only the index is there. */
 export const INDEX_PATH = "issue-index.json";
+
+/**
+ * How many issue numbers one `issue-index-<k>.json` covers.
+ *
+ * GitHub refuses a file over 100 MB, so no file may grow with the repository. A
+ * range of numbers, not a byte budget: an issue never moves between files.
+ */
+const SHARD_SPAN = 1000;
+
+const shardPath = (shard: number): string => `issue-index-${shard}.json`;
 
 /**
  * Everything needed to search, and to know what to fetch next time.
@@ -66,10 +76,14 @@ export const INDEX_PATH = "issue-index.json";
  * writes as bare `\udXXX` escapes that strict parsers — jq, Python — refuse on
  * the published file. Rebuilding re-reads every issue and comment once, which is
  * the cost that makes the file readable to everyone the branch publishes it for.
+ *
+ * Version 5 split the issues into numbered files and stopped storing what is
+ * derived from them.
  */
-export const INDEX_VERSION = 4;
+export const INDEX_VERSION = 5;
 
-export interface IssueIndex {
+/** What is kept between runs. Everything else is rebuilt from `issues` by `withDerived`. */
+export interface StoredIndex {
   version: number;
   /** The newest `updated_at` seen, and the `since` for the next refresh. */
   updatedThrough: string;
@@ -86,9 +100,15 @@ export interface IssueIndex {
    */
   lastSweep?: string;
   issues: IndexedIssue[];
-  /** Built from `issues`; stored so a search does not pay to rebuild it. */
-  bm25?: Bm25Index;
-  chunks?: Chunk[];
+}
+
+/**
+ * A stored index made searchable. The derived parts are never written: they were
+ * most of the bytes, and rebuilding them costs seconds once per server start.
+ */
+export interface IssueIndex extends StoredIndex {
+  bm25: Bm25Index;
+  chunks: Chunk[];
 }
 
 export interface IndexedIssue {
@@ -399,8 +419,63 @@ export function newestTimestamp(issues: IndexedIssue[], fallback: string): strin
   return newest;
 }
 
-/** Rebuild the derived parts after the issue set changes. */
-export function withDerived(index: Omit<IssueIndex, "bm25" | "chunks">): IssueIndex {
+/**
+ * The files an index is saved as, by path.
+ *
+ * Each object is written field by field, so a caller handing over a searchable
+ * `IssueIndex` still cannot get its derived parts stored.
+ */
+export function indexFiles(index: StoredIndex): Map<string, string> {
+  const shards = new Map<number, IndexedIssue[]>();
+  for (const issue of index.issues) {
+    const shard = Math.floor(issue.number / SHARD_SPAN);
+    const held = shards.get(shard);
+    if (held) held.push(issue);
+    else shards.set(shard, [issue]);
+  }
+  const { version, updatedThrough, lastSweep } = index;
+  // `shards` is what lets a reader tell a missing file from a range with no issues.
+  const files = new Map([[INDEX_PATH, JSON.stringify({ version, updatedThrough, lastSweep, shards: [...shards.keys()] })]]);
+  for (const [shard, issues] of shards) files.set(shardPath(shard), JSON.stringify({ issues }));
+  return files;
+}
+
+/**
+ * The inverse of `indexFiles`: the whole stored index, or why it cannot be used.
+ * Never a part of one -- the `?since=` cursor would not ask for the rest again.
+ */
+export function readIndexFiles(read: (path: string) => string | undefined): StoredIndex | { unusable: string } {
+  const parse = (path: string): Record<string, unknown> => {
+    const text = read(path);
+    if (text === undefined) throw new Error(`${path} could not be read`);
+    try {
+      return JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      throw new Error(`${path} was not valid JSON`);
+    }
+  };
+  try {
+    const meta = parse(INDEX_PATH);
+    if (meta.version !== INDEX_VERSION) return { unusable: `index format ${meta.version} is not ${INDEX_VERSION}` };
+    const issues = (meta.shards as number[]).flatMap((shard) => {
+      const path = shardPath(shard);
+      const held = parse(path).issues;
+      if (!Array.isArray(held)) throw new Error(`${path} holds no issue list`);
+      return held as IndexedIssue[];
+    });
+    return {
+      version: INDEX_VERSION,
+      updatedThrough: meta.updatedThrough as string,
+      ...(meta.lastSweep ? { lastSweep: meta.lastSweep as string } : {}),
+      issues: issues.sort((a, b) => b.number - a.number),
+    };
+  } catch (error) {
+    return { unusable: (error as Error).message };
+  }
+}
+
+/** Build the parts a search needs and the branch does not keep. */
+export function withDerived(index: StoredIndex): IssueIndex {
   const chunks = chunksFor(index.issues);
   const titles = new Map(index.issues.map((issue) => [issue.number, issue.title]));
   const documents = chunks.map((chunk) =>

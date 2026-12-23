@@ -188,6 +188,19 @@ export const AWAITING_CHECKS_GRACE_MINUTES = 60;
 export const ASK_RUN_GRACE_MINUTES = AWAITING_CHECKS_GRACE_MINUTES;
 
 /**
+ * How old a settled, unclaimed ask must be before "no run came after it" is believed.
+ *
+ * Not the 60-minute grace: a settlement says the run that was to take the ask is already
+ * over, so only the Actions index lag and the patrol's own timing are left to cover. The
+ * seconds keep the patrol from taking up an ask written just before it ran.
+ *
+ * "No run" means no run the patrol's run listing can see. A Manual Comment run on a pull
+ * request carries no pull request number in its name, so it is invisible here; that is
+ * the run-naming's to fix, and this judgement assumes the visible runs are all there are.
+ */
+export const ASK_UNSEEN_GRACE_SECONDS = 30;
+
+/**
  * How long a validation hold on a pull request still counts as a validation in flight.
  *
  * The hold is the only trace a validation leaves between the dispatch and its first
@@ -292,7 +305,12 @@ export interface StandingAsk {
    * waiting here.
    */
   readonly answered: boolean;
-  /** A `wrapped-up` handover record names it — the run that was to take it is over and took nothing. */
+  /**
+   * A `wrapped-up` handover record names it. This is NOT a run's report: it only says a
+   * writer saw the run that was to take it stop, which says nothing about whether the
+   * request was served. `askFreshness` judges a settled ask by the run facts
+   * (`runVanishedAfter`), like a claimed one.
+   */
   readonly settled: boolean;
   /**
    * What GitHub says about a run for this node — the `node` half of the canonical
@@ -343,7 +361,7 @@ export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs:
  * Only `failure`: a run that succeeded without an ending, or was cancelled or stopped, is not
  * one a restart is known to fix. A run that cannot be dated after the ask is not this ask's.
  */
-function claimedRunVanished(ask: StandingAsk): boolean {
+function runVanishedAfter(ask: StandingAsk): boolean {
   if (!ask.run.read || ask.run.live) return false;
   const ended = ask.run.lastEnded;
   if (ended === undefined || !ended.failure) return false;
@@ -372,8 +390,16 @@ function claimedRunVanished(ask: StandingAsk): boolean {
  * coming. The same goes for an ask whose time cannot be read: it may be a second old.
  */
 export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
-  if (ask.answered || ask.settled) return "fresh";
-  if (ask.claimed) return claimedRunVanished(ask) ? "stale" : "fresh";
+  if (ask.answered) return "fresh";
+  if (ask.claimed || ask.settled) {
+    if (runVanishedAfter(ask)) return "stale";
+    // Settled and never claimed, with no run at all after it: nobody is coming.
+    if (!ask.claimed && ask.run.read && !ask.run.live && ask.run.lastEnded === undefined) {
+      const ageSeconds = (ageMinutes(ask.at, nowMs) ?? Number.NEGATIVE_INFINITY) * 60;
+      return ageSeconds >= ASK_UNSEEN_GRACE_SECONDS ? "stale" : "fresh";
+    }
+    return "fresh";
+  }
   if (!ask.run.read) return "unknown";
   if (ask.run.live) return "fresh";
   const age = ageMinutes(ask.at, nowMs);

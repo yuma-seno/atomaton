@@ -44,6 +44,26 @@ const facts = (config: unknown, declaration?: ConfigDeclaration) => ({
 
 const problemsFor = (config: unknown, declaration?: ConfigDeclaration) => configProblems(facts(config, declaration));
 
+describe("release.bump", () => {
+  const withBump = (bump: unknown) => problemsFor({ ...SOUND, release: { bump } });
+
+  test("unset, or well-formed, reports nothing", () => {
+    expect(problemsFor(SOUND)).toEqual([]);
+    expect(withBump({ command: "./bump.sh", paths: ["package.json"] })).toEqual([]);
+  });
+
+  test("an empty command, or paths that are not a non-empty list, name the key", () => {
+    expect(withBump({ command: "", paths: ["package.json"] })).toEqual(["`release.bump.command` must be a non-empty command."]);
+    expect(withBump({ command: "x", paths: "package.json" })).toEqual(["`release.bump.paths` must be a non-empty list of file paths."]);
+    expect(withBump({ command: "x", paths: [] })).toHaveLength(1);
+    expect(withBump("x")).toEqual(["`release.bump` must be a mapping with `command` and `paths`."]);
+  });
+
+  test("a misspelled key is reported as unknown", () => {
+    expect(withBump({ command: "x", paths: ["a"], path: ["b"] }).length).toBeGreaterThan(0);
+  });
+});
+
 describe("a sound deliverable", () => {
   test("reports nothing", () => {
     expect(problemsFor(SOUND)).toEqual([]);

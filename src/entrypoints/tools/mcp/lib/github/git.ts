@@ -21,7 +21,7 @@ import { branchForCommit, resolveBranch, stackedPrBase } from "../../../../../ad
 import { baseBranch, checkedOutBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchPrValidation, holdAnnouncing } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { log, REPO, mcpFail, SYNC_BRANCH_SCHEMA, COMMIT_AND_PUSH_SCHEMA } from "./plumbing.ts";
 import { refuseClosingKeywords } from "./bodies.ts";
 import { endingIdentity } from "../../../lib/turn-identity.ts";
@@ -230,14 +230,27 @@ function undoRefusedPush(refusal: string, branch: string, undo: CommitUndo): str
  * that retrying cannot change; without it, a refusal is reported as it always was.
  */
 function pushBranch(branch: string, undo?: CommitUndo): boolean {
-  const { code, stdout, stderr } = gitRun("push", "-u", "origin", branch);
+  const { code, stdout, stderr } = timed("push", () => gitRun("push", "-u", "origin", branch));
   if (code) {
     const refusal = stderr || stdout;
     mcpFail(undo && permanentPushRejection(refusal) ? undoRefusedPush(refusal, branch, undo) : refusal);
   }
   const pushed = !/Everything up-to-date/i.test(`${stdout} ${stderr}`);
-  if (!pushed) return false;
+  // An up-to-date push still dispatches: a call that timed out may have pushed already,
+  // and its retry sees "up to date" with nothing validating the head.
+  timed("dispatch", () => dispatchAfterPush(branch, { retried: !pushed }));
+  return pushed;
+}
 
+/**
+ * Hold comment plus validation dispatch for the pull request open on `branch`, if any.
+ *
+ * `retried` is a call that moved nothing, so the head may already have its validation:
+ * it is skipped when a hold naming this head stands (never a second hold for one head),
+ * and otherwise names `head` so a live run is reused.
+ */
+function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}): void {
+  const retried = options.retried === true;
   const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
   if (!open.code) {
     try {
@@ -272,9 +285,11 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
       let pushAsk: string | undefined;
       let pushBody: string | undefined;
       let pushHold: string | undefined;
+      let head = "";
       if (pr) {
         const sha = gitRun("rev-parse", "HEAD");
-        const head = sha.code === 0 ? sha.stdout.trim() : "";
+        head = sha.code === 0 ? sha.stdout.trim() : "";
+        if (retried && head !== "" && holdAnnouncing(REPO, pr.number, head) !== undefined) return;
         // The hold (#965): while the validation this comment dispatches is running,
         // nothing has claimed anything ON the pull request — the run it starts claims
         // this comment — so without this the pull request's thread reads as a person's
@@ -329,28 +344,25 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
         // `pushBody` is always set when `pr` exists, so the second clause is only the
         // narrowing TS cannot see past `pr`; the ask may be undefined here — the comment
         // POST above failed — and the dispatch does not need one any more (#1230): see
-        // the ask-less dispatches `check_merge_readiness` and the merge path make, and
         // what the failed-comment warning above says is lost without one.
         // This function's boolean says whether the PUSH moved the remote, not whether
         // the dispatch was sent: a false here means the push is out and nothing will
         // validate it, so the pushing run is told through the report channel (#917).
-        // One recovery, and it now covers both halves: a validation dispatched with no ask
-        // answers whatever the pull request's own thread still asks for (`domain/work/turn.ts`,
-        // #1230). So `check_merge_readiness` re-dispatches validation for a head nothing has
-        // started for, and the agent hand-off this push was starting comes back with it —
-        // for a pull request whose thread names somebody. Since #1402 that excludes the
-        // body line once a dispatch has served it: a thread whose newest run named nobody
-        // needs the person, which is what the warning below says.
+        // A validation dispatched with no ask answers whatever the pull request's own thread
+        // still asks for (`domain/work/turn.ts`, #1230). Since #1402 that excludes the body
+        // line once a dispatch has served it: a thread whose newest run named nobody needs
+        // the person, which is what the warning below says.
         // No `head`: this dispatch is the first word about the commit it just pushed, so
         // there is nothing an earlier run could be validating for it — the hold above is
         // newer than any run that exists. See `dispatchPrValidation`'s `head`.
-        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk })) {
+        // A retried call names the head: it may already have a run to reuse.
+        if (!dispatchPrValidation(REPO, pr.number, branch, { ask: pushAsk, ...(retried && head !== "" ? { head } : {}) })) {
           // The hold comes off with the dispatch that never happened (#965): the marker
           // says the machinery holds this pull request for a validation, and there is
           // none. Left standing it would be the newest turn event for good, and the
           // guard would remove every comment a person writes there waiting for a run
           // nobody started. The comment itself stays, unmarked: the warning below names
-          // it, because while its marker stands the readiness recovery stands down.
+          // it, because while its marker stands readiness reads a validation as on its way.
           // No comment, no hold standing — the POST failed — so nothing to clear.
           const cleared = pushAsk === undefined || pushHold === undefined || gh(
             "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
@@ -359,21 +371,17 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
           report(
             "warning",
             `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +
-              `but nothing validates it and no agent is scheduled. The required check this run can start itself: ` +
-              `call check_merge_readiness(pull_number: ${pr.number}) — omit the argument when this run is already ` +
-              `on that pull request — and call it again when it answers mergeability-unknown or checks-pending, ` +
-              `which is GitHub still computing the newly pushed head. That dispatch names no ask, and it does ` +
-              `not need one: the run it starts reads the request off this pull request's own thread, so the ` +
-              `agent that thread names is handed the turn too — a pull request that names nobody there still ` +
-              `needs the person this work belongs to.` +
+              `but nothing validates it and no agent is scheduled. Nothing this run can call starts one: ` +
+              `check_merge_readiness only reads, and reports validation-not-started for this head until ` +
+              `a person starts "Atomaton Validate PR" for the pull request, so tell the person this work belongs to.` +
               (cleared
                 ? ""
                 : ` The push comment still says this pull request is held for a validation and could not be ` +
-                  `edited, which cuts both ways now: until a validation runs, a comment a person posts there is ` +
+                  `edited, which cuts both ways: until a validation runs, a comment a person posts there is ` +
                   "removed with a notice to wait, and `check_merge_readiness` reads that marker as a validation " +
-                  "already on its way, so it dispatches nothing while the marker stands. Removing comment " +
-                  `#${pushAsk} clears it and lets that recovery dispatch — the read stops trusting the marker ` +
-                  "after twenty minutes either way."),
+                  `already on its way, so it reports checks-missing rather than validation-not-started. ` +
+                  `Removing comment #${pushAsk} clears it — the read stops trusting the marker after twenty ` +
+                  "minutes either way."),
           );
         }
       }
@@ -390,30 +398,36 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
     // One step earlier than the catch: `gh pr list` itself failed, so the block above
     // was never reached and neither the push comment nor the dispatch happened, while
     // the push itself is already out and the call still reports success. Same recovery
-    // as the refused dispatch above (#917), and the same description of what it
-    // restores: `check_merge_readiness` re-dispatches the validation ask-less, and the
-    // run it starts reads the request off the pull request's own thread (#1230), so the
-    // agent that thread names is handed the turn too. The two branches of this warning
-    // used to disagree about exactly this: this one said no hand-off comes back, the
-    // refused-dispatch one said it does (#1240).
+    // as the refused dispatch above (#917): nothing in a run starts the validation, and a
+    // person's ask-less one reads the request off the pull request's own thread (#1230).
     report(
       "warning",
       `gh pr list failed after the push (${(open.stderr || open.stdout || "").trim().slice(0, 300)}), ` +
         `so whether a pull request is open on ${branch} is unknown: the push comment was not posted and CI ` +
         `validation was NOT dispatched for this push. Retrying this call does not reach the dispatch again ` +
-        `while the branch is already up to date. The required check this run can start itself: find the ` +
-        `pull request for ${branch} (list_prs) and call check_merge_readiness(pull_number: its number) — ` +
-        `call it again when it answers mergeability-unknown or checks-pending, GitHub still computing the ` +
-        `newly pushed head. That dispatch names no ask, and it does not need one: the run it starts reads ` +
-        `the request off the pull request's own thread, so the agent that thread names is handed the turn ` +
-        `too — a pull request that names nobody there still needs the person this work belongs to. ` +
-        `If the read keeps failing, ask the person this work belongs to to run ` +
-        `gh workflow run atomaton-validate-pr.yml -f number=<the PR number on ${branch}> -f branch=${branch} ` +
-        `(the person's route — it starts the same validation, ask-less, and restores the hand-off the ` +
-        `same way).`,
+        `while the branch is already up to date. Nothing this run can call starts a validation: ` +
+        `check_merge_readiness only reads, and reports validation-not-started for this head until a person ` +
+        `starts one, so tell the person this work belongs to. `+
+        `The person's route is gh workflow run atomaton-validate-pr.yml -f number=<the PR number on ${branch}> ` +
+        `-f branch=${branch} (it starts the validation, ask-less, and restores the hand-off).`,
     );
   }
-  return true;
+}
+
+/** Seconds spent per stage of the current call, so a slow one can be named afterwards. */
+const stageSecs: Record<string, number> = {};
+
+function secondsSince(start: number): number {
+  return Math.round((Date.now() - start) / 100) / 10;
+}
+
+function timed<T>(stage: string, run: () => T): T {
+  const start = Date.now();
+  try {
+    return run();
+  } finally {
+    stageSecs[stage] = (stageSecs[stage] ?? 0) + secondsSince(start);
+  }
 }
 
 export function commitAndPush(a: z.infer<typeof COMMIT_AND_PUSH_SCHEMA>): string {
@@ -651,8 +665,13 @@ function mergeBaseWith(ref: string): string | undefined {
  * that need it (`merge-base` here, the credential scan's branch range) are the ones
  * that can say so and ask.
  */
-function deepenToMergeBase(remoteRef: string): boolean {
-  const fetch = gitRun("fetch", "--unshallow", "origin", "+refs/heads/*:refs/remotes/origin/*");
+function deepenToMergeBase(base: string, branch: string): boolean {
+  // Only the two histories whose merge base is wanted, not `+refs/heads/*`: this
+  // repository keeps one branch per issue, and unshallowing all of them is the one
+  // slow step of a merge, long enough to outlast the caller's request timeout (#2007).
+  // The branch is named without a destination, so it only feeds the shallow update.
+  const remoteRef = `refs/remotes/origin/${base}`;
+  const fetch = gitRun("fetch", "--unshallow", "origin", `+refs/heads/${base}:${remoteRef}`, `refs/heads/${branch}`);
   if (fetch.code) {
     log(`this checkout is shallow, and deepening it failed: ${fetch.stderr || fetch.stdout}`);
     return false;
@@ -681,6 +700,7 @@ function deepenToMergeBase(remoteRef: string): boolean {
  * silently rolls a release back.
  */
 export function mergeBaseIntoBranch(): string {
+  for (const stage of Object.keys(stageSecs)) delete stageSecs[stage];
   try {
     return mergeBaseIntoBranchOrThrow();
   } catch (error) {
@@ -688,6 +708,12 @@ export function mergeBaseIntoBranch(): string {
     // someone reading the log most needs, and it is the one an early return loses.
     logOp("merge_base_into_branch", { status: "failed", reason: (error as Error).message });
     throw error;
+  } finally {
+    // Seconds per stage (fetch, deepen, merge, push, dispatch), written even when the
+    // caller has already given up: the handler runs on after a client timeout, and this
+    // entry is what says which stage was the slow one.
+    logOp("merge_base_into_branch_timing", { ...stageSecs });
+    log(`merge_base_into_branch stage seconds: ${JSON.stringify(stageSecs)}`);
   }
 }
 
@@ -710,7 +736,7 @@ function mergeBaseIntoBranchOrThrow(): string {
     mcpFail(`'${base}' is both the branch this run is on and its base, so there is nothing to bring in.`);
   }
   const remoteRef = `refs/remotes/origin/${base}`;
-  const fetch = gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`);
+  const fetch = timed("fetch", () => gitRun("fetch", "origin", `refs/heads/${base}:${remoteRef}`));
   if (fetch.code) mcpFail(`Cannot fetch base branch '${base}': ${fetch.stderr || fetch.stdout}`);
   const remoteTip = (): string => {
     const resolved = gitRun("rev-parse", remoteRef);
@@ -729,7 +755,7 @@ function mergeBaseIntoBranchOrThrow(): string {
           `with "fatal: refusing to merge unrelated histories". Nothing was merged.`,
       );
     }
-    deepened = deepenToMergeBase(remoteRef);
+    deepened = timed("deepen", () => deepenToMergeBase(base, branch));
     if (!deepened) {
       mcpFail(
         `Cannot find the merge base between '${branch}' and '${base}': this checkout is shallow (the workflow ` +
@@ -738,7 +764,7 @@ function mergeBaseIntoBranchOrThrow(): string {
           `was merged.`,
       );
     }
-    // The deepening fetched every branch, so where the base's tip is now is worth
+    // The deepening fetched the base again, so where its tip is now is worth
     // re-reading rather than carrying the sha resolved before it.
     baseSha = remoteTip();
   }
@@ -749,6 +775,10 @@ function mergeBaseIntoBranchOrThrow(): string {
 
   const ancestor = gitRun("merge-base", "--is-ancestor", remoteRef, "HEAD");
   if (ancestor.code === 0) {
+    // A timed-out earlier call may have pushed the merge, or merged without pushing; its
+    // retry lands here. The push finishes the second and, like every push, dispatches the
+    // validation the head is owed (#2007).
+    pushBranch(branch);
     logOp("merge_base_into_branch", { branch, base, status: "up_to_date", base_sha: baseSha, ...deepening });
     return JSON.stringify({ status: "up_to_date", branch, base, base_sha: baseSha });
   }
@@ -763,11 +793,12 @@ function mergeBaseIntoBranchOrThrow(): string {
   // `--no-ff` so the result is always a merge commit: it records that the base was
   // taken in, and it is one shape for every case rather than a fast-forward whose
   // history says nothing about why it moved.
-  const merge = gitRun(
-    "merge", "--no-ff",
-    "-m", `Merge base branch '${base}' (${baseSha.slice(0, 12)}) into '${branch}'`,
-    remoteRef,
-  );
+  const merge = timed("merge", () =>
+    gitRun(
+      "merge", "--no-ff",
+      "-m", `Merge base branch '${base}' (${baseSha.slice(0, 12)}) into '${branch}'`,
+      remoteRef,
+    ));
   // Asked of the index rather than read from the merge's exit code: that code is 1 for
   // a conflict and for several failures that are not one.
   const unmerged = gitRun("diff", "--name-only", "--diff-filter=U");

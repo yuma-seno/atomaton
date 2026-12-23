@@ -38,3 +38,12 @@ describe("rate limit", () => {
     expect(parseCoreRateLimit(null)).toBeNull();
   });
 });
+
+describe("CallCounter.snapshot", () => {
+  test("is the tally by endpoint", () => {
+    const counter = new CallCounter();
+    counter.record(["pr", "view", "1"]);
+    counter.record(["pr", "view", "2"]);
+    expect(counter.snapshot()).toEqual({ "pr view": 2 });
+  });
+});
