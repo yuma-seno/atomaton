@@ -7,6 +7,9 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { commentWrites, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels } from "./testing/label-writes.ts";
+import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+import { STOP_TAG } from "../../adapters/github/tags.ts";
+import { readers } from "../../adapters/github/thread.ts";
 
 const bot = (id: number, body: string, createdAt = "2026-01-01T00:00:00Z") => ({ id, body, created_at: createdAt, user: { type: "Bot" } });
 
@@ -22,6 +25,17 @@ const stoppedThread = [
 
 /** A stop on a node with no run: the request stands, and nothing has taken the turn since. */
 const standingStopThread = [bot(10, "<!-- atomaton:stop=requested -->", "2026-01-02T00:00:00Z")];
+
+/** The question a start asks of an ancestor's thread. */
+function standsStopped(thread: ReturnType<typeof bot>[]): boolean {
+  const standing = readThreadStanding({
+    readers,
+    thread: () => thread.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, authorType: c.user.type, author: "", isHuman: false })),
+    stopRequested: (body) => STOP_TAG.hasProse(body),
+  });
+  if (!standing.readable) throw new Error("unreadable thread");
+  return standing.standingStop !== undefined;
+}
 
 interface Tree {
   readonly threads: Record<number, unknown[]>;
@@ -90,7 +104,8 @@ function resume(tree: Tree) {
     const dispatched = r.ghCalls
       .filter((call) => call[0] === "workflow" && call[1] === "run")
       .map((call) => Number(call.find((arg) => arg.startsWith("number="))?.slice("number=".length)));
-    return { ...r, parked, dispatched, hold: parseGithubOutput(readFileSync(output, "utf8")).hold };
+    const written = commentWrites(r.ghCalls);
+    return { ...r, written, parked, dispatched, hold: parseGithubOutput(readFileSync(output, "utf8")).hold };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -106,9 +121,8 @@ describe("resume-subtree.ts over a stopped tree", () => {
     expect(r.dispatched).toEqual([902]);
     expect(r.hold).toBe("true");
     expect(r.parked.map((write) => Number(write.number))).toEqual([900, 901]);
-    // A claim and its waiting ending in one comment, naming who the aggregation re-invokes.
+    // A waiting ending, naming who the aggregation re-invokes.
     for (const { body } of r.parked) {
-      expect(body).toContain("atomaton:took=7000 run=42");
       expect(body).toContain("atomaton:ended=waiting answers=7000 run=42");
       expect(body).toContain("atomaton:agent=engineer");
     }
@@ -123,6 +137,11 @@ describe("resume-subtree.ts over a stopped tree", () => {
     expect(r.dispatched).toEqual([901]);
     expect(r.hold).toBe("false");
     expect(r.parked).toEqual([]);
+    // A later start (a reviewer on the child's pull request) has no `!resume` time, so
+    // the stop must no longer stand on the root.
+    const onRoot = r.written.filter((write) => Number(write.number) === 900);
+    expect(standsStopped(standingStopThread)).toBe(true);
+    expect(standsStopped([...standingStopThread, ...onRoot.map((write, i) => bot(600 + i, write.body, "2026-01-03T00:00:01Z"))])).toBe(false);
   });
 
   test("a root that had no run waits again for the child it launched, which is resumed", () => {

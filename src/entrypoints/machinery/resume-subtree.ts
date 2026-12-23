@@ -55,7 +55,8 @@ import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type 
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
-import { TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { standingStopAt } from "../../adapters/github/start-chain.ts";
+import { withLLMContext } from "../../adapters/github/tags.ts";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { lastEnding, readWorkTree } from "../../adapters/github/work-tree.ts";
 import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
@@ -89,29 +90,44 @@ function waitsOn(repo: string, nodes: readonly WorkNode[], node: WorkNode): Wait
 }
 
 /**
- * Put a node back into waiting on the work under it. The claim and the `waiting` ending go
- * in one comment, so there is never a claim with no ending for the patrol to restart.
+ * Put a node back into waiting on the work under it. No claim goes with the `waiting`
+ * ending: the ending alone holds the node, and a claim beside it is not read.
  * False when the record did not land; the labels are then left as they are.
  */
 function park(repo: string, number: number, ask: number): boolean {
-  const run = Number(process.env.GITHUB_RUN_ID ?? 0);
-  const body = [
-    TOOK_TAG.write({ ask, run }),
-    turnCommentBody({
-      ended: "waiting",
-      audience: "person",
-      agent: mostRecentAgentOn(repo, number),
-      answers: ask,
-      run,
-      body:
-        "Atomaton: `!resume` did not start an agent here, because the work under this node is not finished. " +
-        "This node waits for it again, and its agent is started when the last of it closes. " +
-        "A child that nothing is running on needs its own `/<agent>`.",
-    }),
-  ].join("\n");
+  const body = turnCommentBody({
+    ended: "waiting",
+    audience: "person",
+    agent: mostRecentAgentOn(repo, number),
+    answers: ask,
+    run: Number(process.env.GITHUB_RUN_ID ?? 0),
+    body:
+      "Atomaton: `!resume` did not start an agent here, because the work under this node is not finished. " +
+      "This node waits for it again, and its agent is started when the last of it closes. " +
+      "A child that nothing is running on needs its own `/<agent>`.",
+  });
   if (!commentOn(repo, number, body)) return false;
   applyTurnLabels("running", repo, String(number));
   return true;
+}
+
+/**
+ * Withdraw a stop on a node that `!resume` neither parks nor starts an agent on. Nothing
+ * else would write a turn after the stop, and it would refuse every later start under the
+ * node: those carry no `commandedAt`.
+ */
+function withdrawStop(repo: string, number: number, ask: number): boolean {
+  return commentOn(
+    repo,
+    number,
+    turnCommentBody({
+      ended: "done",
+      audience: "person",
+      answers: ask,
+      run: Number(process.env.GITHUB_RUN_ID ?? 0),
+      body: "Atomaton: `!resume` lifted the stop on this node. No agent has run here, so none was started on it.",
+    }),
+  );
 }
 
 function main(): void {
@@ -176,6 +192,12 @@ function main(): void {
       // A running node is already held, by a run or by its wait.
       if (!park(repo, node.number, ask)) console.error(`::warning::could not restore the wait on #${node.number}.`);
     }
+  }
+
+  // With no agent to resume here, `resolve-resume-agent.ts` dispatches nothing. A thread
+  // that could not be read gets the record too: lifting the stop is what the person asked.
+  if (rootWaits.read && !rootWaits.waits && !mostRecentAgentOn(repo, root) && standingStopAt(repo, root, undefined) !== undefined) {
+    if (!withdrawStop(repo, root, ask)) console.error(`::warning::could not withdraw the stop on #${root}.`);
   }
 
   if (starting.length === 0) {
