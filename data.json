@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:37:06.671Z",
-  "runNumber": "3811",
+  "generatedAt": "2026-12-23T12:38:17.797Z",
+  "runNumber": "1922",
   "truncated": [],
   "issues": [
     {
@@ -4132,8 +4132,28 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T12:35:26Z",
-      "prs": []
+      "updatedAt": "2026-12-23T12:38:15Z",
+      "prs": [
+        {
+          "number": 2191,
+          "title": "fix(gh): run() が起動する子プロセスに10分の上限を付ける",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2191",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T12:37:25Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2167
+          ]
+        }
+      ]
     },
     {
       "number": 2183,
@@ -4190,14 +4210,19 @@
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "parent": 2183,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T12:30:20Z",
+          "updatedAt": "2026-12-23T12:37:29Z",
           "prs": []
         }
       ],
