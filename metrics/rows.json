@@ -99804,23 +99804,25 @@
     {
       "path": "sessions/issue-2095/reviewer.json",
       "agent": "reviewer",
-      "messages": 50,
-      "calls": 21,
-      "failed": 0,
+      "messages": 62,
+      "calls": 25,
+      "failed": 4,
       "refused": 0,
       "skills": [
-        "japanese"
+        "japanese",
+        "conventions"
       ],
       "reported": true,
       "tools": {
-        "get_pr_diff": 1,
-        "get_check_runs": 1,
+        "get_pr_diff": 2,
+        "get_check_runs": 2,
         "list_workflow_runs": 2,
         "read": 8,
         "get_workflow_run": 1,
         "get_job_log": 1,
         "grep": 6,
-        "load_skill": 1
+        "load_skill": 2,
+        "check_merge_readiness": 1
       },
       "acts": {},
       "runs": [
@@ -99843,6 +99845,23 @@
               "get_pr_diff": 1,
               "get_workflow_run": 1,
               "list_workflow_runs": 2
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T03:41:16Z",
+          "ended": "2026-12-23T03:41:38Z",
+          "seconds": 22,
+          "ended_because": "completed",
+          "messages": 62,
+          "compactions": 0,
+          "iterations": 7,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1,
+              "get_check_runs": 1,
+              "get_pr_diff": 1
             }
           },
           "loop_recoveries": 0
@@ -170144,25 +170163,6 @@
       "artifactId": 17597573840
     },
     {
-      "runId": "51177088874",
-      "attempt": "1",
-      "workflow": "Atomaton Run Watch",
-      "job": "watch",
-      "at": "2026-12-22T21:41:37.911Z",
-      "counts": {
-        "api rate_limit": 2,
-        "api repos/:repo/issues/:n/comments": 2,
-        "api repos/:repo/issues/:n": 4,
-        "api graphql": 6,
-        "run list": 4
-      },
-      "coreUsed": {
-        "start": 3083,
-        "end": 3118
-      },
-      "artifactId": 17597383205
-    },
-    {
       "runId": "51177830920",
       "attempt": "1",
       "workflow": "Atomaton Validate PR",
@@ -180020,6 +180020,18 @@
         "end": 1131
       },
       "artifactId": 17622883728
+    },
+    {
+      "runId": "51239671607",
+      "attempt": "1",
+      "workflow": "Atomaton Validate PR",
+      "job": "validate",
+      "at": "2026-12-23T03:41:27.729Z",
+      "counts": {
+        "pr view": 1,
+        "api repos/:repo/rules/branches/main": 1
+      },
+      "artifactId": 17623811807
     }
   ],
   "ghCallsBacklog": false
