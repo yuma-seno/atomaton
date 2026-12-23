@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:42:24.853Z",
-  "runNumber": "3755",
+  "generatedAt": "2026-12-23T10:43:39.018Z",
+  "runNumber": "3758",
   "truncated": [],
   "issues": [
     {
@@ -604,13 +604,13 @@
           "title": "Stop Claude Code cutting off tool calls after 60 seconds",
           "url": "https://github.com/yuma-seno/atomaton/pull/2058",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T10:41:47Z",
+          "updatedAt": "2026-12-23T10:43:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -685,7 +685,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:42:18Z",
+          "updatedAt": "2026-12-23T10:42:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2012,12 +2012,17 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T10:41:44Z",
+          "updatedAt": "2026-12-23T10:42:37Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "issues": [
             2075
           ]
@@ -2087,11 +2092,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "FAILURE",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:41:00Z",
+          "updatedAt": "2026-12-23T10:43:23Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2283,11 +2288,13 @@
           "title": "run が最後まで終わらなかったら、作業ツリーを退避用の枝に残し、次の run で展開する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2070",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:56:12Z",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T10:42:38Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2332,13 +2339,13 @@
           "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2069",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T08:45:06Z",
+          "updatedAt": "2026-12-23T10:42:44Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4105,6 +4112,58 @@
       ]
     },
     {
+      "number": 2055,
+      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [
+        {
+          "number": 2057,
+          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "parent": 2055,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T14:30:56Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-23T10:43:31Z",
+      "prs": []
+    },
+    {
       "number": 2178,
       "title": "atoma v0.12.6 で予約名になった builtin を、atomaton の MCP サーバー名の検査が弾いていないおそれ",
       "url": "https://github.com/yuma-seno/atomaton/issues/2178",
@@ -4130,7 +4189,35 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T10:40:16Z",
+      "updatedAt": "2026-12-23T10:43:29Z",
+      "prs": []
+    },
+    {
+      "number": 2062,
+      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T10:43:04Z",
       "prs": []
     },
     {
@@ -4346,82 +4433,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T08:57:15Z",
-      "prs": []
-    },
-    {
-      "number": 2055,
-      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [
-        {
-          "number": 2057,
-          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "parent": 2055,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T14:30:56Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-23T08:49:22Z",
-      "prs": []
-    },
-    {
-      "number": 2062,
-      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:48:50Z",
       "prs": []
     },
     {
