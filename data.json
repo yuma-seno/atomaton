@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:12:34.889Z",
-  "runNumber": "3588",
+  "generatedAt": "2026-12-23T00:15:07.343Z",
+  "runNumber": "1777",
   "issues": [
     {
       "number": 2102,
@@ -96,7 +96,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:10:53Z"
+          "updatedAt": "2026-12-23T00:13:47Z"
         }
       ]
     },
@@ -168,7 +168,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:10:54Z"
+          "updatedAt": "2026-12-23T00:14:18Z"
         }
       ]
     },
@@ -288,7 +288,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:12:38Z"
+          "updatedAt": "2026-12-23T00:13:45Z"
         }
       ]
     },
@@ -1902,7 +1902,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T00:12:19Z",
+      "updatedAt": "2026-12-23T00:15:05Z",
       "prs": []
     },
     {
@@ -1916,7 +1916,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T00:10:02Z",
+      "updatedAt": "2026-12-23T00:12:41Z",
       "prs": []
     },
     {
@@ -1951,8 +1951,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T00:12:34Z",
-          "prs": []
+          "updatedAt": "2026-12-23T00:14:55Z",
+          "prs": [
+            {
+              "number": 2124,
+              "title": "!resume を木の形のまま再開し、下に作業が残るノードは子待ちに戻す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2124",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-23T00:14:53Z"
+            }
+          ]
         },
         {
           "number": 2083,
