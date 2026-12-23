@@ -10479,12 +10479,17 @@ describe("mcp/search.ts", () => {
         git(work, "fetch", "--quiet", "origin", "atomaton-index");
         expect(
           git(remote, "ls-tree", "-r", "atomaton-index"),
-          "the index is on its own branch as one file",
-        ).toContain("issue-index.json");
+          "the index is on its own branch, described by one file and held in another",
+        ).toContain("issue-index-0.json");
         expect(
           git(work, "log", "--format=%cE:%s", "-1", "origin/atomaton-index"),
           "the index commit is written the way the machinery writes every commit",
         ).toBe("action@github.com:atomaton: issue search index (1 issues)");
+
+        const again = await searchIssuesCall(work, gh.env);
+        expect(again.stderr, "what was saved is what the next server starts from").toContain(
+          "since 2026-12-01T00:00:00Z",
+        );
       } finally {
         gh.remove();
         removeTemp(root);
