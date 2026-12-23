@@ -25,6 +25,9 @@
  * whatever was current the day someone wrote the number down. A project that
  * would rather review each update can pin it here.
  *
+ * The tag is read from where `releases/latest` on github.com redirects, not from the
+ * API: the API's rate limit failed this check whatever the branch held (#2105).
+ *
  * ## When it cannot run, it fails
  *
  * A required check is read as a verdict: green means this branch was looked at and
@@ -44,7 +47,7 @@
  * Usage:
  *   scan-secrets.ts
  */
-import { gh, gitRun, type RunResult } from "../../adapters/github/gh.ts";
+import { gitRun, type RunResult } from "../../adapters/github/gh.ts";
 import { baseBranch as repositoryBaseBranch } from "../../adapters/github/branch-reads.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -76,8 +79,8 @@ export type RangeRead =
 export interface ScanDeps {
   /** `git`, run in the checkout being scanned. */
   readonly git: (...args: string[]) => RunResult;
-  /** `gh`, asked for the latest gitleaks release. */
-  readonly gh: (...args: string[]) => RunResult;
+  /** `curl`, asked where the latest gitleaks release redirects to. */
+  readonly curl: (...args: string[]) => RunResult;
   /** A command with stdout and stderr inherited; its exit code. */
   readonly run: (cmd: string[]) => number;
   /** Where `GITHUB_BASE_REF` is read. */
@@ -133,6 +136,19 @@ export function branchRange(base: BaseRead, git: ScanDeps["git"]): RangeRead {
   return { known: true, range: `${mergeBase.stdout.trim()}..HEAD` };
 }
 
+const LATEST_RELEASE = "https://github.com/gitleaks/gitleaks/releases/latest";
+
+/**
+ * The one redirect that names a release. The tag's characters are limited because it
+ * goes into the download's shell command.
+ */
+const RELEASE_REDIRECT = /^https:\/\/github\.com\/gitleaks\/gitleaks\/releases\/tag\/(v[0-9A-Za-z._-]+)$/;
+
+function curl(...args: string[]): RunResult {
+  const result = Bun.spawnSync({ cmd: ["curl", ...args], stdout: "pipe", stderr: "pipe" });
+  return { code: result.exitCode ?? 1, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
+}
+
 function run(cmd: string[]): number {
   return Bun.spawnSync({ cmd, stdout: "inherit", stderr: "inherit" }).exitCode ?? 1;
 }
@@ -165,11 +181,17 @@ export function scanSecrets(deps: ScanDeps): number {
     return 0;
   }
 
-  const release = deps.gh("api", "repos/gitleaks/gitleaks/releases/latest", "--jq", ".tag_name");
-  if (release.code !== 0 || !release.stdout.trim()) {
-    return didNotRun(deps, `could not resolve the latest gitleaks release (gh exited ${release.code})`);
+  // No `-L`: the redirect is what is asked for, not the page behind it.
+  const latest = deps.curl("-sSf", "-o", "/dev/null", "-w", "%{redirect_url}", LATEST_RELEASE);
+  if (latest.code !== 0) {
+    deps.err(latest.stderr.trim());
+    return didNotRun(deps, `could not resolve the latest gitleaks release (curl exited ${latest.code})`);
   }
-  const tag = release.stdout.trim();
+  const redirect = latest.stdout.trim();
+  const tag = RELEASE_REDIRECT.exec(redirect)?.[1];
+  if (!tag) {
+    return didNotRun(deps, `could not resolve the latest gitleaks release (redirected to '${redirect}', not to a release tag)`);
+  }
   const url = `https://github.com/gitleaks/gitleaks/releases/download/${tag}/gitleaks_${tag.replace(/^v/, "")}_linux_x64.tar.gz`;
 
   // `pipefail` is what makes a failed `curl` fail the download: without it the pipeline
@@ -190,7 +212,7 @@ export function scanSecrets(deps: ScanDeps): number {
 function main(): void {
   const status = scanSecrets({
     git: gitRun,
-    gh,
+    curl,
     run,
     env: process.env,
     projectBase: repositoryBaseBranch,
