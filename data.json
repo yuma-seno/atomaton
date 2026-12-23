@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:09:11.052Z",
-  "runNumber": "3770",
+  "generatedAt": "2026-12-23T11:11:09.652Z",
+  "runNumber": "3771",
   "truncated": [],
   "issues": [
     {
@@ -943,7 +943,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T10:10:28Z",
+          "updatedAt": "2026-12-23T11:09:11Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1033,19 +1033,18 @@
           "title": "巡回が実行済みの依頼を起こし直さず、人の新しいコマンドを見落とさないようにする (#2141)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2169",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T10:10:56Z",
+          "updatedAt": "2026-12-23T11:09:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
           "issues": [
             2141
           ]
@@ -1292,19 +1291,18 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T10:11:26Z",
+          "updatedAt": "2026-12-23T11:10:37Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
           "issues": [
             2080
           ]
@@ -1391,11 +1389,13 @@
           "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2145",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T10:56:46Z",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T11:10:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2088,13 +2088,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:08:31Z",
+          "updatedAt": "2026-12-23T11:11:06Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             1957
           ]
@@ -2600,12 +2600,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T11:08:44Z",
+              "updatedAt": "2026-12-23T11:10:13Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
+              "agent": "engineer",
               "issues": [
                 2042
               ]
@@ -4097,6 +4098,35 @@
       ]
     },
     {
+      "number": 2167,
+      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:09:56Z",
+      "prs": []
+    },
+    {
       "number": 2183,
       "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2183",
@@ -4269,35 +4299,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-23T10:43:31Z",
-      "prs": []
-    },
-    {
-      "number": 2167,
-      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T10:11:05Z",
       "prs": []
     },
     {
@@ -42190,6 +42191,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2186,
+      "title": "Take Atomaton v0.45.27 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2186",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T11:10:01Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2179,
       "title": "release: declare 0.45.27",
