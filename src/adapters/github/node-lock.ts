@@ -127,7 +127,9 @@ export function standingAskOn(
     human: ask.isHuman,
     at: ask.createdAt,
     claimed: status === "claimed",
-    answered: status === "answered",
+    // The record itself, not `status`: that says `claimed` for an ask a run took AND
+    // answered, which would leave it open to a later run's failure (#2141).
+    answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
     settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
     run: presence,
   };

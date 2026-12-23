@@ -413,6 +413,40 @@ describe("standingAskOn", () => {
     expect(read.result.freshness).toBe("fresh");
   });
 
+  test("an ask a run took and answered is not reopened by a later run's failure (#2141)", () => {
+    const bot = (id: number, body: string, minutes: number) => ({ id, body, user: { type: "Bot" }, created_at: ago(minutes) });
+    const served = [HANDOFF, bot(61, "<!-- atomaton:took=60 run=901 -->", 65), bot(62, "<!-- atomaton:ended=waiting answers=60 run=901 -->", 60)];
+    const failed = listing({ title: "#42", status: "completed", conclusion: "failure", createdAt: ago(10) });
+    const read = withFakeGh([thread(served), ...runs({ manual: failed })], () => ask(42));
+    expect(read.result.standing).toMatchObject({ ask: 60, claimed: true, answered: true });
+    expect(read.result.freshness).toBe("fresh");
+  });
+
+  test("a person's command under a wait that has since died is the request standing (#2141)", () => {
+    const bot = (id: number, body: string, minutes: number) => ({ id, body, user: { type: "Bot" }, created_at: ago(minutes) });
+    const parked = [
+      HANDOFF,
+      bot(61, "<!-- atomaton:took=60 run=901 -->", 65),
+      bot(62, "<!-- atomaton:ended=waiting answers=60 run=901 -->", 60),
+      command(63, 20),
+    ];
+    const read = withFakeGh(
+      [
+        thread(parked),
+        ...runs(),
+        { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
+          __typename: "Issue",
+          subIssues: { nodes: [] },
+          closedByPullRequestsReferences: { nodes: [] },
+          timelineItems: { nodes: [] },
+        } } } }) },
+        { match: ["actions/runs/901"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) },
+      ],
+      () => ask(42),
+    );
+    expect(read.result.standing).toMatchObject({ ask: 63, human: true, claimed: false, answered: false });
+  });
+
   // A settlement is not a run's report: with no run after the ask, nobody is coming, so
   // the patrol may re-dispatch it (`runVanishedAfter` / `ASK_UNSEEN_GRACE_SECONDS`).
   test("a wrapped-up handover record does not hide an ask no run followed", () => {

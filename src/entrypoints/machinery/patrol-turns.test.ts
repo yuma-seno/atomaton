@@ -2068,6 +2068,27 @@ describe("a person's request whose run died before taking it", () => {
     expect(dispatched(r.ghCalls)).toBeUndefined();
   });
 
+  // #2141: the thread of a turn that waited for CI, the wait never collected, then a command.
+  test.each([
+    ["left no record", []],
+    ["left a settlement", [wrappedUp(901, 900, 2.8)]],
+  ])("a command written under a wait that died is re-dispatched, not the request before it: its run %s", (_, after) => {
+    const thread = [
+      markerVisible(),
+      marker(880, "reviewer", 20),
+      { ...marker(881, "reviewer", 20), body: "<!-- atomaton:took=880 run=42 -->" },
+      ending(882, "waiting", 880, 19),
+      comment(900, "/engineer", 3),
+      ...after,
+    ];
+    const claimRunOver = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
+    const r = run(PASS, rules(thread, [claimRunOver, failedRun("failure", 2.9)]));
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toHaveLength(1);
+    expect(markersPosted(r.ghCalls).join("\n")).toContain("atomaton:dispatches=900");
+    expect(dispatches(r.ghCalls)[0]).toContain("engineer");
+  });
+
   test("after three re-dispatches a person is mentioned", () => {
     const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
     const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
