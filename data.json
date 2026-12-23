@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:26:41.324Z",
-  "runNumber": "3723",
+  "generatedAt": "2026-12-23T09:27:51.106Z",
+  "runNumber": "3725",
   "truncated": [],
   "issues": [
     {
@@ -1065,13 +1065,13 @@
           "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
           "url": "https://github.com/yuma-seno/atomaton/pull/2098",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:17:27Z",
+          "updatedAt": "2026-12-23T09:27:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1182,12 +1182,17 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T08:03:36Z",
+          "updatedAt": "2026-12-23T09:26:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "agent": "engineer",
           "issues": [
             2072
@@ -2457,7 +2462,7 @@
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T01:56:30Z",
+              "updatedAt": "2026-12-23T09:26:53Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2468,7 +2473,6 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "agent": "engineer",
               "issues": [
                 2047
               ]
@@ -4112,7 +4116,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:10:34Z",
+          "updatedAt": "2026-12-23T09:27:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
