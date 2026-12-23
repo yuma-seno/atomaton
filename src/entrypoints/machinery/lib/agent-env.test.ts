@@ -50,6 +50,11 @@ describe("buildAgentEnv", () => {
     expect(entries).toContain("ATOMATON_RUN_URL=https://github.com/o/r/actions/runs/42");
   });
 
+  test("the tools are told where to append their gh counts, since sudo env passes nothing else", () => {
+    const entries = buildAgentEnv(source({ ATOMATON_GH_CALLS_FILE: "/run/gh-calls.jsonl" }), { toolCache: "/tmp/cache", runDir: "/run" });
+    expect(entries).toContain("ATOMATON_GH_CALLS_FILE=/run/gh-calls.jsonl");
+  });
+
   test("the claude CLI is told to wait for a tool past its own 60-second and idle limits", () => {
     const entries = buildAgentEnv(source(), { toolCache: "/tmp/cache", runDir: "/run" });
     expect(entries).toContain("MCP_TOOL_TIMEOUT=3720000");
