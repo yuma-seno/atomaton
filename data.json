@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:06:56.158Z",
-  "runNumber": "3770",
+  "generatedAt": "2026-12-23T11:08:43.014Z",
+  "runNumber": "3771",
   "truncated": [],
   "issues": [
     {
@@ -605,13 +605,13 @@
           "title": "Stop Claude Code cutting off tool calls after 60 seconds",
           "url": "https://github.com/yuma-seno/atomaton/pull/2058",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T11:06:31Z",
+          "updatedAt": "2026-12-23T11:08:41Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -686,12 +686,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:06:18Z",
+          "updatedAt": "2026-12-23T11:07:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "engineer",
           "issues": [
             2172
           ]
@@ -1986,7 +1987,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:44:22Z",
+          "updatedAt": "2026-12-23T11:08:31Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2496,9 +2497,10 @@
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
+                "atomaton/in-progress",
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T10:43:46Z",
+              "updatedAt": "2026-12-23T11:08:29Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3995,6 +3997,30 @@
       ]
     },
     {
+      "number": 2183,
+      "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2183",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:08:38Z",
+      "prs": []
+    },
+    {
       "number": 2075,
       "title": "get_workflow_run がジョブを大きさで切り、失敗したジョブが返らないことがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2075",
@@ -4020,7 +4046,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T11:06:43Z",
+      "updatedAt": "2026-12-23T11:08:10Z",
       "prs": [
         {
           "number": 2092,
@@ -4105,11 +4131,13 @@
           "title": "test(search): search の 2 つのツールが 45 秒を超える読み込みを待つことを固定する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2184",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T10:53:03Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T11:08:31Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4174,11 +4202,13 @@
           "title": "PR の検証で、接頭辞ありの `builtin` という MCP サーバー名をエラーにする (#2178)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2182",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T10:45:18Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T11:08:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4378,28 +4408,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T11:00:29Z",
-      "prs": []
-    },
-    {
-      "number": 2183,
-      "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2183",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T10:55:13Z",
       "prs": []
     },
     {
