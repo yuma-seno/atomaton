@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:09:36.189Z",
-  "runNumber": "3635",
+  "generatedAt": "2026-12-23T02:11:59.596Z",
+  "runNumber": "3630",
   "issues": [
     {
       "number": 2139,
@@ -155,7 +155,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T02:08:37Z"
+              "updatedAt": "2026-12-23T02:11:00Z"
             }
           ]
         },
@@ -307,7 +307,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-23T02:07:45Z"
+          "updatedAt": "2026-12-23T02:09:47Z"
         }
       ]
     },
@@ -379,7 +379,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:07:22Z"
+          "updatedAt": "2026-12-23T02:09:46Z"
         }
       ]
     },
@@ -612,7 +612,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:07:06Z"
+          "updatedAt": "2026-12-23T02:11:56Z"
         }
       ]
     },
@@ -1872,9 +1872,9 @@
       ]
     },
     {
-      "number": 2128,
-      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
       "state": "running",
       "parent": null,
       "children": [],
@@ -1882,13 +1882,27 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:08:17Z",
+      "updatedAt": "2026-12-23T02:11:54Z",
       "prs": []
     },
     {
       "number": 2125,
       "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2125",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:10:39Z",
+      "prs": []
+    },
+    {
+      "number": 2128,
+      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
       "state": "running",
       "parent": null,
       "children": [],
@@ -2014,6 +2028,20 @@
       "prs": []
     },
     {
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:11:59Z",
+      "prs": []
+    },
+    {
       "number": 2140,
       "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2140",
@@ -2039,20 +2067,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T02:08:25Z",
-      "prs": []
-    },
-    {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:08:24Z",
       "prs": []
     },
     {
@@ -10729,30 +10743,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-10T17:21:51Z"
-        }
-      ]
-    },
-    {
-      "number": 1216,
-      "title": "github ツールの pushBranch も「枝に開いている PR」を持ち主で絞る（フォークの同名枝の PR に触る）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1216",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-10T16:51:58Z",
-      "prs": [
-        {
-          "number": 1222,
-          "title": "pushBranch reads only this repository's open pull request for the pushed branch",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1222",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-10T16:50:10Z"
         }
       ]
     }
