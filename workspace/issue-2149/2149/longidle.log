@@ -1,0 +1,4 @@
+[longidle] tool_result after 330.0s: [{"type":"text","text":"SLOW-DONE\n"},{"type":"text","text":"<system-reminder>\n<total_tokens>14999998 tokens left</total_tokens>\n</system-reminder>"}]
+[longidle] exit 0 out=end
+ err=⚠ Claude Sonnet 4.5 was retired on November 30, 2026. Consider switching to a newer model.
+
