@@ -2051,6 +2051,9 @@ describe("generated workflows", () => {
    * `--run-number` is the other half. A run's own two steps name the run; the close step
    * names none, because there is no run behind it and the workflow's own number is not
    * one.
+   *
+   * `--node` is what keeps each write to a few requests (#2134): it reads around that node,
+   * the run's own or the one that closed, rather than every issue.
    */
   test("a close regenerates the dashboard, with no run number to borrow", () => {
     const job = load("atomaton-sub-issue-closed.yml").jobs?.["dashboard"];
@@ -2062,6 +2065,8 @@ describe("generated workflows", () => {
     expect(write, "the job has to write the page").toBeDefined();
     expect(write?.env?.GH_TOKEN ?? "", "pushing the branch needs the token").toContain("github.token");
     expect(argument(write, "--run-number"), "no run wrote the page a close regenerates").toBeUndefined();
+    expect(argument(write, "--node"), "a close reads around the issue that closed").toBe("${NUMBER}");
+    expect(write?.env?.NUMBER ?? "").toContain("github.event.issue.number");
 
     const inRun = (load("atomaton-runner.yml").jobs?.["run"]?.steps ?? []).filter((candidate) =>
       scriptsOf(candidate).includes("write-issue-tree-dashboard.ts"),
@@ -2069,26 +2074,29 @@ describe("generated workflows", () => {
     expect(inRun.length, "a run writes the page at its start and its end").toBe(2);
     for (const step of inRun) {
       expect(argument(step, "--run-number"), "a run's own steps still name the run").toBe("${{ github.run_number }}");
+      expect(argument(step, "--node"), "a run reads around its own node").toBe("${NUMBER}");
+      expect(step.env?.NUMBER).toBe("${{ inputs.number }}");
     }
   });
 
   /**
-   * The patrol's rebuild is what repairs a dashboard write that failed. It pushes a
-   * branch, so the workflow needs `contents: write`, and it must neither read a stale
-   * base nor cost the patrol's other passes.
+   * The patrol's rebuild is what brings what no run looked at, and repairs a write that
+   * failed. It is a job of its own, after the pass, and the only one that may push: the pass
+   * that dispatches runs keeps `contents: read` (#2134). It reads everything only when the
+   * last such read is old (`--rebuild-if-stale`), so once an hour rather than every half hour.
    */
-  test("the patrol rebuilds the dashboard after its other passes", () => {
+  test("the patrol rebuilds the dashboard in a job of its own, after the pass", () => {
     const workflow = load("atomaton-patrol.yml");
-    expect(workflow.permissions?.contents).toBe("write");
-    const steps = workflow.jobs?.["patrol"]?.steps ?? [];
-    const at = steps.findIndex((s) => scriptsOf(s).includes("write-issue-tree-dashboard.ts"));
-    expect(at, "the patrol has to write the page").toBeGreaterThan(-1);
-    for (const script of ["patrol-turns.ts", "patrol-runner-health.ts"]) {
-      expect(steps.findIndex((s) => scriptsOf(s).includes(script)), `${script} runs first`).toBeLessThan(at);
-    }
-    expect(steps[at]?.run).toContain("--full");
-    expect(steps[at]?.env?.GH_TOKEN ?? "").toContain("github.token");
-    expect((steps[at] as { "continue-on-error"?: boolean })["continue-on-error"]).toBe(true);
+    expect(workflow.permissions?.contents).toBe("read");
+    const patrol = workflow.jobs?.["patrol"]?.steps ?? [];
+    expect(patrol.some((s) => scriptsOf(s).includes("write-issue-tree-dashboard.ts")), "the pass does not write the page").toBe(false);
+    const job = workflow.jobs?.["dashboard"];
+    expect(job?.needs).toEqual(["patrol"]);
+    expect(job?.if).toBe("!cancelled()");
+    expect((job as { permissions?: Record<string, string> })?.permissions?.contents).toBe("write");
+    const step = (job?.steps ?? []).find((s) => scriptsOf(s).includes("write-issue-tree-dashboard.ts"));
+    expect(step?.run).toContain("--rebuild-if-stale");
+    expect(step?.env?.GH_TOKEN ?? "").toContain("github.token");
   });
 
   /**

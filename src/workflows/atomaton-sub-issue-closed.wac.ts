@@ -182,8 +182,9 @@ const writeDashboardStep = new TypedOutputsStep(
     env: {
       GH_TOKEN: "${{ github.token }}",
       GITHUB_REPOSITORY: "${{ github.repository }}",
+      NUMBER: ISSUE_NUMBER,
     },
-    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, {})}
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, { node: "\${NUMBER}" })}
 `,
   },
   [] as const,
