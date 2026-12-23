@@ -100002,6 +100002,50 @@
       ]
     },
     {
+      "path": "sessions/issue-2114/reviewer.json",
+      "agent": "reviewer",
+      "messages": 32,
+      "calls": 12,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "grep": 4,
+        "read": 4,
+        "check_merge_readiness": 1,
+        "load_skill": 1,
+        "merge_pr": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T00:29:28Z",
+          "ended": "2026-12-23T00:30:18Z",
+          "seconds": 50,
+          "ended_because": "completed",
+          "messages": 32,
+          "compactions": 0,
+          "iterations": 10,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 4,
+              "read": 4
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1,
+              "merge_pr": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2116/architect.json",
       "agent": "architect",
       "messages": 52,
@@ -100085,6 +100129,58 @@
             "github": {
               "get_issue": 1,
               "get_issue_comments": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2116/engineer.json",
+      "agent": "engineer",
+      "messages": 43,
+      "calls": 19,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "conventions"
+      ],
+      "reported": false,
+      "tools": {
+        "read": 10,
+        "grep": 3,
+        "load_skill": 1,
+        "bash": 1,
+        "delegate": 2,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "edit": 1
+      },
+      "runs": [
+        {
+          "started": "2026-12-23T00:23:05Z",
+          "ended": "2026-12-23T00:30:33Z",
+          "seconds": 448,
+          "ended_because": "completed",
+          "messages": 43,
+          "compactions": 0,
+          "iterations": 16,
+          "server_calls": {
+            "delegate": {
+              "delegate": 2
+            },
+            "files": {
+              "grep": 3,
+              "read": 10
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1
+            },
+            "shell": {
+              "bash": 1
             }
           },
           "loop_recoveries": 0
@@ -174055,6 +174151,77 @@
         "end": 1735
       },
       "artifactId": 17609958537
+    },
+    {
+      "runId": "51208797456",
+      "attempt": "1",
+      "workflow": "Atomaton Validate PR",
+      "job": "machinery",
+      "at": "2026-12-23T00:31:12.331Z",
+      "counts": {},
+      "artifactId": 17611056144
+    },
+    {
+      "runId": "51208768650",
+      "attempt": "1",
+      "workflow": "Atomaton Deploy",
+      "job": "deploy-w1",
+      "at": "2026-12-23T00:31:21.778Z",
+      "counts": {},
+      "artifactId": 17610811558
+    },
+    {
+      "runId": "51208768650",
+      "attempt": "1",
+      "workflow": "Atomaton Deploy",
+      "job": "dispatch-new-tags",
+      "at": "2026-12-23T00:31:46.825Z",
+      "counts": {
+        "api repos/:repo/git/matching-refs/tags": 1
+      },
+      "artifactId": 17610267441
+    },
+    {
+      "runId": "51207518401",
+      "attempt": "1",
+      "workflow": "Atomaton Runner",
+      "job": "run",
+      "at": "2026-12-23T00:31:46.803Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n": 17,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2123": 1,
+        "api graphql": 105,
+        "api repos/:repo/issues/:n/comments": 19,
+        "pr list": 1,
+        "api repos/:repo/issues/comments/:n": 3,
+        "api repos/:repo/collaborators": 1,
+        "label create": 2,
+        "api repos/:repo/issues/:n/labels": 2,
+        "api repos/:repo/actions/runs/:n": 1,
+        "run list": 12,
+        "api repos/:repo/issues/comments": 1,
+        "api repos/:repo/actions/artifacts": 1,
+        "api repos/:repo/actions/artifacts/:n/zip": 2,
+        "workflow run": 1
+      },
+      "coreUsed": {
+        "start": 1471,
+        "end": 1823
+      },
+      "artifactId": 17610248358
+    },
+    {
+      "runId": "51208768650",
+      "attempt": "1",
+      "workflow": "Atomaton Deploy",
+      "job": "plan-deploy",
+      "at": "2026-12-23T00:30:23.948Z",
+      "counts": {
+        "api repos/:repo/rules/branches/main": 1,
+        "api repos/:repo/git/matching-refs/tags": 1
+      },
+      "artifactId": 17609119283
     }
   ],
   "ghCallsBacklog": false
