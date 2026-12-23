@@ -178529,6 +178529,17 @@
         "api repos/:repo/actions/runs/:n/jobs": 1
       },
       "artifactId": 17617819550
+    },
+    {
+      "runId": "51225935711",
+      "attempt": "1",
+      "workflow": "Atomaton Sub-Issue Closed",
+      "job": "prune",
+      "at": "2026-12-23T02:27:06.471Z",
+      "counts": {
+        "api repos/:repo/issues": 1
+      },
+      "artifactId": 17619471390
     }
   ],
   "ghCallsBacklog": false
