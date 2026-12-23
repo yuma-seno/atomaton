@@ -29,7 +29,7 @@ import { parseArgs } from "node:util";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ghPaginated, gitRun } from "../../adapters/github/gh.ts";
+import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
 import { runInFlight } from "../../adapters/github/thread.ts";
 import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -44,26 +44,42 @@ function log(message: string): void {
 
 interface IssueState {
   number: number;
+  /** `open` or `closed`. */
   state: string;
-  labels?: { name?: string }[];
-  pull_request?: unknown;
 }
 
+/** Issues asked by number in one request, one alias each: this bounds the query's size. */
+const STATE_BATCH = 100;
+
+type StateLookup = { __typename?: string; state?: string } | null;
+
 /**
- * Every issue's state and labels, in one pass rather than one request per issue.
+ * The state of each issue the store holds files for, in one request per hundred.
  *
- * A store with a hundred issues in it would otherwise be a hundred requests every time
- * an issue closes, which is the kind of cost that gets a job turned off.
+ * Only the numbers the store names are asked about. Every issue the repository has used
+ * to be listed — open and closed, pull requests included, a hundred to a page — to answer
+ * for the few dozen numbers the store holds, and that listing grows with the repository
+ * while the store does not: two thousand issues were forty-odd requests every time one
+ * closed. A number the lookup does not resolve to an issue — deleted, transferred, a pull
+ * request — gets no state, which `isOver` reads as "could not be read" and keeps.
  */
-function issueStates(repo: string): Map<number, IssueState> {
+function issueStates(repo: string, numbers: readonly number[]): Map<number, IssueState> {
   const byNumber = new Map<number, IssueState>();
-  for (const state of ["open", "closed"]) {
-    const page = ghPaginated<IssueState>("api", `repos/${repo}/issues?state=${state}&per_page=100`);
-    for (const issue of page) {
-      // Pull requests come back from this endpoint too, and nothing here is stored
-      // under a pull request's number.
-      if (issue.pull_request !== undefined) continue;
-      byNumber.set(issue.number, issue);
+  const [owner, name] = repo.split("/");
+  if (!owner || !name) throw new Error(`"${repo}" is not an owner/name repository`);
+  for (let i = 0; i < numbers.length; i += STATE_BATCH) {
+    const chunk = numbers.slice(i, i + STATE_BATCH);
+    const aliases = chunk
+      .map((n) => `n${n}: issueOrPullRequest(number: ${n}) { __typename ... on Issue { state } }`)
+      .join("\n");
+    const data = ghGraphqlReadLookups<{ repository?: Record<string, StateLookup> | null }>(
+      `query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { ${aliases} } }`,
+      { owner, name },
+    );
+    for (const n of chunk) {
+      const found = data.repository?.[`n${n}`];
+      if (found?.__typename !== "Issue" || typeof found.state !== "string") continue;
+      byNumber.set(n, { number: n, state: found.state.toLowerCase() });
     }
   }
   return byNumber;
@@ -123,7 +139,8 @@ function main(): void {
   }
 
   const paths = storedPaths();
-  const states = issueStates(repo);
+  const stored = [...new Set(paths.map(issueNumberOf).filter((n): n is number => n !== undefined))];
+  const states = issueStates(repo, stored);
   // A failed thread read is not "nothing is running": the cautious answer is to leave
   // the files alone, which is what `true` here means to `isOver`.
   const isRunning = (issue: number): boolean => {
