@@ -17,10 +17,10 @@ index a9f7bb501..8bfddc5eb 100644
      const run = runOf("Put the tool servers on users without sudo");
      // One rule, and it asks for nothing environment-shaped: the wrapper carries a
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index 9c87a5d48..c970745a6 100644
+index ea4e9080e..fc220b7fe 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
-@@ -643,6 +643,13 @@ sudo useradd -M -U -s /usr/sbin/nologin "${UNTRUSTED_USER}" 2>/dev/null || true
+@@ -646,6 +646,13 @@ sudo useradd -M -U -s /usr/sbin/nologin "${UNTRUSTED_USER}" 2>/dev/null || true
  id "${UNTRUSTED_USER}"
  sudo install -d -o "${UNTRUSTED_USER}" -g "${UNTRUSTED_USER}" -m 0700 "/run/user/$(id -u ${UNTRUSTED_USER})"
  
