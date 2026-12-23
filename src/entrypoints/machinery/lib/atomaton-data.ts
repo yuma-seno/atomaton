@@ -204,7 +204,7 @@ export function restoreFromBranch(branch: string, targetPath: string): string | 
  *
  * # Why this does not use a worktree
  *
- * `saveSession` checks out a worktree because it edits a tree it must preserve. There
+ * `commitDataChanges` checks out a worktree because it edits a tree it must preserve. There
  * is nothing to preserve here: the commit has no parent and one file, so it can be
  * built out of plumbing -- a blob, a tree, a commit -- without a checkout, an index,
  * or a second copy of anything on disk. That also means it cannot disturb the agent's
@@ -232,7 +232,7 @@ export function saveAsOnlyCommit(
   commitMessage: string,
 ): string | undefined {
   // commit-tree takes the committer from config, which is not set in a fresh
-  // checkout; the same two lines `saveSession` runs before it creates the branch.
+  // checkout; the same two lines `commitDataChanges` runs before it creates the branch.
   gitRun("config", "user.email", "action@github.com");
   gitRun("config", "user.name", "GitHub Actions");
 
@@ -280,32 +280,50 @@ function discardWorktree(worktreeDir: string): void {
 }
 
 /**
- * Writes `content` to `targetPath` on the `atomaton-data` branch and pushes it,
- * retrying on push races (parallel agents -- e.g. sibling sub-issue
- * engineers running at the same time -- each write to their own uniquely
- * named target path, but all push to the SAME atomaton-data branch, so a race
- * is expected, not exceptional).
+ * How often a push to `atomaton-data` is tried. Every rejected round means another writer's
+ * push landed, so this many writers at once all get through.
+ */
+const PUSH_ATTEMPTS = 10;
+
+/** Random, so writers rejected by the same push do not all come back at the same instant. */
+function pushBackoff(attempt: number): void {
+  if (attempt < PUSH_ATTEMPTS) Bun.sleepSync(Math.random() * Math.min(attempt, 5) * 1000);
+}
+
+/** What one commit on `atomaton-data` changes. Paths are relative to the branch's root. */
+export interface DataChanges {
+  writes?: readonly { path: string; content: string }[];
+  /** A path that is already gone is not an error. */
+  deletes?: readonly string[];
+}
+
+/**
+ * Applies `changes` to the `atomaton-data` branch as ONE commit and pushes it, retrying
+ * on push races (parallel jobs each write their own paths, but all push to the SAME
+ * branch, so a race is expected, not exceptional). A retry applies the same changes to
+ * the new tip, so a caller that rewrites a file from what it read must be that file's
+ * only writer.
  *
  * Uses a separate git worktree (unlike `restoreSession`, which is a safe
  * read-only `git show`) so the CURRENT checkout/branch -- which may hold the
  * agent's own real, possibly-uncommitted code changes at this point in the
  * job -- is never disturbed.
  *
- * Undefined when the session is written and pushed (or the content was already
- * identical -- a no-op "save"). Otherwise why it was not, the shape
- * `saveAsOnlyCommit` answers with and for the same reason: the caller's notice has
- * to be able to say what failed, and a `false` threw that away. The reason is
- * bounded to git's own stderr: no session content and no credential travels either
- * way.
+ * Undefined when the changes are pushed (or the branch already matched them). Otherwise
+ * why they were not, the shape `saveAsOnlyCommit` answers with and for the same reason:
+ * the caller's notice has to be able to say what failed. The reason is bounded to git's
+ * own stderr: no file content and no credential travels either way.
  */
-export function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {
-  if (gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code !== 0) {
+export function commitDataChanges(changes: DataChanges, commitMessage: string): string | undefined {
+  const exists = () => gitRun("ls-remote", "--exit-code", "origin", DATA_BRANCH).code === 0;
+  if (!exists()) {
     gitRun("config", "user.email", "action@github.com");
     gitRun("config", "user.name", "GitHub Actions");
     // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
     const commit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${DATA_BRANCH} session store`).stdout;
     const created = gitRun("push", "origin", `${commit}:refs/heads/${DATA_BRANCH}`);
-    if (created.code !== 0) {
+    // Another first writer may have created it in between, which is as good.
+    if (created.code !== 0 && !exists()) {
       return `could not create ${DATA_BRANCH}: ${created.stderr || created.stdout || "(no output)"}`;
     }
   }
@@ -326,14 +344,19 @@ export function saveSession(targetPath: string, content: string, commitMessage: 
     gitIn(worktreeDir, "config", "user.email", "action@github.com");
     gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
 
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++) {
       gitIn(worktreeDir, "fetch", "origin", DATA_BRANCH);
       gitIn(worktreeDir, "reset", "--hard", `origin/${DATA_BRANCH}`);
 
-      const fullTarget = join(worktreeDir, targetPath);
-      mkdirSync(dirname(fullTarget), { recursive: true });
-      writeFileSync(fullTarget, content);
-      gitIn(worktreeDir, "add", targetPath);
+      for (const { path, content } of changes.writes ?? []) {
+        const fullTarget = join(worktreeDir, path);
+        mkdirSync(dirname(fullTarget), { recursive: true });
+        writeFileSync(fullTarget, content);
+        gitIn(worktreeDir, "add", "--", path);
+      }
+      for (const path of changes.deletes ?? []) {
+        gitIn(worktreeDir, "rm", "--quiet", "--ignore-unmatch", "--", path);
+      }
 
       if (gitIn(worktreeDir, "diff", "--cached", "--quiet").code === 0) {
         return undefined;
@@ -348,13 +371,18 @@ export function saveSession(targetPath: string, content: string, commitMessage: 
       why = `could not push to ${DATA_BRANCH}: ${pushed.stderr || pushed.stdout || "(no output)"}`;
 
       console.error(`Push attempt ${attempt} failed (concurrent push) -- resetting and retrying with a fresh pull...`);
-      Bun.sleepSync(attempt * 2000);
+      pushBackoff(attempt);
     }
   } finally {
     discardWorktree(worktreeDir);
   }
 
-  return why ?? `could not write ${targetPath} to ${DATA_BRANCH}`;
+  return why ?? `could not commit to ${DATA_BRANCH}`;
+}
+
+/** `commitDataChanges` for one session file. */
+export function saveSession(targetPath: string, content: string, commitMessage: string): string | undefined {
+  return commitDataChanges({ writes: [{ path: targetPath, content }] }, commitMessage);
 }
 
 /**
@@ -379,7 +407,7 @@ export function archiveSession(
     gitIn(worktreeDir, "config", "user.email", "action@github.com");
     gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
 
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++) {
       gitIn(worktreeDir, "fetch", "origin", DATA_BRANCH);
       gitIn(worktreeDir, "reset", "--hard", `origin/${DATA_BRANCH}`);
 
@@ -399,7 +427,7 @@ export function archiveSession(
       }
 
       console.error(`Archive push attempt ${attempt} failed -- retrying with the latest ${DATA_BRANCH} branch.`);
-      Bun.sleepSync(attempt * 2000);
+      pushBackoff(attempt);
     }
   } finally {
     gitRun("worktree", "remove", "--force", worktreeDir);
@@ -584,7 +612,7 @@ function copyWorkspace(source: string, destination: string): string[] | undefine
  * merged. `git add --all <prefix>` after removing
  * the old tree stages the deletions along with the additions.
  *
- * The retry loop is `saveSession`'s, for the same reason: sibling agents on
+ * The retry loop is `commitDataChanges`'s, for the same reason: sibling agents on
  * decomposed issues push to this branch concurrently, and a rejected push means
  * someone else got there first rather than that anything is wrong.
  */
@@ -618,7 +646,7 @@ export function saveWorkspace(
     gitIn(worktreeDir, "config", "user.email", "action@github.com");
     gitIn(worktreeDir, "config", "user.name", "GitHub Actions");
 
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 1; attempt <= PUSH_ATTEMPTS; attempt++) {
       gitIn(worktreeDir, "fetch", "origin", DATA_BRANCH);
       gitIn(worktreeDir, "reset", "--hard", `origin/${DATA_BRANCH}`);
 
@@ -704,7 +732,7 @@ export function saveWorkspace(
       }
 
       console.error(`[${DATA_BRANCH}] workspace push attempt ${attempt} failed (concurrent push) -- retrying`);
-      Bun.sleepSync(attempt * 2000);
+      pushBackoff(attempt);
     }
   } finally {
     gitRun("worktree", "remove", "--force", worktreeDir);

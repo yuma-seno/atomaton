@@ -12,7 +12,8 @@
 import { parseArgs } from "node:util";
 import { ghJson } from "../../adapters/github/gh.ts";
 import { appendGhCallLine } from "../../adapters/github/gh-call-file.ts";
-import { ghCallLine, parseCoreRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
+import { parseCoreRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
+import { ghCallLine } from "../../domain/record/gh-calls.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 /** CLI contract for this script, used by the `*.wac.ts` workflows to build a typed argv. */

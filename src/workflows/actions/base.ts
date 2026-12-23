@@ -24,7 +24,7 @@
  */
 import { NormalJob, ReusableWorkflowCallJob, Step } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
-import { GH_CALLS_FILE_ENV } from "../../domain/delivery/api-usage.ts";
+import { GH_CALLS_FILE_ENV } from "../../domain/record/gh-calls.ts";
 import { ref as recordGhCallsRef } from "../../entrypoints/machinery/record-gh-calls.ts";
 import { scriptCommandWithArgs, WORKTREE_MACHINERY, type MachineryTree } from "./script-call.ts";
 

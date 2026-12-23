@@ -11,11 +11,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ghBytes, ghJson } from "../../../adapters/github/gh.ts";
-import type { GhCallRecord } from "../../../domain/delivery/api-usage.ts";
-import { GH_CALLS_HOURS_SHOWN } from "../../../domain/record/gh-calls.ts";
+import { GH_CALLS_HOURS_SHOWN, type GhCallRecord } from "../../../domain/record/gh-calls.ts";
+import { GH_CALLS_ARTIFACT_PREFIX } from "../../../domain/record/metric-records.ts";
 import { zipRawEntries } from "./zip-read.ts";
-
-export const GH_CALLS_ARTIFACT_PREFIX = "gh-calls-";
 
 export interface ArtifactInfo {
   id: number;
