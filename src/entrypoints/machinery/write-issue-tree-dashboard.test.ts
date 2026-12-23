@@ -679,6 +679,9 @@ describe("a write around a node, and the patrol's read of everything", () => {
 });
 
 /** A bare origin and two clones of it, in a temp dir, with no inherited `GIT_` variable. */
+/** These build real repositories and push between them: seconds each on a busy Windows machine. */
+const GIT_TIMEOUT = 30_000;
+
 function withRepos(body: (root: string, git: (dir: string, ...args: string[]) => string) => void): void {
   const root = mkdtempSync(join(tmpdir(), "atomaton-publish-"));
   const git = (dir: string, ...args: string[]) => {
@@ -724,7 +727,7 @@ describe("publishing", () => {
       expect(seen).toEqual(["first", "newer"]);
       expect(git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json")).toBe("ours on newer");
     });
-  });
+  }, GIT_TIMEOUT);
 
   test("a branch that cannot be asked about is not created", () => {
     withRepos((root, git) => {
@@ -732,7 +735,7 @@ describe("publishing", () => {
       const why = publishDashboard(() => ({ files: { "data.json": "x" }, message: "x" }), join(root, "ours"), quiet);
       expect(why).toContain("could not ask");
     });
-  });
+  }, GIT_TIMEOUT);
 });
 
 describe("writing the branch", () => {
@@ -773,7 +776,7 @@ describe("writing the branch", () => {
       expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(true);
       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(new Date(Date.parse(T0) + FULL_READ_MAX_AGE_MS).toISOString());
     });
-  });
+  }, GIT_TIMEOUT);
 
   test("a branch written before state.json is built on, not read again in full", () => {
     withRepos((root, git) => {
@@ -787,7 +790,7 @@ describe("writing the branch", () => {
       expect(state.issues.find((i) => i.number === 2)!.parentNumber).toBe(1);
       expect(state.fullReadAt).toBeUndefined();
     });
-  });
+  }, GIT_TIMEOUT);
 
   test("a refused push lands the same reading on the new tip, without reading GitHub again", () => {
     withRepos((root, git) => {
@@ -816,7 +819,7 @@ describe("writing the branch", () => {
       expect(state.issues.find((i) => i.number === 1)!.readAt).toBe(T2);
       expect(git(join(root, "origin.git"), "log", "--format=%s", "atomaton-dashboard").trim().split("\n")).toHaveLength(4);
     });
-  });
+  }, GIT_TIMEOUT);
 
   test("ten writers at once all land, and the item read last wins", async () => {
     const root = mkdtempSync(join(tmpdir(), "atomaton-ten-writers-"));

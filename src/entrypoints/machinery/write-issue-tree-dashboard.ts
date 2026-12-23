@@ -72,7 +72,7 @@ import { parseArgs } from "node:util";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { replayedParents } from "../../adapters/github/link-history.ts";
-import { ghGraphqlRead, gitRun, type RunResult } from "../../adapters/github/gh.ts";
+import { ghGraphqlRead, ghGraphqlReadLookups, gitRun, type RunResult } from "../../adapters/github/gh.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import type {
@@ -464,7 +464,7 @@ export function readAround(
   node: number,
   state: DashboardState,
   readAt: string,
-  read: GraphqlReader = ghGraphqlRead,
+  read: GraphqlReader = ghGraphqlReadLookups,
 ): Reading {
   const bounded = boundedReader(read, MAX_REQUESTS);
   const vars = { owner: coords.owner, name: coords.name };
@@ -481,7 +481,8 @@ export function readAround(
     if (!found) throw new Error(`GraphQL returned no repository for ${coords.owner}/${coords.name}`);
     for (const n of chunk) {
       const item = found[`k${n}`];
-      // Gone (deleted, transferred) reads as null: the patrol's read of everything removes it.
+      // Gone (deleted, transferred, a discussion) reads as null -- `ghGraphqlReadLookups` keeps
+      // GitHub's NOT_FOUND from failing the write -- and the patrol's read of everything removes it.
       if (item?.__typename === "Issue") issues.push(issueDataOf(item));
       else if (item?.__typename === "PullRequest") prs.push(linkedPr(item));
     }
@@ -629,7 +630,7 @@ export interface WriteDashboardOptions {
 
 /** One write of the branch. Returns why nothing was written, or `undefined` when it was (or had no need to be). */
 export function writeDashboard(options: WriteDashboardOptions): string | undefined {
-  const { repo, runNumber, node, rebuildIfStale = false, read = ghGraphqlRead, clock = Date.now } = options;
+  const { repo, runNumber, node, rebuildIfStale = false, read = ghGraphqlReadLookups, clock = Date.now } = options;
   if (rebuildIfStale === (node !== undefined)) throw new Error("give exactly one of --node N and --rebuild-if-stale");
   const coords = repoCoordinates(repo);
   /** Read once, on the first tip: a refused push lands the same reading on the next one. */
