@@ -4,13 +4,15 @@
  * waited for it is started again.
  *
  * `create_root_issue` takes `waiting_issue` and writes `WAITING_ISSUE_TAG` into the new
- * issue's body. When that issue closes, this reads the tag back. Nothing else records
- * the edge: it is not a parent link, so no aggregation sees it.
+ * issue's body — or, when the report was added to an issue that already existed, onto the
+ * first line of that comment, so one issue can have several waiters. When that issue
+ * closes, this reads the tags back. Nothing else records the edge: it is not a parent
+ * link, so no aggregation sees it.
  *
  * Does nothing, and exits 0, when:
  *   - the issue closed as anything but `completed` -- not planned means the environment
  *     was NOT fixed, and resuming would send the waiter into the same wall;
- *   - the body carries no tag;
+ *   - neither the body nor a comment of the machinery's carries the tag;
  *   - the waiting issue is no longer open;
  *   - the waiter's thread already carries `RESUMED_BY_TAG` for this issue. A reopen and
  *     a second close would otherwise resume it twice.
@@ -22,6 +24,7 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { listComments } from "../../adapters/github/thread.ts";
@@ -57,35 +60,49 @@ function main(): void {
     console.log(`#${closed} was not closed as completed (${issue.state_reason ?? "no reason"}). Nothing to resume.`);
     return;
   }
-  const waiting = WAITING_ISSUE_TAG.readProse(issue.body ?? "");
-  if (waiting === undefined) {
+  // A comment counts only from the machinery and only on its first line: a person's
+  // comment, or one that quotes the wire form, must not start an agent.
+  const fromComments = listComments(repo, closed)
+    .filter((c) => actorOfUserType(c.user?.type) !== "person")
+    .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
+  const waiters = new Set(
+    [WAITING_ISSUE_TAG.readProse(issue.body ?? ""), ...fromComments].filter((n) => n !== undefined),
+  );
+  if (waiters.size === 0) {
     console.log(`#${closed} names no waiting issue. Nothing to resume.`);
     return;
   }
 
+  let failed = false;
+  for (const waiting of waiters) failed = !resume(repo, waiting, closed) || failed;
+  if (failed) process.exit(1);
+}
+
+/** Start the agent on one waiting issue. False when it should have started and may not have. */
+function resume(repo: string, waiting: number, closed: number): boolean {
   const state = readTargetState(waiting, repo);
   if (!state.known) {
     console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
-    process.exit(1);
+    return false;
   }
   if (state.state !== "open") {
     console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to resume.`);
-    return;
+    return true;
   }
 
   if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
     console.log(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
-    return;
+    return true;
   }
 
   const { agent } = getAgentIssueLauncher();
   if (agent === "") {
     console.log(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
-    return;
+    return true;
   }
   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
   console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);
-  if (outcome === "failed" || outcome === "unconfirmed") process.exit(1);
+  return outcome !== "failed" && outcome !== "unconfirmed";
 }
 
 if (import.meta.main) main();
