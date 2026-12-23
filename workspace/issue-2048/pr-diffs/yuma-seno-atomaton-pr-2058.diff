@@ -1,8 +1,8 @@
 diff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts
-index cf70fc30c..779d9e02c 100644
+index 8547e9952..46631ceed 100644
 --- a/src/domain/delivery/declared-secrets.ts
 +++ b/src/domain/delivery/declared-secrets.ts
-@@ -234,6 +234,11 @@ export const AGENT_ENV_NAMES: readonly string[] = [
+@@ -238,6 +238,11 @@ export const AGENT_ENV_NAMES: readonly string[] = [
    "npm_config_cache",
    "PIP_CACHE_DIR",
    "CARGO_HOME",
@@ -15,7 +15,7 @@ index cf70fc30c..779d9e02c 100644
    // base URL to atoma, and an empty path names nothing, so passing `NAME=` would
    // defeat the check above it.
 diff --git a/src/entrypoints/machinery/lib/agent-env.test.ts b/src/entrypoints/machinery/lib/agent-env.test.ts
-index cb9337a2b..93616247f 100644
+index c16c894b3..6d6ed07bb 100644
 --- a/src/entrypoints/machinery/lib/agent-env.test.ts
 +++ b/src/entrypoints/machinery/lib/agent-env.test.ts
 @@ -11,10 +11,11 @@
@@ -32,7 +32,7 @@ index cb9337a2b..93616247f 100644
  import { removeTemp } from "../testing/harness.ts";
  
  function source(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
-@@ -163,3 +164,38 @@ describe("changedSoFar", () => {
+@@ -169,3 +170,38 @@ describe("changedSoFar", () => {
      return changedSoFar(join(tmpdir(), "atomaton-progress-missing", "atomaton_ops.log"));
    }
  });
@@ -72,7 +72,7 @@ index cb9337a2b..93616247f 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/lib/agent-env.ts b/src/entrypoints/machinery/lib/agent-env.ts
-index f9ea5a8bb..0e984bd3c 100644
+index 5b5cbdb4b..4e31eba3e 100644
 --- a/src/entrypoints/machinery/lib/agent-env.ts
 +++ b/src/entrypoints/machinery/lib/agent-env.ts
 @@ -23,6 +23,18 @@
@@ -94,7 +94,7 @@ index f9ea5a8bb..0e984bd3c 100644
  /** What a server sees, spelled as `NAME=VALUE` strings, in the order they are declared. */
  export function buildAgentEnv(
    source: Record<string, string | undefined>,
-@@ -72,6 +84,13 @@ export function buildAgentEnv(
+@@ -80,6 +92,13 @@ export function buildAgentEnv(
      ["npm_config_cache", `${paths.toolCache}/npm`],
      ["PIP_CACHE_DIR", `${paths.toolCache}/pip`],
      ["CARGO_HOME", `${paths.toolCache}/cargo`],
