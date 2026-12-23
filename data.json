@@ -1,10 +1,62 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:58:04.836Z",
-  "runNumber": "3849",
+  "generatedAt": "2026-12-23T13:58:26.700Z",
+  "runNumber": "3848",
   "truncated": [],
   "issues": [
+    {
+      "number": 2140,
+      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2140",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T13:58:22Z",
+      "prs": [
+        {
+          "number": 2164,
+          "title": "patrol は検証の結果が届くまで起こし直し、3 回で手番を人に返す (#2140)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2164",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T12:03:48Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2140
+          ]
+        }
+      ]
+    },
     {
       "number": 2195,
       "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
@@ -33,58 +85,6 @@
       },
       "updatedAt": "2026-12-23T13:56:08Z",
       "prs": []
-    },
-    {
-      "number": 2140,
-      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2140",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T13:54:54Z",
-      "prs": [
-        {
-          "number": 2164,
-          "title": "patrol は検証の結果が届くまで起こし直し、3 回で手番を人に返す (#2140)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2164",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T12:03:48Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2140
-          ]
-        }
-      ]
     },
     {
       "number": 1872,
@@ -2609,7 +2609,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:53:38Z",
+          "updatedAt": "2026-12-23T13:58:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2620,7 +2620,6 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "reviewer",
           "issues": [
             1957
           ]
