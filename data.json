@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:48:50.327Z",
-  "runNumber": "472",
+  "generatedAt": "2026-12-23T13:49:20.696Z",
+  "runNumber": "3842",
   "truncated": [],
   "issues": [
     {
@@ -1627,7 +1627,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:46:59Z",
+          "updatedAt": "2026-12-23T13:49:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1673,7 +1673,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:48:17Z",
+          "updatedAt": "2026-12-23T13:49:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2380,7 +2380,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -2774,17 +2774,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:48:33Z",
+          "updatedAt": "2026-12-23T13:49:12Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
+          "agent": "engineer",
           "issues": [
             2053
           ]
@@ -4087,7 +4083,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T13:48:48Z",
+      "updatedAt": "2026-12-23T13:48:58Z",
       "prs": []
     },
     {
@@ -42390,13 +42386,13 @@
       "title": "ダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
       "url": "https://github.com/yuma-seno/atomaton/pull/2193",
       "state": "OPEN",
-      "turnState": "running",
+      "turnState": "needs",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-23T13:48:27Z",
+      "updatedAt": "2026-12-23T13:49:17Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
