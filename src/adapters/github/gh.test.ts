@@ -17,7 +17,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gh, ghAs, ghRead, mustSucceed } from "./gh.ts";
+import { gh, ghAs, ghRead, lookupsResult, mustSucceed } from "./gh.ts";
 import { updateTokenFromEnv } from "./update-token.ts";
 
 /**
@@ -166,5 +166,33 @@ describe("a dispatch written outside dispatchWorkflow", () => {
     // The fake does not exist, so the spawn fails — a `code` rather than a throw, which
     // is the whole assertion: the argv was allowed to reach the process.
     expect(result.code).not.toBe(0);
+  });
+});
+
+describe("lookupsResult", () => {
+  // What `gh api graphql` printed for a number that is not in the repository (2026-12-23).
+  const notFound = (alias: string) => ({
+    type: "NOT_FOUND",
+    path: ["repository", alias],
+    message: `Could not resolve to an issue or pull request with the number of ${alias.slice(1)}.`,
+  });
+  const failed = (body: object) => ({ code: 1, stdout: JSON.stringify(body), stderr: "gh: Could not resolve" });
+
+  test("a number that resolves to nothing is null, and the other lookups are the answer", () => {
+    const body = { data: { repository: { k1: { __typename: "Issue" }, k999999: null } }, errors: [notFound("k999999")] };
+    expect(lookupsResult<unknown>(failed(body))).toEqual(body.data);
+  });
+
+  test("any other error, or no data, still throws", () => {
+    const forbidden = { type: "FORBIDDEN", path: ["repository"], message: "no" };
+    expect(() => lookupsResult(failed({ data: { repository: { k1: null } }, errors: [notFound("k1"), forbidden] }))).toThrow();
+    expect(() => lookupsResult(failed({ data: null, errors: [notFound("k1")] }))).toThrow();
+    expect(() => lookupsResult({ code: 1, stdout: "", stderr: "HTTP 502" })).toThrow();
+  });
+
+  test("an answer with no errors is the answer", () => {
+    expect(lookupsResult<unknown>({ code: 0, stdout: JSON.stringify({ data: { repository: { k1: null } } }), stderr: "" })).toEqual({
+      repository: { k1: null },
+    });
   });
 });
