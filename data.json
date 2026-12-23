@@ -1,23 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:07:08.897Z",
-  "runNumber": "3630",
+  "generatedAt": "2026-12-23T02:08:18.621Z",
+  "runNumber": "3632",
   "issues": [
-    {
-      "number": 2128,
-      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:05:24Z",
-      "prs": []
-    },
     {
       "number": 2139,
       "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
@@ -273,7 +259,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:57:10Z"
+          "updatedAt": "2026-12-23T02:08:03Z"
         }
       ]
     },
@@ -321,7 +307,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-23T01:59:06Z"
+          "updatedAt": "2026-12-23T02:07:45Z"
         }
       ]
     },
@@ -393,7 +379,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:59:05Z"
+          "updatedAt": "2026-12-23T02:07:22Z"
         }
       ]
     },
@@ -510,7 +496,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T01:58:28Z"
+              "updatedAt": "2026-12-23T02:07:37Z"
             }
           ]
         },
@@ -1886,6 +1872,20 @@
       ]
     },
     {
+      "number": 2128,
+      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:08:17Z",
+      "prs": []
+    },
+    {
       "number": 2125,
       "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2125",
@@ -1896,7 +1896,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:05:31Z",
+      "updatedAt": "2026-12-23T02:08:17Z",
       "prs": []
     },
     {
