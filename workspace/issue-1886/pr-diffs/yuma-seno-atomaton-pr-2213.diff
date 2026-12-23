@@ -1,5 +1,5 @@
 diff --git a/.github/atomaton/agent-definitions/reviewer.md b/.github/atomaton/agent-definitions/reviewer.md
-index 33ce3c87c..c4152146d 100644
+index 33ce3c87cf..c4152146d3 100644
 --- a/.github/atomaton/agent-definitions/reviewer.md
 +++ b/.github/atomaton/agent-definitions/reviewer.md
 @@ -17,7 +17,7 @@ mcp_servers:
@@ -75,7 +75,7 @@ index 33ce3c87c..c4152146d 100644
  | No defects, but it reports blockers | act by kind, using the table below, then end |
  
 diff --git a/src/content/agent-definitions/reviewer.md b/src/content/agent-definitions/reviewer.md
-index a4f24dd61..ea7a1bc6f 100644
+index a4f24dd61e..ea7a1bc6ff 100644
 --- a/src/content/agent-definitions/reviewer.md
 +++ b/src/content/agent-definitions/reviewer.md
 @@ -18,7 +18,7 @@ mcp_servers:
