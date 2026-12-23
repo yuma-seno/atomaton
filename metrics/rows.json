@@ -103618,6 +103618,65 @@
       ]
     },
     {
+      "path": "sessions/issue-2163/atomaton.json",
+      "agent": "atomaton",
+      "messages": 53,
+      "calls": 24,
+      "failed": 0,
+      "refused": 1,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "get_issue_comments": 2,
+        "bash": 5,
+        "list_workflow_runs": 1,
+        "read": 5,
+        "get_workflow_run": 3,
+        "get_job_log": 3,
+        "list_issues": 1,
+        "list_prs": 1,
+        "search_issues": 1,
+        "get_pr_diff": 1,
+        "create_root_issue": 1
+      },
+      "acts": {
+        "other": 5
+      },
+      "runs": [
+        {
+          "started": "2026-12-23T08:31:34Z",
+          "ended": "2026-12-23T08:33:20Z",
+          "seconds": 106,
+          "ended_because": "completed",
+          "messages": 53,
+          "compactions": 0,
+          "iterations": 14,
+          "server_calls": {
+            "files": {
+              "read": 5
+            },
+            "github": {
+              "create_root_issue": 1,
+              "get_issue_comments": 2,
+              "get_job_log": 3,
+              "get_pr_diff": 1,
+              "get_workflow_run": 3,
+              "list_issues": 1,
+              "list_prs": 1,
+              "list_workflow_runs": 1
+            },
+            "search": {
+              "search_issues": 1
+            },
+            "shell": {
+              "bash": 5
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-217/reviewer.json",
       "agent": "reviewer",
       "messages": 234,
