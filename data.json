@@ -1,10 +1,65 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T18:24:09.527Z",
-  "runNumber": "2002",
+  "generatedAt": "2026-12-23T18:25:26.699Z",
+  "runNumber": "3948",
   "truncated": [],
   "issues": [
+    {
+      "number": 2178,
+      "title": "atoma v0.12.6 で予約名になった builtin を、atomaton の MCP サーバー名の検査が弾いていないおそれ",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2178",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T18:24:29Z",
+      "prs": [
+        {
+          "number": 2182,
+          "title": "PR の検証で、接頭辞ありの `builtin` という MCP サーバー名をエラーにする (#2178)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2182",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T18:24:30Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "agent": "reviewer",
+          "issues": [
+            2178
+          ]
+        }
+      ]
+    },
     {
       "number": 2203,
       "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
@@ -295,7 +350,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T18:20:43Z",
+              "updatedAt": "2026-12-23T18:25:14Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2064,63 +2119,6 @@
           "agent": "reviewer",
           "issues": [
             2072
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2178,
-      "title": "atoma v0.12.6 で予約名になった builtin を、atomaton の MCP サーバー名の検査が弾いていないおそれ",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2178",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T11:08:53Z",
-      "prs": [
-        {
-          "number": 2182,
-          "title": "PR の検証で、接頭辞ありの `builtin` という MCP サーバー名をエラーにする (#2178)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2182",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T16:23:09Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "agent": "reviewer",
-          "issues": [
-            2178
           ]
         }
       ]
@@ -4549,6 +4547,27 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:51:21Z",
+      "prs": []
+    },
+    {
+      "number": 2217,
+      "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2217",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T18:25:20Z",
       "prs": []
     },
     {
@@ -42900,15 +42919,17 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2180,
-      "title": "gh の呼び出しを漏れなく数え、拒否のときは当たった枠をログに出す",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2180",
-      "state": "MERGED",
-      "turnState": "done",
+      "number": 2192,
+      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
+      "state": "OPEN",
+      "turnState": "needs",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-23T18:08:52Z",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T18:25:18Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -42923,17 +42944,15 @@
       "issues": []
     },
     {
-      "number": 2192,
-      "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2192",
-      "state": "OPEN",
-      "turnState": "needs",
+      "number": 2180,
+      "title": "gh の呼び出しを漏れなく数え、拒否のときは当たった枠をログに出す",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2180",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-23T17:16:07Z",
+      "labels": [],
+      "updatedAt": "2026-12-23T18:08:52Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
