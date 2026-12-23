@@ -49,12 +49,25 @@ index 337628670..bfe4ff2d9 100644
    const id = askIdOf(d) ?? d.fulfils;
    if (id === undefined) return undefined;
    try {
+diff --git a/src/adapters/github/start-chain.ts b/src/adapters/github/start-chain.ts
+index a929809e4..150c76be5 100644
+--- a/src/adapters/github/start-chain.ts
++++ b/src/adapters/github/start-chain.ts
+@@ -60,7 +60,7 @@ function tagParentOf(repo: string, number: number): ParentIssue {
+ }
+ 
+ /** When the stop standing on this node was written, `undefined` when none stands. */
+-function standingStopAt(repo: string, number: number, ownRun: number | undefined): number | undefined | "unreadable" {
++export function standingStopAt(repo: string, number: number, ownRun: number | undefined): number | undefined | "unreadable" {
+   const entries = threadOrUnreadable(repo, number);
+   if (entries === undefined) return "unreadable";
+   const standing = readThreadStanding({
 diff --git a/src/entrypoints/machinery/resume-subtree-tree.test.ts b/src/entrypoints/machinery/resume-subtree-tree.test.ts
 new file mode 100644
-index 000000000..d85c39744
+index 000000000..465922762
 --- /dev/null
 +++ b/src/entrypoints/machinery/resume-subtree-tree.test.ts
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,162 @@
 +/**
 + * resume-subtree-tree.test.ts — `!resume` keeps the shape of the tree (#2084): only a node
 + * with nothing unfinished under it gets an agent, and the others go back to waiting.
@@ -64,6 +77,9 @@ index 000000000..d85c39744
 +import { join } from "node:path";
 +import { commentWrites, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 +import { addedLabels } from "./testing/label-writes.ts";
++import { readThreadStanding } from "../../domain/work/thread-standing.ts";
++import { STOP_TAG } from "../../adapters/github/tags.ts";
++import { readers } from "../../adapters/github/thread.ts";
 +
 +const bot = (id: number, body: string, createdAt = "2026-01-01T00:00:00Z") => ({ id, body, created_at: createdAt, user: { type: "Bot" } });
 +
@@ -79,6 +95,17 @@ index 000000000..d85c39744
 +
 +/** A stop on a node with no run: the request stands, and nothing has taken the turn since. */
 +const standingStopThread = [bot(10, "<!-- atomaton:stop=requested -->", "2026-01-02T00:00:00Z")];
++
++/** The question a start asks of an ancestor's thread. */
++function standsStopped(thread: ReturnType<typeof bot>[]): boolean {
++  const standing = readThreadStanding({
++    readers,
++    thread: () => thread.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, authorType: c.user.type, author: "", isHuman: false })),
++    stopRequested: (body) => STOP_TAG.hasProse(body),
++  });
++  if (!standing.readable) throw new Error("unreadable thread");
++  return standing.standingStop !== undefined;
++}
 +
 +interface Tree {
 +  readonly threads: Record<number, unknown[]>;
@@ -147,7 +174,8 @@ index 000000000..d85c39744
 +    const dispatched = r.ghCalls
 +      .filter((call) => call[0] === "workflow" && call[1] === "run")
 +      .map((call) => Number(call.find((arg) => arg.startsWith("number="))?.slice("number=".length)));
-+    return { ...r, parked, dispatched, hold: parseGithubOutput(readFileSync(output, "utf8")).hold };
++    const written = commentWrites(r.ghCalls);
++    return { ...r, written, parked, dispatched, hold: parseGithubOutput(readFileSync(output, "utf8")).hold };
 +  } finally {
 +    rmSync(dir, { recursive: true, force: true });
 +  }
@@ -163,9 +191,8 @@ index 000000000..d85c39744
 +    expect(r.dispatched).toEqual([902]);
 +    expect(r.hold).toBe("true");
 +    expect(r.parked.map((write) => Number(write.number))).toEqual([900, 901]);
-+    // A claim and its waiting ending in one comment, naming who the aggregation re-invokes.
++    // A waiting ending, naming who the aggregation re-invokes.
 +    for (const { body } of r.parked) {
-+      expect(body).toContain("atomaton:took=7000 run=42");
 +      expect(body).toContain("atomaton:ended=waiting answers=7000 run=42");
 +      expect(body).toContain("atomaton:agent=engineer");
 +    }
@@ -180,6 +207,11 @@ index 000000000..d85c39744
 +    expect(r.dispatched).toEqual([901]);
 +    expect(r.hold).toBe("false");
 +    expect(r.parked).toEqual([]);
++    // A later start (a reviewer on the child's pull request) has no `!resume` time, so
++    // the stop must no longer stand on the root.
++    const onRoot = r.written.filter((write) => Number(write.number) === 900);
++    expect(standsStopped(standingStopThread)).toBe(true);
++    expect(standsStopped([...standingStopThread, ...onRoot.map((write, i) => bot(600 + i, write.body, "2026-01-03T00:00:01Z"))])).toBe(false);
 +  });
 +
 +  test("a root that had no run waits again for the child it launched, which is resumed", () => {
@@ -221,7 +253,7 @@ index fd29ac907..dd7801e55 100644
        rules: fixture(ENDED_WAITING),
      });
 diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
-index 0ad1c24c2..3eed27cef 100644
+index 0ad1c24c2..52e51f90d 100644
 --- a/src/entrypoints/machinery/resume-subtree.ts
 +++ b/src/entrypoints/machinery/resume-subtree.ts
 @@ -15,12 +15,23 @@
@@ -252,7 +284,7 @@ index 0ad1c24c2..3eed27cef 100644
   *
   * Best-effort in every direction: a descendant that cannot be started is a warning.
   * The run the person asked for is already going, and failing this step would report
-@@ -37,30 +48,82 @@
+@@ -37,30 +48,98 @@
   * level up.
   *
   * Usage:
@@ -264,7 +296,8 @@ index 0ad1c24c2..3eed27cef 100644
  import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 +import { commentOn } from "../../adapters/github/comments.ts";
 +import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
-+import { TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { standingStopAt } from "../../adapters/github/start-chain.ts";
++import { withLLMContext } from "../../adapters/github/tags.ts";
 +import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
  import { lastEnding, readWorkTree } from "../../adapters/github/work-tree.ts";
  import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
@@ -298,29 +331,44 @@ index 0ad1c24c2..3eed27cef 100644
 +}
 +
 +/**
-+ * Put a node back into waiting on the work under it. The claim and the `waiting` ending go
-+ * in one comment, so there is never a claim with no ending for the patrol to restart.
++ * Put a node back into waiting on the work under it. No claim goes with the `waiting`
++ * ending: the ending alone holds the node, and a claim beside it is not read.
 + * False when the record did not land; the labels are then left as they are.
 + */
 +function park(repo: string, number: number, ask: number): boolean {
-+  const run = Number(process.env.GITHUB_RUN_ID ?? 0);
-+  const body = [
-+    TOOK_TAG.write({ ask, run }),
-+    turnCommentBody({
-+      ended: "waiting",
-+      audience: "person",
-+      agent: mostRecentAgentOn(repo, number),
-+      answers: ask,
-+      run,
-+      body:
-+        "Atomaton: `!resume` did not start an agent here, because the work under this node is not finished. " +
-+        "This node waits for it again, and its agent is started when the last of it closes. " +
-+        "A child that nothing is running on needs its own `/<agent>`.",
-+    }),
-+  ].join("\n");
++  const body = turnCommentBody({
++    ended: "waiting",
++    audience: "person",
++    agent: mostRecentAgentOn(repo, number),
++    answers: ask,
++    run: Number(process.env.GITHUB_RUN_ID ?? 0),
++    body:
++      "Atomaton: `!resume` did not start an agent here, because the work under this node is not finished. " +
++      "This node waits for it again, and its agent is started when the last of it closes. " +
++      "A child that nothing is running on needs its own `/<agent>`.",
++  });
 +  if (!commentOn(repo, number, body)) return false;
 +  applyTurnLabels("running", repo, String(number));
 +  return true;
++}
++
++/**
++ * Withdraw a stop on a node that `!resume` neither parks nor starts an agent on. Nothing
++ * else would write a turn after the stop, and it would refuse every later start under the
++ * node: those carry no `commandedAt`.
++ */
++function withdrawStop(repo: string, number: number, ask: number): boolean {
++  return commentOn(
++    repo,
++    number,
++    turnCommentBody({
++      ended: "done",
++      audience: "person",
++      answers: ask,
++      run: Number(process.env.GITHUB_RUN_ID ?? 0),
++      body: "Atomaton: `!resume` lifted the stop on this node. No agent has run here, so none was started on it.",
++    }),
++  );
 +}
 +
  function main(): void {
@@ -339,7 +387,7 @@ index 0ad1c24c2..3eed27cef 100644
      process.exit(2);
    }
  
-@@ -68,8 +131,15 @@ function main(): void {
+@@ -68,8 +147,15 @@ function main(): void {
    const root = Number(values.number);
    const { nodes, problems } = readWorkTree(repo, root);
    for (const problem of problems) console.error(`::warning::${problem}`);
@@ -357,7 +405,7 @@ index 0ad1c24c2..3eed27cef 100644
      return;
    }
  
-@@ -90,9 +160,25 @@ function main(): void {
+@@ -90,9 +176,31 @@ function main(): void {
        stoppedLast.add(node.number);
      }
    }
@@ -381,11 +429,17 @@ index 0ad1c24c2..3eed27cef 100644
 +    }
 +  }
 +
++  // With no agent to resume here, `resolve-resume-agent.ts` dispatches nothing. A thread
++  // that could not be read gets the record too: lifting the stop is what the person asked.
++  if (rootWaits.read && !rootWaits.waits && !mostRecentAgentOn(repo, root) && standingStopAt(repo, root, undefined) !== undefined) {
++    if (!withdrawStop(repo, root, ask)) console.error(`::warning::could not withdraw the stop on #${root}.`);
++  }
++
 +  if (starting.length === 0) {
      console.error(
        unread.length === 0
          ? `Nothing under #${root} was waiting to be resumed.`
-@@ -102,7 +188,8 @@ function main(): void {
+@@ -102,7 +210,8 @@ function main(): void {
    }
  
    const started: number[] = [];
@@ -395,7 +449,7 @@ index 0ad1c24c2..3eed27cef 100644
      const agent = mostRecentAgentOn(repo, node.number);
      if (!agent) {
        console.error(`::warning::#${node.number} was stopped but nothing says which agent ran there; skipping.`);
-@@ -115,6 +202,7 @@ function main(): void {
+@@ -115,6 +224,7 @@ function main(): void {
        number: node.number,
        notify: (values.notify ?? "").trim(),
        repo,
