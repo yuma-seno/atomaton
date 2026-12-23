@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:33:04.253Z",
-  "runNumber": "3835",
+  "generatedAt": "2026-12-23T13:33:46.354Z",
+  "runNumber": "3836",
   "truncated": [],
   "issues": [
     {
@@ -1622,7 +1622,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:14:54Z",
+          "updatedAt": "2026-12-23T13:33:37Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2768,13 +2768,13 @@
           "title": "親・兄弟・子の Issue と PR の今の状態を 1 回で返す get_issue_family を追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2067",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T13:32:02Z",
+          "updatedAt": "2026-12-23T13:33:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
