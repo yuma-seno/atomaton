@@ -21,5 +21,5 @@ build-dist: bundled 102 script(s): /home/runner/work/atomaton/atomaton/src/entry
 build-dist: bundled 1 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/local -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/local-scripts
 build-dist: bundled 15 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools
 build-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton
-build-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.45.23
-build-dist: wrote .github/atomaton-release.json for v0.45.23 (197 files)
+build-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.45.24
+build-dist: wrote .github/atomaton-release.json for v0.45.24 (197 files)
