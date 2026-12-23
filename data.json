@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:42:11.134Z",
-  "runNumber": "3812",
+  "generatedAt": "2026-12-23T12:43:07.768Z",
+  "runNumber": "3811",
   "truncated": [],
   "issues": [
     {
@@ -2478,13 +2478,13 @@
           "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2113",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T12:32:24Z",
+          "updatedAt": "2026-12-23T12:42:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2636,13 +2636,13 @@
           "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2104",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T12:26:14Z",
+          "updatedAt": "2026-12-23T12:43:07Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4324,7 +4324,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:42:01Z",
+          "updatedAt": "2026-12-23T12:43:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
