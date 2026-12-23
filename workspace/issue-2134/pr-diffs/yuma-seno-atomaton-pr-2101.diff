@@ -1,0 +1,1256 @@
+diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
+index e4b2ef396..941c72a25 100644
+--- a/docs/concepts/issue-tree.md
++++ b/docs/concepts/issue-tree.md
+@@ -37,13 +37,15 @@ Atomaton writes one static HTML page showing every issue tree in the repository:
+ | `open` | Open with neither label. |
+ | `done` | Closed (a merged or closed pull request counts as done). |
+ 
+-A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it.
++A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it. A pull request that needs you or is running raises its issue's row, and so the parents', the same way a child does.
+ 
+ **Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. You can read it as source on GitHub straight away. To serve it as a page, turn on GitHub Pages from that branch and the `/ (root)` folder; this is optional, see [GitHub settings](../setup/github-settings.md).
+ 
+-**When it updates.** At the start and the end of every run, and again the moment an issue closes. A failure to write it never fails a run. The page checks for a newer version about every 10 seconds and refreshes in place; it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
++**When it updates.** At the start and the end of every run, again the moment an issue closes, and on every pass of the patrol (`atomaton-patrol`), which rebuilds it from scratch. A failure to write it never fails a run. The page checks for a newer version about every 10 seconds and refreshes in place; it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
+ 
+-It reads at most 400 closed issues and 60 pages of 80 items, so a very large repository shows its most recently updated work.
++It holds every issue and pull request. Each walk is bounded at 200 pages of 80 items; past that the job warns and `data.json` names the walk in `truncated`.
++
++The writes at a run's start and end and at a close start from the published `data.json` and re-read only what was updated since it was collected, plus every open pull request (a CI result does not move `updatedAt`). With no `data.json`, an unreadable one or an older schema, they read everything. What such a write cannot see (a change that moved no `updatedAt`, a deleted issue) is repaired by the patrol's rebuild. A refused push is never overwritten: the data is collected again on top of the new one.
+ 
+ ## `data.json`: the dashboard as data
+ 
+@@ -53,24 +55,31 @@ Top level:
+ 
+ | Field | Type | Meaning |
+ | --- | --- | --- |
+-| `schemaVersion` | integer | `1` for this schema. |
++| `schemaVersion` | integer | `2` for this schema. |
+ | `repo` | string | `owner/name`. |
+-| `generatedAt` | string | ISO 8601 UTC time of generation. |
++| `generatedAt` | string | ISO 8601 UTC time collecting began. |
+ | `runNumber` | string, optional | The run that wrote it; absent when no run did. |
++| `truncated` | array of string | Walks that hit their bound (`issues`, `pullRequests`); empty when nothing is missing. |
+ | `issues` | array | The root issues, in the page's order. |
++| `unlinkedPrs` | array | Pull requests that name no issue in this data. |
+ 
+ Each issue:
+ 
+ | Field | Type | Meaning |
+ | --- | --- | --- |
+ | `number`, `title`, `url` | integer, string, string | The issue. |
+-| `state` | `needs` \| `running` \| `open` \| `done` | The same word as the page's state pill, for the issue itself (not its subtree). |
+-| `parent` | integer \| null | The parent's number. An issue whose parent was not fetched still carries it, and is listed as a root. |
++| `state` | `needs` \| `running` \| `open` \| `done` | The state of the issue itself. `done` means closed. |
++| `subtreeState` | same | The page's state pill: the strongest of the issue, its pull requests that need you or are running, and everything under it. |
++| `labels` | array of string | The issue's labels. |
++| `author` | person, optional | Who opened it: `{login, avatarUrl?}`. |
++| `commenters` | array of person | Up to two recent commenters other than the author. |
++| `agent` | string, optional | The agent the last run on it named. It is on it now when `labels` holds `atomaton/in-progress`. |
++| `parent` | integer \| null | The parent's number. An issue whose parent is not in the data still carries it, and is listed as a root. |
+ | `children` | array of issues | Sub-issues, nested, in the page's order. |
+ | `progress` | `{done, total}` | Direct children only, as the page's meter counts them. |
+ | `updatedAt` | string | ISO 8601; the source of the age. |
+ | `prs` | array | Pull requests delivering the issue. |
+ 
+-Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE`), `updatedAt`.
++Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `turnState` (`needs` \| `running` \| `open` \| `done`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE` when the head reported nothing), `labels`, `updatedAt`, `author`, `commenters`, `agent`, and `issues` (the issue numbers its branch or body names).
+ 
+ **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.
+diff --git a/src/domain/record/issue-tree-dashboard-data.test.ts b/src/domain/record/issue-tree-dashboard-data.test.ts
+index e728089df..40e66366a 100644
+--- a/src/domain/record/issue-tree-dashboard-data.test.ts
++++ b/src/domain/record/issue-tree-dashboard-data.test.ts
+@@ -1,6 +1,6 @@
+ import { readFileSync } from "node:fs";
+ import { describe, expect, test } from "bun:test";
+-import { renderDashboardData, type DashboardDataIssue } from "./issue-tree-dashboard-data.ts";
++import { renderDashboardData, type DashboardDataIssue, type Snapshot } from "./issue-tree-dashboard-data.ts";
+ import { buildForest, renderDashboard, type IssueData, type TreeNode } from "./issue-tree-dashboard.ts";
+ 
+ const NOW = Date.parse("2026-12-13T12:00:00Z");
+@@ -34,23 +34,33 @@ const ISSUES: IssueData[] = [
+   issue({ number: 4, parentNumber: 999 }),
+ ];
+ 
++const SNAPSHOT: Snapshot = {
++  issues: ISSUES.map(({ prs: _prs, ...record }) => record),
++  prs: ISSUES.flatMap((i) => i.prs.map((p) => ({ ...p, issues: [i.number] }))),
++  truncated: [],
++};
++
+ describe("renderDashboardData", () => {
+   test("fixes the keys and the schema version", () => {
+-    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
+-    expect(Object.keys(data)).toEqual(["schemaVersion", "repo", "generatedAt", "runNumber", "issues"]);
+-    expect(data.schemaVersion).toBe(1);
++    const data = renderDashboardData(SNAPSHOT, META, GENERATED_AT);
++    expect(Object.keys(data)).toEqual([
++      "schemaVersion", "repo", "generatedAt", "runNumber", "truncated", "issues", "unlinkedPrs",
++    ]);
++    expect(data.schemaVersion).toBe(2);
+     expect(data.generatedAt).toBe("2026-12-13T12:00:00.000Z");
+     const root = data.issues.find((i) => i.number === 1)!;
+     expect(Object.keys(root)).toEqual([
+-      "number", "title", "url", "state", "parent", "children", "progress", "updatedAt", "prs",
++      "number", "title", "url", "state", "subtreeState", "labels", "author", "commenters", "agent",
++      "parent", "children", "progress", "updatedAt", "prs",
+     ]);
+     expect(Object.keys(root.children[0]!.prs[0] ?? root.children[1]!.prs[0]!)).toEqual([
+-      "number", "title", "url", "state", "draft", "checks", "updatedAt",
++      "number", "title", "url", "state", "turnState", "draft", "checks", "labels", "updatedAt",
++      "author", "commenters", "agent", "issues",
+     ]);
+   });
+ 
+   test("leaves runNumber out when no run wrote it", () => {
+-    const data = renderDashboardData(ISSUES, { repo: "owner/repo" }, GENERATED_AT);
++    const data = renderDashboardData(SNAPSHOT, { repo: "owner/repo" }, GENERATED_AT);
+     expect("runNumber" in data).toBe(false);
+   });
+ 
+@@ -67,7 +77,7 @@ describe("renderDashboardData", () => {
+       expect(json.children).toHaveLength(node.children.length);
+       json.children.forEach((c, i) => check(c, node.children[i]!));
+     };
+-    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
++    const data = renderDashboardData(SNAPSHOT, META, GENERATED_AT);
+     expect(data.issues).toHaveLength(forest.length);
+     data.issues.forEach((j, i) => check(j, forest[i]!));
+     // Every issue number in the JSON is a row in the HTML.
+@@ -76,7 +86,7 @@ describe("renderDashboardData", () => {
+   });
+ 
+   test("an orphan stands as a root and keeps its parent number", () => {
+-    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
++    const data = renderDashboardData(SNAPSHOT, META, GENERATED_AT);
+     const orphan = data.issues.find((i) => i.number === 4)!;
+     expect(orphan.parent).toBe(999);
+     const root = data.issues.find((i) => i.number === 1)!;
+diff --git a/src/domain/record/issue-tree-dashboard-data.ts b/src/domain/record/issue-tree-dashboard-data.ts
+index 230035f3d..c0df75e46 100644
+--- a/src/domain/record/issue-tree-dashboard-data.ts
++++ b/src/domain/record/issue-tree-dashboard-data.ts
+@@ -1,32 +1,61 @@
+ /**
+- * issue-tree-dashboard-data.ts — the dashboard's tree as data, for `data.json`.
++ * issue-tree-dashboard-data.ts — the dashboard's snapshot, and `data.json` both ways.
+  *
+- * Built from the same `buildForest` the page renders, so a state or a count here cannot
+- * drift from what the HTML says. The schema is documented in `docs/concepts/issue-tree.md`:
+- * removing, renaming or re-meaning a field bumps `DASHBOARD_DATA_SCHEMA_VERSION`; adding one
+- * does not.
++ * `data.json` is built from the same `buildForest` the page renders, so a state or a count
++ * here cannot drift from what the HTML says. It also reads back into the snapshot it was
++ * built from (`snapshotFromData`), which is what lets a writer start from the published
++ * file and re-read only what changed — so every input of the page has to be in it.
++ *
++ * The schema is documented in `docs/concepts/issue-tree.md`: removing, renaming or
++ * re-meaning a field bumps `DASHBOARD_DATA_SCHEMA_VERSION`; adding one does not.
+  */
+ import {
+   buildForest,
++  classifyPr,
+   classifyState,
+   issueUrl,
+   prUrl,
+   type DashboardMeta,
+   type IssueData,
++  type Person,
++  type PrData,
+   type TreeNode,
+   type TreeState,
+ } from "./issue-tree-dashboard.ts";
+ 
+-export const DASHBOARD_DATA_SCHEMA_VERSION = 1;
++export const DASHBOARD_DATA_SCHEMA_VERSION = 2;
++
++/** An issue before its pull requests are attached. */
++export type IssueRecord = Omit<IssueData, "prs">;
++
++/** A pull request with the issue numbers its branch or body names, whether or not they exist. */
++export interface LinkedPr extends PrData {
++  issues: readonly number[];
++}
++
++/** What the collector reads: flat, so one changed item replaces one entry. */
++export interface Snapshot {
++  issues: readonly IssueRecord[];
++  prs: readonly LinkedPr[];
++  /** Which walks hit their page bound, so that items are missing: `issues`, `pullRequests`. */
++  truncated: readonly string[];
++}
+ 
+ export interface DashboardDataPr {
+   number: number;
+   title: string;
+   url: string;
+   state: "OPEN" | "MERGED" | "CLOSED";
++  turnState: TreeState;
+   draft: boolean;
+   checks: "SUCCESS" | "FAILURE" | "PENDING" | "NONE";
++  labels: readonly string[];
+   updatedAt: string;
++  author?: Person;
++  commenters: readonly Person[];
++  agent?: string;
++  /** The issue numbers the pull request names. */
++  issues: readonly number[];
+ }
+ 
+ export interface DashboardDataIssue {
+@@ -34,6 +63,12 @@ export interface DashboardDataIssue {
+   title: string;
+   url: string;
+   state: TreeState;
++  /** The strongest state of the issue, its open pull requests and everything under it: the page's row. */
++  subtreeState: TreeState;
++  labels: readonly string[];
++  author?: Person;
++  commenters: readonly Person[];
++  agent?: string;
+   /** The parent's number, kept even when the parent is outside the data and this stands as a root. */
+   parent: number | null;
+   children: DashboardDataIssue[];
+@@ -46,10 +81,55 @@ export interface DashboardDataIssue {
+ export interface DashboardData {
+   schemaVersion: number;
+   repo: string;
+-  /** ISO 8601, UTC. */
++  /** ISO 8601, UTC: when collecting began, so a change made after it is re-read next time. */
+   generatedAt: string;
+   runNumber?: string;
++  truncated: readonly string[];
+   issues: DashboardDataIssue[];
++  /** Pull requests that name no issue in this data. */
++  unlinkedPrs: DashboardDataPr[];
++}
++
++const newestFirst = (a: { updatedAt: string; number: number }, b: { updatedAt: string; number: number }): number =>
++  Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || b.number - a.number;
++
++/**
++ * Attach each pull request to the issues it names; one naming none that exists is unlinked.
++ * Sorted here, so the order does not depend on how the snapshot was put together.
++ */
++export function assembleSnapshot(snapshot: Snapshot): { issues: IssueData[]; unlinked: LinkedPr[] } {
++  const prsOf = new Map<number, LinkedPr[]>(snapshot.issues.map((i) => [i.number, []]));
++  const unlinked: LinkedPr[] = [];
++  for (const pr of [...snapshot.prs].sort(newestFirst)) {
++    const targets = pr.issues.flatMap((n) => {
++      const list = prsOf.get(n);
++      return list ? [list] : [];
++    });
++    if (targets.length === 0) unlinked.push(pr);
++    for (const list of targets) list.push(pr);
++  }
++  const issues = [...snapshot.issues]
++    .sort(newestFirst)
++    .map((issue) => ({ ...issue, prs: prsOf.get(issue.number) ?? [] }));
++  return { issues, unlinked };
++}
++
++function prOf(pr: LinkedPr, repo: string): DashboardDataPr {
++  return {
++    number: pr.number,
++    title: pr.title,
++    url: prUrl(repo, pr.number),
++    state: pr.state,
++    turnState: classifyPr(pr),
++    draft: pr.draft,
++    checks: pr.checks,
++    labels: pr.labels,
++    updatedAt: pr.updatedAt,
++    author: pr.author,
++    commenters: pr.commenters,
++    agent: pr.agent,
++    issues: pr.issues,
++  };
+ }
+ 
+ function issueOf(node: TreeNode, repo: string): DashboardDataIssue {
+@@ -59,6 +139,11 @@ function issueOf(node: TreeNode, repo: string): DashboardDataIssue {
+     title: issue.title,
+     url: issueUrl(repo, issue.number),
+     state: classifyState(issue),
++    subtreeState: node.dominant,
++    labels: issue.labels,
++    author: issue.author,
++    commenters: issue.commenters,
++    agent: issue.agent,
+     parent: issue.parentNumber ?? null,
+     children: node.children.map((child) => issueOf(child, repo)),
+     progress: {
+@@ -66,29 +151,64 @@ function issueOf(node: TreeNode, repo: string): DashboardDataIssue {
+       total: node.children.length,
+     },
+     updatedAt: issue.updatedAt,
+-    prs: issue.prs.map((pr) => ({
+-      number: pr.number,
+-      title: pr.title,
+-      url: prUrl(repo, pr.number),
+-      state: pr.state,
+-      draft: pr.draft,
+-      checks: pr.checks,
+-      updatedAt: pr.updatedAt,
+-    })),
++    // Every PR under an issue came from `assembleSnapshot`, so it is a `LinkedPr`.
++    prs: (issue.prs as readonly LinkedPr[]).map((pr) => prOf(pr, repo)),
+   };
+ }
+ 
+ /** The value `data.json` holds, before `JSON.stringify`. `generatedAt` is ISO 8601 UTC, read by the caller (domain takes no clock). */
+ export function renderDashboardData(
+-  issues: readonly IssueData[],
++  snapshot: Snapshot,
+   meta: Pick<DashboardMeta, "repo" | "runNumber">,
+   generatedAt: string,
+ ): DashboardData {
++  const { issues, unlinked } = assembleSnapshot(snapshot);
+   return {
+     schemaVersion: DASHBOARD_DATA_SCHEMA_VERSION,
+     repo: meta.repo,
+     generatedAt,
+     ...(meta.runNumber === undefined ? {} : { runNumber: meta.runNumber }),
++    truncated: snapshot.truncated,
+     issues: buildForest(issues).map((node) => issueOf(node, meta.repo)),
++    unlinkedPrs: unlinked.map((pr) => prOf(pr, meta.repo)),
+   };
+ }
++
++function linkedPrOf(pr: DashboardDataPr): LinkedPr {
++  const { url: _url, turnState: _turnState, ...rest } = pr;
++  return rest;
++}
++
++/**
++ * A published `data.json` read back, or `undefined` when it cannot be built on: not JSON,
++ * another schema, another repository, or not the shape this schema promises.
++ */
++export function snapshotFromData(text: string, repo: string): (Snapshot & { generatedAt: string }) | undefined {
++  try {
++    const data = JSON.parse(text) as DashboardData;
++    if (data.schemaVersion !== DASHBOARD_DATA_SCHEMA_VERSION || data.repo !== repo) return undefined;
++    if (Number.isNaN(Date.parse(data.generatedAt))) return undefined;
++    const issues: IssueRecord[] = [];
++    const prs = new Map<number, LinkedPr>();
++    const visit = (node: DashboardDataIssue): void => {
++      issues.push({
++        number: node.number,
++        title: node.title,
++        labels: node.labels,
++        updatedAt: node.updatedAt,
++        state: node.state === "done" ? "CLOSED" : "OPEN",
++        parentNumber: node.parent ?? undefined,
++        author: node.author,
++        commenters: node.commenters,
++        agent: node.agent,
++      });
++      for (const pr of node.prs) prs.set(pr.number, linkedPrOf(pr));
++      node.children.forEach(visit);
++    };
++    data.issues.forEach(visit);
++    for (const pr of data.unlinkedPrs) prs.set(pr.number, linkedPrOf(pr));
++    return { issues, prs: [...prs.values()], truncated: data.truncated, generatedAt: data.generatedAt };
++  } catch {
++    return undefined;
++  }
++}
+diff --git a/src/domain/record/issue-tree-dashboard.ts b/src/domain/record/issue-tree-dashboard.ts
+index 9aa5119d0..f2eb3c34c 100644
+--- a/src/domain/record/issue-tree-dashboard.ts
++++ b/src/domain/record/issue-tree-dashboard.ts
+@@ -15,7 +15,8 @@
+  *
+  * Decisions carried over from #1307, still true: a summary row carries the strongest
+  * state under it (needs you > running > open > done), so a folded subtree is still
+- * answered by its parent's row, and the meter counts a row's DIRECT children.
++ * answered by its parent's row, and the meter counts a row's DIRECT children. A pull
++ * request counts for that only when it needs a person or a run is on it.
+  *
+  * Decisions made here:
+  *   - Which agent holds a row is the label's word (`atomaton/in-progress`) for whether
+@@ -208,14 +209,15 @@ export function buildForest(issues: readonly IssueData[]): TreeNode[] {
+ 
+ function toNode(issue: IssueData): TreeNode {
+   const state = classifyState(issue);
+-  // `dominant` is fixed up after the children are attached; the initial value only
+-  // matters for an issue that is the strongest thing in its own subtree, which
+-  // `recomputeDominant` below always ends up writing anyway.
+-  return { issue, state, dominant: state, children: [] };
++  // A pull request only raises its issue's row to `needs you` or `running`: a merely
++  // open one must not reopen the look of a closed issue. The children are added by
++  // `recomputeDominant`.
++  const turns = issue.prs.map(classifyPr).filter((s) => s === "needs" || s === "running");
++  return { issue, state, dominant: strongestState([state, ...turns]), children: [] };
+ }
+ 
+ function recomputeDominant(node: TreeNode): TreeState {
+-  node.dominant = strongestState([node.state, ...node.children.map(recomputeDominant)]);
++  node.dominant = strongestState([node.dominant, ...node.children.map(recomputeDominant)]);
+   return node.dominant;
+ }
+ 
+@@ -273,6 +275,7 @@ export function ciChip(pr: PrData): string {
+   if (pr.draft) return `<span class="ci ci-draft"><span class="mark">◌</span>draft</span>`;
+   if (pr.checks === "FAILURE") return `<span class="ci ci-fail"><span class="mark">✗</span>CI failing</span>`;
+   if (pr.checks === "SUCCESS") return `<span class="ci ci-green"><span class="mark">✓</span>CI green</span>`;
++  if (pr.checks === "NONE") return `<span class="ci ci-draft"><span class="mark">–</span>no CI</span>`;
+   return `<span class="ci ci-run"><span class="mark">◷</span>CI running</span>`;
+ }
+ 
+diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+index c6c57147a..f7aea842a 100644
+--- a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
++++ b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+@@ -5,18 +5,26 @@ import { join } from "node:path";
+ import {
+   agentOf,
+   checksOf,
+-  collectIssues,
++  collectAll,
+   commentersOf,
+   issueDataOf,
+   issuesForPr,
+   prDataOf,
++  publishDashboard,
++  updateSnapshot,
+   repoCoordinates,
+   type CommentNode,
+   type GraphqlReader,
+   type IssueNode,
+   type PrNode,
+ } from "./write-issue-tree-dashboard.ts";
+-import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import {
++  assembleSnapshot,
++  renderDashboardData,
++  snapshotFromData,
++  type Snapshot,
++} from "../../domain/record/issue-tree-dashboard-data.ts";
++import { hermeticEnv, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+ import { DISPATCH_TAG } from "../../adapters/github/tags.ts";
+ import type { FakeGhRule } from "./testing/harness.ts";
+ 
+@@ -46,38 +54,28 @@ function node(overrides: Partial<IssueNode> & { number: number }): IssueNode {
+   };
+ }
+ 
++const collectIssues = (coords: { owner: string; name: string }, read: GraphqlReader) =>
++  assembleSnapshot(collectAll(coords, read)).issues;
++
+ function comment(login: string, body = "", avatarUrl = `https://avatars.example/${login}`): CommentNode {
+   return { author: { login, avatarUrl }, body };
+ }
+ 
+ describe("checksOf", () => {
+-  test("no commit reported yet is pending, not success", () => {
+-    expect(checksOf(pr({ number: 1 }))).toBe("PENDING");
+-  });
+-
+-  test("a failed check run or commit status is failing", () => {
+-    expect(checksOf(pr({
+-      number: 1,
+-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "FAILURE" }] } } }] },
+-    }))).toBe("FAILURE");
+-    expect(checksOf(pr({
+-      number: 2,
+-      commits: { nodes: [{ commit: { status: { state: "ERROR" } } }] },
+-    }))).toBe("FAILURE");
++  const rolled = (state: string) => checksOf(pr({ number: 1, commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] } }));
++
++  // Check runs that all passed, with no commit status at all, roll up to SUCCESS.
++  test("GitHub's combined verdict is the pull request's", () => {
++    expect(rolled("SUCCESS")).toBe("SUCCESS");
++    expect(rolled("FAILURE")).toBe("FAILURE");
++    expect(rolled("ERROR")).toBe("FAILURE");
++    expect(rolled("PENDING")).toBe("PENDING");
++    expect(rolled("EXPECTED")).toBe("PENDING");
+   });
+ 
+-  test("success, with skipped suites still success", () => {
+-    expect(checksOf(pr({
+-      number: 1,
+-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "SUCCESS" }, { conclusion: "SKIPPED" }] } } }] },
+-    }))).toBe("SUCCESS");
+-  });
+-
+-  test("a failure anywhere among the suites is failing", () => {
+-    expect(checksOf(pr({
+-      number: 1,
+-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" }, checkSuites: { nodes: [{ conclusion: "TIMED_OUT" }] } } }] },
+-    }))).toBe("FAILURE");
++  test("a head with nothing reported is none", () => {
++    expect(checksOf(pr({ number: 1 }))).toBe("NONE");
++    expect(checksOf(pr({ number: 1, commits: { nodes: [{ commit: { statusCheckRollup: null } }] } }))).toBe("NONE");
+   });
+ });
+ 
+@@ -206,7 +204,7 @@ describe("issueDataOf and prDataOf", () => {
+       labels: { nodes: [{ name: "atomaton/waiting-for-person" }] },
+       author: { login: "engineer", avatarUrl: "https://avatars.example/e" },
+       comments: { nodes: [comment("reviewer", "_run by [reviewer](https://example.com/run/2)_")] },
+-      commits: { nodes: [{ commit: { status: { state: "SUCCESS" } } }] },
++      commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
+     }));
+     expect(data).toMatchObject({
+       number: 8,
+@@ -421,7 +419,7 @@ describe("the page a close writes", () => {
+     const result = page(["--stdout", "--json", "--run-number", "42"]);
+     expect(result.status).toBe(0);
+     const data = JSON.parse(result.stdout);
+-    expect(data.schemaVersion).toBe(1);
++    expect(data.schemaVersion).toBe(2);
+     expect(data.runNumber).toBe("42");
+     const numbers: Record<number, string> = {};
+     const walk = (nodes: { number: number; state: string; children: unknown[] }[]): void => {
+@@ -434,3 +432,169 @@ describe("the page a close writes", () => {
+     expect(numbers[7]).toBe("done");
+   });
+ });
++
++/** A repository the queries are answered from, paged and ordered as GitHub does it. */
++function repository(issues: IssueNode[], prs: PrNode[], parents: Record<number, number> = {}) {
++  const calls: string[] = [];
++  const paged = <T extends { updatedAt: string }>(nodes: T[], cursor: string | number | undefined) => {
++    const sorted = [...nodes].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
++    const from = Number(cursor || 0);
++    const more = from + 80 < sorted.length;
++    return { pageInfo: { hasNextPage: more, endCursor: more ? String(from + 80) : null }, nodes: sorted.slice(from, from + 80) };
++  };
++  const read = (<T,>(query: string, variables: Record<string, string | number>): T => {
++    calls.push(query);
++    if (query.includes("issues(first: 80")) return { repository: { issues: paged(issues, variables.cursor) } } as T;
++    if (query.includes("pullRequests(first: 80")) {
++      const list = query.includes("states: [OPEN]") ? prs.filter((p) => p.state === "OPEN") : prs;
++      return { repository: { pullRequests: paged(list, variables.cursor) } } as T;
++    }
++    const aliases = [...query.matchAll(/n(\d+): issueOrPullRequest/g)].map((m) => Number(m[1]));
++    return {
++      repository: Object.fromEntries(aliases.map((n) => [`n${n}`, historyOf(n, parents[n] ? [addedUnder(parents[n])] : [])])),
++    } as T;
++  }) as GraphqlReader;
++  return { read, calls };
++}
++
++const COORDS = { owner: "owner", name: "repo" };
++const old = "2026-01-01T00:00:00Z";
++const later = "2026-12-13T13:00:00Z";
++const green = { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] };
++
++const dataOf = (snapshot: Snapshot) =>
++  renderDashboardData(snapshot, { repo: "owner/repo" }, "2026-12-13T12:00:00.000Z");
++
++describe("collecting everything", () => {
++  test("more than 400 closed issues lose no parent, child or pull request", () => {
++    const closed = Array.from({ length: 450 }, (_, i) => node({ number: i + 10, state: "CLOSED" }));
++    const issues = [node({ number: 1, state: "CLOSED", updatedAt: old }), node({ number: 2, state: "CLOSED", updatedAt: old }), ...closed];
++    const { read } = repository(issues, [pr({ number: 900, state: "MERGED", headRefName: "atomaton/issue-1" })], { 2: 1 });
++    const data = dataOf(collectAll(COORDS, read));
++    const parent = data.issues.find((i) => i.number === 1)!;
++    expect(parent.children.map((c) => c.number)).toEqual([2]);
++    expect(parent.prs.map((p) => p.number)).toEqual([900]);
++    expect(data.truncated).toEqual([]);
++  });
++
++  test("a walk that hits its bound says so", () => {
++    const endless = (<T,>(query: string): T => {
++      const conn = { pageInfo: { hasNextPage: true, endCursor: "x" }, nodes: [] };
++      return { repository: query.includes("issues(first") ? { issues: conn } : { pullRequests: conn } } as T;
++    }) as GraphqlReader;
++    expect(collectAll(COORDS, endless).truncated).toEqual(["issues", "pullRequests"]);
++  });
++
++  test("a pull request naming no known issue is listed apart", () => {
++    const { read } = repository([node({ number: 1 })], [
++      pr({ number: 5, headRefName: "release/1.0" }),
++      pr({ number: 6, headRefName: "x", body: "Closes #404" }),
++      pr({ number: 7, headRefName: "atomaton/issue-1" }),
++    ]);
++    const data = dataOf(collectAll(COORDS, read));
++    expect(data.unlinkedPrs.map((p) => p.number)).toEqual([6, 5]);
++    expect(data.issues[0]!.prs.map((p) => p.number)).toEqual([7]);
++  });
++
++  test("a pull request that needs a person shows on its issue's and the parent's row", () => {
++    const { read } = repository(
++      [node({ number: 1 }), node({ number: 2 })],
++      [pr({ number: 5, headRefName: "atomaton/issue-2", labels: { nodes: [{ name: "atomaton/waiting-for-person" }] } })],
++      { 2: 1 },
++    );
++    const root = dataOf(collectAll(COORDS, read)).issues[0]!;
++    expect([root.state, root.subtreeState]).toEqual(["open", "needs"]);
++    expect([root.children[0]!.state, root.children[0]!.subtreeState]).toEqual(["open", "needs"]);
++  });
++});
++
++describe("updating the published data", () => {
++  const before = {
++    issues: [
++      node({ number: 1, updatedAt: old }),
++      node({ number: 2, updatedAt: old }),
++      node({ number: 3, updatedAt: old }),
++      ...Array.from({ length: 100 }, (_, i) => node({ number: i + 100, state: "CLOSED", updatedAt: old })),
++    ],
++    prs: [
++      pr({ number: 5, updatedAt: old, headRefName: "atomaton/issue-2" }),
++      pr({ number: 6, updatedAt: old, headRefName: "release/1.0" }),
++      pr({ number: 7, updatedAt: old, headRefName: "atomaton/issue-3" }),
++      pr({ number: 8, updatedAt: old, headRefName: "feature", body: "Part of #50" }),
++    ],
++  };
++  const after = {
++    issues: [
++      ...before.issues.map((i) => (i.number === 1 ? node({ number: 1, state: "CLOSED", updatedAt: later }) : i)),
++      // New, and the issue PR 8 has been naming all along.
++      node({ number: 50, updatedAt: later }),
++    ],
++    prs: before.prs.map((p) => {
++      // CI finished: `updatedAt` did not move.
++      if (p.number === 5) return { ...p, commits: green };
++      if (p.number === 7) return { ...p, state: "MERGED" as const, updatedAt: later };
++      return p;
++    }),
++  };
++
++  test("an update of the published data.json equals a full rebuild, at a few calls", () => {
++    const first = collectAll(COORDS, repository(before.issues, before.prs, { 2: 1 }).read);
++    const published = JSON.stringify(dataOf(first));
++    const base = snapshotFromData(published, "owner/repo")!;
++    const incremental = repository(after.issues, after.prs, { 2: 1, 50: 1 });
++    const full = repository(after.issues, after.prs, { 2: 1, 50: 1 });
++    const updated = dataOf(updateSnapshot(base, COORDS, incremental.read));
++    expect(updated).toEqual(dataOf(collectAll(COORDS, full.read)));
++    expect(updated.issues.find((i) => i.number === 1)!.children.map((c) => c.number).sort()).toEqual([2, 50]);
++    // Changed issues, changed pull requests, open pull requests, one history batch.
++    expect(incremental.calls).toHaveLength(4);
++  });
++
++  test("a base that is absent, unreadable, of another schema or another repository is not built on", () => {
++    const good = dataOf(collectAll(COORDS, repository([node({ number: 1 })], []).read));
++    expect(snapshotFromData(JSON.stringify(good), "owner/repo")).toBeDefined();
++    expect(snapshotFromData("{", "owner/repo")).toBeUndefined();
++    expect(snapshotFromData(JSON.stringify({ ...good, schemaVersion: 1 }), "owner/repo")).toBeUndefined();
++    expect(snapshotFromData(JSON.stringify(good), "owner/other")).toBeUndefined();
++  });
++});
++
++describe("publishing", () => {
++  test("a refused push is rebuilt on the new tip, never written over it", () => {
++    const root = mkdtempSync(join(tmpdir(), "atomaton-publish-"));
++    const git = (dir: string, ...args: string[]) => {
++      const result = Bun.spawnSync(["git", "-C", dir, ...args], { env: hermeticEnv() });
++      expect(result.exitCode, result.stderr.toString()).toBe(0);
++      return result.stdout.toString();
++    };
++    // `publishDashboard` runs git in this process, where an inherited `GIT_DIR` would
++    // beat its `-C` and write the caller's repository.
++    const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(key in hermeticEnv())));
++    for (const key of Object.keys(inherited)) if (key.startsWith("GIT_")) delete process.env[key];
++    try {
++      git(root, "init", "--bare", "origin.git");
++      for (const name of ["ours", "theirs"]) {
++        git(root, "clone", "origin.git", name);
++        git(join(root, name), "config", "user.email", "t@example.com");
++        git(join(root, name), "config", "user.name", "t");
++      }
++      const write = (content: string) => ({ files: { "data.json": content }, message: content });
++      expect(publishDashboard(() => write("first"), join(root, "theirs"))).toBeUndefined();
++
++      const seen: (string | undefined)[] = [];
++      const why = publishDashboard((published) => {
++        seen.push(published);
++        // Somebody else publishes while our first collection is under way.
++        if (seen.length === 1) publishDashboard(() => write("newer"), join(root, "theirs"));
++        return write(`ours on ${published}`);
++      }, join(root, "ours"));
++
++      expect(why).toBeUndefined();
++      expect(seen).toEqual(["first", "newer"]);
++      expect(git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json")).toBe("ours on newer");
++    } finally {
++      for (const [key, value] of Object.entries(inherited)) process.env[key] = value;
++      removeTemp(root);
++    }
++  });
++});
+diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
+index b37c970fe..2e41c4f8c 100644
+--- a/src/entrypoints/machinery/write-issue-tree-dashboard.ts
++++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
+@@ -14,14 +14,15 @@
+  * commit, built from the same issues (schema: `docs/concepts/issue-tree.md`).
+  *
+  * Usage:
+- *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] [--stdout] [--json]
++ *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] [--full] [--stdout] [--json]
+  *
+  * `--run-number` is the run whose start or end writes the page, and a caller that is
+  * not a run leaves it off: the header then carries no run number at all (see
+  * `WriteDashboardArgs`).
+  *
+  * `--stdout` prints the page instead of pushing it, which is how to look at it
+- * without touching the branch; with `--json` it prints `data.json` instead.
++ * without touching the branch; with `--json` it prints `data.json` instead. It always reads
++ * everything, since it does not fetch the branch.
+  *
+  * ## A dashboard must never be the thing that breaks the run
+  *
+@@ -31,22 +32,34 @@
+  *
+  * ## What is collected
+  *
+- * Two GraphQL walks: open and recently-updated closed issues with their sub-issue parent
+- * (the replayed link history, not GitHub's present link), and the repository's pull requests with their head
+- * commit's check verdict. Each node also brings its author, its recent commenters
+- * (logins and avatar URLs — the page draws GitHub's own images) and its last three
+- * comments, which is where the agent's name is: every run's ending comment ends
+- * `_run by [engineer](run url)_`, and nothing else on the thread says which agent
+- * holds the node. Three comments is what that needs — the run that just ended, and
+- * the claim the machinery posts after it. Asking for more would put every agent's
+- * full report in the response, for names that are in the footers anyway.
++ * Every issue with its sub-issue parent (the replayed link history, not GitHub's present
++ * link) and every pull request with its head commit's check verdict. Each node also brings
++ * its author, its recent commenters (logins and avatar URLs — the page draws GitHub's own
++ * images) and its last three comments, which is where the agent's name is: every run's
++ * ending comment ends `_run by [engineer](run url)_`, and nothing else on the thread says
++ * which agent holds the node. Three comments is what that needs — the run that just ended,
++ * and the claim the machinery posts after it. Asking for more would put every agent's full
++ * report in the response, for names that are in the footers anyway.
+  *
+- * A pull request is attached to the issues its body closes and to the issue its
+- * `atomaton/issue-N` branch names — the two ways this tree's own machinery links
+- * them — and is rendered as a row of its own under its issue.
++ * A pull request is attached to the issue its `atomaton/issue-N` branch names, else to the
++ * issues its body names, and is rendered as a row of its own under its issue. One that
++ * names none is listed apart in `data.json`.
++ *
++ * ## Full or incremental
++ *
++ * The API budget is per installation and hourly (#1958), so a run's writes and a close's
++ * start from the published `data.json` and re-read only the issues and pull requests
++ * updated since it was collected, plus every open pull request — a CI result does not move
++ * `updatedAt`. With no usable base, and with `--full` (the patrol), everything is read.
++ * The patrol's rebuild is what repairs whatever an incremental write cannot see: a failed
++ * write, a change that moved no `updatedAt`, a deleted issue.
++ *
++ * A push that is refused means somebody else wrote the branch. What was collected is then
++ * never written over theirs: it is collected again against the new tip (a full rebuild
++ * instead brings its own result up to date), and only that is pushed.
+  */
+ import { parseArgs } from "node:util";
+-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { replayedParents } from "../../adapters/github/link-history.ts";
+ import { ghGraphqlRead, gitRun, type RunResult } from "../../adapters/github/gh.ts";
+@@ -54,13 +67,19 @@ import { defineScript } from "./lib/script-ref.ts";
+ import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
+ import type {
+   DashboardMeta,
+-  IssueData,
+   MachineState,
+   Person,
+   PrData,
+ } from "../../domain/record/issue-tree-dashboard.ts";
+ import { renderDashboard } from "../../domain/record/issue-tree-dashboard.ts";
+-import { renderDashboardData } from "../../domain/record/issue-tree-dashboard-data.ts";
++import {
++  assembleSnapshot,
++  renderDashboardData,
++  snapshotFromData,
++  type IssueRecord,
++  type LinkedPr,
++  type Snapshot,
++} from "../../domain/record/issue-tree-dashboard-data.ts";
+ import LOGO_SVG from "../../../assets/logo.svg" with { type: "text" };
+ 
+ export interface WriteDashboardArgs {
+@@ -85,10 +104,15 @@ const PAGE_PATH = "index.html";
+ /** The same tree as data, beside the page, written from the same collected issues. */
+ const DATA_PATH = "data.json";
+ 
+-/** How many closed issues are worth fetching, newest first. The page filters them. */
+-const CLOSED_CEILING = 400;
+-/** Bound on the walk, so a pathological repo cannot make the step unbounded. */
+-const MAX_PAGES = 60;
++/**
++ * Bound on a walk (80 items a page), so a pathological repo cannot make the step unbounded.
++ * Hitting it is reported and marked in `data.json`, never silent.
++ */
++const MAX_PAGES = 200;
++/** How far before the base's collection time to re-read: clock skew and GitHub's indexing lag. */
++const SINCE_MARGIN_MS = 10 * 60_000;
++/** Pushes tried before giving up on a branch other writers keep moving. */
++const PUSH_ATTEMPTS = 3;
+ /** How many of a node's most recent comments the walk asks for. */
+ const COMMENTS = 3;
+ /** How many commenters a row has room for, beside the person who opened it. */
+@@ -139,12 +163,7 @@ export interface PrNode {
+   author?: PersonNode | null;
+   comments?: { nodes: CommentNode[] };
+   commits: {
+-    nodes: {
+-      commit: {
+-        status?: { state: string } | null;
+-        checkSuites?: { nodes: { conclusion: string | null }[] } | null;
+-      };
+-    }[];
++    nodes: { commit: { statusCheckRollup?: { state: string } | null } }[];
+   };
+ }
+ 
+@@ -173,68 +192,57 @@ const ISSUES_QUERY = `
+     }
+   }`;
+ 
+-const PRS_QUERY = `
++const prsQuery = (states: string): string => `
+   query($owner: String!, $name: String!, $cursor: String) {
+     repository(owner: $owner, name: $name) {
+-      pullRequests(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [OPEN, MERGED, CLOSED]) {
++      pullRequests(first: 80, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}, states: [${states}]) {
+         pageInfo { hasNextPage endCursor }
+         nodes {
+           number title state isDraft updatedAt body headRefName
+           labels(first: 40) { nodes { name } }
+           author { login avatarUrl }
+           comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
+-          commits(last: 1) { nodes { commit { status { state } checkSuites(first: 10) { nodes { conclusion } } } } }
++          commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+         }
+       }
+     }
+   }`;
+ 
+-/** Walk one paginated GraphQL connection until it ends, or the bound is met. */
+-function walk(
++/**
++ * Walk one connection, newest first, until it ends, reaches items older than `since`, or
++ * meets the bound (`truncated`).
++ */
++function walk<T extends { updatedAt: string }>(
+   kind: "issues" | "pullRequests",
++  query: string,
+   coords: RepoCoordinates,
+   read: GraphqlReader,
+-): { issues: IssueNode[]; prs: PrNode[] } {
+-  const issues: IssueNode[] = [];
+-  const prs: PrNode[] = [];
+-  let cursor: string | null = null;
++  since?: number,
++): { nodes: T[]; truncated: boolean } {
++  const nodes: T[] = [];
++  let cursor = "";
+   for (let page = 0; page < MAX_PAGES; page++) {
+-    const data: GraphqlPage = read<GraphqlPage>(kind === "issues" ? ISSUES_QUERY : PRS_QUERY, {
+-      owner: coords.owner,
+-      name: coords.name,
+-      cursor: cursor ?? "",
+-    });
++    const data: GraphqlPage = read<GraphqlPage>(query, { owner: coords.owner, name: coords.name, cursor });
+     const conn = data.repository?.[kind];
+-    if (!conn) break;
+-    if (kind === "issues") issues.push(...(conn.nodes as IssueNode[]));
+-    else prs.push(...(conn.nodes as PrNode[]));
+-    if (!conn.pageInfo.hasNextPage || conn.pageInfo.endCursor === null) break;
+-    cursor = conn.pageInfo.endCursor;
+-    if (kind === "issues") {
+-      const closed = issues.filter((i) => i.state === "CLOSED").length;
+-      if (closed >= CLOSED_CEILING) break;
++    // Not an empty list: publishing it would drop every node of this kind.
++    if (!conn) throw new Error(`GraphQL returned no ${kind} for ${coords.owner}/${coords.name}`);
++    const got = conn.nodes as unknown as T[];
++    const wanted = since === undefined ? got : got.filter((n) => Date.parse(n.updatedAt) >= since);
++    nodes.push(...wanted);
++    if (wanted.length < got.length || !conn.pageInfo.hasNextPage || conn.pageInfo.endCursor === null) {
++      return { nodes, truncated: false };
+     }
++    cursor = conn.pageInfo.endCursor;
+   }
+-  return { issues, prs };
++  return { nodes, truncated: true };
+ }
+ 
+-/**
+- * The check verdict a head commit carries: GitHub Actions reports through check
+- * suites, older integrations through the commit status; either one failing means
+- * failing, and neither means none.
+- */
++/** The check verdict GitHub combines from the head commit's check runs and statuses. */
+ export function checksOf(pr: PrNode): PrData["checks"] {
+-  const commit = pr.commits.nodes[0]?.commit;
+-  const status = commit?.status?.state ?? "PENDING";
+-  const conclusions = commit?.checkSuites?.nodes.map((s) => s.conclusion) ?? [];
+-  if (status === "FAILURE" || status === "ERROR" ||
+-      conclusions.some((c) => c === "FAILURE" || c === "TIMED_OUT" || c === "CANCELLED" || c === "ACTION_REQUIRED")) {
+-    return "FAILURE";
+-  }
+-  if (status === "SUCCESS" && (conclusions.length === 0 || conclusions.every((c) => c === "SUCCESS" || c === "SKIPPED" || c === "NEUTRAL"))) {
+-    return "SUCCESS";
+-  }
+-  if (status === "PENDING" || status === "EXPECTED" || conclusions.length === 0) return "PENDING";
++  const state = pr.commits.nodes[0]?.commit.statusCheckRollup?.state;
++  if (state === undefined) return "NONE";
++  if (state === "SUCCESS") return "SUCCESS";
++  if (state === "FAILURE" || state === "ERROR") return "FAILURE";
+   return "PENDING";
+ }
+ 
+@@ -299,7 +307,7 @@ export function commentersOf(
+ }
+ 
+ /** An issue as the page takes it, before its pull requests are attached. */
+-export function issueDataOf(issue: IssueNode, parentNumber?: number): Omit<IssueData, "prs"> {
++export function issueDataOf(issue: IssueNode, parentNumber?: number): IssueRecord {
+   return {
+     number: issue.number,
+     title: issue.title,
+@@ -329,28 +337,47 @@ export function prDataOf(pr: PrNode): PrData {
+   };
+ }
+ 
+-export function collectIssues(
++/** Issues as records, each with its replayed parent. */
++function withParents(coords: RepoCoordinates, issues: readonly IssueNode[], read: GraphqlReader): IssueRecord[] {
++  // The parent is the replayed one (`link-history.ts`), not GitHub's present link: a person
++  // re-parenting a tree that has started must not move it on the page either.
++  const parents = replayedParents(`${coords.owner}/${coords.name}`, issues.map((i) => i.number), read);
++  return issues.map((issue) => issueDataOf(issue, parents.get(issue.number)));
++}
++
++const linkedPr = (pr: PrNode): LinkedPr => ({ ...prDataOf(pr), issues: issuesForPr(pr) });
++
++/** Every issue and every pull request. */
++export function collectAll(coords: RepoCoordinates, read: GraphqlReader = ghGraphqlRead): Snapshot {
++  const issues = walk<IssueNode>("issues", ISSUES_QUERY, coords, read);
++  const prs = walk<PrNode>("pullRequests", prsQuery("OPEN, MERGED, CLOSED"), coords, read);
++  return {
++    issues: withParents(coords, issues.nodes, read),
++    prs: prs.nodes.map(linkedPr),
++    truncated: [...(issues.truncated ? ["issues"] : []), ...(prs.truncated ? ["pullRequests"] : [])],
++  };
++}
++
++/** `base` with what changed since it was collected, and every open pull request, read again. */
++export function updateSnapshot(
++  base: Snapshot & { generatedAt: string },
+   coords: RepoCoordinates,
+   read: GraphqlReader = ghGraphqlRead,
+-): IssueData[] {
+-  const { issues: rawIssues } = walk("issues", coords, read);
+-  const { prs: rawPrs } = walk("pullRequests", coords, read);
+-
+-  // Only issues the walk fetched can carry a pull request: a closed parent beyond the
+-  // ceiling is not on the page, so neither is the pull request that named it.
+-  const byIssue = new Map<number, PrData[]>(rawIssues.map((i) => [i.number, []]));
+-  for (const pr of rawPrs) {
+-    const data = prDataOf(pr);
+-    for (const number of issuesForPr(pr)) byIssue.get(number)?.push(data);
+-  }
++): Snapshot {
++  const since = Date.parse(base.generatedAt) - SINCE_MARGIN_MS;
++  const issues = walk<IssueNode>("issues", ISSUES_QUERY, coords, read, since);
++  const changed = walk<PrNode>("pullRequests", prsQuery("OPEN, MERGED, CLOSED"), coords, read, since);
++  const open = walk<PrNode>("pullRequests", prsQuery("OPEN"), coords, read);
+ 
+-  // The parent is the replayed one (`link-history.ts`), not GitHub's present link: a person
+-  // re-parenting a tree that has started must not move it on the page either.
+-  const parents = replayedParents(`${coords.owner}/${coords.name}`, rawIssues.map((i) => i.number), read);
+-  return rawIssues.map((issue) => ({
+-    ...issueDataOf(issue, parents.get(issue.number)),
+-    prs: byIssue.get(issue.number) ?? [],
+-  }));
++  const issueMap = new Map(base.issues.map((i) => [i.number, i]));
++  for (const issue of withParents(coords, issues.nodes, read)) issueMap.set(issue.number, issue);
++  const prMap = new Map(base.prs.map((p) => [p.number, p]));
++  for (const pr of [...changed.nodes, ...open.nodes]) prMap.set(pr.number, linkedPr(pr));
++
++  const truncated = new Set(base.truncated);
++  if (issues.truncated) truncated.add("issues");
++  if (changed.truncated || open.truncated) truncated.add("pullRequests");
++  return { issues: [...issueMap.values()], prs: [...prMap.values()], truncated: [...truncated] };
+ }
+ 
+ function utcClock(now: number): string {
+@@ -361,39 +388,39 @@ function log(message: string): void {
+   console.error(`[dashboard] ${message}`);
+ }
+ 
+-/** The orphan-branch write, modelled on `lib/atomaton-data.ts`'s saveSession. */
+-function pushPage(files: Record<string, string>, message: string): string | undefined {
++/**
++ * The orphan-branch write, modelled on `lib/atomaton-data.ts`'s saveSession.
++ *
++ * `build` is given the `data.json` at the tip just fetched and is called again after a
++ * refused push, so what is pushed is always newer than what it replaces.
++ */
++export function publishDashboard(
++  build: (publishedData: string | undefined) => { files: Record<string, string>; message: string },
++  repoDir = ".",
++): string | undefined {
+   const worktreeDir = mkdtempSync(`${tmpdir()}/atomaton-dashboard-wt-`);
++  const inRepo = (...args: string[]): RunResult => gitRun("-C", repoDir, ...args);
+   /** Every command in the worktree, via `-C` so nothing here depends on the caller's cwd. */
+   const inTree = (...args: string[]): RunResult => gitRun("-C", worktreeDir, ...args);
+-  const writeAndCommit = (): string | undefined => {
+-    for (const [path, content] of Object.entries(files)) writeFileSync(`${worktreeDir}/${path}`, content);
+-    inTree("add", ...Object.keys(files));
+-    // An unchanged page is the normal case for a quiet repository — success, the
+-    // way `lib/atomaton-data.ts` reads it, not a warning.
+-    if (inTree("diff", "--cached", "--quiet").code === 0) return undefined;
+-    if (inTree("commit", "-m", message).code !== 0) return "could not commit the page";
+-    return undefined;
+-  };
+   try {
+-    if (gitRun("ls-remote", "--exit-code", "origin", BRANCH).code !== 0) {
++    if (inRepo("ls-remote", "--exit-code", "origin", BRANCH).code !== 0) {
+       // The empty tree, whose SHA git pins forever: the branch starts as one root
+       // commit holding the page, and every later write fast-forwards onto it.
+       // Identity first, as `lib/atomaton-data.ts` does: a commit-tree without one
+       // fails, and its empty stdout would push `:refs/heads/...` — a branch delete.
+-      gitRun("config", "user.email", "action@github.com");
+-      gitRun("config", "user.name", "GitHub Actions");
++      inRepo("config", "user.email", "action@github.com");
++      inRepo("config", "user.name", "GitHub Actions");
+       // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
+-      const treeCommit = gitRun("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${BRANCH} dashboard`);
++      const treeCommit = inRepo("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${BRANCH} dashboard`);
+       if (treeCommit.code !== 0 || !treeCommit.stdout) {
+         return `could not start ${BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || "(no output)"}`;
+       }
+-      const created = gitRun("push", "origin", `${treeCommit.stdout}:refs/heads/${BRANCH}`);
++      const created = inRepo("push", "origin", `${treeCommit.stdout}:refs/heads/${BRANCH}`);
+       if (created.code !== 0) return `could not create ${BRANCH}: ${created.stderr || created.stdout}`;
+     }
+-    const fetched = gitRun("fetch", "origin", BRANCH);
++    const fetched = inRepo("fetch", "origin", BRANCH);
+     if (fetched.code !== 0) return `could not fetch ${BRANCH}: ${fetched.stderr || fetched.stdout}`;
+-    if (gitRun("worktree", "add", "--detach", worktreeDir, `origin/${BRANCH}`).code !== 0) {
++    if (inRepo("worktree", "add", "--detach", worktreeDir, `origin/${BRANCH}`).code !== 0) {
+       return `could not check out ${BRANCH}`;
+     }
+     // A detached worktree of a fetched branch has no identity of its own; the
+@@ -401,22 +428,33 @@ function pushPage(files: Record<string, string>, message: string): string | unde
+     // `lib/atomaton-data.ts`).
+     inTree("config", "user.email", "action@github.com");
+     inTree("config", "user.name", "GitHub Actions");
+-    const committed = writeAndCommit();
+-    if (committed) return committed;
+-    const pushed = inTree("push", "origin", `HEAD:${BRANCH}`);
+-    if (pushed.code !== 0) {
+-      // Someone else wrote the branch between our fetch and our push. One re-fetch
+-      // and re-push covers the ordinary case — two runs ending together.
+-      inTree("fetch", "origin", BRANCH);
+-      inTree("reset", "--hard", `origin/${BRANCH}`);
+-      const again = writeAndCommit();
+-      if (again) return again;
+-      const retried = inTree("push", "origin", `HEAD:${BRANCH}`);
+-      if (retried.code !== 0) return `could not push to ${BRANCH}: ${retried.stderr || retried.stdout}`;
++    let refused = "";
++    for (let attempt = 0; attempt < PUSH_ATTEMPTS; attempt++) {
++      if (attempt > 0) {
++        const refetched = inTree("fetch", "origin", BRANCH);
++        if (refetched.code !== 0) return `could not fetch ${BRANCH}: ${refetched.stderr || refetched.stdout}`;
++        inTree("reset", "--hard", `origin/${BRANCH}`);
++      }
++      let published: string | undefined;
++      try {
++        published = readFileSync(`${worktreeDir}/${DATA_PATH}`, "utf8");
++      } catch {
++        published = undefined;
++      }
++      const { files, message } = build(published);
++      for (const [path, content] of Object.entries(files)) writeFileSync(`${worktreeDir}/${path}`, content);
++      inTree("add", ...Object.keys(files));
++      // An unchanged page is success, the way `lib/atomaton-data.ts` reads it.
++      if (inTree("diff", "--cached", "--quiet").code === 0) return undefined;
++      if (inTree("commit", "-m", message).code !== 0) return "could not commit the page";
++      const pushed = inTree("push", "origin", `HEAD:${BRANCH}`);
++      if (pushed.code === 0) return undefined;
++      refused = pushed.stderr || pushed.stdout;
+     }
+-    return undefined;
++    return `could not push to ${BRANCH}: ${refused}`;
+   } finally {
+     rmSync(worktreeDir, { recursive: true, force: true });
++    inRepo("worktree", "prune");
+   }
+ }
+ 
+@@ -426,6 +464,7 @@ async function main(): Promise<void> {
+     options: {
+       repo: { type: "string" },
+       "run-number": { type: "string" },
++      full: { type: "boolean", default: false },
+       stdout: { type: "boolean", default: false },
+       json: { type: "boolean", default: false },
+     },
+@@ -433,33 +472,50 @@ async function main(): Promise<void> {
+   const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
+   if (!repo) throw new Error("no --repo and no GITHUB_REPOSITORY: nowhere to read the issues from");
+   const runNumber = values["run-number"];
+-  const now = Date.now();
+   const coords = repoCoordinates(repo);
+-  const issues = collectIssues(coords);
+-  const meta: DashboardMeta = {
+-    repo,
+-    logoSvg: LOGO_SVG,
+-    generatedAtUtc: utcClock(now),
+-    runNumber,
++
++  const render = (snapshot: Snapshot, now: number) => {
++    const meta: DashboardMeta = { repo, logoSvg: LOGO_SVG, generatedAtUtc: utcClock(now), runNumber };
++    if (snapshot.truncated.length > 0) {
++      console.log(`::warning::Issue tree dashboard is incomplete: the ${snapshot.truncated.join(" and ")} walk hit its page bound`);
++    }
++    return {
++      html: renderDashboard(assembleSnapshot(snapshot).issues, meta, now),
++      data: `${JSON.stringify(renderDashboardData(snapshot, meta, new Date(now).toISOString()), null, 2)}\n`,
++    };
+   };
+-  const html = renderDashboard(issues, meta, now);
+-  const data = `${JSON.stringify(renderDashboardData(issues, meta, new Date(now).toISOString()), null, 2)}\n`;
++
+   if (values.stdout) {
++    const now = Date.now();
++    const { html, data } = render(collectAll(coords), now);
+     console.log(values.json ? data : html);
+     return;
+   }
+-  // The commit says which run wrote the page, and a writer that is not a run says
+-  // only when — a close between two runs is the case that has no number.
+-  const message = runNumber === undefined
+-    ? `dashboard: between runs (${issues.length} issues)`
+-    : `dashboard: after run ${runNumber} (${issues.length} issues)`;
+-  const why = pushPage({ [PAGE_PATH]: html, [DATA_PATH]: data }, message);
++
++  let own: (Snapshot & { generatedAt: string }) | undefined;
++  let count = 0;
++  const why = publishDashboard((published) => {
++    // Read before the walk, so anything that changes during it is re-read next time.
++    const now = Date.now();
++    const base = values.full ? own : published === undefined ? undefined : snapshotFromData(published, repo);
++    const snapshot = base ? updateSnapshot(base, coords) : collectAll(coords);
++    own = { ...snapshot, generatedAt: new Date(now).toISOString() };
++    count = snapshot.issues.length;
++    log(`${base ? "updated" : "collected"} ${count} issues and ${snapshot.prs.length} pull requests`);
++    const { html, data } = render(snapshot, now);
++    // The commit says which run wrote the page, and a writer that is not a run says
++    // only when — a close between two runs is the case that has no number.
++    const message = runNumber === undefined
++      ? `dashboard: between runs (${count} issues)`
++      : `dashboard: after run ${runNumber} (${count} issues)`;
++    return { files: { [PAGE_PATH]: html, [DATA_PATH]: data }, message };
++  });
+   if (why) {
+     // A dashboard is never the thing that breaks a run — see the module comment.
+     console.log(`::warning::Issue tree dashboard not written: ${why}`);
+     log(`not written: ${why}`);
+   } else {
+-    log(`wrote ${PAGE_PATH} and ${DATA_PATH} to ${BRANCH} (${issues.length} issues)`);
++    log(`wrote ${PAGE_PATH} and ${DATA_PATH} to ${BRANCH} (${count} issues)`);
+   }
+ }
+ 
+diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
+index 20217446e..66facafae 100644
+--- a/src/workflows/atomaton-patrol.wac.ts
++++ b/src/workflows/atomaton-patrol.wac.ts
+@@ -2,11 +2,12 @@ import { runsOn } from "./actions/runs-on.ts";
+ import { Workflow } from "@github-actions-workflow-ts/lib";
+ import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+ import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
+-import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
++import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { setupBunSteps } from "./actions/setup-bun.ts";
+ import { ref as patrolTurnsRef } from "../entrypoints/machinery/patrol-turns.ts";
+ import { ref as patrolRunnerHealthRef } from "../entrypoints/machinery/patrol-runner-health.ts";
++import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
+ 
+ // The half-hourly look for a turn nobody is taking up.
+ //
+@@ -38,6 +39,13 @@ import { ref as patrolRunnerHealthRef } from "../entrypoints/machinery/patrol-ru
+ // refusal likely rather than certain — and "likely" is not what a guard is for. No
+ // cancellation either: a pass that is already starting runs should finish the sweep.
+ //
++// ## The dashboard rebuild
++//
++// The last step before the quota report rebuilds the dashboard from scratch, after the
++// passes above have finished changing what it shows. The runs' own writes only re-read
++// what changed, so this is what repairs a write that failed or never happened. It is why
++// the workflow holds `contents: write`: it pushes the `atomaton-dashboard` branch.
++//
+ // ## The disable switch is `patrol.mode`
+ //
+ // Not deleting this workflow: the file is Atomaton's tree and every release replaces it,
+@@ -49,9 +57,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+     schedule: [{ cron: "*/30 * * * *" }],
+     workflow_dispatch: {},
+   },
+-  // Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write` -- because the
+-  // pass reads a tree and writes nothing to it. The five keys are what it reaches:
+-  // `contents: read` for the checkout it runs from; `issues: write` for the comments and
++  // `contents: write` for the dashboard branch alone; `issues: write` for the comments and
+   // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
+   // for the same two labels on a pull request -- a pull request's labels are not
+   // `issues: write`, which is what refused this workflow's hand-over until #1154 -- and
+@@ -61,7 +67,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+   // required check missing from its head), and without that read the repair degrades to a
+   // warning on exactly the state it exists for.
+   permissions: {
+-    contents: "read",
++    contents: "write",
+     issues: "write",
+     actions: "write",
+     "pull-requests": "write",
+@@ -107,6 +113,17 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+         },
+         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
+       }),
++      new TypedOutputsStep({
++        name: "Rebuild the issue tree dashboard",
++        if: "!cancelled()",
++        "continue-on-error": true,
++        shell: "bash",
++        env: {
++          GH_TOKEN: "${{ github.token }}",
++          GITHUB_REPOSITORY: "${{ github.repository }}",
++        },
++        run: `${scriptCommand(WORKTREE_MACHINERY, { runtimePath: writeIssueTreeDashboardRef.runtimePath })} --full\n`,
++      }),
+       new TypedOutputsStep({
+         name: "Log the API quota (end of job)",
+         if: "always()",
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 701875b18..5dc84db9b 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -2042,6 +2042,25 @@ describe("generated workflows", () => {
+     }
+   });
+ 
++  /**
++   * The patrol's rebuild is what repairs a dashboard write that failed. It pushes a
++   * branch, so the workflow needs `contents: write`, and it must neither read a stale
++   * base nor cost the patrol's other passes.
++   */
++  test("the patrol rebuilds the dashboard after its other passes", () => {
++    const workflow = load("atomaton-patrol.yml");
++    expect(workflow.permissions?.contents).toBe("write");
++    const steps = workflow.jobs?.["patrol"]?.steps ?? [];
++    const at = steps.findIndex((s) => scriptsOf(s).includes("write-issue-tree-dashboard.ts"));
++    expect(at, "the patrol has to write the page").toBeGreaterThan(-1);
++    for (const script of ["patrol-turns.ts", "patrol-runner-health.ts"]) {
++      expect(steps.findIndex((s) => scriptsOf(s).includes(script)), `${script} runs first`).toBeLessThan(at);
++    }
++    expect(steps[at]?.run).toContain("--full");
++    expect(steps[at]?.env?.GH_TOKEN ?? "").toContain("github.token");
++    expect((steps[at] as { "continue-on-error"?: boolean })["continue-on-error"]).toBe(true);
++  });
++
+   /**
+    * A slash command on a closed issue does not start an agent, and the three ways
+    * that guard could fire where it should not are all in its condition: without the
