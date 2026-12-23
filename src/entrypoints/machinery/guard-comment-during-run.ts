@@ -34,8 +34,9 @@
  * keeps and whose commands it names.
  *
  * Two gates keep the rule from answering comments the machinery would not have read:
- * `--parsed` (the parse step ran -- it does not for somebody who is not a repository
- * member) and `--state` (a closed node's commands belong to the closed guard, which
+ * `--parsed` (the parse step answered -- it leaves `parsed` empty for a command from
+ * somebody who cannot write to the repository; a comment with no command is parsed for
+ * anyone, and has no commands for the rule to count) and `--state` (a closed node's commands belong to the closed guard, which
  * keeps the comment because nothing is running). A caller that passes neither gets no
  * commands rule: the comment stays, which is the side that loses nothing.
  *

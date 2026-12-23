@@ -22,7 +22,7 @@
  *
  * A person's comment is parsed only when its author can write to the repository
  * (`domain/work/author-membership.ts`); the workflow's `if:` cannot ask an API, and the
- * event's `author_association` is not trusted. For anyone else the step writes nothing,
+ * event's `author_association` is not trusted. For anyone else's command the step writes nothing,
  * which is exactly what a step that did not run looks like -- `parsed` stays empty, so the
  * guard's commands rule (#217) does not refuse them for what the machinery never read. A
  * machinery comment (a Bot with the dispatch marker, which the workflow's `if:` already

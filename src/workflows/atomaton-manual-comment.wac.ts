@@ -44,7 +44,10 @@ const IS_HUMAN_COMMENT = JobCondition.isNot(COMMENT_USER_TYPE, "Bot");
 // `author_association` is not the same answer as the permission.
 //
 // The job runs for every human, so guardStep can do its job; the parse step writes nothing
-// for a person who cannot write, which leaves `parsed` empty exactly as a skipped step does.
+// for a command from a person who cannot write, which leaves `parsed` empty exactly as a
+// skipped step does. A comment with no command in it is parsed for anyone (`parsed=true`,
+// nothing matched, `commands=0`): it has nothing to run, and the guard's commands rule
+// needs two.
 //
 // A `StepCondition`, because this one is a STEP's `if:` -- see `parseCommandStep`.
 // The distinction is the whole point of the two types: a step may read `steps.`,
