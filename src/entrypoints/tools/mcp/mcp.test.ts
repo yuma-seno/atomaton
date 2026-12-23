@@ -150,6 +150,16 @@ function issueLinksGraphql(
 }
 
 /**
+ * No sub-issue and no pull request under `number`. A dispatch onto an issue reads this first
+ * and starts nobody when it cannot (#2083), so a test that expects a start has to answer it.
+ * The links query only: for the history of `number` itself, the test's own rules answer, and
+ * a test with none lists all of `issueLinksGraphql(number)` instead.
+ */
+function nothingUnder(number: number): FakeGhRule {
+  return issueLinksGraphql(number).at(-1)!;
+}
+
+/**
  * Send one JSON-RPC request to a server and resolve its first response line.
  *
  * `timeoutMs` is a parameter rather than a fixed five seconds because how long a
@@ -3857,6 +3867,7 @@ describe("mcp/github.ts", () => {
     const callsOf = (log: string): string[][] =>
       readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
     const ownerThread: FakeGhRule[] = [
+      nothingUnder(7),
       { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
       { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 900, user: { login: "github-actions[bot]", type: "Bot" }, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
       { match: ["api", "issues/7"], stdout: JSON.stringify({ state: "open" }) },
@@ -4240,6 +4251,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(13),
               // Listed before the state rule: the state read's path is a substring of
               // these, and the fake takes the first match.
               { match: ["api", "issues/13/comments", "POST"], stdout: "900" },
@@ -4337,6 +4349,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(644),
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               // Both comments posted on this path: the report, then the directive.
               { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
@@ -4415,6 +4428,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(644),
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               // The duplicate's reply goes through `commentOnDetailed` — `gh issue
               // comment`, which reports whether it landed — while the dispatch marker
@@ -5320,6 +5334,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              nothingUnder(300),
               // The merge gate. The base branch is an issue branch, so the merge's
               // own CD dispatch is skipped (a sub-issue's merge never deploys).
               {
@@ -5404,6 +5419,106 @@ describe("mcp/github.ts", () => {
         const dispatches = ops.filter((entry) => String(entry.op).startsWith("dispatch"));
         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
+      } finally {
+        removeTemp(dir);
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+    test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-busy-"));
+      const opsLog = join(dir, "ops.log");
+      const ghLog = join(dir, "gh.log");
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 47, method: "tools/call",
+            params: { name: "merge_pr", arguments: {} },
+          },
+          {
+            ...fakeGhSeam(),
+            GITHUB_REPOSITORY: "owner/repo",
+            TYPE: "pr",
+            NUMBER: "802",
+            ATOMATON_OPS_LOG: opsLog,
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: ghLog,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(300, { parent: 299, children: [{ number: 301 }] }),
+              ...issueLinksGraphql(301, { parent: 300 }),
+              // #301, the child of the delivered issue, was asked for a moment ago.
+              { match: ["api", "issues/301/comments", "--paginate"], stdout: JSON.stringify([{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]) },
+              { match: ["run", "list"], stdout: "[]" },
+              { match: ["issues/comments/999", "--method", "PATCH"] },
+              // The merge gate. The base branch is an issue branch, so the merge's
+              // own CD dispatch is skipped (a sub-issue's merge never deploys).
+              {
+                match: ["pr", "view", "802", "isDraft,author"],
+                stdout: JSON.stringify({
+                  isDraft: false,
+                  author: { is_bot: true, login: "engineer" },
+                  state: "OPEN",
+                  headRefOid: "abc123",
+                  headRefName: "atomaton/issue-300",
+                  // #300 is #299's child, and the merge targets #299's branch — which is
+                  // what makes this a checkpoint inside the tree rather than a delivery.
+                  baseRefName: "atomaton/issue-299",
+                  title: "Deliver #300",
+                  labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                }),
+              },
+              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
+              {
+                match: ["commits/abc123/check-runs"],
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
+              },
+              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+              { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+              { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+              ...parentChain(300, 299),
+              // The merge, the branch deletion, and the body read for the handoff.
+              { match: ["pr", "merge", "802"], stdout: "" },
+              { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+              {
+                match: ["pr", "view", "802", "body"],
+                stdout: JSON.stringify({
+                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
+                }),
+              },
+              // The parent issue: open (so the re-invocation is chosen), and read
+              // again by the notify walk and by the dispatch's own target check.
+              // The marker POST is listed first because every needle of the plain
+              // `issues/300` rule is a substring of its path too.
+              { match: ["issues/300/comments", "POST"], stdout: "999" },
+              { match: ["issues/300/comments", "--paginate"], stdout: JSON.stringify([
+                {
+                  id: 999,
+                  body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+                },
+              ]) },
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              linkHistoryRule(300, null),
+              { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
+              { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "busy" });
+
+        const calls = readFileSync(ghLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+        expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
+        expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+        const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
+        expect(rewrite.join(" ")).toContain("still running: #301");
+        expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
       } finally {
         removeTemp(dir);
         rmSync(configDir, { recursive: true, force: true });
@@ -7127,6 +7242,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7241,6 +7357,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // A conclusion, and then a plain dispatch marker — the shape the machinery
             // writes for a person's own comment, which is a round asked for after it.
             { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
@@ -7373,6 +7490,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_MACHINERY_ROOT: machinery,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7), nothingUnder(8),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7424,6 +7542,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7),
             // The dispatch marker, posted first, and the thread read that follows it.
             // Listed before the state rule, whose `["api", "issues"]` is a substring
             // of these paths too.
@@ -7463,6 +7582,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
@@ -7512,6 +7632,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
