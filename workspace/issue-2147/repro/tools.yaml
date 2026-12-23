@@ -1,0 +1,5 @@
+shell:
+  unprefixed: true
+  command: bun
+  args: ["run", "/home/runner/work/atomaton/atomaton/.github/atomaton-runtime/tools/mcp/shell.ts"]
+  request_timeout_secs: 3

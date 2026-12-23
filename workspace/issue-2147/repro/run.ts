@@ -1,0 +1,12 @@
+import { startMockLlmServer } from "/home/runner/work/atomaton/atomaton/tests/e2e/mock-llm-server.ts";
+import { writeFileSync, readFileSync } from "node:fs";
+const call=(id:string,command:string,t=100)=>({toolCalls:[{id,name:"bash",arguments:{command,timeout_seconds:t}}]});
+const mock=startMockLlmServer([call("a","sleep 6; echo FIRST"),call("b","echo SECOND"),call("c","echo THIRD"),call("d","sleep 8; echo FOURTH"),call("e","echo FIFTH"),{content:"done"}]);
+writeFileSync("agent.md","---\nname: r\ndescription: r\nmodel: m\nprovider: openai\nmcp_servers: [\"shell\"]\n---\nx\n");
+writeFileSync("tools.yaml",`shell:\n  unprefixed: true\n  command: bun\n  args: ["run", "${process.argv[2]}"]\n  request_timeout_secs: 3\n`);
+writeFileSync("prompt.txt","go");
+const t0=Date.now();
+const p=Bun.spawn(["atoma","run","--agent-def","agent.md","--tools-file","tools.yaml","--prompt-file","prompt.txt","--out-session","s.json"],{env:{PATH:process.env.PATH!,HOME:process.env.HOME!,OPENAI_BASE_URL:mock.url,OPENAI_API_KEY:"x",ATOMA_PROVIDER:"openai"},stderr:"pipe",stdout:"pipe"});
+const err=await new Response(p.stderr).text(); await p.exited; mock.stop();
+console.log("exit",p.exitCode,(Date.now()-t0)/1000,"s"); console.log(err.slice(-3500));
+for(const m of mock.requests.at(-1)!.messages) if(m.role==="tool") console.log(m.tool_call_id, String(m.content).slice(0,200));
