@@ -33,7 +33,7 @@ import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr
 import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
-import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep, syncAncestorBranchesStep, wakeHeldChildrenStep } from "./runner/branch.ts";
+import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
 import {
   buildContextStep,
   injectCalleesStep,
@@ -238,7 +238,6 @@ echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
   // Deciding by what a run does rather than by which agent it is: agents are the
   // adopter's to rename, edit and add to, so nothing may key off an agent's name.
   resolveIssueBranchStep,
-  syncAncestorBranchesStep,
   new TypedOutputsStep({
     name: "Check out the branch this run starts from",
     if: "inputs.type == 'issue'",
@@ -963,7 +962,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     })}\n`,
   }),
   dispatchNextAgentStep,
-  wakeHeldChildrenStep,
   armChecksWaitStep,
   expireChecksWaitStep,
   loopLimitCommentStep,

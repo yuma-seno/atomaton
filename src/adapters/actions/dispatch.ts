@@ -1601,9 +1601,7 @@ function refuseRejectedDispatch(
  * Dispatch the runner, unless the target is not open, already has a turn, or — for a
  * dispatch that answers a request — the wait it answers has already resolved.
  *
- * Callers that have a fallback (closing an issue directly rather than asking an agent
- * to) branch on the outcome; callers that do not should at least not treat anything
- * but `"dispatched"` as success.
+ * No caller should treat anything but `"dispatched"` as success.
  */
 export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
   // An empty agent is refused here rather than sent to GitHub, which rejects it with
