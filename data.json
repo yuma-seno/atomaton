@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T01:55:52.116Z",
-  "runNumber": "3624",
+  "generatedAt": "2026-12-23T01:57:25.449Z",
+  "runNumber": "3619",
   "issues": [
     {
       "number": 2134,
@@ -245,7 +245,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T20:33:47Z"
+          "updatedAt": "2026-12-23T01:57:10Z"
         }
       ]
     },
@@ -341,7 +341,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-22T20:52:39Z"
+          "updatedAt": "2026-12-23T01:57:09Z"
         }
       ]
     },
@@ -822,7 +822,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T23:06:41Z"
+              "updatedAt": "2026-12-23T01:56:36Z"
             }
           ]
         },
@@ -1093,7 +1093,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-22T20:36:50Z"
+              "updatedAt": "2026-12-23T01:56:30Z"
             }
           ]
         },
@@ -1297,7 +1297,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-21T07:33:29Z",
+              "updatedAt": "2026-12-23T01:57:11Z",
               "prs": []
             },
             {
@@ -1993,20 +1993,6 @@
       ]
     },
     {
-      "number": 2139,
-      "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2139",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:55:26Z",
-      "prs": []
-    },
-    {
       "number": 2133,
       "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2133",
@@ -2146,6 +2132,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2139,
+      "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2139",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:57:14Z",
       "prs": []
     },
     {
