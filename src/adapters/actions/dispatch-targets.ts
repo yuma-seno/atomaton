@@ -356,8 +356,9 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
  *
  * The agent is named by the `atomaton:origin-agent` tag the pull request body
  * carries. The caller falls back to closing the issue directly when the dispatch was not
- * sent -- except on `refused-busy`: work under the issue is still running, so nothing has
- * been judged and the issue stays open (#2083).
+ * sent -- except on `refused-busy` (work under the issue is still running, #2083) and
+ * `refused-unreadable` (the issue may well be open, #2106): nothing has been judged, so the
+ * issue stays open.
  *
  * ## The comment asks for a judgement, not for a closure
  *
@@ -922,6 +923,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
       return "Work under the issue is running, so nothing was started on it.";
     case "refused-closed":
       return "The issue is closed, so nothing was started on it and nothing will be.";
+    case "refused-unreadable":
+      return `The issue's state could not be read, so nothing was started on it: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "unconfirmed":
       return `The start could not be confirmed, so nothing may be running: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "superseded":
