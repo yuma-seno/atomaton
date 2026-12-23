@@ -1,10 +1,59 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:41:34.928Z",
-  "runNumber": "3987",
+  "generatedAt": "2026-12-23T19:42:39.587Z",
+  "runNumber": "3985",
   "truncated": [],
   "issues": [
+    {
+      "number": 2211,
+      "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2211",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:41:44Z",
+      "prs": [
+        {
+          "number": 2225,
+          "title": "fix: チェックの結論を理由に答えを見送らず、赤のときの引き継ぎはすぐ渡す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2225",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:38:48Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2211
+          ]
+        }
+      ]
+    },
     {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
@@ -708,12 +757,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T19:39:30Z",
+              "updatedAt": "2026-12-23T19:42:37Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
+              "agent": "reviewer",
               "issues": [
                 2088
               ]
@@ -960,14 +1010,14 @@
               "number": 2213,
               "title": "reviewer の指示: 未読を残して /reviewer で続けるのをやめ、1 回の run で diff を読み切る",
               "url": "https://github.com/yuma-seno/atomaton/pull/2213",
-              "state": "OPEN",
-              "turnState": "needs",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
-              "checks": "SUCCESS",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T19:40:08Z",
+              "updatedAt": "2026-12-23T19:41:47Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4258,9 +4308,9 @@
       ]
     },
     {
-      "number": 2211,
-      "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2211",
+      "number": 2203,
+      "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2203",
       "state": "running",
       "subtreeState": "running",
       "labels": [
@@ -4283,25 +4333,25 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T19:39:50Z",
+      "updatedAt": "2026-12-23T19:42:20Z",
       "prs": [
         {
-          "number": 2225,
-          "title": "fix: チェックの結論を理由に答えを見送らず、赤のときの引き継ぎはすぐ渡す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2225",
+          "number": 2226,
+          "title": "取り込みの PR で、後続の Issue を CI より先に立て、検証結果の無い head を Patrol が起こし直す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2226",
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
           "checks": "NONE",
           "labels": [],
-          "updatedAt": "2026-12-23T19:38:48Z",
+          "updatedAt": "2026-12-23T19:42:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "issues": [
-            2211
+            2203
           ]
         }
       ]
@@ -4328,34 +4378,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T19:30:06Z",
-      "prs": []
-    },
-    {
-      "number": 2203,
-      "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2203",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:15:12Z",
       "prs": []
     },
     {
