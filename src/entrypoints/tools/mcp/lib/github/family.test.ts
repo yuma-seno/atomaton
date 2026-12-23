@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DashboardDataIssue } from "../../../../../domain/record/issue-tree-dashboard-data.ts";
+import { hermeticEnv } from "../../../../machinery/testing/harness.ts";
 import { getIssueFamily } from "./family.ts";
 
 const AS_OF = "2026-12-22T15:36:00.000Z";
@@ -32,7 +33,7 @@ describe("get_issue_family", () => {
   let root: string;
 
   const git = (cwd: string, ...args: string[]) => {
-    const proc = Bun.spawnSync({ cmd: ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd });
+    const proc = Bun.spawnSync({ cmd: ["git", "-c", "user.name=t", "-c", "user.email=t@t", ...args], cwd, env: hermeticEnv() });
     if (proc.exitCode !== 0) throw new Error(proc.stderr.toString());
   };
 
