@@ -1,7 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:57:36.566Z",
+  "generatedAt": "2026-12-23T10:57:46.173Z",
+  "runNumber": "3767",
   "truncated": [],
   "issues": [
     {
@@ -2233,13 +2234,11 @@
           "title": "run が最後まで終わらなかったら、作業ツリーを退避用の枝に残し、次の run で展開する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2070",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T10:55:59Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T10:57:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2502,14 +2501,14 @@
               "number": 2061,
               "title": "1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2061",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "CLOSED",
+              "turnState": "done",
               "draft": false,
               "checks": "FAILURE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T01:59:02Z",
+              "updatedAt": "2026-12-23T10:57:45Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
