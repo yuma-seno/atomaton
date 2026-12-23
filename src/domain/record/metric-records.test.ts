@@ -47,6 +47,10 @@ describe("parsing records", () => {
   test("run and attempt come from the key, not the content", () => {
     expect(parseCallRecord("5-3-scan", JSON.stringify({ ...call, extra: true }))).toEqual({ ...call, runId: "5", attempt: "3" });
   });
+  test("the graphql points a job used are read back, and a side that is not a count is dropped", () => {
+    const text = JSON.stringify({ ...call, coreUsed: { start: 1, end: 4 }, graphqlUsed: { start: 20, end: "x" } });
+    expect(parseCallRecord("9-1-scan", text)).toEqual({ ...call, coreUsed: { start: 1, end: 4 }, graphqlUsed: { start: 20 } });
+  });
   test("a count that is not a number is refused", () => {
     for (const counts of [{ a: "1" }, { a: -1 }, [1], null]) {
       expect(parseCallRecord("9-1-scan", JSON.stringify({ ...call, counts }))).toBeUndefined();

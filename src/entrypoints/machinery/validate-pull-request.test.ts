@@ -15,7 +15,11 @@ import {
   type FakeGhRule,
 } from "./testing/harness.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
+import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
 
 /**
  * The workflow this fixture's config resolves to: the script reads `checks.your_workflow`
@@ -418,6 +422,13 @@ describe("notifyCiWaiting, through the whole script", () => {
      * fact that says the pull request carries a release.
      */
     branch?: string;
+    /**
+     * The project's own CI workflow (`checks.your_workflow`), which is still waited for by
+     * polling. Without it the shipped one is used, where a dispatch ends the run parked.
+     */
+    ownWorkflow?: boolean;
+    /** A wait recorded on the head long enough ago to have used up its time. */
+    overdue?: boolean;
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -427,12 +438,53 @@ describe("notifyCiWaiting, through the whole script", () => {
     // One read, scoped to the workflow. It is NOT filtered by `head_sha` any more: the
     // run this script dispatches is on the default branch, and the commit under test is
     // in its title.
-    const runsRule = { match: [`actions/workflows/${CI}/runs`] };
+    const workflow = options.ownWorkflow ? "ci.yml" : CI;
+    const runsRule = { match: [`actions/workflows/${workflow}/runs`] };
+    // A test whose `poll` is a finished run wants that verdict: with the shipped CI it is
+    // reached by resuming, as CI's last job does, with the run named.
+    const resumed = !options.ownWorkflow && options.poll !== undefined && options.poll.status === "completed";
+    const waitRecord = ciWaitSummary({
+      pr: 7,
+      branch: "atomaton/issue-7",
+      ask: "",
+      askedByPerson: false,
+      since: "2000-01-01T00:00:00Z",
+    });
     const runs = (list: Record<string, unknown>[]) => JSON.stringify({ total_count: list.length, workflow_runs: list });
     const rules = [
       // A test's own answers come first: first-match-wins, so an override of one of the
       // fixtures below has to be in front of it.
+      ...(resumed
+        ? [
+            {
+              match: [`actions/runs/${RUN_ID}/jobs`],
+              stdout: JSON.stringify({ status: "completed", conclusion: poll.conclusion }),
+            },
+            {
+              match: [`repos/o/r/actions/runs/${RUN_ID}`],
+              stdout: JSON.stringify({ ...poll, path: `.github/workflows/${CI}` }),
+            },
+          ]
+        : []),
       ...extraRules,
+      ...(options.overdue
+        ? [
+            {
+              match: [`commits/${HEAD}/check-runs`],
+              stdout: JSON.stringify({
+                check_runs: [
+                  {
+                    id: 1,
+                    name: CHECK_JOB_NAME,
+                    status: "in_progress",
+                    external_id: MIRROR_EXTERNAL_ID,
+                    output: { title: "CI: waiting", summary: waitRecord },
+                  },
+                ],
+              }),
+            },
+          ]
+        : []),
       // First-match-wins in the fake, so the more specific rules come first: the
       // comments URL contains `issues/7` as a substring, and the runs URL contains
       // both `workflow` and `run`.
@@ -464,7 +516,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       // The dispatch itself, in either form the declaration above licenses: the head
       // commit as an input, or -- where the input is not declared yet -- the branch.
       { match: ["-f", "pr_head="], stdout: "" },
-      { match: ["workflow", "run", CI, "--repo"], stdout: "" },
+      { match: ["workflow", "run", workflow], stdout: "" },
       // The mirrored check's writes land by default, because an unanswered write now ends
       // the script red (#1987). Only `the mirrored check` tests override this, in front.
       { match: ["POST", "check-runs"], stdout: "{}" },
@@ -475,7 +527,7 @@ describe("notifyCiWaiting, through the whole script", () => {
     // changed -- every dispatch form it can reach is decided by the declaration read
     // below. A project's own workflow has its own pair of shapes, and
     // `dispatch-targets.test.ts` is where those are asserted.
-    const configDir = makeConfigDir({});
+    const configDir = makeConfigDir(options.ownWorkflow ? { checks: { your_workflow: workflow } } : {});
     try {
       const report = options.produced?.report ?? join(dir, "deliverable-report");
       const cannotCheck = options.produced?.cannotCheck ?? join(dir, "deliverable-cannot-check");
@@ -544,11 +596,12 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--asked-by-person", asked ? "true" : "false",
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", options.timeoutSeconds ?? "1",
+          ...(resumed ? ["--ci-run", String(RUN_ID)] : []),
         ],
         {
           rules,
           // Three retries of a failed check write, none of them waited for.
-          env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0" },
+          env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0", ATOMATON_CI_POLL_SECONDS: "1" },
         },
       );
       if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
@@ -665,6 +718,69 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.auto_merge).toBe("false");
   }, 30_000);
 
+  /**
+   * #2030, from the release to the merge decision, with CI green both times: the workflows
+   * CI ran are the base's, so only the overwrite check reads the incoming ones.
+   *
+   * The refused file is a reduction of v0.45.21's `atomaton-patrol.yml`: its `jobs.patrol.env`
+   * line unchanged, the rest of the file dropped.
+   */
+  test.each([
+    ["v0.45.21's job-level runner context", "false", "${{ runner.temp }}/gh-calls.jsonl"],
+    ["a loadable workflow", "true", "gh-calls.jsonl"],
+  ])("a take whose release ships %s: auto_merge=%s", (_name, autoMerge, value) => {
+    const path = ".github/workflows/atomaton-patrol.yml";
+    const content = `name: Atomaton Patrol
+on:
+  workflow_dispatch: {}
+jobs:
+  patrol:
+    runs-on: ubuntu-latest
+    env:
+      ATOMATON_GH_CALLS_FILE: ${value}
+    steps:
+      - run: "true"
+`;
+    const root = mkdtempSync(join(tmpdir(), "atomaton-take-"));
+    const git = (...args: string[]) =>
+      expect(spawnSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.test", ...args], { cwd: root }).status).toBe(0);
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), content);
+    writeFileSync(join(root, ".github/atomaton-release.json"), JSON.stringify({ version: "v2.0.0", files: [path] }));
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-q", "-m", "take");
+
+    const verdict = verifyOverwrite({
+      root,
+      baseRoot: root,
+      baseVersion: "v1.0.0",
+      release: () => ({ manifest: { version: "v2.0.0", files: [path] }, files: new Map([[path, content]]) }),
+    });
+    const { problems, exempt } = reportsFor(verdict);
+    if (autoMerge === "false") {
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain(path);
+      expect(problems[0]).toContain("`runner` context");
+    }
+
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: openedThread,
+      extraRules: markedRules,
+      update: { report: problems.join("\n"), exempt: exempt.join("\n") },
+    });
+    expect(v.out.auto_merge).toBe(autoMerge);
+    // What the reader of a refusal is told: not that this pull request is wrong.
+    if (autoMerge === "false") {
+      expect(v.comments).toHaveLength(1);
+      expect(v.comments[0]).toContain("it needs a fixed release");
+      expect(v.comments[0]).not.toContain("difference");
+      expect(v.comments[0]).not.toContain("to ask for it");
+    }
+  }, 30_000);
+
   // Red deliberately does NOT report it. The label write runs the hand-off check
   // (#632), which dispatches a validation for a required check that is failing on the
   // head — on red, every time — and that validation's verdict would land here again.
@@ -676,10 +792,10 @@ describe("notifyCiWaiting, through the whole script", () => {
   const WAIT = 30_000;
   /**
    * The same wait for a test that has to outlive the re-reads: a completed run with no
-   * conclusion is read again twice at the loop's 10s cadence (`LATE_CONCLUSION_READS`) before
-   * the wait accepts it, so the loop needs longer than "one poll and out".
+   * conclusion is read again twice at 10s (`LATE_CONCLUSION_READS`) after the 60s poll before
+   * the wait accepts it. Only a project's own workflow is polled.
    */
-  const WAIT_LATE_CONCLUSION = 60_000;
+  const WAIT_LATE_CONCLUSION = 120_000;
 
   test("a red verdict reports no hand-over, so the label write cannot loop", () => {
     const v = runValidation({ ...redVerdict });
@@ -714,12 +830,62 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(dispatchedCi(v.ghCalls), "the hold is not a verdict, so CI is dispatched").toBe(true);
   }, WAIT);
 
-  test("a run dispatched by this validation is announced, with its run URL", () => {
+  const runsReads = (calls: string[][]): number =>
+    calls.filter((call) => call.join(" ").includes(`actions/workflows/${CI}/runs`)).length;
+  const checkWrites = (calls: string[][]): string[] =>
+    calls.map((call) => call.join(" ")).filter((call) => /(POST|PATCH).*check-runs/.test(call));
+
+  test("the shipped CI is dispatched and left: parked, one runs read, no verdict written", () => {
     const v = runValidation();
+    expect(dispatchedCi(v.ghCalls)).toBe(true);
+    expect(v.out.parked).toBe("true");
+    expect(v.out.next_agent).toBe("");
+    expect(v.out.conclusion).toBe("");
+    expect(runsReads(v.ghCalls)).toBe(1);
+    const writes = checkWrites(v.ghCalls);
+    expect(writes.length).toBe(1);
+    expect(writes[0]).toContain("status=in_progress");
+    expect(writes[0]).toContain("atomaton-ci-wait ");
+    expect(writes[0]).not.toContain("conclusion=");
+  });
+
+  test("a resume with a green run writes the success verdict", () => {
+    const green = ciActionRun("completed", "success");
+    const v = runValidation({ poll: green });
+    expect(v.out.conclusion).toBe("success");
+    expect(v.out.parked).toBe("false");
+    expect(dispatchedCi(v.ghCalls)).toBe(false);
+    expect(checkWrites(v.ghCalls).some((call) => call.includes("conclusion=success"))).toBe(true);
+  });
+
+  test("a resume while the run is still going takes the failed verdict job, without a new CI run", () => {
+    const v = runValidation({
+      poll: ciActionRun("completed", "failure"),
+      // The run itself is still in progress: its last job is the one that resumed.
+      extraRules: [
+        {
+          match: [`repos/o/r/actions/runs/${RUN_ID}`, "--paginate"],
+          stdout: JSON.stringify({ status: "completed", conclusion: "failure" }),
+        },
+        {
+          match: [`repos/o/r/actions/runs/${RUN_ID}`],
+          stdout: JSON.stringify({ ...ciActionRun("in_progress", null), path: `.github/workflows/${CI}` }),
+        },
+      ],
+    });
+    expect(v.stderr).toContain(`CI run ${RUN_ID} concluded failure`);
+    expect(v.out.conclusion).toBe("failure");
+    expect(dispatchedCi(v.ghCalls)).toBe(false);
+  });
+
+  test("a run dispatched by this validation is announced, with the workflow's page", () => {
+    const v = runValidation();
+    expect(v.out.parked).toBe("true");
     const notice = waiting(v.comments);
     expect(notice, "the waiting comment is posted").toBeDefined();
     expect(notice).toContain(LLM_CONTEXT_TAG.write("exclude"));
-    expect(notice).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
+    // `gh workflow run` names no run, and the parked wait does not look for one.
+    expect(notice).toContain(`https://github.com/o/r/actions/workflows/${CI}`);
     expect(notice).toContain("Its result decides who works next");
     // The sentence is the fact, not a promise: what the result dispatches is
     // decided by the result.
@@ -884,7 +1050,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   // The ordinary validation, where the check ran: the file exists and is empty, and nothing
   // about it reaches the verdict.
   test("a check that ran says nothing about itself", () => {
-    const v = runValidation({ asked: false });
+    const v = runValidation({ asked: false, existing: ciActionRun("completed", "success") });
     expect(v.out.cannot_check).toBe("false");
     expect(v.comments.join("\n")).not.toContain("could not be checked");
   }, WAIT);
@@ -925,6 +1091,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
       headTree: { ".github/workflows/atomaton-check.yml": "name: check\n" },
       headTreeGit: true,
+      existing: ciActionRun("completed", "success"),
     });
     expect(v.status).toBe(0);
     expect(v.stderr).toContain("no follow-up issue was opened");
@@ -988,10 +1155,10 @@ describe("notifyCiWaiting, through the whole script", () => {
   // tool that started the validation already told the agent, and a comment per push
   // would be noise on the thread the agent is working in.
   test("the same run asked for by an agent posts no waiting comment", () => {
-    const v = runValidation({ asked: false });
+    const v = runValidation({ asked: false, existing: ciActionRun("in_progress", null), overdue: true });
     expect(waiting(v.comments)).toBeUndefined();
     // What is suppressed is the waiting comment only -- the verdict still reports.
-    // With the sweep, the read past the wait finds the dispatched run still going, so
+    // The recorded wait has used up its time against a run still going, so
     // the verdict is no-conclusion and the one comment here says that.
     expect(v.comments.length).toBe(1);
     expect(v.comments[0]).toContain("CI never reported a conclusion");
@@ -1001,7 +1168,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   // visible, so the comment names it instead of the old bare "a human should look",
   // which read as if nothing was running when in fact the run had just gone quiet.
   test("a no-conclusion brief names the run that is still going", () => {
-    const v = runValidation({ asked: false });
+    const v = runValidation({ asked: false, existing: ciActionRun("in_progress", null), overdue: true });
     expect(v.comments[0]).toContain("Run still in progress");
     expect(v.comments[0]).toContain(`https://github.com/o/r/actions/runs/${RUN_ID}`);
     expect(v.comments[0]).not.toContain("Failing run:");
@@ -1027,10 +1194,12 @@ describe("notifyCiWaiting, through the whole script", () => {
     const red = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", "failure")] });
     const v = runValidation({
       asked: false,
-      timeoutSeconds: "45",
+      ownWorkflow: true,
+      // One 60s poll, then the two 10s re-reads.
+      timeoutSeconds: "90",
       extraRules: [
-        { match: [`actions/workflows/${CI}/runs`], stdout: late, attempt: 2 },
-        { match: [`actions/workflows/${CI}/runs`], stdout: red, attempt: 3 },
+        { match: [`actions/workflows/ci.yml/runs`], stdout: late, attempt: 2 },
+        { match: [`actions/workflows/ci.yml/runs`], stdout: red, attempt: 3 },
       ],
     });
     expect(v.out.conclusion).toBe("failure");
@@ -1050,10 +1219,12 @@ describe("notifyCiWaiting, through the whole script", () => {
     // wait re-reads it twice and then accepts it, which is the arm this test is about — so
     // the loop needs room for all three polls, and every one of them answers the same thing.
     const finished = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", null)] });
-    const same = { match: [`actions/workflows/${CI}/runs`], stdout: finished };
+    const same = { match: [`actions/workflows/ci.yml/runs`], stdout: finished };
     const v = runValidation({
       asked: false,
-      timeoutSeconds: "45",
+      ownWorkflow: true,
+      // One 60s poll, then the two 10s re-reads.
+      timeoutSeconds: "90",
       extraRules: [
         { ...same, attempt: 2 },
         { ...same, attempt: 3 },
@@ -1070,7 +1241,7 @@ describe("notifyCiWaiting, through the whole script", () => {
     // reads it a second and a third time before accepting it. Two reads is what the loop
     // does WITHOUT the re-read (reuse, then the first poll's verdict) — so the count is the
     // half of this test that holds the behaviour, and the wording is the other half.
-    const reads = v.ghCalls.filter((call) => call.join(" ").includes(`actions/workflows/${CI}/runs`)).length;
+    const reads = v.ghCalls.filter((call) => call.join(" ").includes(`actions/workflows/ci.yml/runs`)).length;
     expect(reads).toBe(4);
   }, WAIT_LATE_CONCLUSION);
 
@@ -1081,14 +1252,7 @@ describe("notifyCiWaiting, through the whole script", () => {
    * the status the wait's last read returned, so the brief is written from that.
    */
   test("a run that never left the queue is reported as queued, not in progress", () => {
-    const queued = JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("queued", null)] });
-    const v = runValidation({
-      asked: false,
-      extraRules: [
-        { match: [`actions/workflows/${CI}/runs`], stdout: queued, attempt: 2 },
-        { match: [`actions/workflows/${CI}/runs`], stdout: queued, attempt: 3 },
-      ],
-    });
+    const v = runValidation({ asked: false, existing: ciActionRun("queued", null), overdue: true });
     const brief = v.comments[0] ?? "";
     expect(brief).toContain("Run still queued");
     expect(brief).not.toContain("Run still in progress");
@@ -1106,7 +1270,8 @@ describe("notifyCiWaiting, through the whole script", () => {
   test("a wait that found no run at all names none", () => {
     const v = runValidation({
       asked: false,
-      extraRules: [{ match: [`actions/workflows/${CI}/runs`], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }), attempt: 3 }],
+      ownWorkflow: true,
+      extraRules: [{ match: [`actions/workflows/ci.yml/runs`], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }), attempt: 3 }],
     });
     expect(v.comments[0]).toContain("could not be found");
     expect(v.comments[0]).not.toContain("Run still");
@@ -1121,10 +1286,11 @@ describe("notifyCiWaiting, through the whole script", () => {
   test("a conclusion that arrived after the wait ended is adopted", () => {
     const v = runValidation({
       asked: false,
+      ownWorkflow: true,
       extraRules: [
         // The run, as the sweep past the timeout finds it: same run, finished, green.
         {
-          match: [`actions/workflows/${CI}/runs`],
+          match: [`actions/workflows/ci.yml/runs`],
           stdout: JSON.stringify({ total_count: 1, workflow_runs: [ciActionRun("completed", "success")] }),
           attempt: 3,
         },
@@ -1718,10 +1884,10 @@ describe("notifyCiWaiting, through the whole script", () => {
    * a person re-ran the old job by hand to get past it. So CI is dispatched again.
    */
   test("a failed run on the head is re-asked instead of reused", () => {
-    const v = runValidation({ ...redVerdict });
+    const v = runValidation({ existing: ciActionRun("completed", "failure") });
     expect(dispatchedCi(v.ghCalls), "the old failure is not reused").toBe(true);
     expect(v.stderr).not.toContain("reusing CI run");
-    expect(v.out.conclusion).toBe("failure");
+    expect(v.out.parked).toBe("true");
   }, WAIT);
 
   /**
@@ -1938,7 +2104,7 @@ describe("notifyCiWaiting, through the whole script", () => {
     // The scan changes what is said, not what runs: a marker tree still gets a real
     // check, so it is red rather than merely unjudged.
     test("CI is still dispatched for a marker tree", () => {
-      const v = runValidation({ headTree: { "src/marked.ts": MARKED } });
+      const v = runValidation({ headTree: { "src/marked.ts": MARKED }, ownWorkflow: true });
       expect(dispatchedCi(v.ghCalls), "the check still runs").toBe(true);
       expect(markerComment(v.comments), "the waiting comment is posted").toBeDefined();
       // The brief for a run that never reported is replaced, not joined.
