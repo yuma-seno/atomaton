@@ -171476,37 +171476,6 @@
       "artifactId": 17588589988
     },
     {
-      "runId": "51155019486",
-      "attempt": "1",
-      "workflow": "Atomaton Runner",
-      "job": "run",
-      "at": "2026-12-22T20:01:59.417Z",
-      "counts": {
-        "api rate_limit": 2,
-        "api repos/:repo/issues/:n": 9,
-        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2083": 1,
-        "api graphql": 67,
-        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2076": 2,
-        "api repos/:repo/pulls": 2,
-        "api repos/:repo/issues/:n/comments": 8,
-        "pr list": 1,
-        "api repos/:repo/pulls/:n": 1,
-        "api repos/:repo/issues/comments/:n": 1,
-        "api repos/:repo/issues/comments": 1,
-        "api repos/:repo/actions/artifacts": 1,
-        "api repos/:repo/actions/runs/:n": 3,
-        "run list": 20,
-        "label create": 2,
-        "api repos/:repo/issues/:n/labels": 1,
-        "api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person": 1
-      },
-      "coreUsed": {
-        "start": 5000,
-        "end": 5000
-      },
-      "artifactId": 17588541385
-    },
-    {
       "runId": "51156503128",
       "attempt": "1",
       "workflow": "Atomaton Patrol",
