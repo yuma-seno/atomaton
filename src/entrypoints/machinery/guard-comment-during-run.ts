@@ -28,11 +28,15 @@
  * command under it is lost exactly as silently and the person is only ever told about
  * the first line's error. The commands are counted with the same line reader the
  * dispatch uses, so a directive quoted inside somebody's prose (`> /engineer`) is not a
- * second command: it is not one the machinery would act on either.
+ * second command: it is not one the machinery would act on either. The parse step has
+ * just read the comment and counts them (`--commands`), so the count is not read again
+ * here; the body is read only for a comment about to be removed, whose words the notice
+ * keeps and whose commands it names.
  *
  * Two gates keep the rule from answering comments the machinery would not have read:
- * `--parsed` (the parse step ran -- it does not for somebody who is not a repository
- * member) and `--state` (a closed node's commands belong to the closed guard, which
+ * `--parsed` (the parse step answered -- it leaves `parsed` empty for a command from
+ * somebody who cannot write to the repository; a comment with no command is parsed for
+ * anyone, and has no commands for the rule to count) and `--state` (a closed node's commands belong to the closed guard, which
  * keeps the comment because nothing is running). A caller that passes neither gets no
  * commands rule: the comment stays, which is the side that loses nothing.
  *
@@ -97,6 +101,8 @@ export interface GuardCommentDuringRunArgs {
   parsed?: string;
   /** The node's `open`/`closed` state; see the rule in the header. */
   state?: string;
+  /** How many command lines the parse step found in the comment's prose; see the header. */
+  commands?: string;
 }
 
 export const ref = defineScript<GuardCommentDuringRunArgs>(import.meta.url);
@@ -229,7 +235,7 @@ function opening(opts: {
     : "Your comment could not be removed, and will not be acted on, because";
   if (opts.several)
     return (
-      `${opts.mention}${what} it carries more than one command (${opts.commands.join(", ")}). Atomaton acts on one command per ` +
+      `${opts.mention}${what} it carries more than one command${opts.commands.length > 0 ? ` (${opts.commands.join(", ")})` : ""}. Atomaton acts on one command per ` +
       "comment: it acts on the first and drops the rest, and which one won is not visible on the page. " +
       "Comment each command on its own, with what you want done on the lines under it."
     );
@@ -358,6 +364,8 @@ function main(): void {
       parsed: { type: "string" },
       // The node's state; a closed node's commands are the closed guard's to answer.
       state: { type: "string" },
+      // The parse step's count of the command lines in the comment, from the read it made.
+      commands: { type: "string" },
     },
   });
 
@@ -367,19 +375,6 @@ function main(): void {
   }
 
   const repo = process.env.GITHUB_REPOSITORY ?? "";
-
-  // The body decides both rules, and decides the commands rule before the thread rule
-  // is even asked. Read once, up front: the comment still exists here, and after the
-  // DELETE its text is gone. A failed read leaves the commands unknown; the notice says
-  // so if it is removed for the other reason (below), and the thread rule still decides.
-  const readBack = ghRead("api", `repos/${repo}/issues/comments/${values["comment-id"]}`, "--jq", ".body");
-  const couldNotRead = readBack.code !== 0;
-  const original = couldNotRead ? "" : readBack.stdout ?? "";
-  // Counted as prose (#311), the same way the entry parses and the thread reads: a
-  // command inside a fenced sample would be acted on by nothing, so refusing the
-  // comment for it would punish a quotation. The rule refuses what would be dropped;
-  // a fenced line is not dropped, because it was never picked up.
-  const commands = commandsIn(proseOnly(original)).map(commandLabel);
 
   // The rules only reach a comment the machinery would have read. A command from
   // somebody who is not a repository member is refused by the parse step (which does not
@@ -394,7 +389,12 @@ function main(): void {
   // The first rule: a comment carrying two commands starts one and loses the rest.
   // Refused whoever's turn it is — nothing about the turn makes the second request
   // reachable — as long as it would have been read at all.
-  const several = parsed && !closed && commands.length > 1;
+  //
+  // The count is the parse step's, from the comment it read a moment ago, counted as prose
+  // (#311) the way the entry parses and the thread reads: a command inside a fenced sample
+  // would be acted on by nothing, so refusing the comment for it would punish a quotation.
+  // No count — a parse step that did not run, or a caller that passes none — is none.
+  const several = parsed && !closed && Number(values.commands ?? "0") > 1;
 
   // The second rule is `shapedThread`'s, applied to the whole thread in order: a person's
   // comment is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open,
@@ -450,6 +450,14 @@ function main(): void {
     writeStepOutput({ blocked: false });
     return;
   }
+
+  // The words, read back now that the comment is going: the comment still exists here,
+  // and after the DELETE its text is gone. A comment that stays is not read again — its
+  // words are on the page. A failed read is said in the notice rather than guessed past.
+  const readBack = ghRead("api", `repos/${repo}/issues/comments/${values["comment-id"]}`, "--jq", ".body");
+  const couldNotRead = readBack.code !== 0;
+  const original = couldNotRead ? "" : readBack.stdout ?? "";
+  const commands = commandsIn(proseOnly(original)).map(commandLabel);
 
   const { code: delCode, stdout: delOut, stderr: delErr } = gh(
     "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,

@@ -301,7 +301,7 @@ describe("guard-comment-during-run.ts", () => {
       const body = "/engineer\n直してほしい\n\n/reviewer\nも見てほしい";
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "2"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -326,21 +326,20 @@ describe("guard-comment-during-run.ts", () => {
     }
   });
 
-  // The strict reader, so a request written in reply to a quotation stays one request:
-  // `> /engineer` is prose here, and the machinery would not act on it either.
-  test("a quoted command is not a second command", () => {
+  // The count is the parse step's, made on the read it already did (a quoted `> /engineer` or a
+  // fenced sample is not counted: `parse-comment-command.test.ts`). One command is one.
+  test("one command is not several", () => {
     const configDir = makeConfigDir({});
     try {
-      const body = "> /engineer で始めてください\n\n/reviewer";
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "1"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
             ...threadAs([["<!-- atomaton:ended=done -->\nDone.", false]]),
-            readBack(101, body),
+            readBack(101, "/engineer\n/reviewer"),
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },
           ],
@@ -353,39 +352,50 @@ describe("guard-comment-during-run.ts", () => {
     }
   });
 
-  // #311, same answer for a fenced sample: a `/reviewer` inside a code block is part
-  // of a quotation about the format. The entry parses prose-only and the thread reads
-  // prose-only, so nothing would ever act on it, and refusing the comment for it would
-  // be the commands rule punishing a quotation.
-  test("a fenced command is not a second command", () => {
+  // Every person's comment reaches the guard, and most stay: their words are on the page,
+  // so only a comment about to be removed is read back for the notice to keep.
+  test("a comment that stays is not read back", () => {
     const configDir = makeConfigDir({});
     try {
-      const body = [
-        "/engineer",
-        "直してほしい",
-        "",
-        "The dispatch format, for reference:",
-        "",
-        "```html",
-        "/reviewer",
-        "```",
-      ].join("\n");
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "0"],
+        {
+          cwd: configDir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [...threadAs([["<!-- atomaton:ended=done -->\nDone.", false]]), readBack(101, "just a remark")],
+        },
+      );
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.filter((c) => c.join(" ").includes("issues/comments/101"))).toEqual([]);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  // The count said several, and the words could not be read back: still refused, and the
+  // notice says so without a list it does not have.
+  test("refuses several commands even when the words cannot be read back", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "2"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
           rules: [
             ...threadAs([["<!-- atomaton:ended=done -->\nDone.", false]]),
-            readBack(101, body),
+            readBack(101, "gh: Not Found (HTTP 404)", 1),
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      const notice = noticeOf(r.ghCalls);
+      expect(notice).toContain("it carries more than one command. ");
+      expect(notice).toContain("could not be read back");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -435,7 +445,7 @@ describe("guard-comment-during-run.ts", () => {
     try {
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "101", "--commenter", "outsider", "--state", "open"],
+        ["--number", "9", "--comment-id", "101", "--commenter", "outsider", "--state", "open", "--commands", "2"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -461,7 +471,7 @@ describe("guard-comment-during-run.ts", () => {
     try {
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "closed"],
+        ["--number", "9", "--comment-id", "101", "--commenter", "octocat", "--parsed", "true", "--state", "closed", "--commands", "2"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
@@ -487,7 +497,7 @@ describe("guard-comment-during-run.ts", () => {
     try {
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
-        ["--number", "9", "--comment-id", "123", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+        ["--number", "9", "--comment-id", "123", "--commenter", "octocat", "--parsed", "true", "--state", "open", "--commands", "2"],
         {
           cwd: configDir,
           env: { GITHUB_REPOSITORY: "owner/repo" },

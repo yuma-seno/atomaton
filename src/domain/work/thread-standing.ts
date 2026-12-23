@@ -455,6 +455,30 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
   };
 }
 
+/**
+ * The same standing, with facts beside the thread read now over the fold already made.
+ *
+ * For a path that learns from the thread itself whether it needs a fact beside it: whose
+ * the ball is decides whether a run's life is a question at all, and only a hand-back
+ * asks after the children. Reading those up front costs a run listing and the link reads
+ * on every call, most of which never consult them. The thread is not read again — the
+ * standing is the one read the caller judged on — and each fact asked is read the way
+ * `readThreadStanding` reads it: a read that throws is that fact's own "could not be
+ * read". A fact not asked keeps whatever the standing already carried.
+ */
+export function withFactsBeside(
+  standing: ReadableStanding,
+  reads: Pick<ThreadStandingReads, "runLiveness" | "siblings">,
+): ReadableStanding {
+  return {
+    ...standing,
+    ...(reads.runLiveness !== undefined
+      ? { runLiveness: readOrUnreadable(reads.runLiveness, unreadableLiveness, standing) }
+      : {}),
+    ...(reads.siblings !== undefined ? { siblings: readOrUnreadable(reads.siblings, unreadableSiblings, standing) } : {}),
+  };
+}
+
 /** The thread's own facts, from the one walk the shaping takes. */
 function foldThread(thread: readonly IdentifiedComment[], reads: ThreadStandingReads): ThreadFacts {
   const readers = reads.readers;

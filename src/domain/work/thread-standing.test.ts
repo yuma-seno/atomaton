@@ -9,7 +9,14 @@
  * `readThreadStanding`, in the order it asks for them, and not by whoever called it.
  */
 import { describe, expect, test } from "bun:test";
-import { ownHold, readThreadStanding, standingComments, type ThreadStandingReads } from "./thread-standing.ts";
+import {
+  ownHold,
+  readThreadStanding,
+  standingComments,
+  withFactsBeside,
+  type ReadableStanding,
+  type ThreadStandingReads,
+} from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
 
 /** The readers, stubbed — the same vocabulary `handback.test.ts` and `thread.test.ts` read. */
@@ -431,5 +438,50 @@ describe("the stop a person asked for (#1232)", () => {
   test("a caller that supplies no stop reader reads no stop", () => {
     const standing = readThreadStanding({ thread: () => stoppedRun, readers });
     expect(standing.readable && standing.standingStop).toBeUndefined();
+  });
+});
+
+describe("withFactsBeside", () => {
+  const claimed = (): ReadableStanding => {
+    const standing = readThreadStanding(reads([entry(1, "/engineer", { human: true }), entry(2, "CLAIM 1 RUN 7")]));
+    if (!standing.readable) throw new Error("the fixture thread is readable");
+    return standing;
+  };
+
+  test("reads only the facts asked for, over the fold already made", () => {
+    // The point of it: the thread the caller judged on is not read again, and the run's
+    // life is asked over that same fold — the claim the caller saw is the one asked about.
+    const standing = claimed();
+    let claimAsked: unknown;
+    const liveness = { source: "run-infrastructure", node: { read: true, live: false } } as const;
+    const extended = withFactsBeside(standing, {
+      runLiveness: (facts) => {
+        claimAsked = facts.openClaim;
+        return liveness;
+      },
+    });
+    expect(claimAsked).toEqual(standing.openClaim);
+    expect(extended.runLiveness).toEqual(liveness);
+    // Not asked, so not read: the standing's own answer (here, none) stays.
+    expect(extended.siblings).toBeUndefined();
+    expect(extended.comments).toBe(standing.comments);
+    expect(extended.holder).toBe(standing.holder);
+  });
+
+  test("a fact that could not be read is carried as unreadable, as the canonical read carries it", () => {
+    const extended = withFactsBeside(claimed(), {
+      runLiveness: () => {
+        throw new Error("the run read failed");
+      },
+      siblings: () => {
+        throw new Error("the child read failed");
+      },
+    });
+    expect(extended.runLiveness).toEqual({
+      source: "run-infrastructure",
+      claim: { read: false, why: "the run read failed" },
+      node: { read: false, why: "the run read failed" },
+    });
+    expect(extended.siblings).toEqual({ source: "issue-tree", read: false, why: "the child read failed" });
   });
 });
