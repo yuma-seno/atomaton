@@ -104579,6 +104579,69 @@
       ]
     },
     {
+      "path": "sessions/issue-2174/atomaton.json",
+      "agent": "atomaton",
+      "messages": 57,
+      "calls": 26,
+      "failed": 1,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "glob": 1,
+        "search_issues": 1,
+        "grep": 3,
+        "get_issue_comments": 5,
+        "get_issue": 1,
+        "get_pr": 1,
+        "read": 2,
+        "check_merge_readiness": 1,
+        "list_workflow_runs": 4,
+        "bash": 4,
+        "get_branch": 1,
+        "get_workflow_run": 1,
+        "get_job_log": 1
+      },
+      "acts": {
+        "other": 4
+      },
+      "runs": [
+        {
+          "started": "2026-12-23T09:10:11Z",
+          "ended": "2026-12-23T09:12:37Z",
+          "seconds": 146,
+          "ended_because": "completed",
+          "messages": 57,
+          "compactions": 0,
+          "iterations": 17,
+          "server_calls": {
+            "files": {
+              "glob": 1,
+              "grep": 3,
+              "read": 2
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_branch": 1,
+              "get_issue": 1,
+              "get_issue_comments": 5,
+              "get_job_log": 1,
+              "get_pr": 1,
+              "get_workflow_run": 1,
+              "list_workflow_runs": 4
+            },
+            "search": {
+              "search_issues": 1
+            },
+            "shell": {
+              "bash": 4
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-218/architect.json",
       "agent": "architect",
       "messages": 64,
