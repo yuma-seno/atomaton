@@ -371,7 +371,7 @@ index cc29698a4..f621bb377 100644
        expect(dispatched(r.ghCalls)).toBeUndefined();
      });
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index da6c1bb26..731ef402b 100644
+index aa9b344c2..c3706bc0c 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -313,7 +313,7 @@ function stripClosedNode(node: OpenNode, repo: string): void {
