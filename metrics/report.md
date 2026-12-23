@@ -10,7 +10,7 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,902 | 1.1% | 41 | 4,724 | 6 | 7.9 |
+| Last 7 days | 1,901 | 1.1% | 41 | 4,724 | 6 | 7.9 |
 | Last 30 days | 4,473 | 3% | 93 | 5,108 | 9 | 10.1 |
 | Last year | 5,302 | 3.9% | 118 | 10,246 | 10 | 11.1 |
 | All time | 5,302 | 3.9% | 118 | 10,246 | 10 | 11.1 |
@@ -530,14 +530,14 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-23 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-23 | `search` | 2 | 2 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
 | 2026-12-23 | `github` | 8 | 3 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
 | 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-23 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-23 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-23 | `search` | 2 | 2 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
-| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push d2ff9a3f12a9 to refs/heads/atomaton- |
-| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-22 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push d2ff9a3f12a9 to refs/heads/atomaton- |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
@@ -675,12 +675,12 @@ Skills never loaded:
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2207` | 1 |
 | Atomaton Runner | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-retry` | 1 |
 | Atomaton Runner | `issue comment` | 1 |
-| **Atomaton Run Watch** | (all) | 298 |
+| **Atomaton Run Watch** | (all) | 287 |
 | Atomaton Run Watch | `run list` | 81 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n` | 56 |
-| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 44 |
-| Atomaton Run Watch | `api rate_limit` | 42 |
-| Atomaton Run Watch | `api graphql` | 38 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n` | 53 |
+| Atomaton Run Watch | `api repos/:repo/issues/:n/comments` | 41 |
+| Atomaton Run Watch | `api rate_limit` | 38 |
+| Atomaton Run Watch | `api graphql` | 37 |
 | Atomaton Run Watch | `api repos/:repo/issues/:n/labels` | 9 |
 | Atomaton Run Watch | `label create` | 9 |
 | Atomaton Run Watch | `pr view` | 4 |
@@ -770,7 +770,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 1 |
 | Atomaton Deploy Entry | `workflow run` | 1 |
 
-Total: 8927 calls.
+Total: 8916 calls.
 
 ### By hour
 
