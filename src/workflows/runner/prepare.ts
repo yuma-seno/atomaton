@@ -79,10 +79,11 @@ export const deadlineStep = new TypedOutputsStep(
     shell: "bash",
     run: `DEADLINE=$(( $(date +%s) + ${JOB_TIMEOUT_MINUTES * 60 - RESERVED_FOR_WHAT_FOLLOWS_SECS} ))
 echo "at=\${DEADLINE}" >> "$GITHUB_OUTPUT"
+echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 echo "the agent must be finished by $(date -u -d @\${DEADLINE} +%H:%M:%SZ)"
 `,
   },
-  ["at"] as const,
+  ["at", "started"] as const,
 );
 
 /**

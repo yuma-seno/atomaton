@@ -9,6 +9,7 @@ import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-cal
 import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report-cancelled-run.ts";
 import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-pre-claim-failure.ts";
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
+import { STOPPED } from "../../entrypoints/machinery/lib/atoma-launch.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
 import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
@@ -236,8 +237,9 @@ ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "ending-invalid": "\${ENDING_INVALID}",
 })}
 
-if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]; then
-  # atoma's own failure — neither success nor the soft stop — published for
+if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ] && [ "$EXIT_CODE" != "${STOPPED}" ]; then
+  # atoma's own failure — neither success, the soft stop, nor atoma ended after a
+  # person's stop — published for
   # "Post result comment", which leaves the run green only for this case. Everything
   # the machinery does around atoma — and the reads that turn a 0/2 exit into an
   # ending, which this bash runs with \`-e\` — leaves the flag unwritten, and
