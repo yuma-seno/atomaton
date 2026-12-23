@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:24:45.683Z",
-  "runNumber": "3642",
+  "generatedAt": "2026-12-23T02:24:53.866Z",
+  "runNumber": "3636",
   "issues": [
     {
       "number": 2055,
@@ -1872,6 +1872,20 @@
       ]
     },
     {
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:24:52Z",
+      "prs": []
+    },
+    {
       "number": 2125,
       "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2125",
@@ -1921,20 +1935,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T02:24:24Z",
-      "prs": []
-    },
-    {
-      "number": 2141,
-      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:22:54Z",
       "prs": []
     },
     {
