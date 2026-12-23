@@ -1,10 +1,39 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:33:25.474Z",
-  "runNumber": "3784",
+  "generatedAt": "2026-12-23T11:34:57.046Z",
+  "runNumber": "3786",
   "truncated": [],
   "issues": [
+    {
+      "number": 2167,
+      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:34:13Z",
+      "prs": []
+    },
     {
       "number": 2172,
       "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
@@ -77,35 +106,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T11:18:18Z",
-      "prs": []
-    },
-    {
-      "number": 2167,
-      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T11:16:50Z",
       "prs": []
     },
     {
@@ -1479,17 +1479,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:31:39Z",
+          "updatedAt": "2026-12-23T11:34:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2140
           ]
@@ -2094,11 +2094,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:32:45Z",
+          "updatedAt": "2026-12-23T11:34:56Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4311,7 +4311,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:32:24Z",
+          "updatedAt": "2026-12-23T11:34:53Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4322,6 +4322,7 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
+          "agent": "reviewer",
           "issues": [
             2030
           ]
