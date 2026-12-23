@@ -1,0 +1,1 @@
+{"runId":"51323490859","attempt":"1","workflow":"Atomaton PR Closed","job":"notify-rejected","at":"2026-12-23T11:47:42.357Z","counts":{"api repos/:repo/issues/:n":1,"pr view":1,"api repos/:repo/issues/:n/comments":1,"issue comment":1}}
