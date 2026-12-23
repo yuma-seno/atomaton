@@ -128,18 +128,18 @@ index 000000000..f74707099
 +  return { start, until };
 +}
 diff --git a/src/entrypoints/tools/mcp/search.ts b/src/entrypoints/tools/mcp/search.ts
-index 95783a8d6..e525d444e 100644
+index 39e6f5785..c9871ddf0 100644
 --- a/src/entrypoints/tools/mcp/search.ts
 +++ b/src/entrypoints/tools/mcp/search.ts
 @@ -39,6 +39,7 @@ import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, withoutBookk
  import { nodeNumber } from "../../../adapters/runner/run-node.ts";
  import { report } from "../../../adapters/mcp/mcp-report.ts";
- import { buildIndex, rankIssues, score, type Bm25Index, type Chunk } from "../../../shared/bm25.ts";
+ import { buildIndex, rankIssues, score, type Chunk } from "../../../shared/bm25.ts";
 +import { RERANKER_DEADLINE_MS, sharedLoad } from "../lib/shared-load.ts";
  import { corpusFrom } from "../../../domain/machinery/code-corpus.ts";
  import {
    CANDIDATES as CODE_CANDIDATES,
-@@ -247,44 +248,14 @@ function loadIndex(): IssueIndex {
+@@ -245,44 +246,14 @@ function loadIndex(): IssueIndex {
  type Reranker = { score(query: string, documents: string[]): Promise<number[]> };
  
  /**
@@ -190,7 +190,7 @@ index 95783a8d6..e525d444e 100644
  
  /**
   * Where the model weights are cached.
-@@ -314,33 +285,6 @@ function cacheDirectory(): string {
+@@ -312,33 +283,6 @@ function cacheDirectory(): string {
    return `${base}/${MODEL_CACHE_DIR}`;
  }
  
@@ -224,7 +224,7 @@ index 95783a8d6..e525d444e 100644
  async function loadRerankerOnce(): Promise<Reranker | undefined> {
    // Asked before the import below, which is the heavy part: a repository that turned
    // reranking off must not pay for it, and a test that runs this server must not
-@@ -413,6 +357,9 @@ function documentFor(issue: IndexedIssue, passage: string): string {
+@@ -411,6 +355,9 @@ function documentFor(issue: IndexedIssue, passage: string): string {
  }
  
  async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
@@ -234,7 +234,7 @@ index 95783a8d6..e525d444e 100644
    // Neither of the two refusals below searched anything, so neither may arrive looking
    // like a result: "there is no repository to search" and "the index is empty" both
    // read as "no issue answers this", which is a claim about the issues that nothing
-@@ -446,7 +393,7 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
+@@ -444,7 +391,7 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
  
    let ordered = candidates;
    try {
@@ -243,7 +243,7 @@ index 95783a8d6..e525d444e 100644
      const scores = reranker ? await reranker.score(a.query, documents) : undefined;
      if (scores) ordered = candidates
        .map((match, i) => [match, scores[i] ?? 0] as const)
-@@ -558,6 +505,7 @@ function codePassages(): CodePassage[] {
+@@ -556,6 +503,7 @@ function codePassages(): CodePassage[] {
  }
  
  async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
@@ -251,7 +251,7 @@ index 95783a8d6..e525d444e 100644
    const passages = codePassages();
    if (passages.length === 0) {
      // `git ls-files` succeeded here, so the tree was listed and the index kept none of
-@@ -593,7 +541,7 @@ async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
+@@ -591,7 +539,7 @@ async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
    let ordered = candidates;
    try {
      const documents = candidates.map((match) => codeDocumentFor(passages[match.passage]!));
@@ -260,7 +260,7 @@ index 95783a8d6..e525d444e 100644
      const scores = reranker ? await reranker.score(a.query, documents) : undefined;
      if (scores) ordered = candidates
        .map((match, i) => [match, scores[i] ?? 0] as const)
-@@ -657,11 +605,9 @@ const { tools, dispatch: rawDispatch } = buildMcpTools([
+@@ -655,11 +603,9 @@ const { tools, dispatch: rawDispatch } = buildMcpTools([
  const dispatch = withoutBookkeeping(rawDispatch, ["search_issues"]);
  
  /**
@@ -275,7 +275,7 @@ index 95783a8d6..e525d444e 100644
   *
   * It starts here, not before `serveMcpServer`, so nothing about the model -- the
   * import, the network, the ONNX session -- can sit in front of `initialize`. A
-@@ -670,7 +616,7 @@ const dispatch = withoutBookkeeping(rawDispatch, ["search_issues"]);
+@@ -668,7 +614,7 @@ const dispatch = withoutBookkeeping(rawDispatch, ["search_issues"]);
   * from becoming an unhandled rejection, which is fatal.
   */
  function preloadReranker(): void {
