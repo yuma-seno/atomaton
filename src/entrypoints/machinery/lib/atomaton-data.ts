@@ -397,7 +397,8 @@ export function commitDataChanges(changes: DataChanges, commitMessage: string): 
       if (tree.stdout === gitRun("rev-parse", `${tip}^{tree}`).stdout) return undefined;
 
       const commit = gitRunWith(index, "commit-tree", tree.stdout, "-p", tip, "-m", commitMessage);
-      if (commit.code !== 0) return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
+      // As above: an empty commit id would make the push a delete of the branch.
+      if (commit.code !== 0 || commit.stdout === "") return `could not commit-tree: ${commit.stderr || commit.stdout || "(no output)"}`;
 
       const pushed = gitRun("push", "origin", `${commit.stdout}:refs/heads/${DATA_BRANCH}`);
       if (pushed.code === 0) return undefined;

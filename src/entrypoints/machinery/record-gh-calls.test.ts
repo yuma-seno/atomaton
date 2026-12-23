@@ -29,6 +29,45 @@ describe("record-gh-calls.ts", () => {
     expect(record).toMatchObject({ runId: "7", job: "scan", counts: { "pr view": 3 }, coreUsed: { start: 5, end: 9 } });
   });
 
+  /**
+   * The step's `timeout-minutes` ends a push that hangs, and nothing after that line runs.
+   * The push here hangs on purpose: its transport sleeps. The file must already be there.
+   */
+  test("a push that hangs until the step is ended has already left the artifact's file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "record-gh-"));
+    const git = (...args: string[]) => Bun.spawnSync({ cmd: ["git", ...args], cwd: dir });
+    git("init", "-q");
+    git("remote", "add", "origin", "ssh://git@example.invalid/o/r.git");
+    const file = join(dir, "gh-calls.jsonl");
+    writeFileSync(file, '{"counts":{"pr view":2}}\n');
+    const proc = Bun.spawn({
+      cmd: [process.execPath, script, "--out-dir", dir, "--push", "true"],
+      cwd: dir,
+      env: {
+        ...hermeticEnv(),
+        GIT_CEILING_DIRECTORIES: tmpdir(),
+        // The transport sleeps; the "#" drops the host and command git appends.
+        GIT_SSH_COMMAND: "sleep 20 #",
+        ATOMATON_GH_CALLS_FILE: file,
+        GITHUB_RUN_ID: "7",
+        GITHUB_RUN_ATTEMPT: "1",
+        GITHUB_WORKFLOW: "Patrol",
+        GITHUB_JOB: "scan",
+      },
+      stdout: "pipe",
+    });
+    try {
+      const out = join(dir, "gh-calls-scan.json");
+      for (let i = 0; i < 100 && !existsSync(out); i++) await Bun.sleep(100);
+      await Bun.sleep(500);
+      // Still pushing: what is on disk now is what the upload gets if the step is ended here.
+      expect(proc.exitCode).toBeNull();
+      expect(JSON.parse(readFileSync(out, "utf8"))).toMatchObject({ runId: "7", job: "scan" });
+    } finally {
+      proc.kill();
+    }
+  }, 20_000);
+
   // Not a git checkout, so the push cannot land.
   test("a push that cannot land still exits 0 and leaves the artifact's file", () => {
     const dir = mkdtempSync(join(tmpdir(), "record-gh-"));
@@ -52,6 +91,7 @@ describe("keepGhCallRecord", () => {
         return commit(changes, message);
       },
       write: (path, content) => (files[path] = content),
+      remove: (path) => delete files[path],
       log: (line) => lines.push(line),
     };
     return { kept, commits, files, lines };
@@ -62,6 +102,26 @@ describe("keepGhCallRecord", () => {
     expect(keepGhCallRecord(record, { push: true, outDir: "out" }, d.kept)).toBe("pushed");
     expect(d.commits).toEqual([{ writes: [{ path: "metrics/records/calls/7-2-route.json", content: `${JSON.stringify(record)}\n` }] }]);
     expect(d.files).toEqual({});
+  });
+
+  test("the artifact's file is written before the push starts, and removed once it lands", () => {
+    let atPush: string[] = [];
+    const d = deps(() => {
+      atPush = Object.keys(d.files);
+      return undefined;
+    });
+    expect(keepGhCallRecord(record, { push: true, outDir: "out" }, d.kept)).toBe("pushed");
+    expect(atPush).toEqual([join("out", "gh-calls-route.json")]);
+    expect(d.files).toEqual({});
+  });
+
+  test("a file that cannot be removed after the push still counts as pushed", () => {
+    const d = deps(() => undefined);
+    d.kept.remove = () => {
+      throw new Error("busy");
+    };
+    expect(keepGhCallRecord(record, { push: true, outDir: "out" }, d.kept)).toBe("pushed");
+    expect(d.lines.at(-1)).toContain("could not remove the artifact's file");
   });
 
   test("a matrix entry's index is part of the key", () => {
