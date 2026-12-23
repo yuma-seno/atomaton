@@ -1,9 +1,39 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:29:22.156Z",
+  "generatedAt": "2026-12-23T12:31:57.583Z",
+  "runNumber": "3807",
   "truncated": [],
   "issues": [
+    {
+      "number": 2167,
+      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T12:30:11Z",
+      "prs": []
+    },
     {
       "number": 2062,
       "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
@@ -54,30 +84,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2167,
-      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T12:14:36Z",
-      "prs": []
     },
     {
       "number": 2048,
@@ -1923,11 +1929,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:27:47Z",
+          "updatedAt": "2026-12-23T12:31:25Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2593,6 +2599,53 @@
       "parent": null,
       "children": [
         {
+          "number": 2042,
+          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
+          "state": "needs",
+          "subtreeState": "needs",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched",
+            "atomaton/waiting-for-person"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T12:30:06Z",
+          "prs": [
+            {
+              "number": 2050,
+              "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2050",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "PENDING",
+              "labels": [],
+              "updatedAt": "2026-12-23T12:30:47Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2042
+              ]
+            }
+          ]
+        },
+        {
           "number": 2037,
           "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2037",
@@ -2643,55 +2696,6 @@
               ],
               "issues": [
                 2037
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2042,
-          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
-          "state": "needs",
-          "subtreeState": "needs",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched",
-            "atomaton/waiting-for-person"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T14:05:57Z",
-          "prs": [
-            {
-              "number": 2050,
-              "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2050",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "PENDING",
-              "labels": [
-                "atomaton/waiting-for-person"
-              ],
-              "updatedAt": "2026-12-23T12:28:33Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2042
               ]
             }
           ]
@@ -4191,14 +4195,62 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "agent": "architect",
+      "agent": "atomaton",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 2189,
+          "title": "準備: マージ後処理を機械からも呼べるようにし、判定後の push がマージに入らないようにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2189",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "parent": 2183,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T12:30:39Z",
+          "prs": []
+        },
+        {
+          "number": 2190,
+          "title": "本体: 承認済みで遅れているだけの PR を、順番待ちの列で機械が取り込んでマージする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2190",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "parent": 2183,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T12:30:20Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 2
       },
-      "updatedAt": "2026-12-23T12:27:43Z",
+      "updatedAt": "2026-12-23T12:31:54Z",
       "prs": []
     },
     {
