@@ -96581,6 +96581,64 @@
       ]
     },
     {
+      "path": "sessions/issue-2062/atomaton.json",
+      "agent": "atomaton",
+      "messages": 35,
+      "calls": 15,
+      "failed": 2,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "launch_sub_agent": 1,
+        "grep": 4,
+        "get_issue_comments": 1,
+        "list_prs": 1,
+        "bash": 4,
+        "fetch": 2,
+        "get_pr": 1,
+        "load_skill": 1
+      },
+      "acts": {
+        "other": 2,
+        "search": 1,
+        "open": 1
+      },
+      "runs": [
+        {
+          "started": "2026-12-23T02:20:21Z",
+          "ended": "2026-12-23T02:21:06Z",
+          "seconds": 45,
+          "ended_because": "completed",
+          "messages": 35,
+          "compactions": 0,
+          "iterations": 14,
+          "server_calls": {
+            "atomaton": {
+              "launch_sub_agent": 1
+            },
+            "files": {
+              "grep": 4
+            },
+            "github": {
+              "get_issue_comments": 1,
+              "get_pr": 1,
+              "list_prs": 1
+            },
+            "shell": {
+              "bash": 4
+            },
+            "web": {
+              "fetch": 2
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-207/atomaton.json",
       "agent": "atomaton",
       "messages": 306,
@@ -177674,6 +177732,15 @@
       "artifactId": 17619265202
     },
     {
+      "runId": "51226942288",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "plan-checks",
+      "at": "2026-12-23T02:21:56.562Z",
+      "counts": {},
+      "artifactId": 17619135527
+    },
+    {
       "runId": "51223912444",
       "attempt": "1",
       "workflow": "Atomaton Check",
@@ -177819,6 +177886,15 @@
       "artifactId": 17618481341
     },
     {
+      "runId": "51226626085",
+      "attempt": "1",
+      "workflow": "Atomaton Validate PR",
+      "job": "machinery",
+      "at": "2026-12-23T02:22:02.899Z",
+      "counts": {},
+      "artifactId": 17618463420
+    },
+    {
       "runId": "51225733790",
       "attempt": "1",
       "workflow": "Atomaton Validate PR",
@@ -177917,6 +177993,15 @@
       "artifactId": 17618179300
     },
     {
+      "runId": "51225868227",
+      "attempt": "1",
+      "workflow": "Atomaton Validate PR",
+      "job": "validate",
+      "at": "2026-12-23T02:22:19.887Z",
+      "counts": {},
+      "artifactId": 17618132328
+    },
+    {
       "runId": "51224244863",
       "attempt": "1",
       "workflow": "Atomaton Check",
@@ -177946,6 +178031,18 @@
         "issue close": 1
       },
       "artifactId": 17618007084
+    },
+    {
+      "runId": "51225860123",
+      "attempt": "1",
+      "workflow": "Atomaton Sub-Issue Closed",
+      "job": "prune",
+      "at": "2026-12-23T02:22:03.533Z",
+      "counts": {
+        "api repos/:repo/issues": 2,
+        "api repos/:repo/issues/:n/comments": 8
+      },
+      "artifactId": 17617933268
     },
     {
       "runId": "51226149285",
