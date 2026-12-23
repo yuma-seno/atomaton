@@ -1,8 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:04:37.918Z",
+  "generatedAt": "2026-12-23T02:07:08.897Z",
+  "runNumber": "3630",
   "issues": [
+    {
+      "number": 2128,
+      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:05:24Z",
+      "prs": []
+    },
     {
       "number": 2139,
       "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
@@ -75,7 +90,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:02:53Z"
+          "updatedAt": "2026-12-23T02:04:49Z"
         }
       ]
     },
@@ -99,7 +114,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:02:59Z"
+          "updatedAt": "2026-12-23T02:05:59Z"
         }
       ]
     },
@@ -154,7 +169,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T02:01:31Z"
+              "updatedAt": "2026-12-23T02:05:44Z"
             }
           ]
         },
@@ -234,7 +249,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:59:18Z"
+          "updatedAt": "2026-12-23T02:06:41Z"
         }
       ]
     },
@@ -282,7 +297,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:05:29Z"
+          "updatedAt": "2026-12-23T02:06:55Z"
         }
       ]
     },
@@ -611,7 +626,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:02:03Z"
+          "updatedAt": "2026-12-23T02:07:06Z"
         }
       ]
     },
@@ -1871,6 +1886,20 @@
       ]
     },
     {
+      "number": 2125,
+      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:05:31Z",
+      "prs": []
+    },
+    {
       "number": 2133,
       "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2133",
@@ -1939,34 +1968,6 @@
         "total": 4
       },
       "updatedAt": "2026-12-23T01:59:35Z",
-      "prs": []
-    },
-    {
-      "number": 2125,
-      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:03:47Z",
-      "prs": []
-    },
-    {
-      "number": 2128,
-      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:03:35Z",
       "prs": []
     },
     {
@@ -2102,7 +2103,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:59:34Z"
+          "updatedAt": "2026-12-23T02:05:02Z"
         }
       ]
     },
