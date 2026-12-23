@@ -29,7 +29,7 @@ import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-t
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
 import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
-import { log, REPO, mcpFail, CREATE_PR_SCHEMA, MARK_READY_FOR_REVIEW_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
+import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -341,7 +341,6 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
   if (body) cmd.push("--body", body);
   if (base) cmd.push("--base", base);
-  if (a.draft) cmd.push("--draft");
   log(`createPr: running gh ${cmd.join(" ")}`);
   const { code, stdout, stderr } = gh(...cmd);
   log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
@@ -671,20 +670,6 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
   logOp("update_pr", { number });
   return JSON.stringify({ number, url: typeof current.url === "string" ? current.url : "" });
-}
-
-/**
- * Take a pull request out of draft. Nothing else changes: the merge gate already refuses a
- * draft (`draft` blocker), so this call is the whole of "the author now offers it for merging".
- * No validation is dispatched here -- the push that carried the work did that.
- */
-export function markReadyForReview(a: z.infer<typeof MARK_READY_FOR_REVIEW_SCHEMA>): string {
-  const number = a.pull_number;
-  const { code, stdout, stderr } = gh("pr", "ready", String(number), "--repo", REPO);
-  log(`markReadyForReview: gh pr ready rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
-  if (code) mcpFail(`gh pr ready failed (rc=${code}): ${stderr || stdout}`);
-  logOp("mark_ready_for_review", { number });
-  return JSON.stringify({ number, draft: false });
 }
 
 /**

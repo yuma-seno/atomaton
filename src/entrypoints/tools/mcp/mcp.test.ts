@@ -1823,45 +1823,6 @@ describe("mcp/github.ts", () => {
    * `parse-pr-metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
    * where a rejected review is routed back to.
    */
-  describe("mark_ready_for_review", () => {
-    test("takes the named pull request out of draft and records the op", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-mark-ready-"));
-      try {
-        const r = await sendRequest(
-          "github.ts",
-          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "mark_ready_for_review", arguments: { pull_number: 770 } } },
-          {
-            TYPE: "pr",
-            NUMBER: "770",
-            ...fakeGhSeam(),
-            ATOMATON_OPS_LOG: join(dir, "ops.log"),
-            FAKE_GH_LOG: join(dir, "gh.log"),
-            FAKE_GH_RESPONSES: JSON.stringify([{ match: ["pr", "ready"], stdout: "" }]),
-          },
-        );
-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        expect(JSON.parse(r.result.content[0].text)).toEqual({ number: 770, draft: false });
-        const argv = readFileSync(join(dir, "gh.log"), "utf8").trim().split("\n")
-          .map((line) => JSON.parse(line) as string[])
-          .find((a) => a.includes("pr") && a.includes("ready"));
-        expect(argv).toContain("770");
-        expect(opsLog(dir)).toContainEqual(expect.objectContaining({ op: "mark_ready_for_review", number: 770 }));
-      } finally {
-        removeTemp(dir);
-      }
-    });
-
-    test("refuses a call that names no pull request", async () => {
-      const r = await sendRequest(
-        "github.ts",
-        { jsonrpc: "2.0", id: 64, method: "tools/call", params: { name: "mark_ready_for_review", arguments: {} } },
-        { TYPE: "pr", NUMBER: "770", ...fakeGhSeam() },
-      );
-      expect(r.result.isError).toBe(true);
-      expect(r.result.content[0].text).toContain("pull_number");
-    });
-  });
-
   describe("update_pr", () => {
     /** The words a run rewrites the body with. */
     const NEW_TEXT = "## 変えたところ（2か所、どれもコメント）\n\n`delegateToolName` と `DelegateToolSet.tools` を削りました。";
@@ -2095,7 +2056,7 @@ describe("mcp/github.ts", () => {
           jsonrpc: "2.0",
           id: 9,
           method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "", draft: true } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
         },
         env,
         work,
@@ -2110,8 +2071,6 @@ describe("mcp/github.ts", () => {
         .map((line) => JSON.parse(line) as string[])
         .find((argv) => argv.includes("pr") && argv.includes("create"));
       expect(created).toContain("atomaton/issue-1");
-      // `draft: true` reaches GitHub as `--draft`.
-      expect(created).toContain("--draft");
     } finally {
       removeTemp(root);
       removeTemp(dir);
