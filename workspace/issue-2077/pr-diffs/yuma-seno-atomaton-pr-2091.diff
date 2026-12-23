@@ -1,0 +1,67 @@
+diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
+index 249f02ced..b12ad00ae 100755
+--- a/src/entrypoints/machinery/testing/bin/gh
++++ b/src/entrypoints/machinery/testing/bin/gh
+@@ -140,6 +140,38 @@ function unknownFlag(args: string[]): string | null {
+   return null;
+ }
+ 
++/**
++ * What is wrong between the variables a GraphQL document declares and the ones `-F`
++ * passes it, or null. A fixed answer would otherwise be served to a call GitHub rejects.
++ *
++ * Stricter than GitHub about a passed variable nothing declares: that is one half of a
++ * misspelling, and the other half may be nullable and so go unnoticed.
++ */
++function variableMismatch(args: string[]): string | null {
++  if (args[0] !== "api" || args[1] !== "graphql") return null;
++  const query = args.find((a) => a.startsWith("query="))?.slice("query=".length) ?? "";
++  // The operation's own header only: a fragment further down declares nothing.
++  const header = /^\s*(?:query|mutation)\b[^({]*\(([^)]*)\)/.exec(query)?.[1] ?? "";
++  const declared = [...header.matchAll(/\$(\w+)\s*:\s*([\w[\]!]+)(\s*=)?/g)];
++  const passed = args
++    .filter((_, i) => args[i - 1] === "-F" || args[i - 1] === "-f")
++    .map((a) => a.split("=", 1)[0]!)
++    .filter((name) => name !== "query");
++  for (const [, name, type, hasDefault] of declared) {
++    if (type!.endsWith("!") && !hasDefault && !passed.includes(name!)) {
++      return `Variable $${name} of type ${type} was provided invalid value`;
++    }
++  }
++  const extra = passed.find((name) => !declared.some((d) => d[1] === name));
++  return extra === undefined ? null : `Variable $${extra} is passed but not declared by the query`;
++}
++
++const mismatch = variableMismatch(args);
++if (mismatch) {
++  console.error(`gh: ${mismatch}`);
++  process.exit(1);
++}
++
+ const bogus = unknownFlag(args);
+ if (bogus) {
+   console.error(`unknown flag: ${bogus}`);
+diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+index 748433a4f..1082de652 100644
+--- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
++++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
+@@ -92,8 +92,8 @@ export function filterCount(
+   states: string[],
+   labels: string[],
+ ): { total: number } | { total_unavailable: string } {
+-  const [owner, name] = REPO.split("/", 2);
+-  if (!owner || !name) return { total_unavailable: `"${REPO}" is not an owner/name repository` };
++  const [owner, repo] = REPO.split("/", 2);
++  if (!owner || !repo) return { total_unavailable: `"${REPO}" is not an owner/name repository` };
+   // States and labels are spelled into the query rather than passed as variables:
+   // `gh api graphql -F` in this adapter carries scalars, and a GraphQL list literal is
+   // exactly what a JSON array already reads as. Only the label names come from a caller,
+@@ -108,7 +108,7 @@ export function filterCount(
+   try {
+     const data = ghGraphqlRead<{ repository?: Record<string, { totalCount: number } | undefined> }>(query, {
+       owner,
+-      name,
++      repo,
+     });
+     const count = data.repository?.[field]?.totalCount;
+     // A missing field is GitHub answering something else, not zero of them.
