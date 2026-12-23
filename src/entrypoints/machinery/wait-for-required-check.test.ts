@@ -78,6 +78,63 @@ describe("wait-for-required-check", () => {
     expect(run.stderr).toContain("the required check never registered");
   });
 
+  const listing = (runs: Array<{ id: number; status: string; conclusion?: string; minute: number }>): FakeGhRule => ({
+    match: ["run", "list"],
+    stdout: JSON.stringify(
+      runs.map((run) => ({
+        databaseId: run.id,
+        displayTitle: "#9",
+        status: run.status,
+        conclusion: run.conclusion ?? "",
+        createdAt: `2026-01-01T00:0${run.minute}:00Z`,
+      })),
+    ),
+  });
+
+  test("a validation that finished without registering the check fails the step early, naming the run", () => {
+    const run = runWithFakeGh(SCRIPT, ARGS, {
+      rules: [rollup(OTHER_CHECKS), listing([{ id: 77, status: "completed", conclusion: "failure", minute: 1 }])],
+      env: env(30),
+    });
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("https://github.com/owner/repo/actions/runs/77");
+    expect(run.stderr).toContain("conclusion: failure");
+    // Six polls, the listing, and one more read of the rollup.
+    expect(run.ghCalls.filter((call) => call[0] === "pr")).toHaveLength(7);
+    expect(run.ghCalls.filter((call) => call[0] === "run")).toHaveLength(1);
+  });
+
+  test("a check registered between the listing and the next read still passes", () => {
+    const run = runWithFakeGh(SCRIPT, ARGS, {
+      rules: [
+        ...[1, 2, 3, 4, 5, 6].map((attempt) => rollup(OTHER_CHECKS, attempt)),
+        rollup(REQUIRED),
+        listing([{ id: 77, status: "completed", conclusion: "success", minute: 1 }]),
+      ],
+      env: env(30),
+    });
+
+    expect(run.status, run.stderr).toBe(0);
+  });
+
+  test.each([
+    ["the listing cannot be read", { match: ["run", "list"], code: 1, stdout: "" } as FakeGhRule],
+    ["the run is still going", listing([{ id: 77, status: "in_progress", minute: 1 }])],
+    [
+      "a cancelled run has a newer one going",
+      listing([
+        { id: 77, status: "completed", conclusion: "cancelled", minute: 1 },
+        { id: 78, status: "queued", minute: 2 },
+      ]),
+    ],
+  ])("it keeps waiting when %s", (_name, runs) => {
+    const run = runWithFakeGh(SCRIPT, ARGS, { rules: [rollup(OTHER_CHECKS), runs], env: env(13) });
+
+    expect(run.stderr).toContain("the required check never registered");
+    expect(run.ghCalls.filter((call) => call[0] === "pr")).toHaveLength(13);
+  });
+
   test("a call without a pull request number is a usage error, not a wait", () => {
     const run = runWithFakeGh(SCRIPT, ["--repo", "owner/repo"], { rules: [rollup(REQUIRED)] });
 
