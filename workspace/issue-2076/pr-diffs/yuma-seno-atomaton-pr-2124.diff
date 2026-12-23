@@ -1,0 +1,460 @@
+diff --git a/docs/how-to/stop-resume-restart.md b/docs/how-to/stop-resume-restart.md
+index 2536acf0c..823abc0a0 100644
+--- a/docs/how-to/stop-resume-restart.md
++++ b/docs/how-to/stop-resume-restart.md
+@@ -28,7 +28,7 @@ A stopped run has handed back to a person: `atomaton/in-progress` comes off and
+ !resume
+ ```
+ 
+-This starts again the agent that ran last on the node, on its saved session, with no instruction. On a parent issue it also restarts the descendants that a stop held. To resume with something to say, use `/<agent>` and write the instruction below it. That is the one to use when you stopped the run because it was going the wrong way.
++This starts again the agent that ran last on the node, on its saved session, with no instruction. On a parent issue it keeps the shape of the tree: among the descendants a stop held, only those with no unfinished work under them get an agent. A node that still waits for a sub-issue it launched or for an open pull request, including the issue you typed on, gets no agent. It goes back to waiting (`atomaton/in-progress`, and comments on it are removed as before the stop), and its agent is started when the last of that work closes. If a child it waits for does not start (for example, the stop arrived before the child's run did), comment `/<agent>` on that child. To resume with something to say, use `/<agent>` and write the instruction below it. That is the one to use when you stopped the run because it was going the wrong way.
+ 
+ ## Close an issue a run is working on
+ 
+diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
+index 0af9b08f4..59dbeb426 100644
+--- a/docs/reference/commands-and-labels.md
++++ b/docs/reference/commands-and-labels.md
+@@ -45,7 +45,7 @@ Closing an issue or a pull request by hand also asks the run on it to stop, by p
+ 
+ ### `!resume`
+ 
+-Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. On a parent issue it also restarts the descendants that a stop held: nodes that are open, have nothing running, and whose last run ended on a stop. To resume with an instruction use `/<agent>`.
++Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. On a parent issue it also reaches the descendants that a stop held: nodes that are open, have nothing running, and whose last run ended on a stop. Of these and the node itself, a node that still waits for work under it (an open pull request, or a sub-issue the aggregation counts) gets no agent: it is put back to waiting, and the aggregation starts its agent when the last of that work closes. To resume with an instruction use `/<agent>`.
+ 
+ ### `!close_with_remove_branch`
+ 
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 337628670..bfe4ff2d9 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -223,6 +223,12 @@ export interface RunnerDispatch {
+    * is the caller's own comment — see `DISPATCHES_TAG`.
+    */
+   fulfils?: number;
++  /**
++   * When a person's command asked for this start, in epoch milliseconds, for a command
++   * written on ANOTHER node's thread (`!resume` reaching descendants, #2084). A stop older
++   * than it was withdrawn by it, the same as for a command on the target itself.
++   */
++  commandedAt?: number;
+   /**
+    * This dispatch is the patrol restarting `ask`: its marker then also carries the
+    * `/<agent>` line a person would have written and the `atomaton:patrol=redispatched`
+@@ -632,6 +638,7 @@ function refuseBusyTarget(
+  * stop that stands.
+  */
+ function personCommandAt(d: RunnerDispatch): number | undefined {
++  if (d.commandedAt !== undefined) return d.commandedAt;
+   const id = askIdOf(d) ?? d.fulfils;
+   if (id === undefined) return undefined;
+   try {
+diff --git a/src/entrypoints/machinery/resume-subtree-tree.test.ts b/src/entrypoints/machinery/resume-subtree-tree.test.ts
+new file mode 100644
+index 000000000..d85c39744
+--- /dev/null
++++ b/src/entrypoints/machinery/resume-subtree-tree.test.ts
+@@ -0,0 +1,143 @@
++/**
++ * resume-subtree-tree.test.ts — `!resume` keeps the shape of the tree (#2084): only a node
++ * with nothing unfinished under it gets an agent, and the others go back to waiting.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync, rmSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import { commentWrites, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { addedLabels } from "./testing/label-writes.ts";
++
++const bot = (id: number, body: string, createdAt = "2026-01-01T00:00:00Z") => ({ id, body, created_at: createdAt, user: { type: "Bot" } });
++
++/**
++ * A node an agent started and a stop ended. The dispatch marker's id is the one the fake
++ * answers a new marker with, so the dispatch's own read-back finds it.
++ */
++const stoppedThread = [
++  bot(555, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->"),
++  bot(556, "<!-- atomaton:took=555 run=1 -->"),
++  bot(557, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=stopped answers=555 run=1 -->"),
++];
++
++/** A stop on a node with no run: the request stands, and nothing has taken the turn since. */
++const standingStopThread = [bot(10, "<!-- atomaton:stop=requested -->", "2026-01-02T00:00:00Z")];
++
++interface Tree {
++  readonly threads: Record<number, unknown[]>;
++  readonly children: Record<number, number[]>;
++}
++
++function rules({ threads, children }: Tree): FakeGhRule[] {
++  const numbers = Object.keys(threads).map(Number);
++  const parentOf = (n: number) => numbers.find((p) => children[p]?.includes(n)) ?? null;
++  const history = numbers.map((n) => linkHistoryRule(n, parentOf(n)));
++  // The reader batches issues into one query, answered whole by the first rule naming them.
++  const together = numbers.flatMap((a) =>
++    numbers.filter((b) => b !== a).map((b) => ({
++      match: ["graphql", `n${a}: issueOrPullRequest`, `n${b}: issueOrPullRequest`],
++      stdout: JSON.stringify({
++        data: {
++          repository: Object.assign(
++            {},
++            ...history.map((rule) => (JSON.parse(rule.stdout ?? "{}") as { data: { repository: object } }).data.repository),
++          ),
++        },
++      }),
++    })),
++  );
++  return [
++    ...together,
++    ...history,
++    ...numbers.map((n) => ({
++      match: ["graphql", `number=${n}`],
++      stdout: JSON.stringify({
++        data: {
++          repository: {
++            issueOrPullRequest: {
++              __typename: "Issue",
++              parent: parentOf(n) === null ? null : { number: parentOf(n) },
++              subIssues: { nodes: (children[n] ?? []).map((number) => ({ number, title: `#${number}`, state: "OPEN", labels: { nodes: [] } })) },
++              closedByPullRequestsReferences: { nodes: [] },
++              timelineItems: { nodes: [] },
++            },
++          },
++        },
++      }),
++    })),
++    ...numbers.flatMap((n) => [
++      { match: ["api", `issues/${n}/comments`, "POST"], stdout: "555" },
++      { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify(threads[n]) },
++      { match: ["api", `repos/o/r/issues/${n}`], stdout: '{"state":"open","body":"","labels":[]}' },
++    ]),
++    { match: ["pr", "list"], stdout: "[]" },
++    { match: ["issue", "comment"], stdout: "" },
++    { match: ["workflow", "run"], stdout: "" },
++  ];
++}
++
++function resume(tree: Tree) {
++  const dir = makeConfigDir({});
++  const output = join(dir, "out");
++  writeFileSync(output, "");
++  try {
++    const r = runWithFakeGh(
++      scriptPath("resume-subtree.ts"),
++      ["--number", "900", "--ask", "7000", "--asked-at", "2026-01-03T00:00:00Z"],
++      { cwd: dir, env: { GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: output, GITHUB_RUN_ID: "42" }, rules: rules(tree) },
++    );
++    const parked = commentWrites(r.ghCalls).filter((write) => write.body.includes("ended=waiting"));
++    const dispatched = r.ghCalls
++      .filter((call) => call[0] === "workflow" && call[1] === "run")
++      .map((call) => Number(call.find((arg) => arg.startsWith("number="))?.slice("number=".length)));
++    return { ...r, parked, dispatched, hold: parseGithubOutput(readFileSync(output, "utf8")).hold };
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++describe("resume-subtree.ts over a stopped tree", () => {
++  test("three levels: only the grandchild gets an agent, and the two above wait again", () => {
++    const r = resume({
++      threads: { 900: stoppedThread, 901: stoppedThread, 902: stoppedThread },
++      children: { 900: [901], 901: [902] },
++    });
++
++    expect(r.dispatched).toEqual([902]);
++    expect(r.hold).toBe("true");
++    expect(r.parked.map((write) => Number(write.number))).toEqual([900, 901]);
++    // A claim and its waiting ending in one comment, naming who the aggregation re-invokes.
++    for (const { body } of r.parked) {
++      expect(body).toContain("atomaton:took=7000 run=42");
++      expect(body).toContain("atomaton:ended=waiting answers=7000 run=42");
++      expect(body).toContain("atomaton:agent=engineer");
++    }
++    expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
++  });
++
++  test("a stop left standing on a root that had no run does not refuse the descendants", () => {
++    // The child was started by a person, so the root does not wait for it.
++    const byPerson = [bot(555, "<!-- atomaton:dispatch=engineer -->"), ...stoppedThread.slice(1)];
++    const r = resume({ threads: { 900: standingStopThread, 901: byPerson }, children: { 900: [901] } });
++
++    expect(r.dispatched).toEqual([901]);
++    expect(r.hold).toBe("false");
++    expect(r.parked).toEqual([]);
++  });
++
++  test("a root that had no run waits again for the child it launched, which is resumed", () => {
++    const r = resume({ threads: { 900: standingStopThread, 901: stoppedThread }, children: { 900: [901] } });
++
++    expect(r.dispatched).toEqual([901]);
++    expect(r.hold).toBe("true");
++    expect(r.parked.map((write) => Number(write.number))).toEqual([900]);
++  });
++
++  test("a node with nothing under it is left to the ordinary dispatch", () => {
++    const r = resume({ threads: { 900: stoppedThread }, children: {} });
++
++    expect(r.hold).toBe("false");
++    expect(r.parked).toEqual([]);
++    expect(r.dispatched).toEqual([]);
++  });
++});
+diff --git a/src/entrypoints/machinery/resume-subtree.test.ts b/src/entrypoints/machinery/resume-subtree.test.ts
+index fd29ac907..dd7801e55 100644
+--- a/src/entrypoints/machinery/resume-subtree.test.ts
++++ b/src/entrypoints/machinery/resume-subtree.test.ts
+@@ -84,7 +84,7 @@ const UNREADABLE: Omit<FakeGhRule, "match"> = { code: 1, stdout: '{"message":"No
+ 
+ describe("resume-subtree.ts", () => {
+   test("a node whose thread could not be read is warned about, not called unstopped", () => {
+-    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5"], {
++    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5", "--ask", "7000", "--asked-at", "2026-01-03T00:00:00Z"], {
+       env: { GITHUB_REPOSITORY: "o/r" },
+       rules: fixture(UNREADABLE),
+     });
+@@ -100,7 +100,7 @@ describe("resume-subtree.ts", () => {
+   });
+ 
+   test("a node whose last run ended otherwise is not resumed, and nothing is warned about", () => {
+-    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5"], {
++    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5", "--ask", "7000", "--asked-at", "2026-01-03T00:00:00Z"], {
+       env: { GITHUB_REPOSITORY: "o/r" },
+       rules: fixture(ENDED_WAITING),
+     });
+diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
+index 0ad1c24c2..3eed27cef 100644
+--- a/src/entrypoints/machinery/resume-subtree.ts
++++ b/src/entrypoints/machinery/resume-subtree.ts
+@@ -15,12 +15,23 @@
+  * last run ended on a stop. All three are readable from the tree and the thread, so
+  * `/resume` asks the same question `/stop` asked rather than replaying an answer.
+  *
++ * ## Only a node with nothing left under it gets an agent (#2084)
++ *
++ * A parent's agent is never started while the work under it is unfinished. A node that
++ * still waits for something (an open pull request, or a sub-issue `countOpenSiblings`
++ * counts) is put back into the parked state instead: the `waiting` record and the
++ * in-progress label. The aggregation that already exists wakes it when the last child
++ * closes. The question asked is the aggregation's own, so a park and its wake-up cannot
++ * disagree, and nothing new is remembered.
++ *
++ * The record is also what withdraws a stop still standing on that node: without a turn
++ * event after it, the stop would refuse the aggregation later.
++ *
+  * ## The root is not started here
+  *
+- * The workflow already dispatches the node the comment was typed on, through
+- * `resolve-resume-agent.ts` and the ordinary dispatch path. This starts the
+- * descendants, so the two halves keep the one entry point each rather than one path
+- * gaining a special case.
++ * The workflow dispatches the node the comment was typed on, through
++ * `resolve-resume-agent.ts` and the ordinary dispatch path. This writes `hold=true` when
++ * that dispatch must not happen, and starts the descendants.
+  *
+  * Best-effort in every direction: a descendant that cannot be started is a warning.
+  * The run the person asked for is already going, and failing this step would report
+@@ -37,30 +48,82 @@
+  * level up.
+  *
+  * Usage:
+- *   resume-subtree.ts --number N [--notify LOGIN]
++ *   resume-subtree.ts --number N --ask COMMENT_ID --asked-at ISO [--notify LOGIN]
+  */
+ import { parseArgs } from "node:util";
+ import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type WorkNode } from "../../domain/work/work-tree.ts";
+ import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
++import { commentOn } from "../../adapters/github/comments.ts";
++import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
++import { TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+ import { lastEnding, readWorkTree } from "../../adapters/github/work-tree.ts";
+ import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
+ import { defineScript } from "./lib/script-ref.ts";
++import { writeStepOutput } from "./lib/step-output.ts";
++import { applyTurnLabels } from "./lib/turn-labels.ts";
+ 
+ export interface ResumeSubtreeArgs {
+   number: string | number;
++  /** The `!resume` comment: the ask a restored wait is recorded under. */
++  ask: string | number;
++  "asked-at": string;
+   notify: string;
+ }
+ 
+ export const ref = defineScript<ResumeSubtreeArgs>(import.meta.url);
+ 
++/** Whether a node still waits for work under it, or that this could not be read. */
++type Waits = { readonly read: true; readonly waits: boolean } | { readonly read: false; readonly why: string };
++
++function waitsOn(repo: string, nodes: readonly WorkNode[], node: WorkNode): Waits {
++  if (node.kind === "pr") return { read: true, waits: false };
++  if (nodes.some((child) => child.kind === "pr" && child.parent === node.number && child.state === "open")) {
++    return { read: true, waits: true };
++  }
++  try {
++    return { read: true, waits: countOpenSiblings({ repo, parent: node.number }) > 0 };
++  } catch (error) {
++    return { read: false, why: (error as Error).message };
++  }
++}
++
++/**
++ * Put a node back into waiting on the work under it. The claim and the `waiting` ending go
++ * in one comment, so there is never a claim with no ending for the patrol to restart.
++ * False when the record did not land; the labels are then left as they are.
++ */
++function park(repo: string, number: number, ask: number): boolean {
++  const run = Number(process.env.GITHUB_RUN_ID ?? 0);
++  const body = [
++    TOOK_TAG.write({ ask, run }),
++    turnCommentBody({
++      ended: "waiting",
++      audience: "person",
++      agent: mostRecentAgentOn(repo, number),
++      answers: ask,
++      run,
++      body:
++        "Atomaton: `!resume` did not start an agent here, because the work under this node is not finished. " +
++        "This node waits for it again, and its agent is started when the last of it closes. " +
++        "A child that nothing is running on needs its own `/<agent>`.",
++    }),
++  ].join("\n");
++  if (!commentOn(repo, number, body)) return false;
++  applyTurnLabels("running", repo, String(number));
++  return true;
++}
++
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+-    options: { number: { type: "string" }, notify: { type: "string" } },
++    options: { number: { type: "string" }, ask: { type: "string" }, "asked-at": { type: "string" }, notify: { type: "string" } },
+   });
+ 
+-  if (!values.number) {
+-    console.error("usage: resume-subtree.ts --number N [--notify LOGIN]");
++  const ask = Number(values.ask);
++  const askedAt = Date.parse(values["asked-at"] ?? "");
++  if (!values.number || !Number.isInteger(ask) || Number.isNaN(askedAt)) {
++    console.error("usage: resume-subtree.ts --number N --ask COMMENT_ID --asked-at ISO [--notify LOGIN]");
+     process.exit(2);
+   }
+ 
+@@ -68,8 +131,15 @@ function main(): void {
+   const root = Number(values.number);
+   const { nodes, problems } = readWorkTree(repo, root);
+   for (const problem of problems) console.error(`::warning::${problem}`);
+-  if (nodes.length === 0) {
+-    console.error(`Could not read the work under #${root}; nothing beyond it was resumed.`);
++  const rootNode = nodes.find((node) => node.number === root);
++  if (!rootNode) {
++    // Whether work is left under it is unknown, and that does not start an agent.
++    writeStepOutput({ hold: "true" });
++    commentOn(
++      repo,
++      root,
++      withLLMContext("exclude", "Atomaton: `!resume` could not read this node and the work under it, so nothing was resumed. Comment `!resume` again."),
++    );
+     return;
+   }
+ 
+@@ -90,9 +160,25 @@ function main(): void {
+       stoppedLast.add(node.number);
+     }
+   }
+-  const resumable = nodesToResume(candidates, stoppedLast);
+ 
+-  if (resumable.length === 0) {
++  // Every wait is restored before anything is started: a child that finishes at once
++  // finds its parent already waiting, and no stop left on it.
++  const starting: WorkNode[] = [];
++  const rootWaits = waitsOn(repo, nodes, rootNode);
++  writeStepOutput({ hold: !rootWaits.read || rootWaits.waits ? "true" : "false" });
++  for (const node of [rootNode, ...nodesToResume(candidates, stoppedLast)]) {
++    const state = node === rootNode ? rootWaits : waitsOn(repo, nodes, node);
++    if (!state.read) {
++      console.error(`::warning::${state.why}; whether #${node.number} still waits is unknown, so it was left alone.`);
++    } else if (!state.waits) {
++      if (node !== rootNode) starting.push(node);
++    } else if (!node.running) {
++      // A running node is already held, by a run or by its wait.
++      if (!park(repo, node.number, ask)) console.error(`::warning::could not restore the wait on #${node.number}.`);
++    }
++  }
++
++  if (starting.length === 0) {
+     console.error(
+       unread.length === 0
+         ? `Nothing under #${root} was waiting to be resumed.`
+@@ -102,7 +188,8 @@ function main(): void {
+   }
+ 
+   const started: number[] = [];
+-  for (const node of resumable) {
++  // Deepest first, so that a node above finds the ones under it already asked for.
++  for (const node of starting.reverse()) {
+     const agent = mostRecentAgentOn(repo, node.number);
+     if (!agent) {
+       console.error(`::warning::#${node.number} was stopped but nothing says which agent ran there; skipping.`);
+@@ -115,6 +202,7 @@ function main(): void {
+       number: node.number,
+       notify: (values.notify ?? "").trim(),
+       repo,
++      commandedAt: askedAt,
+     });
+     if (outcome === "dispatched") started.push(node.number);
+     else console.error(`::warning::could not resume ${agent} on #${node.number} (${outcome}).`);
+diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
+index f8c50c7b7..20ee63896 100644
+--- a/src/workflows/atomaton-manual-comment.wac.ts
++++ b/src/workflows/atomaton-manual-comment.wac.ts
+@@ -275,11 +275,15 @@ const resumeStep = new TypedOutputsStep(
+  * under an issue and a resume that did not would leave a chain half-running — and
+  * would hand somebody the checklist the work tree exists to remove.
+  *
++ * It also decides whether the typed node gets that dispatch at all: a node with unfinished
++ * work under it is put back to waiting, and `hold` says so (#2084).
++ *
+  * Best-effort: it starts runs and reports, and never fails the job. The run the person
+  * asked for is already on its way by the time this matters.
+  */
+ const resumeSubtreeStep = new TypedOutputsStep({
+   name: "Resume the work this issue was stopped with",
++  id: "resume-subtree",
+   if: `${parseCommandStep.rawOutputs.control} == 'resume' && ${guardStep.rawOutputs.blocked} != 'true' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
+   shell: "bash",
+   env: {
+@@ -287,10 +291,16 @@ const resumeSubtreeStep = new TypedOutputsStep({
+     GITHUB_REPOSITORY: "${{ github.repository }}",
+     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+     NOTIFY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
++    ASK: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
++    ASKED_AT: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.created_at),
+   },
+-  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeSubtreeRef, { number: "\${NUMBER}", notify: "\${NOTIFY}" })}
+-`,
+-});
++  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeSubtreeRef, {
++    number: "\${NUMBER}",
++    ask: "\${ASK}",
++    "asked-at": "\${ASKED_AT}",
++    notify: "\${NOTIFY}",
++  })}\n`,
++}, ["hold"] as const);
+ 
+ /**
+  * The one agent name this job dispatches, from whichever command produced it.
+@@ -307,11 +317,14 @@ const dispatchStep = new TypedOutputsStep(
+     env: {
+       FROM_COMMAND: parseCommandStep.outputs.agent,
+       FROM_RESUME: resumeStep.outputs.agent,
++      HOLD_RESUME: resumeSubtreeStep.outputs.hold,
+       BLOCKED: guardStep.outputs.blocked,
+       CLOSED: closedGuardStep.outputs.blocked,
+     },
+     run: `if [ "$BLOCKED" = "true" ] || [ "$CLOSED" = "true" ]; then
+   AGENT=""
++elif [ "$HOLD_RESUME" = "true" ]; then
++  AGENT=""
+ else
+   AGENT="\${FROM_COMMAND:-\${FROM_RESUME}}"
+ fi
