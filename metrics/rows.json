@@ -102963,8 +102963,8 @@
     {
       "path": "sessions/issue-2088/reviewer.json",
       "agent": "reviewer",
-      "messages": 70,
-      "calls": 32,
+      "messages": 85,
+      "calls": 38,
       "failed": 1,
       "refused": 0,
       "skills": [
@@ -102973,13 +102973,15 @@
       ],
       "reported": true,
       "tools": {
-        "get_pr_diff": 1,
+        "get_pr_diff": 2,
         "load_skill": 2,
-        "grep": 5,
+        "grep": 6,
         "read": 21,
-        "check_merge_readiness": 1,
-        "get_branch": 1,
-        "get_pr": 1
+        "check_merge_readiness": 2,
+        "get_branch": 2,
+        "get_pr": 1,
+        "get_check_runs": 1,
+        "merge_pr": 1
       },
       "acts": {},
       "runs": [
@@ -103001,6 +103003,28 @@
               "get_branch": 1,
               "get_pr": 1,
               "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T20:41:23Z",
+          "ended": "2026-12-23T20:42:09Z",
+          "seconds": 46,
+          "ended_because": "completed",
+          "messages": 85,
+          "compactions": 0,
+          "iterations": 5,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 1
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_branch": 1,
+              "get_check_runs": 1,
+              "get_pr_diff": 1,
+              "merge_pr": 1
             }
           },
           "loop_recoveries": 0
@@ -108500,8 +108524,8 @@
     {
       "path": "sessions/issue-2163/engineer.json",
       "agent": "engineer",
-      "messages": 178,
-      "calls": 81,
+      "messages": 186,
+      "calls": 82,
       "failed": 10,
       "refused": 0,
       "skills": [
@@ -108522,7 +108546,7 @@
         "fetch": 2,
         "create_root_issue": 1,
         "create_pr": 1,
-        "merge_base_into_branch": 3,
+        "merge_base_into_branch": 4,
         "check_merge_readiness": 5,
         "get_pr": 1,
         "list_workflow_runs": 6,
@@ -108629,6 +108653,21 @@
             "github": {
               "check_merge_readiness": 1,
               "list_workflow_runs": 1,
+              "merge_base_into_branch": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T20:40:25Z",
+          "ended": "2026-12-23T20:42:06Z",
+          "seconds": 101,
+          "ended_because": "completed",
+          "messages": 186,
+          "compactions": 0,
+          "iterations": 2,
+          "server_calls": {
+            "github": {
               "merge_base_into_branch": 1
             }
           },
