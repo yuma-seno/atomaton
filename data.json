@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:38:34.862Z",
-  "runNumber": "4083",
+  "generatedAt": "2026-12-23T22:39:03.822Z",
+  "runNumber": "4085",
   "truncated": [],
   "issues": [
     {
@@ -2157,13 +2157,13 @@
           "title": "巡回がすべての開いたノードにいずれ届くようにする (#2163)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2175",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T20:43:13Z",
+          "updatedAt": "2026-12-23T22:38:50Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3535,58 +3535,6 @@
       ]
     },
     {
-      "number": 2210,
-      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:37:51Z",
-      "prs": []
-    },
-    {
-      "number": 2239,
-      "title": "delegate_readonly_large に渡した task と context が届かず、空の依頼として返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2239",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:36:40Z",
-      "prs": []
-    },
-    {
       "number": 1886,
       "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
       "url": "https://github.com/yuma-seno/atomaton/issues/1886",
@@ -3705,7 +3653,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-23T22:35:41Z",
+      "updatedAt": "2026-12-23T22:38:50Z",
       "prs": [
         {
           "number": 2228,
@@ -3728,6 +3676,58 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2239,
+      "title": "delegate_readonly_large に渡した task と context が届かず、空の依頼として返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2239",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:38:49Z",
+      "prs": []
+    },
+    {
+      "number": 2210,
+      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:37:51Z",
+      "prs": []
     },
     {
       "number": 2183,
@@ -4102,12 +4102,13 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-23T22:37:29Z",
+                  "updatedAt": "2026-12-23T22:39:03Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
+                  "agent": "reviewer",
                   "issues": [
                     1911
                   ]
@@ -43251,6 +43252,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2240,
+      "title": "release: declare 0.45.30",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2240",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [],
+      "updatedAt": "2026-12-23T22:38:51Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2237,
       "title": "Take Atomaton v0.45.29 onto this tree",
