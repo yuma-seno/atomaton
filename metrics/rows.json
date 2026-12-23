@@ -107902,7 +107902,7 @@
     {
       "path": "sessions/issue-2167/reviewer.json",
       "agent": "reviewer",
-      "messages": 47,
+      "messages": 52,
       "calls": 17,
       "failed": 3,
       "refused": 0,
@@ -107943,6 +107943,17 @@
               "fetch": 3
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T17:40:49Z",
+          "ended": "2026-12-23T17:40:51Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 52,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
