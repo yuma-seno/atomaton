@@ -38,7 +38,7 @@ index 4bfc3c935..b284dba09 100644
      handler: createRootIssue,
    }),
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
-index 53b6718b5..de5d4b452 100644
+index 53b6718b5..7cdad8307 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
 @@ -40,6 +40,13 @@ import { readPullRequest } from "../../../../../adapters/github/pull-request.ts"
@@ -47,9 +47,9 @@ index 53b6718b5..de5d4b452 100644
  import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
 +import { readFileSync } from "node:fs";
 +import { posix } from "node:path";
-+import { machineryPath } from "../../../../../adapters/runner/machinery.ts";
++import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
 +import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
-+import { RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
++import { MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
 +import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
 +import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
  import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
@@ -64,7 +64,7 @@ index 53b6718b5..de5d4b452 100644
    // Before anything is created. Two agents finding one defect used to file it twice,
    // and each filing now starts a run — so the duplicate check is what keeps that one
    // defect and one run. `null` is a search that could not be read, and the report is
-@@ -462,6 +471,74 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+@@ -462,6 +471,79 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
    });
  }
  
@@ -81,9 +81,14 @@ index 53b6718b5..de5d4b452 100644
 + */
 +function refuseDeliveredCopy(given: string, title: string, body: string): void {
 +  if (REPO === UPSTREAM_REPOSITORY) return;
-+  // The spellings a run reads a path in: absolute under the checkout, `./`, or `file:line`.
-+  const bare = given.replace(/(:\d+)+$/, "");
-+  const path = posix.normalize(posix.isAbsolute(bare) ? posix.relative(process.cwd(), bare) : bare);
++  // The spellings a run reads a path in: absolute under the checkout or under the machinery
++  // tree the tools run from, that tree's variable left unexpanded, `./`, or `file:line`.
++  const unexpanded = new RegExp(`^\\$(\\{${MACHINERY_ROOT_VAR}[^}]*\\}|${MACHINERY_ROOT_VAR})/`);
++  const bare = posix.normalize(given.replace(/(:\d+)+$/, "").replace(unexpanded, ""));
++  const root = machineryRoot();
++  const inMachinery = root === undefined ? "" : posix.relative(posix.resolve(root), posix.resolve(bare));
++  const base = inMachinery && !inMachinery.startsWith("../") ? posix.resolve(root!) : process.cwd();
++  const path = posix.isAbsolute(bare) ? posix.relative(base, bare) : bare;
 +  if (!isOverwrittenByUpdate(path)) return;
 +
 +  let manifest: { version?: unknown; files?: unknown };
@@ -160,7 +165,7 @@ index 1082de652..46868108e 100644
      .number()
      .int()
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index a09014db3..40c202962 100644
+index a09014db3..7ba69a125 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -3326,7 +3326,7 @@ describe("mcp/github.ts", () => {
@@ -190,7 +195,7 @@ index a09014db3..40c202962 100644
              },
            },
            {
-@@ -3858,6 +3858,85 @@ describe("mcp/github.ts", () => {
+@@ -3858,6 +3858,98 @@ describe("mcp/github.ts", () => {
      });
    }
  
@@ -201,13 +206,14 @@ index a09014db3..40c202962 100644
 +   */
 +  describe("create_root_issue and a delivered copy", () => {
 +    const DELIVERED = ".github/atomaton-runtime/tools/mcp/shell.ts";
-+    const run = async (path: string | null, env: Record<string, string> = {}, rules: object[] = []) => {
++    const run = async (given: string | null | ((root: string) => string), env: Record<string, string> = {}, rules: object[] = []) => {
 +      const root = makeConfigDir({ agents: { on_agent_issue: "off" } });
 +      writeFileSync(
 +        join(root, ".github/atomaton-release.json"),
 +        JSON.stringify({ version: "v9.9.9", files: [DELIVERED, ".github/workflows/atomaton-check.yml", ".github/atomaton/config.yaml"] }),
 +      );
 +      const log = join(root, "gh.log");
++      const path = typeof given === "function" ? given(root) : given;
 +      const repo = env.GITHUB_REPOSITORY ?? "owner/repo";
 +      try {
 +        const r = await sendRequest(
@@ -250,6 +256,18 @@ index a09014db3..40c202962 100644
 +      });
 +    }
 +
++    for (const [what, path] of [
++      ["under the machinery tree", (root: string) => join(root, DELIVERED)],
++      ["behind the machinery variable with a default", () => `\${ATOMATON_MACHINERY_ROOT:-.}/${DELIVERED}`],
++      ["behind the bare machinery variable", () => `$ATOMATON_MACHINERY_ROOT/${DELIVERED}:42`],
++    ] as const) {
++      test(`a copy named ${what} is refused`, async () => {
++        const { r, creates } = await run(path);
++        expect(r.result.content[0].text).toContain("Nothing was filed");
++        expect(creates).toEqual([]);
++      });
++    }
++
 +    test("a mark that could not be set is said in the refusal, with why", async () => {
 +      const { r } = await run(DELIVERED, {}, [
 +        { match: ["labels[]=atomaton/waiting-for-person"], code: 1, stderr: "gh: label write refused (HTTP 403)" },
@@ -276,7 +294,7 @@ index a09014db3..40c202962 100644
    /**
     * A defect found inside a tree goes to the tree's owner, not to an issue with no parent.
     * `create_root_issue` stays for what is not the tree's code, and still files from inside
-@@ -3965,7 +4044,7 @@ describe("mcp/github.ts", () => {
+@@ -3965,7 +4057,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -285,7 +303,7 @@ index a09014db3..40c202962 100644
            {
              ...fakeGhSeam(),
              TYPE: "issue",
-@@ -4006,7 +4085,7 @@ describe("mcp/github.ts", () => {
+@@ -4006,7 +4098,7 @@ describe("mcp/github.ts", () => {
          jsonrpc: "2.0", id: 37, method: "tools/call",
          params: {
            name: "create_root_issue",
@@ -294,7 +312,7 @@ index a09014db3..40c202962 100644
          },
        },
        {
-@@ -4033,7 +4112,7 @@ describe("mcp/github.ts", () => {
+@@ -4033,7 +4125,7 @@ describe("mcp/github.ts", () => {
              jsonrpc: "2.0", id: 44, method: "tools/call",
              params: {
                name: tool,
@@ -303,7 +321,7 @@ index a09014db3..40c202962 100644
              },
            },
            {
-@@ -4066,7 +4145,7 @@ describe("mcp/github.ts", () => {
+@@ -4066,7 +4158,7 @@ describe("mcp/github.ts", () => {
            jsonrpc: "2.0", id: 46, method: "tools/call",
            params: {
              name: "create_root_issue",
@@ -312,7 +330,7 @@ index a09014db3..40c202962 100644
            },
          },
          { ...fakeGhSeam(), ATOMATON_MACHINERY_ROOT: configDir },
-@@ -4088,7 +4167,7 @@ describe("mcp/github.ts", () => {
+@@ -4088,7 +4180,7 @@ describe("mcp/github.ts", () => {
          "github.ts",
          {
            jsonrpc: "2.0", id: 45, method: "tools/call",
@@ -321,7 +339,7 @@ index a09014db3..40c202962 100644
          },
          {
            ...fakeGhSeam(),
-@@ -4111,7 +4190,7 @@ describe("mcp/github.ts", () => {
+@@ -4111,7 +4203,7 @@ describe("mcp/github.ts", () => {
          jsonrpc: "2.0", id: 31, method: "tools/call",
          params: {
            name: "create_root_issue",
@@ -330,7 +348,7 @@ index a09014db3..40c202962 100644
          },
        },
        {
-@@ -4130,7 +4209,7 @@ describe("mcp/github.ts", () => {
+@@ -4130,7 +4222,7 @@ describe("mcp/github.ts", () => {
          jsonrpc: "2.0", id: 32, method: "tools/call",
          params: {
            name: "create_root_issue",
@@ -339,7 +357,7 @@ index a09014db3..40c202962 100644
          },
        },
        {
-@@ -4173,7 +4252,7 @@ describe("mcp/github.ts", () => {
+@@ -4173,7 +4265,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -348,7 +366,7 @@ index a09014db3..40c202962 100644
            {
              ...fakeGhSeam(),
              NUMBER: "21",
-@@ -4208,7 +4287,7 @@ describe("mcp/github.ts", () => {
+@@ -4208,7 +4300,7 @@ describe("mcp/github.ts", () => {
          const log = join(dir, `gh-${Object.keys(args).length}.log`);
          const r = await sendRequest(
            "github.ts",
@@ -357,7 +375,7 @@ index a09014db3..40c202962 100644
            {
              ...fakeGhSeam(),
              NUMBER: "21",
-@@ -4240,7 +4319,7 @@ describe("mcp/github.ts", () => {
+@@ -4240,7 +4332,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -366,7 +384,7 @@ index a09014db3..40c202962 100644
            {
              ...fakeGhSeam(),
              TYPE: "issue",
-@@ -4305,7 +4384,7 @@ describe("mcp/github.ts", () => {
+@@ -4305,7 +4397,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -375,7 +393,7 @@ index a09014db3..40c202962 100644
            {
              ...fakeGhSeam(),
              NUMBER: "21",
-@@ -4340,7 +4419,7 @@ describe("mcp/github.ts", () => {
+@@ -4340,7 +4432,7 @@ describe("mcp/github.ts", () => {
            "github.ts",
            {
              jsonrpc: "2.0", id: 53, method: "tools/call",
@@ -384,7 +402,7 @@ index a09014db3..40c202962 100644
            },
            {
              ...fakeGhSeam(),
-@@ -4419,7 +4498,7 @@ describe("mcp/github.ts", () => {
+@@ -4419,7 +4511,7 @@ describe("mcp/github.ts", () => {
            "github.ts",
            {
              jsonrpc: "2.0", id: 55, method: "tools/call",
@@ -393,7 +411,7 @@ index a09014db3..40c202962 100644
            },
            {
              ...fakeGhSeam(),
-@@ -4491,7 +4570,7 @@ describe("mcp/github.ts", () => {
+@@ -4491,7 +4583,7 @@ describe("mcp/github.ts", () => {
              jsonrpc: "2.0", id: 533, method: "tools/call",
              params: {
                name: "create_root_issue",
@@ -402,7 +420,7 @@ index a09014db3..40c202962 100644
                  title: "Search server reports nothing",
                  body: [
                    "Seen again on main.",
-@@ -4543,7 +4622,7 @@ describe("mcp/github.ts", () => {
+@@ -4543,7 +4635,7 @@ describe("mcp/github.ts", () => {
            "github.ts",
            {
              jsonrpc: "2.0", id: 534, method: "tools/call",
@@ -411,7 +429,7 @@ index a09014db3..40c202962 100644
            },
            {
              ...fakeGhSeam(),
-@@ -4577,7 +4656,7 @@ describe("mcp/github.ts", () => {
+@@ -4577,7 +4669,7 @@ describe("mcp/github.ts", () => {
        try {
          const r = await sendRequest(
            "github.ts",
@@ -420,7 +438,7 @@ index a09014db3..40c202962 100644
            {
              ...fakeGhSeam(),
              NUMBER: "21",
-@@ -4604,7 +4683,7 @@ describe("mcp/github.ts", () => {
+@@ -4604,7 +4696,7 @@ describe("mcp/github.ts", () => {
            jsonrpc: "2.0", id: 41, method: "tools/call",
            params: {
              name: "create_root_issue",
