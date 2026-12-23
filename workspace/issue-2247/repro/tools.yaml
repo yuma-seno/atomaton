@@ -1,0 +1,4 @@
+files:
+  unprefixed: true
+  command: bun
+  args: [run, "/home/runner/work/_temp/atomaton-machinery/.github/atomaton-runtime/tools/mcp/files.ts", --mode, readonly]
