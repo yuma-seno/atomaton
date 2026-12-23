@@ -103,6 +103,9 @@ function afterAttempts(attempts: number, newestHours = 2): Record<string, unknow
   return comments;
 }
 
+/** The id of the request `afterAttempts` leaves standing; its attempt's record is the next one. */
+const newestAsk = (attempts: number) => 899 + 2 * attempts;
+
 /**
  * The fixtures above, shaped the way every thread reader shapes them.
  *
@@ -842,7 +845,7 @@ describe("patrol-turns.ts", () => {
     });
 
     test("goes to a person after three restarts whose runs vanished the same way", () => {
-      const r = run(PASS, rules([...afterAttempts(3), took(950, 907, 1.5)], [endedRun("failure", 1.4)]));
+      const r = run(PASS, rules([...afterAttempts(3), took(950, newestAsk(3), 1.5)], [endedRun("failure", 1.4)]));
       expect(dispatched(r.ghCalls)).toBeUndefined();
       expect(escalationOf(r)).toBeDefined();
     });
@@ -903,7 +906,7 @@ describe("patrol-turns.ts", () => {
   });
 
   test("a run that took the turn and vanished does not reset the count", () => {
-    const claimed = { id: 950, body: "<!-- atomaton:took=909 run=42 -->", user: { type: "Bot" }, created_at: hoursAgo(1.5) };
+    const claimed = { id: 950, body: `<!-- atomaton:took=${newestAsk(3)} run=42 -->`, user: { type: "Bot" }, created_at: hoursAgo(1.5) };
     const r = run(PASS, rules([...afterAttempts(3), claimed]));
     expect(r.status).toBe(0);
     expect(dispatched(r.ghCalls)).toBeUndefined();
@@ -911,7 +914,7 @@ describe("patrol-turns.ts", () => {
 
   test("the limit escalates with the last refusal quoted as it arrived", () => {
     const comments = afterAttempts(3).map((entry) =>
-      (entry.body as string).includes("patrol=redispatched") && entry.id === 909
+      (entry.body as string).includes("patrol=redispatched") && entry.id === newestAsk(3) + 1
         ? { ...entry, body: redispatchRecordBody("reviewer", 3, RATE_LIMITED) }
         : entry,
     );
@@ -1922,15 +1925,14 @@ describe("a run that failed on a temporary provider fault and left its ask unans
   });
 
   test("is resumed on the last attempt the budget allows", () => {
-    // `afterAttempts` leaves the newest request at id 7 + 3 * (attempts - 1), here 904.
-    const thread = [markerVisible(), ...afterAttempts(PATROL_ATTEMPT_LIMIT - 1), took(950, 904, 1.5), transient(951, 1.4)];
+    const thread = [markerVisible(), ...afterAttempts(PATROL_ATTEMPT_LIMIT - 1), took(950, newestAsk(PATROL_ATTEMPT_LIMIT - 1), 1.5), transient(951, 1.4)];
     const r = run(PASS, rules(thread, [failedRun("failure", 1.5)]));
     expect(dispatched(r.ghCalls)).toBeDefined();
     expect(escalationOf(r)).toBeUndefined();
   });
 
   test("goes to a person, mentioned, when the restarts reach the limit", () => {
-    const thread = [...afterAttempts(PATROL_ATTEMPT_LIMIT), took(950, 907, 1.5), transient(951, 1.4)];
+    const thread = [...afterAttempts(PATROL_ATTEMPT_LIMIT), took(950, newestAsk(PATROL_ATTEMPT_LIMIT), 1.5), transient(951, 1.4)];
     const r = run(PASS, rules(thread, [failedRun("failure", 1.5)]));
     expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(escalationOf(r)).toContain("@alice");
