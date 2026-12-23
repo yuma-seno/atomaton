@@ -1,10 +1,61 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:37:58.117Z",
-  "runNumber": "3694",
+  "generatedAt": "2026-12-23T08:38:31.503Z",
+  "runNumber": "3695",
   "truncated": [],
   "issues": [
+    {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:38:05Z",
+      "prs": [
+        {
+          "number": 2162,
+          "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2162",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T08:36:17Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2080
+          ]
+        }
+      ]
+    },
     {
       "number": 2140,
       "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
@@ -217,7 +268,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -351,7 +402,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:36:36Z",
+          "updatedAt": "2026-12-23T08:37:59Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -675,7 +726,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:36:20Z",
+          "updatedAt": "2026-12-23T08:38:25Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -686,6 +737,7 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
+          "agent": "reviewer",
           "issues": [
             2106
           ]
@@ -3824,57 +3876,6 @@
       "prs": []
     },
     {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:16:29Z",
-      "prs": [
-        {
-          "number": 2162,
-          "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2162",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T08:36:17Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2080
-          ]
-        }
-      ]
-    },
-    {
       "number": 2141,
       "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2141",
@@ -3978,6 +3979,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2167,
+      "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2167",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:38:06Z",
       "prs": []
     },
     {
