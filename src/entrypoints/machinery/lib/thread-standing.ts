@@ -33,6 +33,7 @@
  *     posted its report here, and `mergedPullRequestOf` for whether its own pull request
  *     merged — the three facts `childStillWorking` folds (#1278, #1283).
  */
+import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
 import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
@@ -185,6 +186,7 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
   return {
     source: "issue-tree",
     read: true,
+    awaited: awaitedOpenOn(repo, parent),
     children: links.children.map((child) => ({
       number: child.number,
       state: child.state,

@@ -405,6 +405,8 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
  * Read when the environment issue closes, to resume the waiting one.
  */
 export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
+/** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
+export const AWAITS_TAG = numericTag("awaits");
 /**
  * On the comment that resumes a waiting issue: the environment issue whose close wrote it.
  * Its presence on the thread is what keeps a second close of the same issue from

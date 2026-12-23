@@ -38,10 +38,13 @@ The thing to fix is not only CI — prompts, agent definitions and skills under
 a weaker check; fix the environment.
 
 **File an environment issue.** `create_root_issue` is for the tools and the environment only; a defect in the code of the tree you work in goes to its owner with `report_to_owner`, not to a parentless issue. Call `create_root_issue` for the gap, and pass
-`waiting_issue` (the number of the issue you are working on) when your issue
-cannot go on without it. Say what is missing, what it is needed for, and where it
-belongs. When the environment issue is closed as completed, the machinery comments
-on the waiting issue and starts an agent on it again. Then report and stop.
+`waiting_issue` (the number of the issue you are working on, and no other) when your
+issue cannot go on without it. Say what is missing, what it is needed for, and where it
+belongs. **That call ends your run**, and your issue waits as it would for a child, so
+`commit_and_push` anything worth keeping first. When the environment issue is closed as
+completed, the machinery comments on the waiting issue and starts an agent on it again;
+closed any other way, the waiting issue is handed to a person. Without `waiting_issue`,
+report and stop.
 
 Why an issue rather than a fix on your own branch: a sub-issue's branch merges into
 its parent's, so a change there reaches the default branch only when the whole tree

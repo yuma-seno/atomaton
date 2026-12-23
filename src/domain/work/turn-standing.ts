@@ -245,5 +245,5 @@ function openUnderOf(standing: ThreadStanding): { launchedOpenUnder?: number; op
   const working = siblings.children.filter(
     (child) => child.state === "open" && childStillWorking(child),
   ).length;
-  return { launchedOpenUnder: pullRequests + working };
+  return { launchedOpenUnder: pullRequests + working + (siblings.awaited?.length ?? 0) };
 }

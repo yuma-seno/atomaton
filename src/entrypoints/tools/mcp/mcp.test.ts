@@ -4225,8 +4225,53 @@ describe("mcp/github.ts", () => {
         return create[create.indexOf("--body") + 1]!;
       };
       try {
-        expect(await bodyOfFiling({ waiting_issue: 7 })).toContain("<!-- atomaton:waiting-issue=7 -->");
+        expect(await bodyOfFiling({ waiting_issue: 21 })).toContain("<!-- atomaton:waiting-issue=21 -->");
         expect(await bodyOfFiling({})).toBe("It fails.");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    test("`waiting_issue` parks the run's issue and ends the session, for a new filing and for a duplicate title", async () => {
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-park-"));
+      const file = async (name: string, waiting: number, listed: string) => {
+        const log = join(dir, `${name}.log`);
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 53, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails.", waiting_issue: waiting } } },
+          {
+            ...fakeGhSeam(),
+            TYPE: "issue",
+            NUMBER: "21",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "list"], stdout: listed },
+              { match: ["issue", "create"], stdout: "https://github.com/owner/repo/issues/13" },
+              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/21#issuecomment-5" },
+            ]),
+          },
+        );
+        return { r, calls: callsIn(log) };
+      };
+      const commentOnIssue = (calls: readonly (readonly string[])[], number: string) =>
+        calls.find((argv) => argv[0] === "issue" && argv[1] === "comment" && argv[2] === number)?.join(" ") ?? "";
+      try {
+        const filed = await file("new", 21, "[]");
+        expect(filed.r.result._meta).toEqual({ session_ends: true });
+        expect(commentOnIssue(filed.calls, "21")).toContain("atomaton:ended=waiting");
+        expect(commentOnIssue(filed.calls, "21")).toContain("<!-- atomaton:awaits=13 -->");
+
+        const again = await file("duplicate", 21, JSON.stringify([{ number: 12, title: "A defect" }]));
+        expect(again.r.result._meta).toEqual({ session_ends: true });
+        expect(commentOnIssue(again.calls, "12")).toContain("<!-- atomaton:waiting-issue=21 -->");
+        expect(commentOnIssue(again.calls, "21")).toContain("<!-- atomaton:awaits=12 -->");
+
+        const foreign = await file("foreign", 7, "[]");
+        expect(foreign.r.result.isError).toBe(true);
+        expect(foreign.calls.some((argv) => argv[0] === "issue")).toBe(false);
       } finally {
         removeTemp(dir);
         removeTemp(configDir);

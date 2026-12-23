@@ -14,7 +14,8 @@ function run(rules: FakeGhRule[]) {
     const r = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "40"], { cwd: configDir, rules });
     const posts = r.ghCalls.filter((c) => c.includes("--method") && c.some((a) => a.includes("issues/9/comments")));
     const dispatched = r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run");
-    return { status: r.status, posts, dispatched };
+    const calls = r.ghCalls.map((c) => c.join(" ")).join("\n");
+    return { status: r.status, posts, dispatched, calls };
   } finally {
     removeTemp(configDir);
   }
@@ -25,6 +26,11 @@ const waiter = (comments: unknown[] = []): FakeGhRule[] => [
   { match: ["api", "issues/9/comments"], stdout: JSON.stringify([...comments, { id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
   { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open" }) },
   { match: ["workflow", "run"] },
+  // #9 has no children, so nothing of its own is still working.
+  { match: ["api", "graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null, subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
+  { match: ["issue", "comment"], stdout: "" },
+  { match: ["api", "labels"], stdout: "" },
+  { match: ["label", "create"], stdout: "" },
 ];
 
 describe("resume-waiting-issue.ts", () => {
@@ -43,11 +49,34 @@ describe("resume-waiting-issue.ts", () => {
     expect(r.dispatched).toBe(false);
   });
 
-  test("not planned starts nothing", () => {
+  const PARKED = { id: 5, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } };
+
+  for (const reason of ["not_planned", "duplicate"]) {
+    test(`closed as ${reason}: the parked waiter is handed to a person, and nothing is started`, () => {
+      const r = run([issue(WAITING, reason), ...waiter([PARKED])]);
+      expect(r.status).toBe(0);
+      expect(r.calls).toContain("atomaton:ended=done");
+      expect(r.calls).toContain("atomaton/waiting-for-person");
+      expect(r.dispatched).toBe(false);
+    });
+  }
+
+  test("not planned leaves a waiter that is no longer parked alone", () => {
     const r = run([issue(WAITING, "not_planned"), ...waiter()]);
     expect(r.status).toBe(0);
-    expect(r.posts).toHaveLength(0);
+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
     expect(r.dispatched).toBe(false);
+  });
+
+  test("a waiter recorded on the thread by a later filing is resumed too", () => {
+    const later = { id: 7, body: "Filed again.\n\n<!-- atomaton:waiting-issue=9 -->", user: { type: "Bot" } };
+    const r = run([
+      issue("Environment defect.", "completed"),
+      { match: ["api", "issues/40/comments"], stdout: JSON.stringify([later]) },
+      ...waiter(),
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.dispatched).toBe(true);
   });
 
   test("no tag starts nothing", () => {

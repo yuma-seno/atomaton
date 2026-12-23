@@ -1115,6 +1115,22 @@ describe("patrol-turns.ts", () => {
    * that no verdict will ever end — open children included. Past a validation's start-up
    * window with no run for the node, the pass hands it to a person.
    */
+  test("a node waiting for an open environment issue is neither restarted nor handed to a person", () => {
+    const parked = ending(800, "waiting", 600, 30);
+    parked.body += "\n<!-- atomaton:awaits=40 -->";
+    const env = (state: string): FakeGhRule => ({ match: ["api", "issues/40"], stdout: JSON.stringify({ state }) });
+    const comments = [parked, comment(900, "/engineer", 3)];
+
+    const waiting = run(PASS, [env("open"), ...rulesWearing(comments, ["atomaton/in-progress"])]);
+    expect(waiting.status).toBe(0);
+    expect(dispatched(waiting.ghCalls)).toBeUndefined();
+    expect(waiting.ghCalls.some((call) => call.join(" ").includes("atomaton/waiting-for-person"))).toBe(false);
+
+    // The control: the same thread with that issue closed is a stranded request.
+    const over = run(PASS, [env("closed"), ...rules(comments)]);
+    expect(dispatched(over.ghCalls)).toBeDefined();
+  });
+
   test("a stale hold on an issue is released to a person", () => {
     const comments = [marker(900, "reviewer", 3), validationHold(902, 1)];
     const r = run(PASS, rules(comments));
