@@ -1,5 +1,5 @@
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 3a1d676af..2ee615565 100644
+index 0d2099d16..b2d5cc18f 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -77,6 +77,7 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -10,7 +10,7 @@ index 3a1d676af..2ee615565 100644
  
  // Every workflow name this module starts is a constant in
  // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
-@@ -376,6 +377,14 @@ export function dispatchPostMergeAgent(
+@@ -379,6 +380,14 @@ export function dispatchPostMergeAgent(
    agent: string,
    notify?: string,
  ): DispatchOutcome {
@@ -108,10 +108,10 @@ index a6eea1ef1..1ad9221ab 100644
    // The read above is guarded, with five lines explaining why: not finding the
 diff --git a/src/adapters/github/awaited-issues.ts b/src/adapters/github/awaited-issues.ts
 new file mode 100644
-index 000000000..7de30dd70
+index 000000000..56f9d57be
 --- /dev/null
 +++ b/src/adapters/github/awaited-issues.ts
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,75 @@
 +/**
 + * awaited-issues.ts — the environment issues a node's turn is parked on.
 + *
@@ -124,22 +124,32 @@ index 000000000..7de30dd70
 +import { AWAITS_TAG, ENDED_TAG, TOOK_TAG, UNFIXED_TAG, isQuotation } from "./tags.ts";
 +import { readTargetState } from "./target-state.ts";
 +
-+/** What the thread records about waiting: the issues awaited, and a handover no run has taken up. */
-+function readWaits(repo: string, number: number): { awaited: Set<number>; unfixed: boolean } {
++/**
++ * What the thread records about waiting: the issues awaited, whether a run has claimed the
++ * node since it parked, and a handover no run has taken up.
++ */
++function readWaits(repo: string, number: number): { awaited: Set<number>; claimed: boolean; unfixed: boolean } {
 +  const awaited = new Set<number>();
++  let claimed = false;
 +  let unfixed = false;
 +  for (const { body = "", user } of listComments(repo, number)) {
 +    // A tag is a record only where the machinery wrote it, so no person can park a node.
 +    if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
-+    if (TOOK_TAG.readProse(body) !== undefined) unfixed = false;
++    if (TOOK_TAG.readProse(body) !== undefined) {
++      unfixed = false;
++      claimed = true;
++    }
 +    if (UNFIXED_TAG.readProse(body) !== undefined) unfixed = true;
 +    const on = AWAITS_TAG.readProse(body);
++    const verb = ENDED_TAG.readProse(body)?.verb;
++    if (on !== undefined || verb === "waiting") claimed = false;
 +    if (on !== undefined) awaited.add(on);
 +    // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
 +    // node a person holds would read as working until the environment issue closed.
-+    else if ((ENDED_TAG.readProse(body)?.verb ?? "waiting") !== "waiting") awaited.clear();
++    // Not `refused`: a dispatch that never happened took nothing over, so the wait stands.
++    else if (!["waiting", "refused"].includes(verb ?? "waiting")) awaited.clear();
 +  }
-+  return { awaited, unfixed };
++  return { awaited, claimed, unfixed };
 +}
 +
 +function stillOpen(repo: string, awaited: Set<number>): number[] {
@@ -158,9 +168,14 @@ index 000000000..7de30dd70
 +  return stillOpen(repo, readWaits(repo, number).awaited);
 +}
 +
-+/** Whether `number` still records `issue` as awaited, whatever state that issue is in now. */
-+export function recordsWaitOn(repo: string, number: number, issue: number): boolean {
-+  return readWaits(repo, number).awaited.has(issue);
++/**
++ * Whether `number` is still parked on `issue`, whatever state that issue is in now, with no
++ * run on top of the park. Not `thread.ts`'s `parkedOn`: a refused command reads there as
++ * the node handed back, which would drop the wait.
++ */
++export function parkedAwaiting(repo: string, number: number, issue: number): boolean {
++  const { awaited, claimed } = readWaits(repo, number);
++  return awaited.has(issue) && !claimed;
 +}
 +
 +/**
@@ -582,10 +597,10 @@ index 3a1c9b05f..cf747c519 100644
        number: child.number,
        state: child.state,
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 3ad66fb9f..c79600292 100644
+index fc86d92a6..9b0bd9a7c 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -1115,6 +1115,24 @@ describe("patrol-turns.ts", () => {
+@@ -1117,6 +1117,24 @@ describe("patrol-turns.ts", () => {
     * that no verdict will ever end — open children included. Past a validation's start-up
     * window with no run for the node, the pass hands it to a person.
     */
@@ -611,7 +626,7 @@ index 3ad66fb9f..c79600292 100644
      const comments = [marker(900, "reviewer", 3), validationHold(902, 1)];
      const r = run(PASS, rules(comments));
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.test.ts b/src/entrypoints/machinery/resume-waiting-issue.test.ts
-index dae6670c3..30923c964 100644
+index dae6670c3..d8914c607 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.test.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.test.ts
 @@ -14,7 +14,8 @@ function run(rules: FakeGhRule[]) {
@@ -640,7 +655,7 @@ index dae6670c3..30923c964 100644
  ];
  
  describe("resume-waiting-issue.ts", () => {
-@@ -43,13 +50,64 @@ describe("resume-waiting-issue.ts", () => {
+@@ -43,13 +50,76 @@ describe("resume-waiting-issue.ts", () => {
      expect(r.dispatched).toBe(false);
    });
  
@@ -693,6 +708,18 @@ index dae6670c3..30923c964 100644
 +    expect(r.dispatched).toBe(false);
 +  });
 +
++  test("a refused command does not end the wait", () => {
++    const refused = { id: 6, body: "Refused.\n\n<!-- atomaton:ended=refused answers=5 run=1 -->", user: { type: "Bot" } };
++    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, refused])]);
++    expect(r.calls).toContain("atomaton/waiting-for-person");
++  });
++
++  test("not planned leaves a waiter a run has claimed since it parked", () => {
++    const took = { id: 6, body: "<!-- atomaton:took=5 run=1 -->", user: { type: "Bot" } };
++    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, took])]);
++    expect(r.calls).not.toContain("atomaton/waiting-for-person");
++  });
++
 +  test("a waiter recorded on the thread by a later filing is resumed too", () => {
 +    const later = { id: 7, body: "Filed again.\n\n<!-- atomaton:waiting-issue=9 -->", user: { type: "Bot" } };
 +    const r = run([
@@ -708,7 +735,7 @@ index dae6670c3..30923c964 100644
      const r = run([issue("Environment defect.", "completed"), ...waiter()]);
      expect(r.status).toBe(0);
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
-index b998ecdf4..c4f275fa6 100644
+index b998ecdf4..55d98a425 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.ts
 @@ -1,19 +1,23 @@
@@ -750,7 +777,7 @@ index b998ecdf4..c4f275fa6 100644
   */
  import { parseArgs } from "node:util";
  import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
-+import { heldFromAutoWake, recordsWaitOn } from "../../adapters/github/awaited-issues.ts";
++import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
 +import { commentOn } from "../../adapters/github/comments.ts";
  import { ghRead } from "../../adapters/github/gh.ts";
 -import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
@@ -758,7 +785,7 @@ index b998ecdf4..c4f275fa6 100644
 +import { resolveNotify } from "../../adapters/github/notify.ts";
 +import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
 +import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
-+import { listComments, openClaimOn, parkedOn, readAskState } from "../../adapters/github/thread.ts";
++import { listComments, openClaimOn, readAskState } from "../../adapters/github/thread.ts";
  import { readTargetState } from "../../adapters/github/target-state.ts";
 +import { turnHeader } from "../../adapters/github/turn-comment.ts";
  import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
@@ -793,7 +820,7 @@ index b998ecdf4..c4f275fa6 100644
 +  // Before the other work is looked at: a child or another environment issue finishing
 +  // later would otherwise wake the waiter into the same wall, and nobody would be told.
 +  if (reason !== "completed") {
-+    if (!recordsWaitOn(repo, waiting, closed) || !parkedOn(repo, waiting)) {
++    if (!parkedAwaiting(repo, waiting, closed)) {
 +      console.log(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
 +      return true;
 +    }
@@ -887,10 +914,10 @@ index b998ecdf4..c4f275fa6 100644
  
  if (import.meta.main) main();
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 5850aa514..439c6b3c7 100644
+index 7b60da707..2cfd1dce6 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
-@@ -99,7 +99,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+@@ -98,7 +98,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
    }),
    defineMcpTool({
      name: "create_root_issue",
@@ -1127,7 +1154,7 @@ index 2b3e8bf33..92add25ba 100644
        }
        // The preferred handoff (re-invoking the origin agent) failed to
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-index d569de319..8741f47f2 100644
+index 30b78635c..62a2f3362 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 @@ -314,9 +314,10 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
@@ -1145,10 +1172,10 @@ index d569de319..8741f47f2 100644
  });
  
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index f69ac0202..01ab3300a 100644
+index db05311de..aef2cea46 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -4225,7 +4225,7 @@ describe("mcp/github.ts", () => {
+@@ -4184,7 +4184,7 @@ describe("mcp/github.ts", () => {
          return create[create.indexOf("--body") + 1]!;
        };
        try {
@@ -1157,7 +1184,7 @@ index f69ac0202..01ab3300a 100644
          expect(await bodyOfFiling({})).toBe("It fails.");
        } finally {
          removeTemp(dir);
-@@ -4233,6 +4233,51 @@ describe("mcp/github.ts", () => {
+@@ -4192,6 +4192,51 @@ describe("mcp/github.ts", () => {
        }
      });
  
