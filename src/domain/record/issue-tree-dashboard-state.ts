@@ -1,8 +1,8 @@
 /**
  * issue-tree-dashboard-state.ts — what the dashboard branch knows, and how a reading lands on it.
  *
- * `state.json`, beside `index.html` and `data.json` on the dashboard branch, is what both are
- * rendered from. It holds every issue and pull request flat, each with the time it was read
+ * `state.json`, beside `index.html` and `data.json` on the dashboard branch, is what
+ * `data.json` is built from. It holds every issue and pull request flat, each with the time it was read
  * (`readAt`), and an issue's parent with the time that was read (`parentReadAt`): the parent
  * comes from another request (the replayed link history), so it is older or newer on its own.
  * The times are internal, which is why they are not in `data.json` (`docs/concepts/issue-tree.md`).
@@ -123,7 +123,7 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
   };
 }
 
-/** What the page and `data.json` are rendered from: the state without its read times. */
+/** What `data.json` is built from: the state without its read times. */
 export function snapshotOf(state: DashboardState): Snapshot {
   return {
     issues: state.issues.map(({ readAt: _r, parentReadAt: _p, ...issue }) => issue),
