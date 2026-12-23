@@ -957,7 +957,7 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
   }
 
   const outcome = requestResolution(repo, hold.on, number, log);
-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
+  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
     log(`#${number}: the request to resolve #${hold.on} was not started — ${outcome}`);
     return "refused";
   }
@@ -1139,7 +1139,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
   // came of it, which is what the limit counts. The thread having moved under the decision
   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed") {
+  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }

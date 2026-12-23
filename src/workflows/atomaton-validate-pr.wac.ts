@@ -571,6 +571,7 @@ function autoMergeJob(validateJob: DefinedJob<Record<"auto_merge", string>>): De
   return new DefinedJob(
     "auto-merge",
     {
+      ghCalls: "data-branch",
       needs: [validateJob],
       // The implicit `success()` stays: a verdict whose job failed is not merged.
       if: JobCondition.is(validateJob.rawOutputs.auto_merge, "true"),
@@ -664,6 +665,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
   ...startJob(
     "validate",
     {
+      ghCalls: "data-branch",
       "runs-on": runsOn("default"),
       // The longest wait a check plan can be given, plus what this job does either side
       // of it. Both numbers are `domain/delivery/wave-plan.ts`'s: the script's own
