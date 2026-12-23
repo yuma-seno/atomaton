@@ -330,7 +330,7 @@ export interface ThreadStandingReads {
   readonly sessions?: (facts: ThreadFacts) => SessionLedger;
   /** What the pull request says of itself and its head, read now (#1144). */
   readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
-  /** This node's children, and whether each posted its completion report here (#1144). */
+  /** This node's sub-issues and pull requests, and whether each is open (#1144). */
   readonly siblings?: (facts: ThreadFacts) => SiblingsRead;
   /**
    * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.

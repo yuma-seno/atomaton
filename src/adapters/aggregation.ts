@@ -303,9 +303,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     return { kind: "not-attributed" };
   }
 
-  // No exclusion (#1149). The count reads each sibling's own record — its completion
-  // report on this thread, or its merged pull request — so the child whose completion
-  // woke this gate is already counted as done, whichever event said so.
+  // No exclusion (#2060): an open child an agent launched counts, the one that woke this
+  // gate included, whatever its report or pull request says.
   const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent });
 
   // `countOpenSiblings` throws when the sub-issue links could not be read, while every other

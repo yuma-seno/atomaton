@@ -90,7 +90,7 @@ export interface ThreadStandingSource {
   readonly sessions?: NodeType;
   /** Read what the node's pull request says of itself and its head (#1144). */
   readonly mergeSignals?: boolean;
-  /** Read the node's children and whether each posted its completion report here (#1144). */
+  /** Read the node's sub-issues and pull requests, and whether each is open (#1144). */
   readonly siblings?: boolean;
 }
 
