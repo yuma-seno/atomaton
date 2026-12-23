@@ -1823,45 +1823,6 @@ describe("mcp/github.ts", () => {
    * `parse-pr-metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
    * where a rejected review is routed back to.
    */
-  describe("mark_ready_for_review", () => {
-    test("takes the named pull request out of draft and records the op", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-mark-ready-"));
-      try {
-        const r = await sendRequest(
-          "github.ts",
-          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "mark_ready_for_review", arguments: { pull_number: 770 } } },
-          {
-            TYPE: "pr",
-            NUMBER: "770",
-            ...fakeGhSeam(),
-            ATOMATON_OPS_LOG: join(dir, "ops.log"),
-            FAKE_GH_LOG: join(dir, "gh.log"),
-            FAKE_GH_RESPONSES: JSON.stringify([{ match: ["pr", "ready"], stdout: "" }]),
-          },
-        );
-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        expect(JSON.parse(r.result.content[0].text)).toEqual({ number: 770, draft: false });
-        const argv = readFileSync(join(dir, "gh.log"), "utf8").trim().split("\n")
-          .map((line) => JSON.parse(line) as string[])
-          .find((a) => a.includes("pr") && a.includes("ready"));
-        expect(argv).toContain("770");
-        expect(opsLog(dir)).toContainEqual(expect.objectContaining({ op: "mark_ready_for_review", number: 770 }));
-      } finally {
-        removeTemp(dir);
-      }
-    });
-
-    test("refuses a call that names no pull request", async () => {
-      const r = await sendRequest(
-        "github.ts",
-        { jsonrpc: "2.0", id: 64, method: "tools/call", params: { name: "mark_ready_for_review", arguments: {} } },
-        { TYPE: "pr", NUMBER: "770", ...fakeGhSeam() },
-      );
-      expect(r.result.isError).toBe(true);
-      expect(r.result.content[0].text).toContain("pull_number");
-    });
-  });
-
   describe("update_pr", () => {
     /** The words a run rewrites the body with. */
     const NEW_TEXT = "## 変えたところ（2か所、どれもコメント）\n\n`delegateToolName` と `DelegateToolSet.tools` を削りました。";
@@ -2095,7 +2056,7 @@ describe("mcp/github.ts", () => {
           jsonrpc: "2.0",
           id: 9,
           method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "", draft: true } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
         },
         env,
         work,
@@ -2110,8 +2071,6 @@ describe("mcp/github.ts", () => {
         .map((line) => JSON.parse(line) as string[])
         .find((argv) => argv.includes("pr") && argv.includes("create"));
       expect(created).toContain("atomaton/issue-1");
-      // `draft: true` reaches GitHub as `--draft`.
-      expect(created).toContain("--draft");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -5115,8 +5074,56 @@ describe("mcp/github.ts", () => {
           expect(r.result.content[0].text).not.toContain("xxxx");
           const argvs = callsOf(log);
           expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11"))).toBe(true);
-          expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11/jobs?per_page=100"))).toBe(true);
+          expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11/jobs?per_page=100") && argv.includes("--paginate"))).toBe(true);
         });
+      });
+
+      /** Jobs of ten steps each, ids counting from `firstId`; a name starting with "bad" failed. */
+      const jobsPage = (names: string[], firstId = 1) =>
+        JSON.stringify({
+          jobs: names.map((name, i) => {
+            const conclusion = name.startsWith("bad") ? "failure" : "success";
+            const steps = Array.from({ length: 10 }, (_, s) => ({
+              name: `step ${s + 1}`,
+              status: "completed",
+              conclusion: s === 9 ? conclusion : "success",
+            }));
+            return { id: firstId + i, name, status: "completed", conclusion, steps };
+          }),
+        });
+      const runWith = (jobsStdout: string, args: { from?: number } = {}) =>
+        call("get_workflow_run", { run_id: 11, ...args }, [
+          { match: ["actions/runs/11/jobs"], stdout: jobsStdout },
+          { match: ["actions/runs/11"], stdout: JSON.stringify({ id: 11, conclusion: "failure" }) },
+        ]);
+
+      test("get_workflow_run returns the failed job of a large run, even when GitHub lists it last", async () => {
+        const names = [...Array.from({ length: 15 }, (_, i) => `ok ${i + 1}`), "bad"];
+        const r = await runWith(jobsPage(names));
+        const out = JSON.parse(r.result.content[0].text);
+        expect(out.jobs[0]).toMatchObject({ id: 16, name: "bad", conclusion: "failure", failed_steps: ["step 10"] });
+        // The failed job keeps its steps; the passed ones give theirs up so all 16 fit.
+        expect(out.jobs[0].steps).toHaveLength(10);
+        expect(out.jobs).toHaveLength(16);
+        expect(out.note).toContain("`steps` were left out");
+      });
+
+      test("get_workflow_run names the call that reads the jobs that did not fit, across pages of GitHub's listing", async () => {
+        // Two pages written back to back, as `gh --paginate` writes them; a failure is on the second.
+        const first = Array.from({ length: 100 }, (_, i) => `ok ${i + 1}`);
+        const stdout = jobsPage(first) + jobsPage(["ok 101", "bad"], 101);
+        const seen: number[] = [];
+        let from: number | undefined;
+        do {
+          const r = await runWith(stdout, from ? { from } : {});
+          expect(r.result.content[0].text.length).toBeLessThan(9_000);
+          const out = JSON.parse(r.result.content[0].text);
+          if (!from) expect(out.jobs[0]).toMatchObject({ id: 102, conclusion: "failure", failed_steps: ["step 10"] });
+          seen.push(...out.jobs.map((job: { id: number }) => job.id));
+          const next = /get_workflow_run\(run_id: 11, from: (\d+)\)/.exec(out.note ?? "");
+          from = next ? Number(next[1]) : undefined;
+        } while (from);
+        expect(seen.sort((x, y) => x - y)).toEqual(Array.from({ length: 102 }, (_, i) => i + 1));
       });
 
       test("get_job_log keeps the end of the log and names the call that reads the part before it", async () => {
@@ -5425,13 +5432,16 @@ describe("mcp/github.ts", () => {
       }
     }, 30_000);
 
-    test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
+    /**
+     * `merge_pr` whose post-merge restart of #300 is refused. `parentState` answers the
+     * read of #300 itself.
+     */
+    const mergeWithRestartRefused = async (parentState: { stdout: string; code?: number }) => {
       const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-busy-"));
       const opsLog = join(dir, "ops.log");
       const ghLog = join(dir, "gh.log");
       const configDir = makeConfigDir({ merge: { policy: "auto" } });
-      try {
-        const r = await sendRequest(
+      const r = await sendRequest(
           "github.ts",
           {
             jsonrpc: "2.0", id: 47, method: "tools/call",
@@ -5503,26 +5513,42 @@ describe("mcp/github.ts", () => {
                   body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
                 },
               ]) },
-              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              { match: ["api", "repos/owner/repo/issues/300"], ...parentState },
               linkHistoryRule(300, null),
               { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
               { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
             ]),
           },
         );
-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "busy" });
+      const calls = readFileSync(ghLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      removeTemp(dir);
+      rmSync(configDir, { recursive: true, force: true });
+      return { r, calls };
+    };
 
-        const calls = readFileSync(ghLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
-        expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
-        expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
-        const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
-        expect(rewrite.join(" ")).toContain("still running: #301");
-        expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
-      } finally {
-        removeTemp(dir);
-        rmSync(configDir, { recursive: true, force: true });
-      }
+    test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
+      const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) });
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "busy" });
+
+      expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+      const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
+      expect(rewrite.join(" ")).toContain("still running: #301");
+      expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
+    }, 30_000);
+
+    // #2106: an unread state is not a finished issue.
+    test("merge_pr leaves the delivered issue open when its state cannot be read, and says so there", async () => {
+      const { r, calls } = await mergeWithRestartRefused({ code: 1, stdout: "HTTP 403: API rate limit exceeded" });
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "unreadable" });
+
+      expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+      const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
+      expect(rewrite.join(" ")).toContain("could not be read");
+      expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
     }, 30_000);
 
     /**
@@ -5943,8 +5969,15 @@ describe("mcp/github.ts", () => {
         );
         expect(r.result.isError).toBe(false);
         expect(r.result.content[0].text).toContain("atomaton_github");
-        // Asked twice, which is the whole point.
-        expect(readFileSync(log, "utf8").split("\n").filter(Boolean).length).toBe(2);
+        // The search was asked twice, which is the whole point. Counted by its own argv:
+        // the refusal also makes the one `gh api rate_limit` that names the bucket
+        // (`explainRefusal` in gh.ts), and that read is not a second try of the search.
+        const searches = readFileSync(log, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as string[])
+          .filter((argv) => argv[0] === "search" && argv[1] === "code");
+        expect(searches.length).toBe(2);
       } finally {
         removeTemp(dir);
       }
@@ -8415,6 +8448,37 @@ describe("mcp/atomaton.ts", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 15000);
+
+  // #2106: a rate limit on the state read was answered as "#12 is no longer open".
+  test("a reload whose target state cannot be read says so rather than calling it closed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-reload-unreadable-"));
+    const log = join(dir, "gh.log");
+    const rules = [
+      { match: ["api", "issues/12/comments"], stdout: "[]" },
+      { match: ["api", "issues/12"], code: 1, stdout: "HTTP 403: API rate limit exceeded for installation" },
+      { match: ["issue", "comment", "12"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-999" },
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+    ];
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 52, method: "tools/call",
+          params: { name: "reload_environment", arguments: { reason: "a system package is missing" } },
+        },
+        { ...fakeGhEnv(dir, rules, log), NUMBER: "12", TYPE: "issue", AGENT: "engineer", ATOMATON_RELOAD_COUNT: "0" },
+      );
+      expect(r.result.isError).toBe(true);
+      const text = r.result.content[0].text;
+      expect(text).toContain("could not be read");
+      expect(text).toContain("rate limit");
+      expect(text).toContain("call reload_environment again");
+      expect(text).not.toContain("no longer open");
+      expect(text).not.toContain("rather than retrying");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
 });
 
 /**

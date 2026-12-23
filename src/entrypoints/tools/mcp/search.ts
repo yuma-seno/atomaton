@@ -39,6 +39,7 @@ import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, withoutBookk
 import { nodeNumber } from "../../../adapters/runner/run-node.ts";
 import { report } from "../../../adapters/mcp/mcp-report.ts";
 import { buildIndex, rankIssues, score, type Chunk } from "../../../shared/bm25.ts";
+import { RERANKER_DEADLINE_MS, sharedLoad } from "../lib/shared-load.ts";
 import { corpusFrom } from "../../../domain/machinery/code-corpus.ts";
 import {
   CANDIDATES as CODE_CANDIDATES,
@@ -245,44 +246,14 @@ function loadIndex(): IssueIndex {
 type Reranker = { score(query: string, documents: string[]): Promise<number[]> };
 
 /**
- * The load, started once and awaited by everyone who needs it.
+ * The load, started once and awaited by everyone who needs it, so it can begin at
+ * startup (see `preloadReranker`) and calls that arrive while it runs share it.
  *
- * A promise rather than the resolved value, and this is the whole fix. The
- * reranker is a 544MB ONNX file, and loading it took 63.9 seconds, measured.
- * atoma gave up on the call at 60.0s, so the first search of every run failed,
- * and the answer arrived fifteen seconds after nobody was waiting for it.
- *
- * That 63.9s was a download. It is not one any more: the runner keeps the cache
- * between runs with `actions/cache`, keyed on the model name -- see the step in
- * `workflows/atomaton-runner.wac.ts`, and `domain/machinery/model-cache.ts` for why the
- * directory is a constant three places share. What is left on a cache hit is the
- * ONNX session initialisation, which nothing can cache.
- *
- * Holding the resolved value meant the load could only begin when a search asked
- * for it, and the whole 63.9s landed inside that one request. Holding the promise
- * means it can begin at startup instead -- see `main` at the bottom of this file.
- * In the run that measured this there were 47 seconds between the server
- * connecting and the first search arriving, so most of the load fits in time
- * nobody was using.
- *
- * It also makes two concurrent first searches share one load rather than starting
- * two, which the resolved-value form did not.
+ * A cache hit leaves only the ONNX session initialisation. A cache that did not
+ * restore leaves a download of several hundred MB, which is what the wait in
+ * `RERANKER_DEADLINE_MS` is sized for.
  */
-let loading: Promise<Reranker | undefined> | undefined;
-
-/** Resolves to `undefined` when the repository configured no reranker: nothing is loaded, nothing waited on. */
-function loadReranker(): Promise<Reranker | undefined> {
-  if (loading) return loading;
-  loading = loadRerankerOnce();
-  // A failed load must not be remembered as a failure forever: the next search
-  // should be allowed to try again, since a download can fail for reasons that do
-  // not repeat. Reranking already falls back to the first-stage order, which put
-  // the answer in the top twenty on every one of the 22 measured questions.
-  loading.catch(() => {
-    loading = undefined;
-  });
-  return loading;
-}
+const reranking = sharedLoad(loadRerankerOnce);
 
 /**
  * Where the model weights are cached.
@@ -310,33 +281,6 @@ function loadReranker(): Promise<Reranker | undefined> {
 function cacheDirectory(): string {
   const base = process.env.XDG_CACHE_HOME?.trim() || "/tmp";
   return `${base}/${MODEL_CACHE_DIR}`;
-}
-
-/**
- * How long one search waits for the reranker before answering in first-stage order.
- *
- * transformers.js sets no timeout on its download: an endpoint that accepts the
- * connection and never answers leaves `from_pretrained` pending forever (measured
- * against a silent local socket, still pending after 8s). Without a bound, every
- * search would hang on it. Longer than a cold download plus session start (63.9s
- * measured) would be pointless against atoma's request timeout, so this is shorter;
- * the load itself keeps going, and a later search uses it once it lands.
- */
-const RERANKER_WAIT_MS = 45_000;
-
-async function rerankerWithinBudget(): Promise<Reranker | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`the reranker was not ready after ${RERANKER_WAIT_MS / 1000}s`)),
-      RERANKER_WAIT_MS,
-    );
-  });
-  try {
-    return await Promise.race([loadReranker(), expired]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 async function loadRerankerOnce(): Promise<Reranker | undefined> {
@@ -411,6 +355,9 @@ function documentFor(issue: IndexedIssue, passage: string): string {
 }
 
 async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
+  // Taken first: loading the index spends the same request timeout the wait does.
+  const deadline = Date.now() + RERANKER_DEADLINE_MS;
+
   // Neither of the two refusals below searched anything, so neither may arrive looking
   // like a result: "there is no repository to search" and "the index is empty" both
   // read as "no issue answers this", which is a claim about the issues that nothing
@@ -444,7 +391,7 @@ async function searchIssues(a: z.infer<typeof SEARCH_SCHEMA>): Promise<string> {
 
   let ordered = candidates;
   try {
-    const reranker = await rerankerWithinBudget();
+    const reranker = await reranking.until(deadline);
     const scores = reranker ? await reranker.score(a.query, documents) : undefined;
     if (scores) ordered = candidates
       .map((match, i) => [match, scores[i] ?? 0] as const)
@@ -556,6 +503,7 @@ function codePassages(): CodePassage[] {
 }
 
 async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
+  const deadline = Date.now() + RERANKER_DEADLINE_MS;
   const passages = codePassages();
   if (passages.length === 0) {
     // `git ls-files` succeeded here, so the tree was listed and the index kept none of
@@ -591,7 +539,7 @@ async function searchCode(a: z.infer<typeof CODE_SCHEMA>): Promise<string> {
   let ordered = candidates;
   try {
     const documents = candidates.map((match) => codeDocumentFor(passages[match.passage]!));
-    const reranker = await rerankerWithinBudget();
+    const reranker = await reranking.until(deadline);
     const scores = reranker ? await reranker.score(a.query, documents) : undefined;
     if (scores) ordered = candidates
       .map((match, i) => [match, scores[i] ?? 0] as const)
@@ -655,11 +603,9 @@ const { tools, dispatch: rawDispatch } = buildMcpTools([
 const dispatch = withoutBookkeeping(rawDispatch, ["search_issues"]);
 
 /**
- * Starts the reranker load once the client has finished the handshake.
- *
- * The 63.9 seconds a cold load takes are the same either way; what changes is whether
- * they are spent inside the first search_issues call -- where they exceeded atoma's
- * request timeout -- or during the minute the agent spends reading the issue first.
+ * Starts the reranker load once the client has finished the handshake, so as much of
+ * it as possible is spent while the agent is still reading rather than inside its
+ * first search.
  *
  * It starts here, not before `serveMcpServer`, so nothing about the model -- the
  * import, the network, the ONNX session -- can sit in front of `initialize`. A
@@ -668,7 +614,7 @@ const dispatch = withoutBookkeeping(rawDispatch, ["search_issues"]);
  * from becoming an unhandled rejection, which is fatal.
  */
 function preloadReranker(): void {
-  loadReranker().catch((error) => {
+  reranking.start().catch((error) => {
     report(
       "warning",
       `could not preload the reranker (${(error as Error).message}); the first search will try again`,
