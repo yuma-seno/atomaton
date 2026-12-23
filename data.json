@@ -1,12 +1,13 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:22:25.222Z",
+  "generatedAt": "2026-12-23T02:23:18.629Z",
+  "runNumber": "1819",
   "issues": [
     {
-      "number": 2079,
-      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
       "state": "needs",
       "parent": null,
       "children": [],
@@ -14,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:22:23Z",
+      "updatedAt": "2026-12-23T02:22:54Z",
       "prs": []
     },
     {
@@ -44,20 +45,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-23T02:22:17Z",
-      "prs": []
-    },
-    {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:18:51Z",
       "prs": []
     },
     {
@@ -363,7 +350,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "FAILURE",
-          "updatedAt": "2026-12-23T02:17:13Z"
+          "updatedAt": "2026-12-23T02:23:06Z"
         }
       ]
     },
@@ -654,7 +641,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:19:51Z"
+          "updatedAt": "2026-12-23T02:23:01Z"
         }
       ]
     },
@@ -1895,7 +1882,35 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:21:12Z",
+      "updatedAt": "2026-12-23T02:23:17Z",
+      "prs": []
+    },
+    {
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:22:54Z",
+      "prs": []
+    },
+    {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:22:29Z",
       "prs": []
     },
     {
@@ -1924,20 +1939,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T02:20:51Z",
-      "prs": []
-    },
-    {
-      "number": 2141,
-      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:18:16Z",
       "prs": []
     },
     {
@@ -2062,6 +2063,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2144,
+      "title": "load_skill が一覧にあるのに、呼ぶと「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2144",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:22:33Z",
       "prs": []
     },
     {
@@ -10718,30 +10733,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-10T17:22:28Z"
-        }
-      ]
-    },
-    {
-      "number": 1220,
-      "title": "commit_and_push が push 後に validation を dispatch できず、理由も warning 1 行しか出さない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1220",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-10T17:23:44Z",
-      "prs": [
-        {
-          "number": 1224,
-          "title": "commit_and_push: the failed push-comment warning carries gh's error",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1224",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-10T17:21:51Z"
         }
       ]
     }
