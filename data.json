@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:18:26.556Z",
-  "runNumber": "3684",
+  "generatedAt": "2026-12-23T08:20:00.179Z",
+  "runNumber": "3685",
   "truncated": [],
   "issues": [
     {
@@ -1736,11 +1736,13 @@
               "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
               "url": "https://github.com/yuma-seno/atomaton/pull/2050",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T08:15:18Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-23T08:19:48Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4355,6 +4357,27 @@
       "prs": []
     },
     {
+      "number": 2161,
+      "title": "shell の bash ツールが、全テストの実行後は echo にも応答せずタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2161",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:19:25Z",
+      "prs": []
+    },
+    {
       "number": 2160,
       "title": "merge_base_into_branch が「The operation timed out.」を返した後も、裏で merge と push を続ける",
       "url": "https://github.com/yuma-seno/atomaton/issues/2160",
@@ -4687,32 +4710,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2161,
-      "title": "shell の bash ツールが、全テストの実行後は echo にも応答せずタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2161",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:16:00Z",
-      "prs": []
     },
     {
       "number": 2144,
