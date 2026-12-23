@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:43:30.210Z",
-  "runNumber": "474",
+  "generatedAt": "2026-12-23T14:44:38.775Z",
+  "runNumber": "3877",
   "truncated": [],
   "issues": [
     {
@@ -1654,13 +1654,11 @@
           "title": "test(search): search の 2 つのツールが 45 秒を超える読み込みを待つことを固定する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2184",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T14:42:19Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T14:44:35Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
