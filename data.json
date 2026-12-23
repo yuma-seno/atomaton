@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:11:55.795Z",
-  "runNumber": "1818",
+  "generatedAt": "2026-12-23T02:12:54.027Z",
+  "runNumber": "3632",
   "issues": [
     {
       "number": 2139,
@@ -235,7 +235,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:09:08Z"
+          "updatedAt": "2026-12-23T02:12:52Z"
         }
       ]
     },
@@ -1872,20 +1872,6 @@
       ]
     },
     {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:11:54Z",
-      "prs": []
-    },
-    {
       "number": 2125,
       "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2125",
@@ -1896,7 +1882,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:10:39Z",
+      "updatedAt": "2026-12-23T02:12:52Z",
       "prs": []
     },
     {
@@ -1910,7 +1896,21 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:08:17Z",
+      "updatedAt": "2026-12-23T02:12:20Z",
+      "prs": []
+    },
+    {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:11:54Z",
       "prs": []
     },
     {
@@ -2025,6 +2025,20 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:11:59Z",
       "prs": []
     },
     {
@@ -10729,30 +10743,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-10T17:21:51Z"
-        }
-      ]
-    },
-    {
-      "number": 1216,
-      "title": "github ツールの pushBranch も「枝に開いている PR」を持ち主で絞る（フォークの同名枝の PR に触る）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1216",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-10T16:51:58Z",
-      "prs": [
-        {
-          "number": 1222,
-          "title": "pushBranch reads only this repository's open pull request for the pushed branch",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1222",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-10T16:50:10Z"
         }
       ]
     }
