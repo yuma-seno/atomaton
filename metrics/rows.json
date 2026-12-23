@@ -98842,16 +98842,16 @@
     {
       "path": "sessions/issue-2085/engineer.json",
       "agent": "engineer",
-      "messages": 112,
-      "calls": 48,
-      "failed": 5,
+      "messages": 125,
+      "calls": 53,
+      "failed": 6,
       "refused": 0,
       "skills": [
         "conventions",
         "invariant-shape",
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 3,
         "bash": 8,
@@ -98865,11 +98865,14 @@
         "get_pr": 1,
         "check_merge_readiness": 4,
         "get_branch": 3,
-        "list_workflow_runs": 5,
+        "list_workflow_runs": 6,
         "get_issue_comments": 4,
         "search_issues": 3,
         "get_issue": 1,
-        "create_root_issue": 1
+        "create_root_issue": 1,
+        "get_pr_reviews": 1,
+        "get_check_runs": 2,
+        "request_close_issue": 1
       },
       "acts": {
         "other": 7,
@@ -98961,6 +98964,26 @@
               "get_issue_comments": 1,
               "list_workflow_runs": 1,
               "merge_base_into_branch": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T03:18:36Z",
+          "ended": "2026-12-23T03:19:06Z",
+          "seconds": 30,
+          "ended_because": "completed",
+          "messages": 125,
+          "compactions": 0,
+          "iterations": 8,
+          "server_calls": {
+            "atomaton_env": {
+              "request_close_issue": 1
+            },
+            "github": {
+              "get_check_runs": 2,
+              "get_pr_reviews": 1,
+              "list_workflow_runs": 1
             }
           },
           "loop_recoveries": 0
@@ -170620,37 +170643,6 @@
       "artifactId": 17595257079
     },
     {
-      "runId": "51169659823",
-      "attempt": "1",
-      "workflow": "Atomaton Check",
-      "job": "checks-w1",
-      "at": "2026-12-22T21:20:26.809Z",
-      "counts": {
-        "api repos/:repo/releases/latest": 1,
-        "api repos/:repo/issues/:n/comments": 88,
-        "api repos/:repo/collaborators/outsider/permission": 1,
-        "api repos/:repo/collaborators/broken/permission": 1,
-        "api repos/:repo/collaborators/alice/permission": 2,
-        "api repos/:repo/issues/:n": 18,
-        "api graphql": 27,
-        "api repos/:repo/actions/runs/:n": 18,
-        "run list": 122,
-        "issue comment": 1,
-        "api repos/:repo/issues/comments/:n": 1,
-        "api repos/:repo/collaborators": 7,
-        "issue list": 21,
-        "api repos/:repo/actions/runs/:n/jobs": 8,
-        "api repos/:repo/collaborators/bob/permission": 1,
-        "api repos/:repo/collaborators/gone/permission": 1,
-        "api repos/:repo/collaborators/denied/permission": 2,
-        "workflow run": 2,
-        "pr list": 8,
-        "issue create": 7,
-        "issue close": 1
-      },
-      "artifactId": 17595226954
-    },
-    {
       "runId": "51170621971",
       "attempt": "1",
       "workflow": "Atomaton Validate PR",
@@ -179401,6 +179393,186 @@
         "end": 719
       },
       "artifactId": 17621144371
+    },
+    {
+      "runId": "51234325049",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "checks-w1",
+      "at": "2026-12-23T03:20:13.506Z",
+      "counts": {
+        "api repos/:repo/releases/latest": 1,
+        "api repos/:repo/issues/:n/comments": 88,
+        "api repos/:repo/collaborators/outsider/permission": 1,
+        "api repos/:repo/collaborators/broken/permission": 1,
+        "api repos/:repo/collaborators/alice/permission": 2,
+        "api repos/:repo/issues/:n": 18,
+        "api graphql": 27,
+        "api repos/:repo/actions/runs/:n": 18,
+        "run list": 122,
+        "issue comment": 1,
+        "api repos/:repo/issues/comments/:n": 1,
+        "api repos/:repo/collaborators": 7,
+        "issue list": 21,
+        "api repos/:repo/actions/runs/:n/jobs": 8,
+        "api repos/:repo/collaborators/bob/permission": 1,
+        "api repos/:repo/collaborators/gone/permission": 1,
+        "api repos/:repo/collaborators/denied/permission": 2,
+        "workflow run": 2,
+        "pr list": 8,
+        "issue create": 7,
+        "issue close": 1
+      },
+      "artifactId": 17623240657
+    },
+    {
+      "runId": "51234437130",
+      "attempt": "1",
+      "workflow": "Atomaton Runner",
+      "job": "run",
+      "at": "2026-12-23T03:19:31.281Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n": 15,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2135": 1,
+        "api graphql": 114,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2133": 2,
+        "api repos/:repo/pulls": 2,
+        "api repos/:repo/merges": 1,
+        "api repos/:repo/issues/:n/comments": 14,
+        "pr list": 1,
+        "api repos/:repo/pulls/:n": 2,
+        "api repos/:repo/pulls/:n/reviews": 1,
+        "api repos/:repo/pulls/:n/comments": 1,
+        "api repos/:repo/issues/comments/:n": 4,
+        "api repos/:repo/collaborators": 1,
+        "label create": 1,
+        "api repos/:repo/issues/:n/labels": 1,
+        "api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person": 1,
+        "api repos/:repo/issues/comments": 1,
+        "api repos/:repo/actions/artifacts": 1,
+        "api repos/:repo/actions/artifacts/:n/zip": 4,
+        "run list": 8,
+        "api repos/:repo/issues/:n/labels/atomaton%2Fin-progress": 1
+      },
+      "coreUsed": {
+        "start": 203,
+        "end": 765
+      },
+      "artifactId": 17622875453
+    },
+    {
+      "runId": "51234035235",
+      "attempt": "1",
+      "workflow": "Atomaton Validate PR",
+      "job": "validate",
+      "at": "2026-12-23T03:20:42.790Z",
+      "counts": {
+        "pr view": 2,
+        "api repos/:repo/rules/branches/main": 1,
+        "api repos/:repo/actions/workflows/atomaton-check.yml/runs": 77,
+        "workflow view": 1,
+        "workflow run": 1,
+        "api repos/:repo/issues/:n": 1,
+        "api repos/:repo/issues/:n/comments": 3,
+        "api repos/:repo/commits/5c95acb05cc851f734cbc3b0c3c91cdebb40a7ff/check-runs": 1,
+        "api repos/:repo/check-runs/:n": 1,
+        "api repos/:repo/issues/comments/:n": 1
+      },
+      "artifactId": 17622861826
+    },
+    {
+      "runId": "51236452108",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "plan-checks",
+      "at": "2026-12-23T03:19:20.732Z",
+      "counts": {},
+      "artifactId": 17622401284
+    },
+    {
+      "runId": "51234325049",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "atomaton-check",
+      "at": "2026-12-23T03:20:29.633Z",
+      "counts": {
+        "api repos/:repo/issues/:n/comments": 1
+      },
+      "artifactId": 17622162105
+    },
+    {
+      "runId": "51235746835",
+      "attempt": "1",
+      "workflow": "Atomaton Runner",
+      "job": "run",
+      "at": "2026-12-23T03:20:17.324Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n": 11,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2087": 1,
+        "api graphql": 65,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2071": 2,
+        "api repos/:repo/pulls": 2,
+        "api repos/:repo/merges": 1,
+        "pr list": 2,
+        "api repos/:repo/issues/:n/comments": 7,
+        "api repos/:repo/pulls/:n": 2,
+        "api repos/:repo/pulls/:n/reviews": 1,
+        "api repos/:repo/pulls/:n/comments": 1,
+        "api repos/:repo/issues/comments": 1,
+        "api repos/:repo/actions/artifacts": 1,
+        "api repos/:repo/actions/artifacts/:n/zip": 9,
+        "api repos/:repo/actions/runs/:n": 3,
+        "run list": 16,
+        "label create": 2,
+        "api repos/:repo/issues/:n/labels": 2
+      },
+      "coreUsed": {
+        "start": 574,
+        "end": 786
+      },
+      "artifactId": 17621928172
+    },
+    {
+      "runId": "51236452108",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "atomaton-tools",
+      "at": "2026-12-23T03:19:40.153Z",
+      "counts": {},
+      "artifactId": 17621657796
+    },
+    {
+      "runId": "51234207610",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "checks-w1",
+      "at": "2026-12-23T03:20:35.648Z",
+      "counts": {
+        "api repos/:repo/releases/latest": 1,
+        "api repos/:repo/issues/:n/comments": 88,
+        "api repos/:repo/collaborators/outsider/permission": 1,
+        "api repos/:repo/collaborators/broken/permission": 1,
+        "api repos/:repo/collaborators/alice/permission": 2,
+        "api repos/:repo/issues/:n": 18,
+        "api graphql": 27,
+        "api repos/:repo/actions/runs/:n": 18,
+        "run list": 122,
+        "issue comment": 1,
+        "api repos/:repo/issues/comments/:n": 1,
+        "api repos/:repo/collaborators": 7,
+        "issue list": 21,
+        "api repos/:repo/actions/runs/:n/jobs": 8,
+        "api repos/:repo/collaborators/bob/permission": 1,
+        "api repos/:repo/collaborators/gone/permission": 1,
+        "api repos/:repo/collaborators/denied/permission": 2,
+        "workflow run": 2,
+        "pr list": 8,
+        "issue create": 7,
+        "issue close": 1
+      },
+      "artifactId": 17620904286
     }
   ],
   "ghCallsBacklog": false
