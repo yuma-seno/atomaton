@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T16:45:25.201Z",
-  "runNumber": "3931",
+  "generatedAt": "2026-12-23T16:46:45.881Z",
+  "runNumber": "3930",
   "truncated": [],
   "issues": [
     {
@@ -1226,17 +1226,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T16:45:11Z",
+              "updatedAt": "2026-12-23T16:46:23Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
+              "commenters": [],
+              "agent": "reviewer",
               "issues": [
                 2199
               ]
@@ -2526,23 +2522,19 @@
           "title": "plan-checks が Bun のキャッシュ復元の遅れで打ち切られないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2132",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T16:44:38Z",
+          "updatedAt": "2026-12-23T16:46:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2123
           ]
