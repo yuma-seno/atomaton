@@ -1,61 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T03:08:54.422Z",
-  "runNumber": "3649",
+  "generatedAt": "2026-12-23T03:09:12.870Z",
+  "runNumber": "3648",
   "issues": [
-    {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T03:08:26Z",
-      "prs": []
-    },
-    {
-      "number": 2125,
-      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T03:05:08Z",
-      "prs": [
-        {
-          "number": 2145,
-          "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2145",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T03:03:48Z"
-        }
-      ]
-    },
-    {
-      "number": 2139,
-      "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2139",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:00:47Z",
-      "prs": []
-    },
     {
       "number": 2133,
       "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
@@ -83,7 +31,7 @@
               "state": "MERGED",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T03:06:49Z"
+              "updatedAt": "2026-12-23T03:09:08Z"
             }
           ]
         },
@@ -134,7 +82,59 @@
         "done": 0,
         "total": 4
       },
-      "updatedAt": "2026-12-23T01:59:35Z",
+      "updatedAt": "2026-12-23T03:09:10Z",
+      "prs": []
+    },
+    {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T03:08:26Z",
+      "prs": []
+    },
+    {
+      "number": 2125,
+      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T03:05:08Z",
+      "prs": [
+        {
+          "number": 2145,
+          "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2145",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T03:03:48Z"
+        }
+      ]
+    },
+    {
+      "number": 2139,
+      "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2139",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:00:47Z",
       "prs": []
     },
     {
