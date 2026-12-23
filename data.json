@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:31:44.493Z",
-  "runNumber": "3599",
+  "generatedAt": "2026-12-23T00:32:37.998Z",
+  "runNumber": "3595",
   "issues": [
     {
       "number": 2114,
@@ -24,7 +24,7 @@
           "state": "MERGED",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:30:29Z"
+          "updatedAt": "2026-12-23T00:32:34Z"
         }
       ]
     },
@@ -1892,6 +1892,30 @@
       ]
     },
     {
+      "number": 2116,
+      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:32:36Z",
+      "prs": [
+        {
+          "number": 2126,
+          "title": "auto-merge: status の書き手を、creator を返す API で読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2126",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T00:30:30Z"
+        }
+      ]
+    },
+    {
       "number": 2125,
       "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2125",
@@ -1918,30 +1942,6 @@
       },
       "updatedAt": "2026-12-23T00:31:42Z",
       "prs": []
-    },
-    {
-      "number": 2116,
-      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:30:36Z",
-      "prs": [
-        {
-          "number": 2126,
-          "title": "auto-merge: status の書き手を、creator を返す API で読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2126",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:30:30Z"
-        }
-      ]
     },
     {
       "number": 2030,
