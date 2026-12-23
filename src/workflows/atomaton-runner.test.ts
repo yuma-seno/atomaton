@@ -360,7 +360,7 @@ describe("the ancestor-branch gate", () => {
   });
 });
 
-/** A refused label move or a spent API quota must not keep the next agent from starting (#2125). */
+/** A refused label move or the run-end bookkeeping must not keep the next agent from starting (#2125). */
 describe("starting the next agent", () => {
   type Step = { name?: string; if?: string; "continue-on-error"?: unknown };
   const steps = (): Step[] => runnerSteps() as Step[];
@@ -389,7 +389,7 @@ describe("starting the next agent", () => {
     expect(step(LABEL_MOVE)["continue-on-error"]).toBeUndefined();
   });
 
-  test("the metrics report spends its API calls after every step that starts somebody", () => {
+  test("the metrics report runs after every step that starts somebody", () => {
     const names = steps().map((candidate) => candidate.name);
     const report = names.indexOf("Write the metrics report");
     for (const name of [...STARTERS, "Wake the children held on this branch"]) {
