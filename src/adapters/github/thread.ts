@@ -1064,7 +1064,8 @@ export interface AskStateRead {
    *
    * Shaped like every other read, so a comment the guard is removing cannot be the
    * answer's basis: it is on its way out, and a claim or an ask read off it would be
-   * read off a comment that no longer exists.
+   * read off a comment that no longer exists. Under a dead lock the guard removes nothing,
+   * so nothing is dropped here either (`healedThread`).
    */
   comments: AskComment[];
 }
