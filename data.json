@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:11:21.406Z",
-  "runNumber": "3856",
+  "generatedAt": "2026-12-23T14:11:39.459Z",
+  "runNumber": "3851",
   "truncated": [],
   "issues": [
     {
@@ -1753,13 +1753,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:11:04Z",
+          "updatedAt": "2026-12-23T14:11:35Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2141
           ]
@@ -2699,11 +2699,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:09:07Z",
+          "updatedAt": "2026-12-23T14:11:33Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3987,6 +3987,50 @@
       ]
     },
     {
+      "number": 2198,
+      "title": "マージ後に起こす依頼のコメント投稿が失敗すると、判定されないまま Issue が閉じられるか集約に回る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2198",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T14:11:37Z",
+      "prs": [
+        {
+          "number": 2200,
+          "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2200",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T14:10:42Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2198
+          ]
+        }
+      ]
+    },
+    {
       "number": 2140,
       "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2140",
@@ -4034,50 +4078,6 @@
           "agent": "reviewer",
           "issues": [
             2140
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2198,
-      "title": "マージ後に起こす依頼のコメント投稿が失敗すると、判定されないまま Issue が閉じられるか集約に回る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2198",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T14:10:44Z",
-      "prs": [
-        {
-          "number": 2200,
-          "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2200",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T14:10:42Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2198
           ]
         }
       ]
