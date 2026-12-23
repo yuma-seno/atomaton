@@ -46,9 +46,10 @@
  * leaves when nothing is there to honour it (a `!stop` that lands after the run exited
  * `0`, measured on #1175): the thread reads "a run holds this node" while nothing is
  * running. What reacts there is the run-side decision — `domain/work/reask-decision.ts`
- * refuses the second turn on this fact — and the scheduled pass does not: `patrol-turns.ts`
- * skips only a node whose ball is a person's, so a stop leaves it going on to the dispatch
- * hold, which reads the claimed ask as `fresh` and stands down there.
+ * refuses the second turn on this fact. The scheduled pass does not read this field:
+ * `patrol-turns.ts` cancels a run that is still going under an old stop, and otherwise a
+ * stop leaves the node going on to the dispatch hold, which reads the claimed ask as
+ * `fresh` and stands down there.
  *
  * A stop followed by anything that took the turn is not standing. The thread has moved on,
  * and whether that ending honoured the stop is not a question this fold can answer.

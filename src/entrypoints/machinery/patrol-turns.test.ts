@@ -1948,3 +1948,49 @@ describe("a person's request whose run died before taking it", () => {
     expect(escalationOf(r)).toContain("@alice");
   });
 });
+
+describe("a `!stop` that did not take effect", () => {
+  const receipt = (minutes: number) => ({
+    id: 910,
+    body: `<!-- atomaton:stop=requested -->\nAtomaton: stop requested.`,
+    user: { type: "Bot" },
+    created_at: hoursAgo(minutes / 60),
+  });
+  const claim = {
+    id: 900,
+    body: "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:took=900 run=42 -->\nAtomaton: `reviewer` starting.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(1),
+  };
+  const runRead = (status: string, startedHours = 1): FakeGhRule => ({
+    match: ["api", "actions/runs/42"],
+    stdout: JSON.stringify({ status, run_started_at: hoursAgo(startedHours) }),
+  });
+  const cancels = (calls: readonly (readonly string[])[]) => calls.filter((c) => c[0] === "run" && c[1] === "cancel");
+
+  test("cancels the claim's run alone and says so on the thread", () => {
+    // Another run is listed for the node, as a validation would be.
+    const other: FakeGhRule = {
+      match: ["run", "list"],
+      stdout: JSON.stringify([{ databaseId: 43, status: "in_progress", displayTitle: "#5", createdAt: hoursAgo(1) }]),
+    };
+    const r = run(PASS, rules([claim, receipt(20)], [runRead("in_progress"), other, { match: ["run", "cancel"] }]));
+    expect(r.status).toBe(0);
+    expect(cancels(r.ghCalls).map((c) => c[2])).toEqual(["42"]);
+    const [body = ""] = posted(r.ghCalls);
+    expect(body).toContain("`!stop` did not take effect");
+    expect(body).not.toContain("atomaton:ended");
+    expect(body.split("\n").some((line) => line.startsWith("/"))).toBe(false);
+  });
+
+  test.each([
+    ["the stop is younger than 15 minutes", [claim, receipt(10)], runRead("in_progress")],
+    ["the stop is older than the run", [claim, receipt(90)], runRead("in_progress")],
+    ["the run is over", [claim, receipt(20)], runRead("completed")],
+    ["a person only quoted the tag", [claim, { ...receipt(20), user: { type: "User" } }], runRead("in_progress")],
+  ])("cancels nothing when %s", (_name, comments, read) => {
+    const r = run(PASS, rules(comments, [read]));
+    expect(r.status).toBe(0);
+    expect(cancels(r.ghCalls)).toEqual([]);
+  });
+});
