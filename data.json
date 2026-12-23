@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:36:24.226Z",
-  "runNumber": "3787",
+  "generatedAt": "2026-12-23T11:37:58.077Z",
+  "runNumber": "3788",
   "truncated": [],
   "issues": [
     {
@@ -62,51 +62,6 @@
       },
       "updatedAt": "2026-12-23T11:34:13Z",
       "prs": []
-    },
-    {
-      "number": 2172,
-      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T11:32:04Z",
-      "prs": [
-        {
-          "number": 2176,
-          "title": "dist/ を、ビルドした人以外も消して作り直せるようにする (#2172)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2176",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T11:33:21Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2172
-          ]
-        }
-      ]
     },
     {
       "number": 2072,
@@ -887,7 +842,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:30:30Z",
+          "updatedAt": "2026-12-23T11:37:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4165,6 +4120,51 @@
           "agent": "reviewer",
           "issues": [
             1867
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2172,
+      "title": "reload_environment のあと dist/ に書けず、bun run test が synth の EACCES で止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2172",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:37:48Z",
+      "prs": [
+        {
+          "number": 2176,
+          "title": "dist/ を、ビルドした人以外も消して作り直せるようにする (#2172)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2176",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T11:33:21Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2172
           ]
         }
       ]
