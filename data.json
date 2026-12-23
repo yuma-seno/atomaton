@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:36:06.633Z",
-  "runNumber": "1848",
+  "generatedAt": "2026-12-23T08:36:23.325Z",
+  "runNumber": "3691",
   "truncated": [],
   "issues": [
     {
@@ -624,7 +624,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:22:08Z",
+          "updatedAt": "2026-12-23T08:36:20Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1598,7 +1598,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T08:35:20Z",
+              "updatedAt": "2026-12-23T08:36:18Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3685,12 +3685,7 @@
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
+      "commenters": [],
       "agent": "atomaton",
       "parent": null,
       "children": [],
@@ -3698,7 +3693,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T08:36:04Z",
+      "updatedAt": "2026-12-23T08:36:13Z",
       "prs": []
     },
     {
@@ -3815,11 +3810,13 @@
           "title": "patrol は検証の結果が届くまで起こし直し、3 回で手番を人に返す (#2140)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2164",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T08:25:51Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T08:36:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3864,11 +3861,13 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T08:15:34Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T08:36:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4315,6 +4314,54 @@
       "prs": []
     },
     {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:36:20Z",
+      "prs": [
+        {
+          "number": 2119,
+          "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2119",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:33:40Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2105
+          ]
+        }
+      ]
+    },
+    {
       "number": 2165,
       "title": "shell の道具が、長いコマンドの時間切れのあと全コマンドに応答しなくなる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2165",
@@ -4360,56 +4407,6 @@
       },
       "updatedAt": "2026-12-23T08:33:42Z",
       "prs": []
-    },
-    {
-      "number": 2105,
-      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:33:17Z",
-      "prs": [
-        {
-          "number": 2119,
-          "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2119",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T08:33:40Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2105
-          ]
-        }
-      ]
     },
     {
       "number": 2134,
