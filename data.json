@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:50:54.126Z",
-  "runNumber": "3764",
+  "generatedAt": "2026-12-23T10:51:33.784Z",
+  "runNumber": "3765",
   "truncated": [],
   "issues": [
     {
@@ -4063,6 +4063,29 @@
       ]
     },
     {
+      "number": 2183,
+      "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2183",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T10:51:23Z",
+      "prs": []
+    },
+    {
       "number": 2072,
       "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2072",
@@ -4373,27 +4396,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2183,
-      "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2183",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T10:46:43Z",
       "prs": []
     },
     {
