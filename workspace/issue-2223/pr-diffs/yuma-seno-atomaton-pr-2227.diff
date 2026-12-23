@@ -781,6 +781,20 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 49, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "It landed." } },
+diff --git a/tests/contract/security-audit.test.ts b/tests/contract/security-audit.test.ts
+index 6f7f2e8f99..0a0773fe3d 100644
+--- a/tests/contract/security-audit.test.ts
++++ b/tests/contract/security-audit.test.ts
+@@ -83,7 +83,8 @@ describe("the auditor", () => {
+   /** Without this it cannot close the area it was dispatched on, and the dispatcher never wakes. */
+   test("can close the area it reported on", () => {
+     const frontmatter = frontmatterOf(auditorRaw);
+-    expect(frontmatter, "`request_close_issue` lives here").toContain("atomaton_env");
++    // A whole list entry: `github_public` contains the name and cannot close anything.
++    expect(frontmatter, "`request_close_issue` lives here").toMatch(/^\s*- github$/m);
+     expect(auditor, "and the close is how a dispatched area reports back").toContain("request_close_issue");
+   });
+ 
 diff --git a/tests/e2e/request-close-issue-aggregation.e2e.test.ts b/tests/e2e/request-close-issue-aggregation.e2e.test.ts
 index 3da336ce45..b3a3074342 100644
 --- a/tests/e2e/request-close-issue-aggregation.e2e.test.ts
