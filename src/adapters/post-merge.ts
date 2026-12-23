@@ -53,6 +53,7 @@ export interface PostMergeOutcome {
     | "already-closed"
     | "reinvoked"
     | "busy"
+    | "unreadable"
     | "closed"
     | "branch-remains"
     | "close-requested"
@@ -110,6 +111,15 @@ export async function handOffAfterMerge(request: PostMergeRequest): Promise<Post
           parent_issue: handoff.parentIssue,
           parent_outcome: "busy",
           note: `#${handoff.parentIssue} was left open and ${agent} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
+        };
+      }
+      if (outcome === "refused-unreadable") {
+        log(`handOffAfterMerge: the state of #${handoff.parentIssue} could not be read, so it was left open`);
+        return {
+          closed_issue: null,
+          parent_issue: handoff.parentIssue,
+          parent_outcome: "unreadable",
+          note: `#${handoff.parentIssue} was left open and ${agent} was not started on it: its state could not be read. How to start it is on its thread, unless that write failed too.`,
         };
       }
       // The preferred handoff (re-invoking the origin agent) failed to

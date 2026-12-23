@@ -4,10 +4,10 @@
  */
 
 import { gh, ghGraphql } from "../../../../../adapters/github/gh.ts";
-import { getLabel } from "../../../../../adapters/runner/config.ts";
+import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
-import { PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+import { DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 import { positiveInt, z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
@@ -19,13 +19,16 @@ import { commentCount, readComments } from "../../../../../adapters/github/issue
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
 import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
-import { findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
+import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
 import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
 import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
 import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
-import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
+import { DEFAULTS_FILE } from "../../../../../domain/machinery/machinery-layout.ts";
+import { machineryPath } from "../../../../../adapters/runner/machinery.ts";
 import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
@@ -401,21 +404,35 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 
   refuseTurnLabels(labels, "A root issue");
 
+  const defectKey = a.defect === null ? undefined : checkedDefectKey(a.defect);
+
   // Before anything is created. Two agents finding one defect used to file it twice,
   // and each filing now starts a run — so the duplicate check is what keeps that one
   // defect and one run. `null` is a search that could not be read, and the report is
   // filed anyway: losing a defect an agent found is worse than filing it twice, and a
   // refusal here would be a tool failure wearing the second one's clothes.
-  const duplicate = findOpenIssueWithTitle(REPO, title);
-
-  if (duplicate !== null && duplicate > 0) {
-    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true });
+  const sameDefect = defectKey === undefined ? 0 : findOpenIssueWithDefect(REPO, defectKey);
+  if (sameDefect !== null && sameDefect > 0) {
+    // No run: the issue that carries this key has had its own.
+    return linkToExisting(sameDefect, title, body, {
+      filedBy: "create_root_issue",
+      start: false,
+      defectKey,
+      waiting: a.waiting_issue,
+    });
   }
+
+  const duplicate = findOpenIssueWithTitle(REPO, title);
+  if (duplicate !== null && duplicate > 0) {
+    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting: a.waiting_issue });
+  }
+  const unchecked = duplicate === null || sameDefect === null;
 
   // The tag is how the close of this issue finds the one waiting for it
   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
   // argument files a body byte-identical to before.
-  const filedBody = a.waiting_issue === undefined ? body : `${body}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
+  const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
+  const filedBody = a.waiting_issue === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
   const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
   for (const l of labels) cmd.push("--label", l);
 
@@ -429,7 +446,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   logOp("create_root_issue", {
     number: num,
     title,
-    duplicate_check: duplicate === null ? "unreadable" : "clear",
+    duplicate_check: unchecked ? "unreadable" : "clear",
     ...(autoStart === undefined ? {} : { auto_started: autoStart }),
   });
   // `root: true` and `parent: null` both say the same thing, because the reader of a
@@ -441,10 +458,41 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
     url: stdout.trim(),
     parent: null,
     root: true,
-    ...(duplicate === null ? { duplicate_check: "unreadable" as const } : {}),
+    ...(unchecked ? { duplicate_check: "unreadable" as const } : {}),
     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
     note: "Created as a root issue: it has no parent, by design rather than because a link failed.",
   });
+}
+
+/**
+ * The key as written on the issue, refused when `source` is not a name the machinery
+ * knows: a free spelling ("bash" for `shell`) would never match the report before it.
+ */
+function checkedDefectKey(defect: DefectKey): string {
+  const known = [
+    ...new Set([
+      ...Object.keys(toolDefaults(machineryPath(DEFAULTS_FILE)).servers),
+      ...Object.keys(loadConfig().tools?.servers ?? {}),
+      ...NON_SERVER_SOURCES,
+    ]),
+  ];
+  if (!known.includes(defect.source)) {
+    mcpFail(
+      `Nothing was filed: \`defect.source\` '${defect.source}' is not a known source. Use one of ` +
+        `${known.map((name) => `\`${name}\``).join(", ")}.`,
+    );
+  }
+  return defectKeyText(defect);
+}
+
+/** The run this process is, as far as its environment says. */
+function reportingRun(): ReportingRun {
+  const node = nodeNumber();
+  return {
+    ...(node === undefined ? {} : { node }),
+    runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
+    agent: (process.env.AGENT ?? "").trim(),
+  };
 }
 
 /**
@@ -532,7 +580,10 @@ export async function reportToOwner(a: z.infer<typeof REPORT_TO_OWNER_SCHEMA>): 
 }
 
 /**
- * What to tell the caller when an open issue already carries this title.
+ * What to tell the caller when an open issue already carries this title or defect key.
+ *
+ * `waiting` moves onto the comment as a tag, on its first line, because the existing
+ * issue's body is not this call's to rewrite; `resume-waiting-issue.ts` reads both.
  *
  * The second report is not thrown away. Its body goes onto the issue that already
  * exists, ahead of the run that issue may start, because the run is the reader that
@@ -577,15 +628,24 @@ function linkToExisting(
   number: number,
   title: string,
   body: string,
-  found: { filedBy: string; start: boolean },
+  found: { filedBy: string; start: boolean; defectKey?: string; waiting?: number },
 ): string {
+  const same = found.defectKey === undefined ? "this title" : `the defect key \`${found.defectKey}\``;
+  const waiting = found.waiting === number ? undefined : found.waiting;
+  const origin = reportedFromLine(reportingRun());
   const comment = [
-    `Filed again by an agent, under a title this issue already carries.`,
+    ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting), `#${waiting} is waiting for this issue.`, ""]),
+    `Filed again by an agent, under ${found.defectKey === undefined ? "a title this issue already carries" : same}.`,
+    ...(origin === "" ? [] : [origin]),
     "",
-    `\`${found.filedBy}\` searched the open issues for this title, found this one, and opened`,
-    "nothing new — a second issue would have been a second run on one report. The body the",
-    "second filing would have carried is below.",
-    ...(body ? ["", "---", "", withoutTags(body)] : []),
+    `\`${found.filedBy}\` found this open issue carrying ${same} and opened nothing new —`,
+    "a second issue would have been a second run on one report. What the second filing",
+    "would have carried is below.",
+    "",
+    "---",
+    "",
+    `**${withoutTags(title)}**`,
+    ...(body ? ["", withoutTags(body)] : []),
   ].join("\n");
   const posted = commentOnDetailed(REPO, number, comment);
   if (!posted.ok) {
@@ -612,9 +672,9 @@ function linkToExisting(
     linked: posted.ok,
     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
     note: posted.ok
-      ? `#${number} already carries this title and is still open, so nothing new was filed: the ` +
+      ? `#${number} already carries ${same} and is still open, so nothing new was filed: the ` +
         "report was put on that issue as a comment. Do not file it again."
-      : `#${number} already carries this title and is still open, so nothing new was filed — but the ` +
+      : `#${number} already carries ${same} and is still open, so nothing new was filed — but the ` +
         `report could NOT be posted on it as a comment (${(posted.stderr || posted.stdout).trim().slice(0, 300) || "gh exited non-zero and said nothing"}), ` +
         "so it reached nobody. Call this again with the same title and body to retry the comment; the " +
         "issue is not filed twice.",
@@ -643,15 +703,9 @@ function startAgentOn(
   }
   if (setting.agent === "") return undefined;
 
-  const node = nodeNumber();
-  const report: ReportingRun = {
-    ...(node === undefined ? {} : { node }),
-    runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
-    agent: (process.env.AGENT ?? "").trim(),
-  };
   const outcome = dispatchAgentOnFiledIssue(REPO, number, setting.agent, {
     notify: (process.env.NOTIFY ?? "").trim(),
-    report,
+    report: reportingRun(),
   });
   if (outcome !== "dispatched") {
     // Every other outcome has already been said on the issue where it belongs — the
