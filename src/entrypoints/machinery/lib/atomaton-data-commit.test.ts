@@ -1,7 +1,7 @@
 /** `commitDataChanges` against a real remote: one commit, and no lost record under contention. */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv, removeTemp } from "../testing/harness.ts";
@@ -18,6 +18,53 @@ function clone(name: string): string {
   const dir = join(root, name);
   git(root, "clone", "--quiet", origin, dir);
   return dir;
+}
+
+/**
+ * A job's checkout as `actions/checkout` leaves it: main only, over the network. `file://`
+ * because a plain path hardlinks every object across, `atomaton-data`'s files included.
+ */
+function jobCheckout(name: string): string {
+  const dir = join(root, name);
+  git(root, "clone", "--quiet", "--single-branch", "--branch", "main", `file://${origin.replaceAll("\\", "/")}`, dir);
+  return dir;
+}
+
+/** Whether `object` is in `repo` itself, without letting git go and fetch it. */
+function holds(repo: string, object: string): boolean {
+  try {
+    execFileSync("git", ["cat-file", "-e", object], {
+      cwd: repo,
+      env: { ...hermeticEnv(), GIT_NO_LAZY_FETCH: "1" },
+      stdio: "ignore",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const ident = ["-c", "user.name=t", "-c", "user.email=t@example.test"];
+
+/** `origin` with a main branch only, as a job's checkout needs. Returns the seeder's checkout. */
+function seedMain(): string {
+  git(origin, "config", "uploadpack.allowFilter", "true");
+  const seeder = clone("seeder");
+  git(seeder, ...ident, "commit", "--quiet", "--allow-empty", "-m", "main");
+  git(seeder, "push", "--quiet", "origin", "HEAD:refs/heads/main");
+  return seeder;
+}
+
+/** `origin` with a main branch, and an `atomaton-data` already holding one stored file. */
+function seed(): { stored: string } {
+  const seeder = seedMain();
+  git(seeder, "checkout", "--quiet", "--orphan", "atomaton-data");
+  mkdirSync(join(seeder, "sessions"), { recursive: true });
+  writeFileSync(join(seeder, "sessions", "big.json"), "x".repeat(100_000));
+  git(seeder, "add", "sessions/big.json");
+  git(seeder, ...ident, "commit", "--quiet", "-m", "data");
+  git(seeder, "push", "--quiet", "origin", "atomaton-data");
+  return { stored: git(seeder, "rev-parse", "HEAD:sessions/big.json") };
 }
 
 /** `commitDataChanges` in a child process, whose `cwd` is where its `git` calls run. */
@@ -59,12 +106,57 @@ describe("commitDataChanges", () => {
 
     expect(commits()).toBe(before + 1);
     expect(stored()).toEqual(["metrics/ledger.json"]);
+
+    await commit(repo, { writes: [{ path: "metrics/ledger.json", content: "ab" }] });
+    expect(commits(), "changes the branch already holds make no commit").toBe(before + 1);
+    expect(git(origin, "log", "-1", "--format=%an <%ae>", "atomaton-data")).toBe("GitHub Actions <action@github.com>");
   }, 30_000);
 
-  // The branch does not exist yet either, so the writers also race to create it.
+  // A job's scripts may run from inside the checkout; the paths are still the branch's.
+  test("paths are from the branch's root wherever the job runs", async () => {
+    const repo = clone("one");
+    await commit(repo, { writes: [{ path: "metrics/records/a.json", content: "a" }] });
+    const inside = join(repo, "src");
+    mkdirSync(inside);
+
+    await commit(inside, { writes: [{ path: "metrics/ledger.json", content: "a" }], deletes: ["metrics/records/a.json"] });
+
+    expect(stored()).toEqual(["metrics/ledger.json"]);
+  }, 30_000);
+
+  // A job that only records its own calls has no use for the sessions on the branch,
+  // which in production are hundreds of megabytes.
+  test("a job's checkout commits without downloading the files already stored", async () => {
+    const { stored: big } = seed();
+    const job = jobCheckout("job");
+
+    await commit(job, { writes: [{ path: "metrics/records/calls/1-1-route.json", content: "{}" }] });
+
+    expect(stored()).toEqual(["metrics/records/calls/1-1-route.json", "sessions/big.json"]);
+    expect(holds(job, big), "the stored session was not downloaded").toBe(false);
+    expect(git(job, "config", "--get-regexp", "^remote\\.origin\\.").split("\n"), "later fetches in the job are not filtered").not.toContainEqual(
+      expect.stringContaining("partialclonefilter"),
+    );
+  }, 30_000);
+
+  // The runner restored its session from the branch, so it already holds it in full.
+  test("a checkout that already holds the branch keeps fetching it in full", async () => {
+    seed();
+    const runner = clone("runner");
+    const config = git(runner, "config", "--list", "--local");
+
+    await commit(runner, { writes: [{ path: "metrics/records/tokens/7.json", content: "{}" }] });
+
+    expect(stored()).toEqual(["metrics/records/tokens/7.json", "sessions/big.json"]);
+    expect(git(runner, "config", "--list", "--local"), "nothing about the checkout changed").toBe(config);
+  }, 30_000);
+
+  // The branch does not exist yet either, so the writers also race to create it. Half
+  // are jobs' checkouts, whose retries fetch the moved tip without its files.
   test("ten writers pushing at once lose no record", async () => {
+    seedMain();
     const paths = Array.from({ length: 10 }, (_, i) => `metrics/records/calls/9-1-job-${i}.json`);
-    const repos = paths.map((_, i) => clone(`writer-${i}`));
+    const repos = paths.map((_, i) => (i % 2 === 0 ? jobCheckout(`writer-${i}`) : clone(`writer-${i}`)));
 
     await Promise.all(paths.map((path, i) => commit(repos[i]!, { writes: [{ path, content: path }] })));
 
