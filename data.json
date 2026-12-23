@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:35:34.408Z",
-  "runNumber": "1922",
+  "generatedAt": "2026-12-23T12:36:02.593Z",
+  "runNumber": "3810",
   "truncated": [],
   "issues": [
     {
@@ -623,7 +623,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:13:38Z",
+          "updatedAt": "2026-12-23T12:35:51Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4206,9 +4206,10 @@
           "number": 2189,
           "title": "準備: マージ後処理を機械からも呼べるようにし、判定後の push がマージに入らないようにする",
           "url": "https://github.com/yuma-seno/atomaton/issues/2189",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -4223,7 +4224,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T12:30:39Z",
+          "updatedAt": "2026-12-23T12:35:55Z",
           "prs": []
         },
         {
