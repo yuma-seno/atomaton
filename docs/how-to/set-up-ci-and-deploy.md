@@ -55,4 +55,4 @@ Within a section, `checks.jobs` (or a deploy list) and `your_workflow` are alter
 bun run .github/atomaton-runtime/scripts/validate-deliverable.ts --root .
 ```
 
-It reports a bad key, a bad `wave`, an `on_tag` entry with no `tags`, or a plan too long to wait for.
+It reports a bad key, a bad `wave`, an `on_tag` entry with no `tags`, or a check plan too long to wait for.
