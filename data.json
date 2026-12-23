@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:30:39.533Z",
-  "runNumber": "3688",
+  "generatedAt": "2026-12-23T08:31:17.249Z",
+  "runNumber": "3689",
   "truncated": [],
   "issues": [
     {
@@ -482,7 +482,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:09:26Z",
+          "updatedAt": "2026-12-23T08:31:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1350,21 +1350,16 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:26:04Z",
+          "updatedAt": "2026-12-23T08:30:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "issues": [
             2056
           ]
@@ -3759,6 +3754,35 @@
       ]
     },
     {
+      "number": 2147,
+      "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2147",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:31:02Z",
+      "prs": []
+    },
+    {
       "number": 2163,
       "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2163",
@@ -3858,34 +3882,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2147,
-      "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2147",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:25:35Z",
-      "prs": []
     },
     {
       "number": 2149,
