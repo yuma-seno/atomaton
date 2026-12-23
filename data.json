@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:44:17.902Z",
-  "runNumber": "3905",
+  "generatedAt": "2026-12-23T15:44:20.257Z",
+  "runNumber": "3903",
   "truncated": [],
   "issues": [
     {
@@ -3722,7 +3722,27 @@
             "total": 0
           },
           "updatedAt": "2026-12-23T15:34:00Z",
-          "prs": []
+          "prs": [
+            {
+              "number": 2212,
+              "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られないようにする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2212",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-23T15:44:19Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "issues": [
+                2209
+              ]
+            }
+          ]
         },
         {
           "number": 2208,
