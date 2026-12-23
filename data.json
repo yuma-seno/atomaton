@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:26:31.042Z",
-  "runNumber": "3983",
+  "generatedAt": "2026-12-23T19:26:56.807Z",
+  "runNumber": "3981",
   "truncated": [],
   "issues": [
     {
@@ -450,35 +450,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2211,
-      "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2211",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:22:20Z",
-      "prs": []
     },
     {
       "number": 2195,
@@ -4055,6 +4026,35 @@
       ]
     },
     {
+      "number": 2211,
+      "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2211",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:26:50Z",
+      "prs": []
+    },
+    {
       "number": 2223,
       "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2223",
@@ -4684,9 +4684,7 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/2080",
       "state": "done",
       "subtreeState": "done",
-      "labels": [
-        "atomaton/in-progress"
-      ],
+      "labels": [],
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -4704,7 +4702,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T19:26:28Z",
+      "updatedAt": "2026-12-23T19:26:54Z",
       "prs": [
         {
           "number": 2162,
