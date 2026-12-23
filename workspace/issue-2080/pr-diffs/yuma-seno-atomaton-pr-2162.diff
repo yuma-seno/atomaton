@@ -1,6 +1,6 @@
 diff --git a/src/adapters/github/ancestor-sync.test.ts b/src/adapters/github/ancestor-sync.test.ts
 deleted file mode 100644
-index 1da8967db..000000000
+index 1da8967dbd..0000000000
 --- a/src/adapters/github/ancestor-sync.test.ts
 +++ /dev/null
 @@ -1,183 +0,0 @@
@@ -189,7 +189,7 @@ index 1da8967db..000000000
 -});
 diff --git a/src/adapters/github/ancestor-sync.ts b/src/adapters/github/ancestor-sync.ts
 deleted file mode 100644
-index 23bff04fa..000000000
+index 23bff04fab..0000000000
 --- a/src/adapters/github/ancestor-sync.ts
 +++ /dev/null
 @@ -1,78 +0,0 @@
@@ -273,7 +273,7 @@ index 23bff04fa..000000000
 -}
 diff --git a/src/adapters/github/base-sync-hold.ts b/src/adapters/github/base-sync-hold.ts
 deleted file mode 100644
-index fda825684..000000000
+index fda825684b..0000000000
 --- a/src/adapters/github/base-sync-hold.ts
 +++ /dev/null
 @@ -1,62 +0,0 @@
@@ -341,7 +341,7 @@ index fda825684..000000000
 -}
 diff --git a/src/adapters/github/branch-follows-base.ts b/src/adapters/github/branch-follows-base.ts
 deleted file mode 100644
-index 2a2b57c80..000000000
+index 2a2b57c80f..0000000000
 --- a/src/adapters/github/branch-follows-base.ts
 +++ /dev/null
 @@ -1,63 +0,0 @@
@@ -409,7 +409,7 @@ index 2a2b57c80..000000000
 -  return behind === 0;
 -}
 diff --git a/src/entrypoints/machinery/checkout-branch.test.ts b/src/entrypoints/machinery/checkout-branch.test.ts
-index ce7234b20..e0f99093d 100644
+index ce7234b20c..e0f99093db 100644
 --- a/src/entrypoints/machinery/checkout-branch.test.ts
 +++ b/src/entrypoints/machinery/checkout-branch.test.ts
 @@ -220,6 +220,28 @@ describe("the branch an `issue` run starts from", () => {
@@ -443,7 +443,7 @@ index ce7234b20..e0f99093d 100644
      try {
 diff --git a/src/entrypoints/machinery/lib/base-sync-gate.test.ts b/src/entrypoints/machinery/lib/base-sync-gate.test.ts
 deleted file mode 100644
-index ecf00655c..000000000
+index ecf00655c9..0000000000
 --- a/src/entrypoints/machinery/lib/base-sync-gate.test.ts
 +++ /dev/null
 @@ -1,251 +0,0 @@
@@ -700,7 +700,7 @@ index ecf00655c..000000000
 -});
 diff --git a/src/entrypoints/machinery/lib/base-sync-gate.ts b/src/entrypoints/machinery/lib/base-sync-gate.ts
 deleted file mode 100644
-index c4921f8ca..000000000
+index c4921f8cad..0000000000
 --- a/src/entrypoints/machinery/lib/base-sync-gate.ts
 +++ /dev/null
 @@ -1,187 +0,0 @@
@@ -893,7 +893,7 @@ index c4921f8ca..000000000
 -}
 diff --git a/src/entrypoints/machinery/lib/request-resolution.ts b/src/entrypoints/machinery/lib/request-resolution.ts
 deleted file mode 100644
-index c61afae43..000000000
+index c61afae43d..0000000000
 --- a/src/entrypoints/machinery/lib/request-resolution.ts
 +++ /dev/null
 @@ -1,48 +0,0 @@
@@ -947,7 +947,7 @@ index c61afae43..000000000
 -}
 diff --git a/src/entrypoints/machinery/lib/wake-held-children.test.ts b/src/entrypoints/machinery/lib/wake-held-children.test.ts
 deleted file mode 100644
-index f36f4d8c6..000000000
+index f36f4d8c68..0000000000
 --- a/src/entrypoints/machinery/lib/wake-held-children.test.ts
 +++ /dev/null
 @@ -1,236 +0,0 @@
@@ -1189,7 +1189,7 @@ index f36f4d8c6..000000000
 -});
 diff --git a/src/entrypoints/machinery/lib/wake-held-children.ts b/src/entrypoints/machinery/lib/wake-held-children.ts
 deleted file mode 100644
-index 62aae80c6..000000000
+index 62aae80c6b..0000000000
 --- a/src/entrypoints/machinery/lib/wake-held-children.ts
 +++ /dev/null
 @@ -1,92 +0,0 @@
@@ -1286,10 +1286,10 @@ index 62aae80c6..000000000
 -  return woken;
 -}
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 3ad66fb9f..476bb7992 100644
+index 0cc8191852..cc29698a4e 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -1773,136 +1773,6 @@ describe("the label reconcile reaches only nodes with a turn history", () => {
+@@ -1810,136 +1810,6 @@ describe("the label reconcile reaches only nodes with a turn history", () => {
    });
  });
  
@@ -1427,10 +1427,10 @@ index 3ad66fb9f..476bb7992 100644
    const bot = (id: number, body: string, hours: number) => ({ id, body, user: { type: "Bot" }, created_at: hoursAgo(hours) });
    const took = (id: number, ask: number, hours: number) => bot(id, `<!-- atomaton:took=${ask} run=42 -->`, hours);
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index 86ac4978c..68f274bb7 100644
+index ad0f6973fa..da6c1bb260 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -174,9 +174,6 @@ import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFac
+@@ -180,9 +180,6 @@ import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFac
  import { handbackStands } from "../../domain/work/handback.ts";
  import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
  import { actorOfUserType } from "../../adapters/github/actor.ts";
@@ -1440,7 +1440,7 @@ index 86ac4978c..68f274bb7 100644
  import type { IdentifiedComment } from "../../domain/work/thread.ts";
  import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
  import { defineScript } from "./lib/script-ref.ts";
-@@ -445,23 +442,14 @@ export function escalationBody(args: {
+@@ -451,23 +448,14 @@ export function escalationBody(args: {
    reason?: ImmediateReason;
    /** The runner run that ended in `startup_failure`. */
    runnerFailure?: string;
@@ -1465,7 +1465,7 @@ index 86ac4978c..68f274bb7 100644
        ...(args.lastRefusal === undefined
          ? args.recordFailed === true
            ? []
-@@ -521,7 +509,6 @@ function escalate(args: {
+@@ -527,7 +515,6 @@ function escalate(args: {
     * claim holds the turn" and stands the notice down; with it only a claim by ANOTHER run does.
     */
    claimedRun?: number;
@@ -1473,7 +1473,7 @@ index 86ac4978c..68f274bb7 100644
  }): boolean {
    const { repo, number, type, agent, attempts, ask } = args;
    // The node's closure is read here, at the handover, and not at the top of the pass: a node
-@@ -558,7 +545,6 @@ function escalate(args: {
+@@ -564,7 +551,6 @@ function escalate(args: {
        strandedHold: args.strandedHold,
        reason: args.reason,
        runnerFailure: args.runnerFailure,
@@ -1481,7 +1481,7 @@ index 86ac4978c..68f274bb7 100644
      }),
    );
    // Nothing is written as a fallback when the notice does not land, and the label is not moved
-@@ -801,114 +787,6 @@ function restartFacts(
+@@ -867,114 +853,6 @@ function restartFacts(
    };
  }
  
@@ -1574,7 +1574,7 @@ index 86ac4978c..68f274bb7 100644
 -  }
 -
 -  const outcome = requestResolution(repo, hold.on, number, log);
--  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-busy") {
+-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy") {
 -    log(`#${number}: the request to resolve #${hold.on} was not started — ${outcome}`);
 -    return "refused";
 -  }
@@ -1594,9 +1594,9 @@ index 86ac4978c..68f274bb7 100644
 -}
 -
  /**
-  * The request nothing can take up, and the agent it names, when this pass is the one to
-  * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
-@@ -1004,11 +882,6 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+  * One comment as the walks read it, shaped away or not: the standing thread drops a
+  * person's command written under a wait, and the judgement can name one once the wait is dead.
+@@ -1079,11 +957,6 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
    } else {
      const released = patrolStrandedIssueHold(repo, node, standing, runs);
      if (released !== undefined) return released;
@@ -1608,7 +1608,7 @@ index 86ac4978c..68f274bb7 100644
    }
    if (standing.holder === "person" && !settledPast) return "skipped";
  
-@@ -1131,8 +1004,6 @@ function recordAttempt(args: {
+@@ -1206,8 +1079,6 @@ function recordAttempt(args: {
    lastRefusal?: string;
    /** The log line for an attempt whose record landed. */
    done: string;
@@ -1617,7 +1617,7 @@ index 86ac4978c..68f274bb7 100644
  }): Verdict {
    const { repo, number, type, agent, ask, attempt } = args;
    // The count IS those records, so an attempt that could not be recorded is an attempt the
-@@ -1166,7 +1037,6 @@ function recordAttempt(args: {
+@@ -1241,7 +1112,6 @@ function recordAttempt(args: {
        ask,
        recordFailed: true,
        lastRefusal: args.lastRefusal,
@@ -1627,7 +1627,7 @@ index 86ac4978c..68f274bb7 100644
        log(`#${number}: ${agent} was attempted and the attempt could not be recorded, so a person was told instead`);
 diff --git a/src/entrypoints/machinery/sync-ancestor-branches.ts b/src/entrypoints/machinery/sync-ancestor-branches.ts
 deleted file mode 100644
-index 0bde3571a..000000000
+index 0bde3571ab..0000000000
 --- a/src/entrypoints/machinery/sync-ancestor-branches.ts
 +++ /dev/null
 @@ -1,123 +0,0 @@
@@ -1756,7 +1756,7 @@ index 0bde3571a..000000000
 -if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/wake-held-children.ts b/src/entrypoints/machinery/wake-held-children.ts
 deleted file mode 100644
-index 6c8f4a7ad..000000000
+index 6c8f4a7ad2..0000000000
 --- a/src/entrypoints/machinery/wake-held-children.ts
 +++ /dev/null
 @@ -1,84 +0,0 @@
@@ -1845,7 +1845,7 @@ index 6c8f4a7ad..000000000
 -
 -if (import.meta.main) main();
 diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
-index d35cfa492..a9f7bb501 100644
+index d35cfa4922..a9f7bb5013 100644
 --- a/src/workflows/atomaton-runner.test.ts
 +++ b/src/workflows/atomaton-runner.test.ts
 @@ -326,11 +326,11 @@ describe("the repositories a run clones before the agent starts", () => {
@@ -1895,7 +1895,7 @@ index d35cfa492..a9f7bb501 100644
    });
  });
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index 4b6ed6590..d63e40384 100644
+index 18f0be3d7f..9c87a5d482 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
 @@ -33,7 +33,7 @@ import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr
@@ -1907,7 +1907,7 @@ index 4b6ed6590..d63e40384 100644
  import {
    buildContextStep,
    injectCalleesStep,
-@@ -237,7 +237,6 @@ echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
+@@ -238,7 +238,6 @@ echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
    // Deciding by what a run does rather than by which agent it is: agents are the
    // adopter's to rename, edit and add to, so nothing may key off an agent's name.
    resolveIssueBranchStep,
@@ -1915,7 +1915,7 @@ index 4b6ed6590..d63e40384 100644
    new TypedOutputsStep({
      name: "Check out the branch this run starts from",
      if: "inputs.type == 'issue'",
-@@ -962,7 +961,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -963,7 +962,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
      })}\n`,
    }),
    dispatchNextAgentStep,
@@ -1924,7 +1924,7 @@ index 4b6ed6590..d63e40384 100644
    expireChecksWaitStep,
    loopLimitCommentStep,
 diff --git a/src/workflows/runner/branch.ts b/src/workflows/runner/branch.ts
-index 45df4205a..b4f6a5016 100644
+index 45df4205a7..b4f6a50160 100644
 --- a/src/workflows/runner/branch.ts
 +++ b/src/workflows/runner/branch.ts
 @@ -5,8 +5,6 @@
@@ -1997,7 +1997,7 @@ index 45df4205a..b4f6a5016 100644
   * The branch the pull request a `pr` run is on is already from.
   *
 diff --git a/src/workflows/runner/prepare.ts b/src/workflows/runner/prepare.ts
-index 3b4b1cb57..8b99864e6 100644
+index 3b4b1cb576..8b99864e6c 100644
 --- a/src/workflows/runner/prepare.ts
 +++ b/src/workflows/runner/prepare.ts
 @@ -9,7 +9,6 @@ import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
