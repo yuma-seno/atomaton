@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:44:45.940Z",
-  "runNumber": "3792",
+  "generatedAt": "2026-12-23T11:45:03.927Z",
+  "runNumber": "3791",
   "truncated": [],
   "issues": [
     {
@@ -965,13 +965,13 @@
           "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2173",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:40:49Z",
+          "updatedAt": "2026-12-23T11:44:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
