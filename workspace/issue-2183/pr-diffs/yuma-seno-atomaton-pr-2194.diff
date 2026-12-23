@@ -1,8 +1,8 @@
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index a6eea1ef1..cb7cfc750 100644
+index 5fa64b46d6..3852d0ad57 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
-@@ -915,7 +915,7 @@ function withDispatchFailureNotice(
+@@ -927,7 +927,7 @@ function withDispatchFailureNotice(
   * that just completed.
   *
   * The one canonical "a sub-issue just closed -- is its parent ready?"
@@ -12,7 +12,7 @@ index a6eea1ef1..cb7cfc750 100644
   * spawned the now-removed dispatch_orchestrator_if_ready.ts script).
   *
 diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
-index 474e87233..4e6dc12c9 100644
+index 474e872338..4e6dc12c98 100644
 --- a/src/adapters/github/merge-execution.test.ts
 +++ b/src/adapters/github/merge-execution.test.ts
 @@ -280,6 +280,34 @@ describe("executeMerge", () => {
@@ -51,7 +51,7 @@ index 474e87233..4e6dc12c9 100644
     * The machinery's exemption, bounded by the pull request rather than by a path list: a
     * marked, bot-authored pull request whose head carries the provenance status written by
 diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
-index f31cf6904..943ad10ad 100644
+index f31cf6904c..943ad10adb 100644
 --- a/src/adapters/github/merge-execution.ts
 +++ b/src/adapters/github/merge-execution.ts
 @@ -34,8 +34,8 @@
@@ -80,10 +80,10 @@ index f31cf6904..943ad10ad 100644
    if (result.code) {
 diff --git a/src/adapters/post-merge.ts b/src/adapters/post-merge.ts
 new file mode 100644
-index 000000000..c59bbb6ea
+index 0000000000..d2b240b65d
 --- /dev/null
 +++ b/src/adapters/post-merge.ts
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,287 @@
 +/**
 + * post-merge.ts — what follows a merge for the tree: the issue the merged pull request
 + * delivers is judged by the agent that started it, or closed.
@@ -139,6 +139,7 @@ index 000000000..c59bbb6ea
 +    | "already-closed"
 +    | "reinvoked"
 +    | "busy"
++    | "unreadable"
 +    | "closed"
 +    | "branch-remains"
 +    | "close-requested"
@@ -196,6 +197,15 @@ index 000000000..c59bbb6ea
 +          parent_issue: handoff.parentIssue,
 +          parent_outcome: "busy",
 +          note: `#${handoff.parentIssue} was left open and ${agent} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
++        };
++      }
++      if (outcome === "refused-unreadable") {
++        log(`handOffAfterMerge: the state of #${handoff.parentIssue} could not be read, so it was left open`);
++        return {
++          closed_issue: null,
++          parent_issue: handoff.parentIssue,
++          parent_outcome: "unreadable",
++          note: `#${handoff.parentIssue} was left open and ${agent} was not started on it: its state could not be read. How to start it is on its thread, unless that write failed too.`,
 +        };
 +      }
 +      // The preferred handoff (re-invoking the origin agent) failed to
@@ -362,7 +372,7 @@ index 000000000..c59bbb6ea
 +  }
 +}
 diff --git a/src/domain/work/handoff.ts b/src/domain/work/handoff.ts
-index 5911ea85d..1e7d4f259 100644
+index 5911ea85d6..1e7d4f2596 100644
 --- a/src/domain/work/handoff.ts
 +++ b/src/domain/work/handoff.ts
 @@ -25,8 +25,8 @@
@@ -377,7 +387,7 @@ index 5911ea85d..1e7d4f259 100644
   *
   * Before this module existed, the post-merge 4-way branch lived inline inside
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
-index 53b6718b5..cc487446d 100644
+index 55d9cfa4cc..4477115fa9 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
 @@ -1,27 +1,13 @@
@@ -393,7 +403,7 @@ index 53b6718b5..cc487446d 100644
   */
  
  import { gh, ghGraphql } from "../../../../../adapters/github/gh.ts";
- import { getLabel } from "../../../../../adapters/runner/config.ts";
+ import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
 -import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 -import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention, type DispatchGateResult } from "../../../../../adapters/aggregation.ts";
  import { logOp } from "../../../../../adapters/runner/ops-log.ts";
@@ -401,7 +411,7 @@ index 53b6718b5..cc487446d 100644
  import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 -import { remainingIssueBranches } from "../../../../../adapters/github/remaining-branches.ts";
 -import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
- import { PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+ import { DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 -import { endingIdentity } from "../../../lib/turn-identity.ts";
 -import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
 -import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
@@ -416,16 +426,16 @@ index 53b6718b5..cc487446d 100644
  import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
  import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
  import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
-@@ -41,7 +26,7 @@ import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue
- import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
- import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
- import type { ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+@@ -44,7 +29,7 @@ import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, ty
+ import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
+ import { DEFAULTS_FILE } from "../../../../../domain/machinery/machinery-layout.ts";
+ import { machineryPath } from "../../../../../adapters/runner/machinery.ts";
 -import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 +import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
  import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
  
  /**
-@@ -870,253 +855,3 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
+@@ -924,253 +909,3 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
      comments: selected,
    });
  }
@@ -680,7 +690,7 @@ index 53b6718b5..cc487446d 100644
 -  }
 -}
 diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
-index 2b3e8bf33..a6013da03 100644
+index da9b1d0cc0..a6013da039 100644
 --- a/src/entrypoints/tools/mcp/lib/github/merge.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
 @@ -1,26 +1,22 @@
@@ -716,7 +726,7 @@ index 2b3e8bf33..a6013da03 100644
  
  export async function mergePr(): Promise<string> {
    // The pull request this run sits on, and nothing else. There is no number
-@@ -78,70 +74,6 @@ export async function mergePr(): Promise<string> {
+@@ -78,81 +74,6 @@ export async function mergePr(): Promise<string> {
    if (execution.stage === "refused") mcpFail(execution.detail);
    logOp("merge_pr", { number: num });
  
@@ -778,6 +788,17 @@ index 2b3e8bf33..a6013da03 100644
 -          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
 -        });
 -      }
+-      if (outcome === "refused-unreadable") {
+-        log(`mergePr: the state of #${handoff.parentIssue} could not be read, so it was left open`);
+-        return JSON.stringify({
+-          merged: true,
+-          closed_issue: null,
+-          parent_issue: handoff.parentIssue,
+-          parent_outcome: "unreadable",
+-          ...stackedMerge,
+-          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: its state could not be read. How to start it is on its thread, unless that write failed too.`,
+-        });
+-      }
 -      // The preferred handoff (re-invoking the origin agent) failed to
 -      // dispatch -- fall back to closing the parent directly ourselves,
 -      // same as the "close-directly" case below.
@@ -790,10 +811,10 @@ index 2b3e8bf33..a6013da03 100644
 +  return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
  }
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-index 30b78635c..9291218bf 100644
+index 77a5b5fc1c..d3cb78ea6e 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-@@ -150,28 +150,13 @@ export async function resolveIssueId(number: number): Promise<string> {
+@@ -151,28 +151,13 @@ export async function resolveIssueId(number: number): Promise<string> {
  export const ISSUE_NUMBER_ARG = "issue_number";
  const PR_NUMBER_ARG = "pull_number";
  
@@ -824,7 +845,7 @@ index 30b78635c..9291218bf 100644
   * The default is the run's NODE (`adapters/runner/run-node.ts`), which on a pull
   * request run is the pull request itself: issues and pull requests share one
 diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
-index 3b337b3f5..8122ad698 100644
+index 3b337b3f57..8122ad6987 100644
 --- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
 @@ -11,7 +11,6 @@ import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adap
