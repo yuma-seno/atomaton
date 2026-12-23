@@ -43,7 +43,7 @@
  * it should ever be hand-edited directly.
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CONFIG_DECLARATION,
@@ -119,6 +119,10 @@ async function bundleTree(srcDir: string, distDir: string, excludeDirs: Readonly
   // Build each deployable entry point independently. Imported implementation
   // modules live under excluded `lib/` directories and are inlined here.
   for (const entrypoint of entrypoints) {
+    // Not left to `Bun.build`: it creates directories as 0755 whatever the umask, which
+    // cuts a default ACL's mask to `r-x`, and then only the user who built `dist/` can
+    // delete and rebuild it.
+    mkdirSync(join(distDir, relative(srcDir, dirname(entrypoint))), { recursive: true });
     const result = await Bun.build({
       entrypoints: [entrypoint],
       outdir: distDir,
