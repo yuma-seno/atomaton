@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:43:47.471Z",
-  "runNumber": "3732",
+  "generatedAt": "2026-12-23T09:45:04.903Z",
+  "runNumber": "3730",
   "truncated": [],
   "issues": [
     {
@@ -806,7 +806,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:37:46Z",
+          "updatedAt": "2026-12-23T09:45:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1130,7 +1130,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:43:43Z",
+          "updatedAt": "2026-12-23T09:44:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1237,7 +1237,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T09:34:07Z",
+          "updatedAt": "2026-12-23T09:44:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4086,8 +4086,28 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T09:28:47Z",
-      "prs": []
+      "updatedAt": "2026-12-23T09:45:05Z",
+      "prs": [
+        {
+          "number": 2176,
+          "title": "dist/ を、ビルドした人以外も消して作り直せるようにする (#2172)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2176",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T09:44:15Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2172
+          ]
+        }
+      ]
     },
     {
       "number": 2170,
