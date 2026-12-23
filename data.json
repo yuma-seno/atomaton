@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:21:47.463Z",
-  "runNumber": "3979",
+  "generatedAt": "2026-12-23T19:22:57.567Z",
+  "runNumber": "3980",
   "truncated": [],
   "issues": [
     {
@@ -31,7 +31,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T19:21:06Z",
+      "updatedAt": "2026-12-23T19:22:21Z",
       "prs": [
         {
           "number": 1762,
@@ -54,6 +54,35 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2211,
+      "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2211",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:22:20Z",
+      "prs": []
     },
     {
       "number": 2080,
@@ -90,7 +119,7 @@
           "state": "MERGED",
           "turnState": "done",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [],
           "updatedAt": "2026-12-23T19:21:34Z",
           "author": {
@@ -284,35 +313,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2211,
-      "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2211",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T17:13:28Z",
-      "prs": []
     },
     {
       "number": 2204,
@@ -1430,7 +1430,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [],
               "updatedAt": "2026-12-23T19:21:04Z",
               "author": {
@@ -2714,7 +2714,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T19:18:27Z",
+          "updatedAt": "2026-12-23T19:22:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3174,7 +3174,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T14:04:57Z",
+          "updatedAt": "2026-12-23T19:22:02Z",
           "prs": [
             {
               "number": 2049,
@@ -3184,10 +3184,8 @@
               "turnState": "done",
               "draft": false,
               "checks": "PENDING",
-              "labels": [
-                "atomaton/waiting-for-person"
-              ],
-              "updatedAt": "2026-12-23T19:20:45Z",
+              "labels": [],
+              "updatedAt": "2026-12-23T19:22:08Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -42979,6 +42977,30 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2220,
+      "title": "Runner の REST の読みを条件付きにし、304 を数え分ける",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2220",
+      "state": "OPEN",
+      "turnState": "needs",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "updatedAt": "2026-12-23T19:22:07Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "issues": []
+    },
+    {
       "number": 2192,
       "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
       "url": "https://github.com/yuma-seno/atomaton/pull/2192",
@@ -42989,7 +43011,7 @@
       "labels": [
         "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-23T19:19:00Z",
+      "updatedAt": "2026-12-23T19:22:03Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -43018,28 +43040,6 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "issues": []
-    },
-    {
-      "number": 2220,
-      "title": "Runner の REST の読みを条件付きにし、304 を数え分ける",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2220",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-23T19:11:26Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
       "issues": []
     },
     {
