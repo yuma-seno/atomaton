@@ -1,10 +1,34 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T22:01:10.967Z",
-  "runNumber": "4064",
+  "generatedAt": "2026-12-23T22:01:31.839Z",
+  "runNumber": "4062",
   "truncated": [],
   "issues": [
+    {
+      "number": 2234,
+      "title": "create_root_issue が、道具の定義にない defect 引数を必須にしている",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2234",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T22:01:29Z",
+      "prs": []
+    },
     {
       "number": 2211,
       "title": "エージェントへの引き継ぎを書いた答えが、チェック待ちの駐機と読まれて見送られ、「答えが無い」で人の番になる",
@@ -1346,7 +1370,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T21:58:39Z",
+          "updatedAt": "2026-12-23T22:01:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3518,30 +3542,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-23T22:01:08Z",
-      "prs": []
-    },
-    {
-      "number": 2234,
-      "title": "create_root_issue が、道具の定義にない defect 引数を必須にしている",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2234",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:00:37Z",
       "prs": []
     },
     {
