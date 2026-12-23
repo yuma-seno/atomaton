@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:21:14.880Z",
-  "runNumber": "3592",
+  "generatedAt": "2026-12-23T00:21:50.034Z",
+  "runNumber": "464",
   "issues": [
     {
       "number": 2102,
@@ -1892,6 +1892,20 @@
       ]
     },
     {
+      "number": 2123,
+      "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2123",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:21:48Z",
+      "prs": []
+    },
+    {
       "number": 2116,
       "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2116",
@@ -1931,20 +1945,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T00:18:36Z",
-      "prs": []
-    },
-    {
-      "number": 2123,
-      "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2123",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:18:12Z",
       "prs": []
     },
     {
