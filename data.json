@@ -1,34 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T15:34:09.994Z",
-  "runNumber": "3898",
+  "generatedAt": "2026-12-23T15:34:51.242Z",
+  "runNumber": "3894",
   "truncated": [],
   "issues": [
-    {
-      "number": 2207,
-      "title": "search: #2085 の修正後にも、検索インデックスの push が commit_refs_rules で拒否された報告がある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2207",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T15:34:03Z",
-      "prs": []
-    },
     {
       "number": 2078,
       "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
@@ -214,7 +190,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T15:33:44Z",
+          "updatedAt": "2026-12-23T15:34:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4692,6 +4668,35 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2207,
+      "title": "search: #2085 の修正後にも、検索インデックスの push が commit_refs_rules で拒否された報告がある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2207",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T15:34:21Z",
       "prs": []
     },
     {
