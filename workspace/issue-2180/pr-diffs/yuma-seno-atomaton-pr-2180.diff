@@ -559,24 +559,19 @@ index 1f0ab829c..c5a4250ce 100644
 +  return `[rate-limit] refused: ${said} -- ${which} -- ${rows.join(", ")}`;
 +}
 diff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts
-index 8547e9952..9e83b16db 100644
+index 8547e9952..f214f51b4 100644
 --- a/src/domain/delivery/declared-secrets.ts
 +++ b/src/domain/delivery/declared-secrets.ts
-@@ -48,6 +48,7 @@
-  * the audience for "what credentials can this reach".
-  */
- import { MACHINERY_ROOT_VAR } from "../../domain/machinery/machinery-layout.ts";
-+import { GH_CALLS_FILE_ENV } from "../record/gh-calls.ts";
- 
- /**
-  * How many credentials one workflow can carry.
-@@ -209,6 +210,9 @@ export const AGENT_ENV_NAMES: readonly string[] = [
+@@ -209,6 +209,12 @@ export const AGENT_ENV_NAMES: readonly string[] = [
    // Shadowing this is a way to remove that limit.
    "ATOMATON_RELOAD_COUNT",
    "ATOMATON_OPS_LOG",
 +  // Where the tools append their `gh` counts. A declared secret shadowing it would
 +  // send the counts elsewhere, and the record would say the agent made no calls.
-+  GH_CALLS_FILE_ENV,
++  // Spelled out rather than imported: `delivery` may not import `record`
++  // (tests/contract/layering.test.ts), and agent-environment.test.ts holds this
++  // list to `buildAgentEnv`, which does import the constant.
++  "ATOMATON_GH_CALLS_FILE",
    // This run's own directory, and the URL of the run itself: the tools record
    // which comment ended the run's turn in the first, and link their artifacts
    // back to the run with the second. A declared secret shadowing the first would
@@ -840,6 +835,28 @@ index 17300aa5a..94eea1d2a 100644
    } catch (error) {
      console.log(`[rate-limit] ${phase} could not be read: ${(error as Error).message.split("\n")[0]}`);
    }
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index a09014db3..156a7cb8c 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -5943,8 +5943,15 @@ describe("mcp/github.ts", () => {
+         );
+         expect(r.result.isError).toBe(false);
+         expect(r.result.content[0].text).toContain("atomaton_github");
+-        // Asked twice, which is the whole point.
+-        expect(readFileSync(log, "utf8").split("\n").filter(Boolean).length).toBe(2);
++        // The search was asked twice, which is the whole point. Counted by its own argv:
++        // the refusal also makes the one `gh api rate_limit` that names the bucket
++        // (`explainRefusal` in gh.ts), and that read is not a second try of the search.
++        const searches = readFileSync(log, "utf8")
++          .split("\n")
++          .filter(Boolean)
++          .map((line) => JSON.parse(line) as string[])
++          .filter((argv) => argv[0] === "search" && argv[1] === "code");
++        expect(searches.length).toBe(2);
+       } finally {
+         removeTemp(dir);
+       }
 diff --git a/src/workflows/actions/base.ts b/src/workflows/actions/base.ts
 index b3eb1f906..507620f88 100644
 --- a/src/workflows/actions/base.ts
