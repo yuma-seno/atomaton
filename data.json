@@ -1,8 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:14:10.343Z",
-  "runNumber": "3866",
+  "generatedAt": "2026-12-23T14:15:10.624Z",
   "truncated": [],
   "issues": [
     {
@@ -42464,11 +42463,13 @@
       "title": "Run Watch：成功で終わった初回の run では動かさない（API 削減）",
       "url": "https://github.com/yuma-seno/atomaton/pull/2197",
       "state": "OPEN",
-      "turnState": "open",
+      "turnState": "running",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-23T14:12:23Z",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-23T14:14:59Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
