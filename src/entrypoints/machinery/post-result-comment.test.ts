@@ -83,7 +83,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
    * nobody.
    *
    * Both halves are the thread's next reader's input. `waiting` is what makes
-   * `threadHold` read the node as parked — a person is not holding it, so a green
+   * `verdictHold` read the node as parked — a person is not holding it, so a green
    * verdict may dispatch the agent this pull request names. And the mention is the
    * notification budget: "no agent will be automatically executed next" is false
    * while the machinery holds the node for the checks it armed.

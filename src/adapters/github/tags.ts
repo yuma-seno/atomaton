@@ -295,7 +295,7 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number; head?: strin
  * Deliberately NOT an `atomaton:ended`. The turn's ending says how a TURN ended, and a
  * run that never claimed took none — writing `ended=done` for it said a turn had ended
  * under a run that took no turn, and the readers that fold endings agreed with that by
- * accident: `whoseTurn` read a return, `requestOutstanding` read a spent request,
+ * accident: the event readers saw a return and a spent request,
  * `shapedThread.holder` read a person, all of it one fact (this run claimed nothing)
  * dressed as another (an agent finished). The label and the thread then told the same
  * story for the wrong reason.

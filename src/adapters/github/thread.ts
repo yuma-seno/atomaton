@@ -64,9 +64,8 @@ import {
   latestRequest,
   newestEventEntry,
   shapedThread,
-  threadHold,
+  verdictHold,
   wasLaunched,
-  whoseTurn,
   type IdentifiedComment,
   type LatestRequest,
   type ResolvedRequest,
@@ -74,7 +73,6 @@ import {
   type ThreadEntry,
   type ThreadHold,
   type TurnEvent,
-  type TurnHolder,
   type TurnReaders,
 } from "../../domain/work/thread.ts";
 import type { ThreadHolder } from "../../domain/work/handover.ts";
@@ -283,7 +281,7 @@ export interface RunWatchThread {
   dated: DatedComment[];
   /** The same comments as thread entries, carrying who wrote them and when. */
   entries: WatchComment[];
-  /** The shaped thread's turn events, oldest first — `requestOutstanding`'s input. */
+  /** The shaped thread's turn events, oldest first — what the watch reads a stuck ask from. */
   events: TurnEvent[];
 }
 
@@ -292,7 +290,7 @@ export interface RunWatchThread {
  *
  * The watch asks three questions of the same listing — whether an ending is
  * missing (`needsEnding`, over the dated bodies), whether the thread is stuck at
- * an ask (`requestOutstanding`, over the shaped events), and whether the watched
+ * an ask (over the shaped events), and whether the watched
  * run took the turn (`tookTurn`, over the shaped entries). Reading the thread once
  * per question would triple a watch's API calls and let the answers disagree as
  * the thread moves; one read returns all three views, shaped once.
@@ -864,7 +862,7 @@ export function runInFlight(
 ): boolean {
   const shaped = readComments(repo, number);
   if (options.merged === true) return shaped.holder === "agent";
-  return shaped.holder === "agent" || whoseTurn(shaped.events) === "agent";
+  return shaped.holder !== "person";
 }
 
 /**
@@ -1156,7 +1154,7 @@ export interface ThreadRequest {
    */
   newestRequest?: ResolvedRequest;
   /**
-   * Where the ball sits when the verdict lands — `threadHold`, from the same walk.
+   * Where the ball sits when the verdict lands — `verdictHold`, from the same walk.
    * This is what decides whether the verdict's dispatch may start at all: a call
    * waiting for it (`free`, or the park that promised the machinery would collect)
    * may be fulfilled; a run in flight, a chain already started, or a turn handed to
@@ -1272,7 +1270,7 @@ export function latestRequestOn(
  *
  * ## Why the thread's answer is not the last word
  *
- * `threadHold` reads "a run holds an open claim" off the thread, and that is the
+ * `verdictHold` reads "a run holds an open claim" off the thread, and that is the
  * truth about who TOOK the turn and nothing about who is still there. A run killed
  * by its job — cancelled, the runner lost, a timeout — leaves the claim standing,
  * and the claim then reads as "in flight" forever: the guard heals itself (it asks
@@ -1304,7 +1302,7 @@ function holdHealed(
   number: string | number,
   shaped: ShapedThread<DatedEntry>,
 ): { hold: ThreadHold; released: boolean } {
-  const hold = threadHold(shaped.events, shaped.openClaim);
+  const hold = verdictHold(shaped.events, shaped.openClaim);
   if (hold.kind !== "in-flight" && hold.kind !== "parked") return { hold, released: false };
 
   // The lock facts from the SAME read — `lockOf` folds what `shapedThread` already

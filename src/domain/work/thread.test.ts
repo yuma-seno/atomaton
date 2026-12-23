@@ -3,11 +3,10 @@ import {
   askStanding,
   askSuperseded,
   latestRequest,
-  requestOutstanding,
   shapedThread,
-  threadHold,
+  verdictHold,
   turnEvents,
-  whoseTurn,
+  runComing,
   type IdentifiedComment,
   type ThreadEntry,
   type TurnReaders,
@@ -141,78 +140,17 @@ describe("turnEvents", () => {
   });
 });
 
-describe("whoseTurn", () => {
-  test("an empty thread is a person's", () => {
-    expect(whoseTurn([])).toBe("person");
+describe("runComing", () => {
+  test("an ask, a hand-off and a park each leave a run working or coming", () => {
+    expect(runComing(["asked"])).toBe(true);
+    expect(runComing(["asked", "handed-off"])).toBe(true);
+    expect(runComing(["asked", "waiting"])).toBe(true);
   });
 
-  test("a command with nothing after it leaves the node with the agent", () => {
-    expect(whoseTurn(["asked"])).toBe("agent");
-  });
-
-  // The window this exists to close: a person asks, and before the runner starts
-  // another person comments. The node is still the agent's.
-  test("a hand-off leaves the node with the agent", () => {
-    expect(whoseTurn(["asked", "handed-off"])).toBe("agent");
-  });
-
-  test("a result that did not hand off gives the node back", () => {
-    expect(whoseTurn(["asked", "returned"])).toBe("person");
-  });
-
-  // The node's own run is over and the ball is parked on the children (#208): the
-  // turn stays with the machinery until the aggregation re-invokes the node, which
-  // is why a person's comment during the wait is an interruption the guard removes.
-  test("waiting on a child parks the turn with the machinery", () => {
-    expect(whoseTurn(["asked", "waiting"])).toBe("agent");
-  });
-
-  // The whole point of reading the last event rather than any of them.
-  test("a later command takes the node back from a person", () => {
-    expect(whoseTurn(["asked", "returned", "asked"])).toBe("agent");
-  });
-
-  test("a later result gives it back again", () => {
-    expect(whoseTurn(["asked", "returned", "asked", "returned"])).toBe("person");
-  });
-});
-
-/**
- * The question a dispatch asks before it starts a run: is there a request nobody has
- * taken up yet?
- *
- * Narrower than `whoseTurn` in one place that matters. A hand-off leaves the node with
- * the agent, so `whoseTurn` reads it as the agent's — but the dispatch that follows a
- * hand-off IS that hand-off being taken up, so it is not outstanding.
- */
-describe("requestOutstanding", () => {
-  test("nothing asked for, nothing outstanding", () => {
-    expect(requestOutstanding([])).toBe(false);
-  });
-
-  test("a command nobody has taken up is outstanding", () => {
-    expect(requestOutstanding(["asked"])).toBe(true);
-  });
-
-  // The dispatch that follows a hand-off is that hand-off being taken up.
-  test("a hand-off is not outstanding", () => {
-    expect(requestOutstanding(["asked", "handed-off"])).toBe(false);
-  });
-
-  test("a result that came back is not outstanding", () => {
-    expect(requestOutstanding(["asked", "returned"])).toBe(false);
-  });
-
-  // The defect this fixes: a run ends inside `launch_sub_agent`, posting a `waiting`
-  // comment and no result. The `asked` that started it is still in the thread, but the
-  // run took it up -- so the aggregation gate may start the parent again. Reading the
-  // old `asked` was what refused it with `parent-busy`.
-  test("a request a waiting run took up is not outstanding", () => {
-    expect(requestOutstanding(["asked", "waiting"])).toBe(false);
-  });
-
-  test("a command after a result is outstanding again", () => {
-    expect(requestOutstanding(["asked", "returned", "asked"])).toBe(true);
+  test("an empty thread, a return and a wrap-up leave none", () => {
+    expect(runComing([])).toBe(false);
+    expect(runComing(["asked", "returned"])).toBe(false);
+    expect(runComing(["asked", "wrapped-up"])).toBe(false);
   });
 });
 
@@ -741,10 +679,10 @@ describe("latestRequest", () => {
  * (`events`, `openClaim`): a test that fed those facts by hand would pass while the
  * shaping and the hold disagreed about what they mean.
  */
-describe("threadHold", () => {
+describe("verdictHold", () => {
   const hold = (comments: readonly ThreadEntry[]) => {
     const shaped = shapedThread(comments, readers);
-    return threadHold(shaped.events, shaped.openClaim);
+    return verdictHold(shaped.events, shaped.openClaim);
   };
 
   // No news at all: the standing request the node was opened with is untouched, and
@@ -1168,11 +1106,11 @@ describe("a handover that never completed", () => {
 
   test("every reader of the ball puts it with the person", () => {
     const shaped = shapedThread(thread, readers);
-    expect(whoseTurn(shaped.events)).toBe("person");
-    expect(requestOutstanding(shaped.events)).toBe(false);
+    expect(runComing(shaped.events)).toBe(false);
+    expect(shaped.events.at(-1)).not.toBe("asked");
     expect(shaped.holder).toBe("person");
     expect(shaped.openClaim).toBeUndefined();
-    expect(threadHold(shaped.events, shaped.openClaim)).toEqual({ kind: "with-person" });
+    expect(verdictHold(shaped.events, shaped.openClaim)).toEqual({ kind: "with-person" });
   });
 
   /**

@@ -15,7 +15,7 @@ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env
 import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
-import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
+import { turnEvents, runComing } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
 import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
@@ -6726,7 +6726,7 @@ describe("mcp/github.ts", () => {
       // The ask comes before the report, because it is the sentence the reader acts on.
       expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
       expect(readers.ending(body)).toBe("returned");
-      expect(whoseTurn(turnEvents(["/engineer", body], readers))).toBe("person");
+      expect(runComing(turnEvents(["/engineer", body], readers))).toBe(false);
     } finally {
       removeTemp(dir);
     }
@@ -7899,7 +7899,7 @@ describe("mcp/atomaton.ts", () => {
       // The parked turn stays with the machinery (#208, 案1): a person's comment made
       // while the children run is an interruption the guard removes, not a turn the
       // person holds.
-      expect(await whoseTurn(turnEvents(["/atomaton", body], readers))).toBe("agent");
+      expect(runComing(turnEvents(["/atomaton", body], readers))).toBe(true);
     } finally {
       removeTemp(dir);
     }

@@ -40,7 +40,7 @@ import {
   askSuperseded,
   latestRequest,
   shapedThread,
-  threadHold,
+  verdictHold,
   type IdentifiedComment,
 } from "../../src/domain/work/thread.ts";
 import { shouldReleaseGuard } from "../../src/domain/work/turn.ts";
@@ -206,7 +206,7 @@ describe("the wire word the comment carries (#937)", () => {
    *     to be excluded because only a park wrote one. Excluded, a turn that ends
    *     `awaiting-checks` is one no hand-off count and no no-progress count ever sees,
    *     and a wait that never ends would never reach the chain's limits.
-   *   - `threadHold`: `parked` is the hold a green verdict may dispatch in. Read as
+   *   - `verdictHold`: `parked` is the hold a green verdict may dispatch in. Read as
    *     `with-person` — which is what `finished` writes — the verdict that lands has
    *     nobody to start, which is the whole defect this ending replaces.
    */
@@ -217,7 +217,7 @@ describe("the wire word the comment carries (#937)", () => {
 
     const shaped = shapedThread(entries, readers);
     expect(shaped.events[shaped.events.length - 1]).toBe("waiting");
-    expect(threadHold(shaped.events, shaped.openClaim)).toEqual({ kind: "parked" });
+    expect(verdictHold(shaped.events, shaped.openClaim)).toEqual({ kind: "parked" });
   });
 });
 
@@ -290,7 +290,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
       },
     ];
     const cycleShaped = shapedThread(cycle, readers);
-    const cycleHold = threadHold(cycleShaped.events, cycleShaped.openClaim);
+    const cycleHold = verdictHold(cycleShaped.events, cycleShaped.openClaim);
     expect(cycleHold).toEqual({ kind: "parked" });
 
     // The request the validation routes by: nothing. The body was served by the first

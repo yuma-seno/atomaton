@@ -1484,7 +1484,7 @@ console.log(outcome);
    * record: `handoverOfRun` reads a record by run id, so `endingLeftBy` would answer
    * "settled" about a run that ended normally.
    *
-   * The ending cannot be read off the ask itself: `requestOutstanding` is `events.at(-1) ===
+   * The ending cannot be read off the ask itself: a stuck ask is `events.at(-1) ===
    * "asked"`, and a body carrying an ending folds to that ending, never to `asked` — so a
    * dispatch settles only an ask that carries none. What this pins is the reachable form of
    * the same trap: an ending elsewhere on the thread, whose run id a future reader might

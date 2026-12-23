@@ -34,7 +34,7 @@
  * `parse-comment-command.ts`; both reach here as readers, so this module is a fold
  * over strings and nothing else.
  */
-import { holderOf, type HandoverState, type ThreadHolder } from "./handover.ts";
+import { type ThreadHolder } from "./handover.ts";
 import type { Addressee } from "./addressee.ts";
 import { requestOf, type RequestEntry } from "./request.ts";
 import { askExpired } from "./stale-lock.ts";
@@ -70,11 +70,9 @@ export type TurnEvent =
    * Distinct from `handed-off`, which is the next agent taking THIS node. Here the
    * next work is on a child, and the node's own turn is PARKED, not over (#208):
    * the ball stays with the machinery until the aggregation re-invokes the node,
-   * which is why `whoseTurn` reads it as the agent's and the guard removes a
-   * person's comment made during the wait. What keeps it off `requestOutstanding`
-   * is the other half: the aggregation re-invocation is the collection of a parked
-   * turn, not the start of a new one, so reading it as an unclaimed request would
-   * refuse the parent it exists to wake.
+   * which is why `runComing` counts it. It is not an outstanding ask: the aggregation
+   * re-invocation is the collection of a parked turn, not the start of a new one, so
+   * reading it as an unclaimed request would refuse the parent it exists to wake.
    */
   | "waiting"
   /**
@@ -92,18 +90,6 @@ export type TurnEvent =
   | "wrapped-up"
   /** Destination: a person. Why: an agent finished and gave the node back. */
   | "returned";
-
-/**
- * Who holds a node's turn, from the event rule `whoseTurn` answers.
- *
- * Two values where `handover.ts`'s `ThreadHolder` has three, and the fold of `machine`
- * into `agent` is deliberate rather than a loss (#965): this type answers "is a run
- * working, or coming", and an ask nobody has claimed yet and a claimed turn are the
- * same answer to that. A question about WHOSE the ball is — the guard's removal rule,
- * the notice naming who a person waits for — asks `ThreadHolder` instead, which keeps
- * the machinery's window its own value.
- */
-export type TurnHolder = "agent" | "person";
 
 /**
  * How to read the events out of a body.
@@ -350,11 +336,8 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    * stays open across the park and the holder stays the agent until the
    * aggregation re-invokes the node or a `/stop` ends the park.
    *
-   * Read from `holderOf` over the handover the walk leaves (#829): the three states
-   * `domain/work/handover.ts` names are what answers it here, not a mapping of its own.
-   * `unclaimed` has two halves and the event rule separates them — a request nobody has
-   * taken up is the machinery's, and one an ending answered is the person's — so the
-   * question this field asks is the same one the walk asked of every comment above.
+   * With no claim open, the newest event decides: one that leaves a run coming
+   * (`runComing`) is the machinery's, and anything else is the person's.
    */
   holder: ThreadHolder;
   /**
@@ -447,88 +430,15 @@ export function newestEventBody(
 }
 
 /**
- * The handover an event leaves standing, or nothing when the event leaves none.
+ * Whether the newest event leaves a run working or coming.
  *
- * `asked` and `handed-off` put a request down that nobody has claimed yet — the machinery
- * holds the ball until a run takes it (`unclaimed`); `waiting` is a claim still open,
- * parked on work under the node (`claimed`); and `wrapped-up` is the settlement itself
- * (`domain/work/handover.ts`). `returned` leaves none: the handover it completed has been
- * answered, and a thread with no event on it never had one.
- *
- * This is the one place a turn event is said in the handover's terms, so that the question
- * below asks `holderOf` for the holder instead of mapping the events itself.
+ * `waiting` counts (#208): a parked turn is not a returned one — the ball sits with the
+ * machinery until the aggregation re-invokes the node. `wrapped-up` does not (#847): no run
+ * took the turn and none is coming.
  */
-function handoverAfter(event: TurnEvent | undefined): HandoverState | undefined {
-  switch (event) {
-    case "asked":
-    case "handed-off":
-      return "unclaimed";
-    case "waiting":
-      return "claimed";
-    case "wrapped-up":
-      return "wrapped-up";
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Whose turn the events leave a node in — the EVENT rule, kept for the two questions
- * that are not the guard's (#285).
- *
- * The last event decides. An empty thread is a person's: nothing has been asked for,
- * so there is nothing for an agent to be doing.
- *
- * The guard asks this together with the shaping's holder (#965): `holder` answers for
- * the claim, which outranks the newest event — a claim still open under an ending that
- * answered another ask is the agent's — and this rule answers for the machinery's half,
- * where no claim is open and the newest word is an ask nobody has taken up yet. What
- * still asks the event rule ALONE is "is a run working OR COMING" (`runInFlight`: a
- * request nobody has claimed yet is a run on its way, and a stop must reach it), and the
- * label's release rule, which reads one ending's meaning.
- *
- * `waiting` is the agent's turn (#208): a parked turn is not a returned one. The
- * node's own run ended inside a child-starting call, and the ball sits with the
- * machinery until the aggregation re-invokes the node — so a person's comment made
- * during the wait is an interruption the guard removes, with a notice saying when to
- * come back, rather than a turn the person holds.
- *
- * `wrapped-up` is a person's, and it is the one event here that no run produced: a
- * handover that never completed took no turn, so nothing is working and nothing is
- * coming (#847). It falls through beside `returned` deliberately — the two differ in
- * what they say about a run, not about whose the ball is, and whose it is comes from
- * `holderOf` rather than from a second mapping written here.
- */
-export function whoseTurn(events: readonly TurnEvent[]): TurnHolder {
-  const handover = handoverAfter(events[events.length - 1]);
-  // No handover standing is a person's turn. A standing one is whoever `holderOf` names —
-  // and for THIS question the machinery counts as the agent, because an ask nobody has
-  // claimed yet is a run on its way.
-  if (handover === undefined) return "person";
-  return holderOf(handover) === "person" ? "person" : "agent";
-}
-
-/**
- * Whether a request for an agent is outstanding — asked for, and not yet taken up.
- *
- * This is the question a dispatch asks before it starts a run, and it is narrower than
- * `whoseTurn` in one place that matters. A hand-off is the node being handed to the
- * next agent, so `whoseTurn` reads it as the agent's — but the dispatch that follows a
- * hand-off IS that hand-off being taken up, so it is not an outstanding request. Only
- * `asked` is: a person's command, or a marker from a dispatch that already went out.
- *
- * `waiting` is not outstanding either, and that is the point of it. The `asked` that
- * started the run is still in the thread, but the run took it up and ended inside a
- * child-starting tool — so the request is spent, and the aggregation gate may start
- * the parent again. Reading the old `asked` as outstanding was what refused the
- * parent with `parent-busy` after every orchestrated subtree finished.
- *
- * Read from comments alone, never the node's body. A pull request body naming a
- * reviewer is the request the validation dispatch exists to fulfil, so counting it
- * would refuse the one dispatch that should happen.
- */
-export function requestOutstanding(events: readonly TurnEvent[]): boolean {
-  return events[events.length - 1] === "asked";
+export function runComing(events: readonly TurnEvent[]): boolean {
+  const newest = events[events.length - 1];
+  return newest === "asked" || newest === "handed-off" || newest === "waiting";
 }
 
 /**
@@ -540,7 +450,7 @@ export function requestOutstanding(events: readonly TurnEvent[]): boolean {
  * and the standing-ask read (#985) to find the newest one — so a reader that needs it
  * reaches for this instead of writing the pair a fourth time. The two are read together
  * because they are the same event to every reader: a dispatch marker IS a request, which
- * is why `requestOutstanding` counts either as `asked`.
+ * is why `eventOf` reads either as `asked`.
  */
 export function isRequest(
   body: string,
@@ -922,16 +832,12 @@ export function shapedThread<T extends ThreadEntry>(
   // The handover this walk leaves standing (#829): a claim still open is `claimed`; with
   // none open the ball is not an agent's, and the newest word decides only between the two
   // ways that can be — a settlement is `wrapped-up`, and everything else is an ask.
-  const handover: HandoverState =
-    openClaim !== undefined ? "claimed" : events[events.length - 1] === "wrapped-up" ? "wrapped-up" : "unclaimed";
-  const holding = holderOf(handover);
   const waitingAsk = agentRequestWaiting(requests, ats, nowMs);
   return {
     comments: kept,
     events,
-    // Still the event rule's answer: the readers that have not moved to `requestOf` read it.
-    // The guard does not — it reads `agentTurn`.
-    holder: holding === "machine" && whoseTurn(events) === "person" ? "person" : holding,
+    // A claim outranks the newest event. The guard does not read this — it reads `agentTurn`.
+    holder: openClaim !== undefined ? "agent" : runComing(events) ? "machine" : "person",
     // The guard's answer for a comment arriving now: a claim is open, or the newest request
     // waits for an agent inside the grace.
     agentTurn: openClaim !== undefined || waitingAsk !== undefined,
@@ -1111,7 +1017,7 @@ function dispatchedComments(
 }
 
 /**
- * Where the ball sits when a validation's verdict lands, as `threadHold` answers it.
+ * Where the ball sits when a validation's verdict lands, as `verdictHold` answers it.
  *
  * The question the verdict's dispatch gates on: machinery may hand work to an agent
  * only where a CALL is waiting for it. Everything else starts nothing.
@@ -1165,7 +1071,7 @@ export type ThreadHold =
  * the caller's, so a read that failed never reaches here -- the caller answers
  * `unreadable` for itself.
  */
-export function threadHold(events: readonly TurnEvent[], openClaim: { ask: number; run: number } | undefined): ThreadHold {
+export function verdictHold(events: readonly TurnEvent[], openClaim: { ask: number; run: number } | undefined): ThreadHold {
   const newest = events[events.length - 1];
   if (openClaim !== undefined) {
     return newest === "waiting" ? { kind: "parked" } : { kind: "in-flight" };
@@ -1174,7 +1080,7 @@ export function threadHold(events: readonly TurnEvent[], openClaim: { ask: numbe
   if (newest === "waiting") return { kind: "parked" };
   if (newest === "handed-off") return { kind: "in-flight" };
   // `returned` and `wrapped-up`: the ball is a person's. The ending says so for a run that
-  // finished, and `holderOf` says so for a settlement (#847) — no run took the turn, so
+  // finished, and a settlement (#847) says no run took the turn, so
   // nothing is in flight and machinery reviving the node would decide for the person.
   return { kind: "with-person" };
 }

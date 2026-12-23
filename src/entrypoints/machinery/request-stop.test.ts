@@ -17,7 +17,7 @@ import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, sc
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { ENDED_TAG, HANDOVER_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
-import { shapedThread } from "../../domain/work/thread.ts";
+import { runComing, shapedThread, verdictHold } from "../../domain/work/thread.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
 
 describe("withdrawalNotice", () => {
@@ -29,6 +29,22 @@ describe("withdrawalNotice", () => {
     const notice = withdrawalNotice(501);
     const withdrawal: RequestEntry = { id: 502, ...requestFieldsOf(notice) };
     expect(requestOf([ask, withdrawal])?.state).toBe("withdrawn");
+  });
+
+  // The readers of the holder fold turn events rather than `requestOf`, so the notice has
+  // to end the wait for them too.
+  test("after a stop no reader of the thread sees a wait", () => {
+    const shaped = shapedThread(
+      [
+        { id: 501, body: "/engineer", isHuman: true },
+        { id: 502, body: withdrawalNotice(501), isHuman: false },
+      ],
+      readers,
+    );
+    expect(shaped.agentTurn).toBe(false);
+    expect(shaped.holder).toBe("person");
+    expect(runComing(shaped.events)).toBe(false);
+    expect(verdictHold(shaped.events, shaped.openClaim)).toEqual({ kind: "with-person" });
   });
 });
 

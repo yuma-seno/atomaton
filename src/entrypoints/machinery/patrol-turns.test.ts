@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
+import { eventOf, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
@@ -436,7 +436,7 @@ describe("the patrol's record is not a turn event", () => {
       // request is still outstanding: nothing about the thread moved.
       expect(shaped.comments.map((comment) => comment.id)).toEqual([900, 1001]);
       expect(shaped.holder).toBe("machine");
-      expect(requestOutstanding(shaped.events)).toBe(true);
+      expect(shaped.events.at(-1)).toBe("asked");
     });
 
     test(`the ${name} record carries no command line`, () => {
