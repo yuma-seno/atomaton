@@ -1,0 +1,238 @@
+diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
+index 9475a94fe..56447fd0c 100644
+--- a/src/adapters/github/node-lock.test.ts
++++ b/src/adapters/github/node-lock.test.ts
+@@ -413,6 +413,40 @@ describe("standingAskOn", () => {
+     expect(read.result.freshness).toBe("fresh");
+   });
+ 
++  test("an ask a run took and answered is not reopened by a later run's failure (#2141)", () => {
++    const bot = (id: number, body: string, minutes: number) => ({ id, body, user: { type: "Bot" }, created_at: ago(minutes) });
++    const served = [HANDOFF, bot(61, "<!-- atomaton:took=60 run=901 -->", 65), bot(62, "<!-- atomaton:ended=waiting answers=60 run=901 -->", 60)];
++    const failed = listing({ title: "#42", status: "completed", conclusion: "failure", createdAt: ago(10) });
++    const read = withFakeGh([thread(served), ...runs({ manual: failed })], () => ask(42));
++    expect(read.result.standing).toMatchObject({ ask: 60, claimed: true, answered: true });
++    expect(read.result.freshness).toBe("fresh");
++  });
++
++  test("a person's command under a wait that has since died is the request standing (#2141)", () => {
++    const bot = (id: number, body: string, minutes: number) => ({ id, body, user: { type: "Bot" }, created_at: ago(minutes) });
++    const parked = [
++      HANDOFF,
++      bot(61, "<!-- atomaton:took=60 run=901 -->", 65),
++      bot(62, "<!-- atomaton:ended=waiting answers=60 run=901 -->", 60),
++      command(63, 20),
++    ];
++    const read = withFakeGh(
++      [
++        thread(parked),
++        ...runs(),
++        { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
++          __typename: "Issue",
++          subIssues: { nodes: [] },
++          closedByPullRequestsReferences: { nodes: [] },
++          timelineItems: { nodes: [] },
++        } } } }) },
++        { match: ["actions/runs/901"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) },
++      ],
++      () => ask(42),
++    );
++    expect(read.result.standing).toMatchObject({ ask: 63, human: true, claimed: false, answered: false });
++  });
++
+   // A settlement is not a run's report: with no run after the ask, nobody is coming, so
+   // the patrol may re-dispatch it (`runVanishedAfter` / `ASK_UNSEEN_GRACE_SECONDS`).
+   test("a wrapped-up handover record does not hide an ask no run followed", () => {
+diff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts
+index ee9ab4952..a56503d03 100644
+--- a/src/adapters/github/node-lock.ts
++++ b/src/adapters/github/node-lock.ts
+@@ -127,7 +127,9 @@ export function standingAskOn(
+     human: ask.isHuman,
+     at: ask.createdAt,
+     claimed: status === "claimed",
+-    answered: status === "answered",
++    // The record itself, not `status`: that says `claimed` for an ask a run took AND
++    // answered, which would leave it open to a later run's failure (#2141).
++    answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
+     settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
+     run: presence,
+   };
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 0cb000a9a..bf0623289 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -1064,7 +1064,8 @@ export interface AskStateRead {
+    *
+    * Shaped like every other read, so a comment the guard is removing cannot be the
+    * answer's basis: it is on its way out, and a claim or an ask read off it would be
+-   * read off a comment that no longer exists.
++   * read off a comment that no longer exists. Under a dead lock the guard removes nothing,
++   * so nothing is dropped here either (`healedThread`).
+    */
+   comments: AskComment[];
+ }
+@@ -1101,14 +1102,14 @@ export function readAskState(
+ ): AskStateRead {
+   const comments = listComments(repo, number);
+   const probe = probeId === undefined ? undefined : String(probeId);
+-  const entries: AskComment[] = comments.map((comment) => ({
++  const entries = comments.map((comment) => ({
+     id: comment.id,
+     createdAt: comment.created_at ?? "",
+     ...shapeComment(comment),
+   }));
+   return {
+     probeVisible: probe === undefined ? undefined : comments.some((comment) => String(comment.id) === probe),
+-    comments: shapedThread(entries, readers).comments,
++    comments: healedThread(repo, number, entries, shapedThread(entries, readers)).comments,
+   };
+ }
+ 
+@@ -1184,12 +1185,7 @@ export function readThreadRequest(repo: string, number: string | number): Thread
+ /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
+ function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
+   const { body, entries, shaped } = readThread(repo, number);
+-  const hold = holdHealed(repo, number, shaped);
+-  // A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
+-  // written under it, so the request is read from the thread with nothing dropped: shaped
+-  // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
+-  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
+-  const comments = released ? entries : shaped.comments;
++  const { hold, released, comments } = healedThread(repo, number, entries, shaped);
+   const newest = latestRequest(body, comments, forAgent, released);
+   const heldFrom = heldHandOffAuthor(comments, newest);
+   return { newest, hold, ...(heldFrom === undefined ? {} : { heldFrom }) };
+@@ -1258,6 +1254,25 @@ export function latestRequestOn(
+   };
+ }
+ 
++/**
++ * The thread as a request is read from it, once the lock it shows has been judged.
++ *
++ * A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
++ * written under it, so the comments come back with nothing dropped: shaped as the lock
++ * stood, the command was gone, a verdict dispatched nobody for it (#1537) and the patrol
++ * restarted the request before it (#2141).
++ */
++function healedThread<T extends DatedEntry>(
++  repo: string,
++  number: string | number,
++  entries: T[],
++  shaped: ShapedThread<T>,
++): { hold: ThreadHold; released: boolean; comments: T[] } {
++  const hold = holdHealed(repo, number, shaped);
++  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
++  return { hold, released, comments: released ? entries : shaped.comments };
++}
++
+ /**
+  * The hold the thread reports, downgraded where the lock behind it is already dead.
+  *
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 3ad66fb9f..c6460a79d 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -2013,6 +2013,27 @@ describe("a person's request whose run died before taking it", () => {
+     expect(dispatched(r.ghCalls)).toBeUndefined();
+   });
+ 
++  // #2141: the thread of a turn that waited for CI, the wait never collected, then a command.
++  test.each([
++    ["left no record", []],
++    ["left a settlement", [wrappedUp(901, 900, 2.8)]],
++  ])("a command written under a wait that died is re-dispatched, not the request before it: its run %s", (_, after) => {
++    const thread = [
++      markerVisible(),
++      marker(880, "reviewer", 20),
++      { ...marker(881, "reviewer", 20), body: "<!-- atomaton:took=880 run=42 -->" },
++      ending(882, "waiting", 880, 19),
++      comment(900, "/engineer", 3),
++      ...after,
++    ];
++    const claimRunOver = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
++    const r = run(PASS, rules(thread, [claimRunOver, failedRun("failure", 2.9)]));
++    expect(r.status).toBe(0);
++    expect(dispatches(r.ghCalls)).toHaveLength(1);
++    expect(markersPosted(r.ghCalls).join("\n")).toContain("atomaton:dispatches=900");
++    expect(dispatches(r.ghCalls)[0]).toContain("engineer");
++  });
++
+   test("after three re-dispatches a person is mentioned", () => {
+     const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
+     const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 86ac4978c..35049eccf 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -163,7 +163,7 @@ import {
+   withLLMContext,
+ } from "../../adapters/github/tags.ts";
+ import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
+-import { listComments, readers } from "../../adapters/github/thread.ts";
++import { listComments, readers, shapeComment } from "../../adapters/github/thread.ts";
+ import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
+ import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+ import { deferReason } from "../../adapters/github/quota-gate.ts";
+@@ -778,13 +778,12 @@ function restartFacts(
+   runs: () => LiveRunListing,
+ ): RestartFacts {
+   const number = node.number;
+-  const askIndex = standing.comments.findIndex((comment) => comment.id === ask);
+-  const since = standing.comments.slice(askIndex + 1);
+-  // The shaped thread drops a person's comment that is no command, so "a person spoke" is read
+-  // off the raw listing.
++  // The raw listing, not the standing thread: that one drops a person's comments, which is
++  // where "a person spoke" and a command released from a dead wait are.
+   const raw = listComments(repo, number);
+-  const rawAskIndex = raw.findIndex((comment) => comment.id === ask);
+-  const askedAt = Date.parse(raw[rawAskIndex]?.created_at ?? "");
++  const askIndex = raw.findIndex((comment) => comment.id === ask);
++  const since = raw.slice(askIndex + 1).map(shapeComment);
++  const askedAt = Date.parse(raw[askIndex]?.created_at ?? "");
+   return {
+     nodeClosed: node.state === "closed",
+     stopRequested: since.some((comment) => STOP_TAG.hasProse(comment.body)),
+@@ -793,7 +792,7 @@ function restartFacts(
+     // restarting, so it cannot be the reason to leave it (it starts its own run, see
+     // `atomaton-manual-comment`).
+     humanSpokeSince: raw
+-      .slice(rawAskIndex + 1)
++      .slice(askIndex + 1)
+       .some((comment) => comment.user?.type !== "Bot" && !readers.requestedAgent(comment.body ?? "")),
+     runOutcome: Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined,
+     attempts: records.attempts,
+@@ -909,6 +908,15 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
+   });
+ }
+ 
++/**
++ * One comment as the walks read it, shaped away or not: the standing thread drops a
++ * person's command written under a wait, and the judgement can name one once the wait is dead.
++ */
++function commentEntry(repo: string, number: number, id: number) {
++  const comment = listComments(repo, number).find((entry) => entry.id === id);
++  return comment === undefined ? undefined : shapeComment(comment);
++}
++
+ /**
+  * The request nothing can take up, and the agent it names, when this pass is the one to
+  * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
+@@ -933,7 +941,7 @@ function strandedAsk(
+ 
+   // The ask the judgement named, as the read above saw it. Missing means the thread moved
+   // between two reads, and a node whose state cannot be pinned down is not one to start.
+-  const entry = standing.comments.find((comment) => comment.id === ask);
++  const entry = commentEntry(repo, number, ask);
+   if (entry === undefined) return "skipped";
+   const agent = readers.requestedAgent(entry.body);
+   if (!agent) return "skipped";
+@@ -1219,7 +1227,7 @@ export function restartFactsForAsk(
+   cancelled = false,
+ ): RestartFacts | undefined {
+   if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
+-  const entry = standing.comments.find((comment) => comment.id === ask);
++  const entry = commentEntry(repo, number, ask);
+   if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
+   if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
+   const records = patrolRecords(standing.comments);
