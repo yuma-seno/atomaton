@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:11:09.764Z",
-  "runNumber": "3586",
+  "generatedAt": "2026-12-23T00:12:34.889Z",
+  "runNumber": "3588",
   "issues": [
     {
       "number": 2102,
@@ -288,7 +288,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T21:33:08Z"
+          "updatedAt": "2026-12-23T00:12:38Z"
         }
       ]
     },
@@ -1892,6 +1892,20 @@
       ]
     },
     {
+      "number": 2030,
+      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:12:19Z",
+      "prs": []
+    },
+    {
       "number": 2116,
       "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2116",
@@ -1920,20 +1934,6 @@
       "prs": []
     },
     {
-      "number": 2030,
-      "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2030",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:03:00Z",
-      "prs": []
-    },
-    {
       "number": 2076,
       "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2076",
@@ -1951,7 +1951,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T00:09:58Z",
+          "updatedAt": "2026-12-23T00:12:34Z",
           "prs": []
         },
         {
