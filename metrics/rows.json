@@ -116676,25 +116676,21 @@
     {
       "path": "sessions/issue-2214/atomaton.json",
       "agent": "atomaton",
-      "messages": 139,
-      "calls": 59,
-      "failed": 2,
-      "refused": 3,
+      "messages": 120,
+      "calls": 49,
+      "failed": 0,
+      "refused": 1,
       "skills": [
-        "reference-repos",
         "japanese"
       ],
       "reported": true,
       "tools": {
-        "bash": 35,
-        "get_issue": 1,
+        "bash": 29,
         "search_issues": 2,
-        "get_workflow_run": 1,
-        "get_job_log": 2,
-        "get_issue_comments": 2,
-        "load_skill": 2,
-        "fetch": 3,
+        "fetch": 2,
         "list_issues": 1,
+        "load_skill": 1,
+        "get_issue_comments": 1,
         "edit": 2,
         "list_prs": 1,
         "commit_and_push": 1,
@@ -116702,12 +116698,14 @@
         "merge_base_into_branch": 2,
         "list_workflow_runs": 1,
         "check_merge_readiness": 1,
-        "get_pr": 1
+        "get_pr": 1,
+        "delegate_large": 2,
+        "create_root_issue": 1
       },
       "acts": {
-        "other": 28,
-        "edit": 4,
-        "verify": 3
+        "verify": 3,
+        "other": 23,
+        "edit": 3
       },
       "runs": [
         {
@@ -116831,6 +116829,30 @@
             },
             "shell": {
               "bash": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T23:38:48Z",
+          "ended": "2026-12-23T23:45:12Z",
+          "seconds": 384,
+          "ended_because": "completed",
+          "messages": 120,
+          "compactions": 1,
+          "iterations": 15,
+          "server_calls": {
+            "delegate": {
+              "delegate_large": 2
+            },
+            "github": {
+              "create_root_issue": 1
+            },
+            "search": {
+              "search_issues": 1
+            },
+            "shell": {
+              "bash": 10
             }
           },
           "loop_recoveries": 0
