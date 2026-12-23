@@ -676,7 +676,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   test.each([
     ["v0.45.21's job-level runner context", "false", "${{ runner.temp }}/gh-calls.jsonl"],
     ["a loadable workflow", "true", "gh-calls.jsonl"],
-  ])("a take whose release ships %s: %s -> auto_merge %s", (_name, autoMerge, value) => {
+  ])("a take whose release ships %s: auto_merge=%s", (_name, autoMerge, value) => {
     const path = ".github/workflows/atomaton-patrol.yml";
     const content = `name: Atomaton Patrol
 on:
