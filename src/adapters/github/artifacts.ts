@@ -1,9 +1,9 @@
 /**
  * artifacts.ts — the repository's Actions artifacts: one listing page, one download.
  *
- * Both the metrics report and the patrol's collection read the `gh-calls-<key>` artifacts
- * of the jobs that could not commit their record, and both through here. A page is a call
- * and a download is a call, against the quota the records measure.
+ * The patrol's collection reads the `gh-calls-<key>` artifacts of the jobs that could not
+ * commit their record, through here; the metrics report reads only what it collected. A
+ * page is a call and a download is a call, against the quota the records measure.
  *
  * ## What the listing says about each artifact
  *

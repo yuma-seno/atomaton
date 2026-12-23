@@ -415,7 +415,7 @@ export type GhCallKeeping = "data-branch" | "artifact";
  * The key is `<run id>-<attempt>-<job>`, and `matrix` adds the entry's index: one job
  * id runs once per entry, and a second upload of the same name is refused. The pushed
  * path and the artifact name carry the same key, so whichever way a record went it is
- * one record. The report reads artifacts by the `gh-calls-` prefix, so the longer name
+ * one record. The collection reads artifacts by the `gh-calls-` prefix, so the longer name
  * costs it nothing.
  */
 export function ghCallSteps(tree: MachineryTree, options: { matrix?: boolean; keep?: GhCallKeeping } = {}): Step[] {

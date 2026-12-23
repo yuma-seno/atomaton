@@ -219,3 +219,25 @@ describe("where a job's gh-call record goes", () => {
     expect(jobs.some(({ job }) => job.strategy !== undefined && recordStep(job) !== undefined), "a matrix job is checked").toBe(true);
   });
 });
+
+/**
+ * The metrics report runs at the end of every agent run and reads the ledger the patrol
+ * collects. It used to read every comment of the repository from there, most of what the
+ * installation spent in an hour; without a token in its reach it cannot start again.
+ */
+describe("the metrics report asks GitHub nothing", () => {
+  const reports = jobs.flatMap(({ key, job }) =>
+    (job.steps ?? []).filter((step) => step.run?.includes("write-metrics-report.ts")).map((step) => ({ key, job, step })),
+  );
+
+  test("the report has a step", () => {
+    expect(reports.map((r) => r.key)).toEqual(["atomaton-runner.yml:run"]);
+  });
+
+  test.each(reports.map((r) => [r.key, r] as const))("%s: no token in the step's or the job's env", (_key, { job, step }) => {
+    for (const env of [step.env ?? {}, job.env ?? {}]) {
+      expect(Object.keys(env)).not.toContain("GH_TOKEN");
+      expect(Object.keys(env)).not.toContain("GITHUB_TOKEN");
+    }
+  });
+});
