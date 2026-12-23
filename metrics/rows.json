@@ -111311,7 +111311,7 @@
     {
       "path": "sessions/issue-2208/reviewer.json",
       "agent": "reviewer",
-      "messages": 61,
+      "messages": 63,
       "calls": 26,
       "failed": 1,
       "refused": 0,
@@ -111380,6 +111380,17 @@
               "list_workflow_runs": 4
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T16:40:49Z",
+          "ended": "2026-12-23T16:40:50Z",
+          "seconds": 1,
+          "ended_because": "failed",
+          "messages": 63,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
