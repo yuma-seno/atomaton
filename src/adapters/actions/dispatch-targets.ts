@@ -354,10 +354,15 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
  * sub-issue, instead of silently closing that sub-issue here.
  *
  * The agent is named by the `atomaton:origin-agent` tag the pull request body
- * carries. The caller falls back to closing the issue directly when the dispatch was not
- * sent -- except on `refused-busy` (work under the issue is still running, #2083) and
- * `refused-unreadable` (the issue may well be open, #2106): nothing has been judged, so the
- * issue stays open.
+ * carries. Any answer but `dispatched` means nothing has judged the merge, so the caller
+ * neither closes the issue nor aggregates it (#2083, #2106, #2198). Who says so on the
+ * thread:
+ *
+ * - `failed` and `refused-outstanding`: said here. The second is also the answer when the
+ *   thread could not be read, and then the request comment is gone and nothing else was
+ *   written.
+ * - `refused-busy`, `refused-unreadable`, `unconfirmed`: the dispatch itself.
+ * - `refused-closed`: nobody. The issue, or one above it, is closed or stopped.
  *
  * ## The comment asks for a judgement, not for a closure
  *
@@ -379,12 +384,13 @@ export function dispatchPostMergeAgent(
   agent: string,
   notify?: string,
 ): DispatchOutcome {
-  return dispatchDirective(repo, subIssueNum, agent, {
+  // The tag the merged pull request carries, when it carried one: that is the person
+  // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
+  // is what this always used and what a pull request opened without the tag still gets.
+  const recipient = notify ?? resolveNotify(repo, subIssueNum);
+  const outcome = dispatchDirective(repo, subIssueNum, agent, {
     context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
-    // The tag the merged pull request carries, when it carried one: that is the person
-    // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
-    // is what this always used and what a pull request opened without the tag still gets.
-    notify: notify ?? resolveNotify(repo, subIssueNum),
+    notify: recipient,
     directive:
       "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
       "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
@@ -396,6 +402,17 @@ export function dispatchPostMergeAgent(
     // `RunnerDispatch.continuesChain`.
     continuesChain: true,
   });
+  if (outcome === "failed" || outcome === "refused-outstanding") {
+    // Worded to hold when another request really is standing here, too. "Within an hour":
+    // a request comment still on the thread holds the turn until the patrol takes it up,
+    // so an earlier `/<agent>` would be removed.
+    const notice =
+      `${mentionPrefix(recipient)}Atomaton: the pull request for this issue merged, but \`${agent}\` was not ` +
+      "started to judge it, so the issue was left open. If no run starts here within an hour, comment " +
+      `\`/${agent}\` to start it.`;
+    if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);
+  }
+  return outcome;
 }
 
 /**
