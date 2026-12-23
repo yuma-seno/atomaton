@@ -108,6 +108,7 @@ import { parseArgs } from "node:util";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { workflowLoadProblems } from "../../domain/delivery/workflow-load.ts";
+import { REFUSED_WORKFLOW } from "../../domain/work/pr-validation.ts";
 import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
 import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
 import { git, gitOrFail } from "./lib/git-read.ts";
@@ -495,7 +496,7 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
   // Reached only with the tree's workflows equal to the release's, so these are the tree's.
   const unloadable = workflowLoadProblems(shipped);
   if (unloadable.length > 0) {
-    return refused(unloadable.map((problem) => `${tag}'s release ships a workflow GitHub would refuse: ${problem}`));
+    return refused(unloadable.map((problem) => `${tag}${REFUSED_WORKFLOW}${problem}`));
   }
 
   return { kind: "exempted", tag, commit, paths: listed.length };

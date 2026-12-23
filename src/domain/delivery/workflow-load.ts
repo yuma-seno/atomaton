@@ -8,9 +8,8 @@
  * Not actionlint: it would catch more, and it would make the gate depend on a download.
  */
 import { workflowContextProblems } from "./workflow-contexts.ts";
-import { workflowExpressionProblems } from "./workflow-expressions.ts";
+import { WORKFLOW_PATH, workflowExpressionProblems } from "./workflow-expressions.ts";
 
-const WORKFLOW_PATH = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 
 /** What GitHub would refuse in the workflows among `files`, one line per finding. */
 export function workflowLoadProblems(files: readonly { path: string; content: string }[]): string[] {

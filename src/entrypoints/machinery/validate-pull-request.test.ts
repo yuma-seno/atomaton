@@ -720,6 +720,13 @@ jobs:
       update: { report: problems.join("\n"), exempt: exempt.join("\n") },
     });
     expect(v.out.auto_merge).toBe(autoMerge);
+    // What the reader of a refusal is told: not that this pull request is wrong.
+    if (autoMerge === "false") {
+      expect(v.comments).toHaveLength(1);
+      expect(v.comments[0]).toContain("it needs a fixed release");
+      expect(v.comments[0]).not.toContain("difference");
+      expect(v.comments[0]).not.toContain("to ask for it");
+    }
   }, 30_000);
 
   // Red deliberately does NOT report it. The label write runs the hand-off check
