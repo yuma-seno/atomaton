@@ -18,15 +18,22 @@ export interface GhCallRecord {
   counts: Record<string, number>;
   /** `core.used` at the start and end of the job, to check the counts against. */
   coreUsed?: { start?: number; end?: number };
+  /**
+   * `graphql.used` (points) at the start and end of the job. GraphQL is its own
+   * bucket, and a query costs points rather than one call, so the calls counted above
+   * cannot say how much of it a job spent.
+   */
+  graphqlUsed?: { start?: number; end?: number };
 }
 
 /**
  * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` at exit and
- * `log-rate-limit.ts` writes `coreUsed`; either may be absent.
+ * `log-rate-limit.ts` writes `coreUsed` and `graphqlUsed`; any may be absent.
  */
 export interface GhCallLine {
   counts?: Record<string, number>;
   coreUsed?: { start?: number; end?: number };
+  graphqlUsed?: { start?: number; end?: number };
 }
 
 /** The env name of the file every process in a job appends its `GhCallLine` to. */
@@ -40,7 +47,7 @@ export function ghCallLine(line: GhCallLine): string {
 /**
  * Sum a job's JSONL lines into one record. A line that is not JSON is skipped: an
  * MCP process killed mid-write must not lose the rest of the job's counts. When
- * several lines carry the same `coreUsed` side, the last one wins.
+ * several lines carry the same side of `coreUsed` or `graphqlUsed`, the last one wins.
  */
 export function buildGhCallRecord(
   lines: readonly string[],
@@ -49,6 +56,7 @@ export function buildGhCallRecord(
 ): GhCallRecord {
   const counts: Record<string, number> = {};
   const coreUsed: { start?: number; end?: number } = {};
+  const graphqlUsed: { start?: number; end?: number } = {};
   for (const text of lines) {
     if (text.trim() === "") continue;
     let line: GhCallLine;
@@ -60,6 +68,8 @@ export function buildGhCallRecord(
     for (const [key, n] of Object.entries(line.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
     if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
     if (line.coreUsed?.end !== undefined) coreUsed.end = line.coreUsed.end;
+    if (line.graphqlUsed?.start !== undefined) graphqlUsed.start = line.graphqlUsed.start;
+    if (line.graphqlUsed?.end !== undefined) graphqlUsed.end = line.graphqlUsed.end;
   }
   return {
     runId: env.GITHUB_RUN_ID ?? "",
@@ -69,6 +79,7 @@ export function buildGhCallRecord(
     at,
     counts,
     ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
+    ...(Object.keys(graphqlUsed).length > 0 ? { graphqlUsed } : {}),
   };
 }
 
@@ -106,6 +117,8 @@ export interface RunUsage {
   byStage: Record<string, Record<string, number>>;
   /** Sum of end - start over the records that carry both; undefined when none does. */
   coreUsedDelta?: number;
+  /** The same for `graphql.used`, in points. */
+  graphqlUsedDelta?: number;
 }
 
 export function stageOf(r: GhCallRecord): string {
@@ -126,6 +139,8 @@ export function usageByRun(records: readonly GhCallRecord[]): RunUsage[] {
     add((run.byStage[stageOf(r)] ??= {}), r.counts);
     const { start, end } = r.coreUsed ?? {};
     if (start !== undefined && end !== undefined) run.coreUsedDelta = (run.coreUsedDelta ?? 0) + (end - start);
+    const g = r.graphqlUsed ?? {};
+    if (g.start !== undefined && g.end !== undefined) run.graphqlUsedDelta = (run.graphqlUsedDelta ?? 0) + (g.end - g.start);
   }
   return [...runs.values()];
 }
@@ -240,12 +255,12 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
   const runs = usageByRun(oldestFirst).slice(-RUNS_SHOWN);
   const rows: (string | number)[][] = [];
   for (const run of runs) {
-    rows.push([`**${run.runId}#${run.attempt}**`, "", "", run.total, run.coreUsedDelta ?? ""]);
+    rows.push([`**${run.runId}#${run.attempt}**`, "", "", run.total, run.coreUsedDelta ?? "", run.graphqlUsedDelta ?? ""]);
     for (const [stage, counts] of Object.entries(run.byStage)) {
-      for (const [key, n] of sortedRows(counts)) rows.push([run.runId, stage, `\`${key}\``, n, ""]);
+      for (const [key, n] of sortedRows(counts)) rows.push([run.runId, stage, `\`${key}\``, n, "", ""]);
     }
   }
-  out.push(...table(["run", "workflow / job", "endpoint", "calls", "core.used Δ"], rows));
+  out.push(...table(["run", "workflow / job", "endpoint", "calls", "core.used Δ", "graphql.used Δ"], rows));
   out.push("");
   return out;
 }
