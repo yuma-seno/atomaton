@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:19:55.873Z",
-  "runNumber": "3751",
+  "generatedAt": "2026-12-23T10:20:22.286Z",
+  "runNumber": "3749",
   "truncated": [],
   "issues": [
     {
@@ -2569,13 +2569,13 @@
               "title": "Remove the shipped release feature (release workflow and `release.bump`)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2049",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T10:19:18Z",
+              "updatedAt": "2026-12-23T10:20:18Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
