@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:43:09.176Z",
-  "runNumber": "3698",
+  "generatedAt": "2026-12-23T08:43:38.104Z",
+  "runNumber": "3701",
   "truncated": [],
   "issues": [
     {
@@ -987,7 +987,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:42:39Z",
+          "updatedAt": "2026-12-23T08:43:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1044,17 +1044,12 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:43:06Z",
+          "updatedAt": "2026-12-23T08:43:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "agent": "reviewer",
           "issues": [
             2048
@@ -1700,11 +1695,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "SUCCESS",
+              "checks": "NONE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T08:41:01Z",
+              "updatedAt": "2026-12-23T08:43:12Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3773,6 +3768,54 @@
       ]
     },
     {
+      "number": 2078,
+      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:43:22Z",
+      "prs": [
+        {
+          "number": 2168,
+          "title": "atoma の pin を v0.12.6 に上げる（一覧の名前で load_skill を呼べるようにする）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2168",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T08:43:36Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2078
+          ]
+        }
+      ]
+    },
+    {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
@@ -3921,34 +3964,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T08:37:32Z",
-      "prs": []
-    },
-    {
-      "number": 2078,
-      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:34:53Z",
       "prs": []
     },
     {
