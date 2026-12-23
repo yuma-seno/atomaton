@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:13:52.501Z",
-  "runNumber": "3865",
+  "generatedAt": "2026-12-23T14:14:10.343Z",
+  "runNumber": "3866",
   "truncated": [],
   "issues": [
     {
@@ -1550,7 +1550,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:10:57Z",
+          "updatedAt": "2026-12-23T14:14:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1794,13 +1794,13 @@
           "title": "巡回がすべての開いたノードにいずれ届くようにする (#2163)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2175",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:12:08Z",
+          "updatedAt": "2026-12-23T14:14:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
