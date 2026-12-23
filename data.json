@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:52:26.611Z",
-  "runNumber": "3818",
+  "generatedAt": "2026-12-23T12:52:36.912Z",
+  "runNumber": "3819",
   "truncated": [],
   "issues": [
     {
@@ -2606,13 +2606,13 @@
           "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2104",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T12:51:37Z",
+          "updatedAt": "2026-12-23T12:52:33Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
