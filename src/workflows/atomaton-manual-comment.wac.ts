@@ -439,6 +439,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
   startJob(
     "parse",
     {
+      ghCalls: "data-branch",
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // Broader than PARSE_ALLOWED on purpose: this job now also needs to

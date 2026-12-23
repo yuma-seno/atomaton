@@ -104,31 +104,31 @@ nobody discussed it. Search the pull requests before concluding that.
    git clone --depth 1 --branch atomaton-index https://github.com/<owner>/<repo>.git /tmp/ref-index
    ```
 
-4. **Query it.** The file is `/tmp/ref-index/issue-index.json`, shaped
-   `{"issues": [{"number", "title", "body", "state", "updatedAt", "comments": [...]}]}`,
-   with further fields that belong to the stored search index rather than to a
-   reader.
+4. **Query it.** The issues are in every `/tmp/ref-index/issue-index*.json`: read
+   them all and join their `.issues`. A file may have none -- the one that only
+   describes the others -- and an index published by an older version is that one
+   file holding everything. Each issue is
+   `{"number", "title", "body", "state", "updatedAt", "comments": [...]}`; other
+   fields belong to the stored search index rather than to a reader.
 
-   **Two properties of that file cost a run each if met blind.** It is written as
-   a single line, so every match is on line 1 and a plain `grep` prints the whole
-   index back at you — tens of megabytes, for a project of a few hundred issues.
-   And `jq` refuses it: the stored search index holds tokens cut mid-emoji, so a
-   lone `"\ud83c"` sits in it as a whole key, and a strict parser stops with
-   `Invalid \uXXXX\uXXXX surrogate pair escape`. Parse it with `bun`, which the
-   runner already has:
+   **Each file is written as a single line**, so a plain `grep` prints megabytes
+   back at you for one match. Parse it instead:
 
    ```bash
    bun -e '
    const dir = process.argv[1], pattern = new RegExp(process.argv[2], "i");
-   const { issues } = await Bun.file(`${dir}/issue-index.json`).json();
+   const issues = [];
+   for (const file of new Bun.Glob("issue-index*.json").scanSync(dir)) {
+     issues.push(...((await Bun.file(`${dir}/${file}`).json()).issues ?? []));
+   }
    const hits = issues.filter((i) => pattern.test([i.title, i.body, ...i.comments].join("\n")));
    for (const i of hits) console.log(`#${i.number} [${i.state}] ${i.title} (${i.comments.length} comments)`);
    console.log(`${hits.length} of ${issues.length} issues match`);
    ' /tmp/ref-index "backoff|retry"
    ```
 
-   Measured on one project's index of 540 issues: 35 MB, and the query above
-   answered in about half a second.
+   `jq` works too, except on an index published by an old version, which can hold
+   half an emoji and stops `jq` with `Invalid \uXXXX\uXXXX surrogate pair escape`.
 
 5. **Read the thread you picked.** The index is cut down: an issue body stops at
    6000 characters, a comment at 3000, and a long conversation keeps its first 40
