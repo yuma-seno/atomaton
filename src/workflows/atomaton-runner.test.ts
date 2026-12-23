@@ -326,11 +326,11 @@ describe("the repositories a run clones before the agent starts", () => {
 });
 
 /**
- * The ancestor-branch gate's place in the run: the merges happen before any checkout of
- * the issue's branch, and a hold takes the turn's claim and the agent away with it.
+ * A run's start moves nothing above its own node: nothing sits between naming the branch
+ * and checking it out, and the claim waits on nothing but the run having a turn.
  */
-describe("the ancestor-branch gate", () => {
-  type Step = { name?: string; id?: string; if?: string };
+describe("the start of an issue's run", () => {
+  type Step = { name?: string; if?: string };
   const steps = (): Step[] => runnerSteps() as Step[];
   const indexOf = (name: string): number => {
     const index = steps().findIndex((step) => step.name === name);
@@ -338,25 +338,13 @@ describe("the ancestor-branch gate", () => {
     return index;
   };
 
-  test("runs after the branch is resolved and before the branch is checked out", () => {
-    const gate = indexOf("Bring the ancestor branches up to the base");
-    expect(gate).toBeGreaterThan(indexOf("Resolve the issue's branch"));
-    expect(gate).toBeLessThan(indexOf("Check out the branch this run starts from"));
+  test("checks out the branch right after naming it", () => {
+    expect(indexOf("Check out the branch this run starts from")).toBe(indexOf("Resolve the issue's branch") + 1);
   });
 
-  test("runs for a pull request too, and is told the run's type so it can find the issue the pull request delivers", () => {
-    const gate = steps()[indexOf("Bring the ancestor branches up to the base")]! as Step & { run?: string };
-    expect(gate.if).toContain("inputs.type == 'pr'");
-    expect(gate.run).toContain("--issue");
-    expect(gate.run).toContain("--type");
-  });
-
-  test("a held run claims no turn and starts no agent", () => {
-    const claim = steps()[indexOf("Claim the turn")]!;
-    expect(claim.if).toContain("steps.ancestor-sync.outputs.held != 'true'");
-    // "Run agent" is gated on the claim, so skipping the claim skips it too.
-    const agent = steps()[indexOf("Run agent")]!;
-    expect(agent.if).toContain("steps.claim.outputs.claimed == 'true'");
+  test("claims the turn without waiting on any branch above it", () => {
+    expect(steps()[indexOf("Claim the turn")]!.if).not.toContain("ancestor");
+    expect(steps()[indexOf("Claim the turn")]!.if).not.toContain("held");
   });
 });
 
@@ -392,7 +380,7 @@ describe("starting the next agent", () => {
   test("the metrics report runs after every step that starts somebody", () => {
     const names = steps().map((candidate) => candidate.name);
     const report = names.indexOf("Write the metrics report");
-    for (const name of [...STARTERS, "Wake the children held on this branch"]) {
+    for (const name of STARTERS) {
       step(name);
       expect(report, name).toBeGreaterThan(names.indexOf(name));
     }

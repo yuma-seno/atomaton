@@ -20,8 +20,8 @@
  *
  * ## The ceiling belongs to whoever waits
  *
- * The validation's CI wait and the deploy's tag dispatch both wait on a whole plan, and
- * a ceiling shorter than the plan gives up while the thing it waits for is still
+ * The validation's CI wait waits on a whole check plan (nothing waits on a deployment's),
+ * and a ceiling shorter than the plan gives up while the thing it waits for is still
  * running — which reads afterwards as a failure with no defect behind it. So each
  * number is derived from the entries it waits for (`waitFor`), and a configuration the
  * answer cannot cover is refused (`waitProblem`). GitHub bounds one job at six hours and
@@ -56,8 +56,8 @@ export const DEFAULT_DEPLOY_TIMEOUT_MINUTES = 60;
  * Two things it covers, both measured rather than guessed. A job's wall clock is its
  * `timeout-minutes` plus the minutes it waited for a runner: 34m18s against a 30-minute
  * ceiling on run 46879864483. And a dispatched run does its own planning before the
- * job that matters starts. Fifteen is what `dispatch-new-tags` already allowed over a
- * sixty-minute deployment, and it is what this keeps for both sides.
+ * job that matters starts. Fifteen was first allowed over a
+ * sixty-minute deployment, and the CI wait kept it.
  *
  * Counted once PER WAVE, because a wave is a fresh set of jobs and each one may queue:
  * five waves of one thirty-minute entry are one hundred and fifty minutes of work plus
@@ -161,23 +161,6 @@ export function waitFor(entries: readonly PlannedEntry[]): number {
  * a node is measured from (`domain/work/stale-lock.ts`).
  */
 export const DEFAULT_CHECK_WAIT_MINUTES = DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
-
-/** The same for a deployment list: one default deployment, one wave. */
-export const DEFAULT_DEPLOY_WAIT_MINUTES = DEFAULT_DEPLOY_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
-
-/**
- * How many polls a minute the tag dispatcher's wait makes: one read every ten seconds
- * (`adapters/github/workflow-runs.ts`). GitHub Actions expressions have no arithmetic,
- * so the attempts count is derived here and published as its own plan output rather
- * than computed in the workflow file — an expression like `wait_minutes * 6` fails the
- * whole workflow to parse (#1330).
- */
-export const POLLS_PER_MINUTE = 6;
-
-/** The poll budget, in attempts, for a wait of this many minutes. */
-export function waitAttempts(totalMinutes: number): number {
-  return totalMinutes * POLLS_PER_MINUTE;
-}
 
 /**
  * Why this plan cannot be waited for, or "" when it can.

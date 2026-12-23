@@ -20,14 +20,12 @@
  * input rather than `--ref` for the reason `atomaton-deploy.wac.ts` states: a dispatch at
  * a ref would run that ref's copy of the file.
  *
- * ## It waits, so green means published
+ * ## It does not wait
  *
- * A dispatch is a receipt for a request, not a deployment. This job used to exit as
- * soon as GitHub accepted the request, so the merge-side `Deploy` reported success
- * while the tag's own run was still queued; the release did not exist yet, and the
- * step after it failed looking for one. Each dispatched run is now watched to its
- * conclusion, and a run that ended without success fails this job. `Deploy` going
- * green therefore means the release it was for has been published.
+ * Green means GitHub accepted every dispatch, not that anything was published. A tag
+ * deployment that fails turns its own `Atomaton Deploy tag …` run red. Waiting for it
+ * here only held a runner to repeat that verdict: no job in this workflow needs this
+ * one. A dispatch GitHub accepts but never turns into a run goes undetected.
  *
  * ## Why this is a job of its own
  *
@@ -65,7 +63,6 @@
 import { parseArgs } from "node:util";
 import { dispatchTagDeploy } from "../../adapters/actions/dispatch-targets.ts";
 import { readTagNames, tagsAdded } from "../../adapters/github/git-tags.ts";
-import { runWaitOptions, waitForRunCompletion, type RunWaitOutcome } from "../../adapters/github/workflow-runs.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface DispatchNewTagsArgs {
@@ -87,22 +84,6 @@ export function parseBefore(raw: string): string[] | null {
   } catch {
     return null;
   }
-}
-
-/**
- * The evidence behind "could not be read to a conclusion".
- *
- * That sentence alone told the person left to recover nothing: not whether the
- * deploy was still building, not whether the reads were failing, not which run to
- * open. The poll count and the last answer are what tell "still running when the
- * bound ran out" apart from "never read at all".
- */
-function unreadable(repo: string, tag: string, runId: number, outcome: RunWaitOutcome): string {
-  const seen =
-    outcome.last === null
-      ? `none of ${outcome.polls} polls could read it`
-      : `the last of ${outcome.polls} polls read status '${outcome.last.status}', conclusion '${outcome.last.conclusion ?? "none"}'`;
-  return `The deployment for ${tag} (run ${runId}) could not be read to a conclusion: ${seen}. https://github.com/${repo}/actions/runs/${runId}`;
 }
 
 function main(): void {
@@ -141,30 +122,14 @@ function main(): void {
   // which is the same decision `dispatchCd` makes from `deploy.your_workflow` -- one
   // fact, answered in two places, and this copy did not know the setting existed.
   // The dispatch it reports as failed is the same failure either way.
-  const wait = runWaitOptions();
   let failed = 0;
   for (const tag of added) {
-    const run = dispatchTagDeploy(repo, tag);
-    if (!run) {
+    if (!dispatchTagDeploy(repo, tag)) {
       failed += 1;
       console.error(`::error::Could not start a deployment for the new tag ${tag}.`);
       continue;
     }
-    console.error(`Started a deployment for the new tag ${tag} (run ${run.id}).`);
-
-    const outcome = waitForRunCompletion(repo, run.id, wait);
-    if (!outcome.finished) {
-      failed += 1;
-      console.error(`::error::${unreadable(repo, tag, run.id, outcome)}`);
-      continue;
-    }
-    const finished = outcome.finished;
-    if (finished.conclusion !== "success") {
-      failed += 1;
-      console.error(`::error::The deployment for ${tag} (run ${run.id}) ended '${finished.conclusion ?? "unknown"}', so it was not published.`);
-      continue;
-    }
-    console.error(`Deployed ${tag} (run ${run.id}).`);
+    console.error(`Started a deployment for the new tag ${tag}.`);
   }
   if (failed > 0) process.exit(1);
 }
