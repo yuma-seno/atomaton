@@ -93063,7 +93063,7 @@
     {
       "path": "sessions/issue-2030/reviewer.json",
       "agent": "reviewer",
-      "messages": 54,
+      "messages": 56,
       "calls": 22,
       "failed": 2,
       "refused": 0,
@@ -93105,6 +93105,17 @@
               "search_issues": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T11:33:26Z",
+          "ended": "2026-12-23T11:33:36Z",
+          "seconds": 10,
+          "ended_because": "completed",
+          "messages": 56,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
