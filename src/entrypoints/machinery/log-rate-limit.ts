@@ -29,8 +29,15 @@ function main(): void {
   try {
     const response = ghJson("api", "rate_limit");
     const core = parseCoreRateLimit(response);
-    if (core !== null) appendGhCallLine(ghCallLine({ coreUsed: { [phase === "end" ? "end" : "start"]: core.used } }));
-    console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, (seconds) => new Date(seconds * 1000).toISOString(), parseGraphqlRateLimit(response)));
+    const graphql = parseGraphqlRateLimit(response);
+    const side = phase === "end" ? "end" : "start";
+    if (core !== null || graphql !== null) {
+      appendGhCallLine(ghCallLine({
+        ...(core !== null ? { coreUsed: { [side]: core.used } } : {}),
+        ...(graphql !== null ? { graphqlUsed: { [side]: graphql.used } } : {}),
+      }));
+    }
+    console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, (seconds) => new Date(seconds * 1000).toISOString(), graphql));
   } catch (error) {
     console.log(`[rate-limit] ${phase} could not be read: ${(error as Error).message.split("\n")[0]}`);
   }
