@@ -2,7 +2,7 @@ import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { GH_CALLS_FILE_ENV } from "../domain/delivery/api-usage.ts";
+import { GH_CALLS_FILE_ENV } from "../domain/record/gh-calls.ts";
 import { ghCallSteps, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
 import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
@@ -363,8 +363,9 @@ echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
     name: "Write the issue tree dashboard (run start)",
     if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
     shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}", NUMBER: "${{ inputs.number }}" },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      node: "\${NUMBER}",
       "run-number": "${{ github.run_number }}",
     })}\n`,
   }),
@@ -869,7 +870,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Write the metrics report",
     if: "always()",
     shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
     run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
   }),
   // Both dashboard steps never fail the job: the script turns every failure of its
@@ -955,8 +955,9 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Write the issue tree dashboard (run end)",
     if: "always()",
     shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}", NUMBER: "${{ inputs.number }}" },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      node: "\${NUMBER}",
       "run-number": "${{ github.run_number }}",
     })}\n`,
   }),

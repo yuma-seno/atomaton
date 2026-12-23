@@ -24,10 +24,7 @@ import type { MergeDecision } from "../machinery/final-verdict.ts";
 /** The commit status that says the release or update job wrote this head. */
 export const PROVENANCE_CONTEXT = "atomaton/auto-merge";
 
-/**
- * The login a status written with `GITHUB_TOKEN` is attributed to. Not verified against a
- * live repository — this is the one place to change if GitHub reports another.
- */
+/** The login a status written with `GITHUB_TOKEN` is attributed to (seen on a live head, #2116). */
 export const PROVENANCE_CREATOR = "github-actions[bot]";
 
 const MARKER = /<!--\s*atomaton:auto-merge=([A-Za-z0-9_-]+)\s*-->/;
@@ -55,12 +52,11 @@ export interface AutoMergeFacts {
   /** Every changed path, or undefined when the list could not be read. */
   readonly changedPaths: readonly string[] | undefined;
   readonly headSha: string;
-  /** The head's commit statuses, or undefined when they could not be read. */
-  readonly statuses?: {
-    /** The commit the statuses belong to, as the API reported it. */
-    readonly sha: string;
-    readonly list: readonly { context: string; state: string; creator: string }[];
-  };
+  /**
+   * `headSha`'s commit statuses, newest first, or undefined when they could not be read.
+   * `creator` is undefined when the answer did not say who wrote the status.
+   */
+  readonly statuses?: readonly { context: string; state: string; creator: string | undefined }[];
 }
 
 interface AutoMergeKind {
@@ -108,11 +104,12 @@ export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergePar
   if (!facts.authoredByBot) return refuse("it was not opened by a bot");
 
   if (facts.statuses === undefined) return refuse("the head's commit statuses could not be read");
-  const status = facts.statuses.sha === facts.headSha
-    ? facts.statuses.list.find((s) => s.context === PROVENANCE_CONTEXT)
-    : undefined;
+  const status = facts.statuses.find((s) => s.context === PROVENANCE_CONTEXT);
   if (status === undefined || status.state !== "success") {
     return refuse(`the head ${facts.headSha} has no successful \`${PROVENANCE_CONTEXT}\` status`);
+  }
+  if (status.creator === undefined) {
+    return refuse(`who wrote the \`${PROVENANCE_CONTEXT}\` status could not be read`);
   }
   if (status.creator !== PROVENANCE_CREATOR) {
     return refuse(`the \`${PROVENANCE_CONTEXT}\` status was written by \`${status.creator}\`, not \`${PROVENANCE_CREATOR}\``);
