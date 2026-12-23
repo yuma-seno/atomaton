@@ -32,6 +32,7 @@ import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
 import { startBlocker, type StartBlock } from "../../domain/work/start-blocker.ts";
+import { busyDescendants, type Descendants } from "../github/busy-descendants.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import {
   checkDispatchMarker,
@@ -46,8 +47,8 @@ import {
 } from "../../adapters/github/thread.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
-import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import { classifyDispatchRejection, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
+import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
@@ -326,6 +327,12 @@ export interface RunnerDispatch {
    */
   refusalEnding?: RefusalEnding;
   /**
+   * The text of the marker comment, when the caller wrote one (`markerCommentId`) to ask
+   * for this start. A busy refusal rewrites that comment with it: the reason goes on the
+   * thread, the request stays readable, and the dispatch marker comes off (#2083).
+   */
+  directive?: string;
+  /**
    * Told when GitHub refuses the dispatch call, with what `gh` printed and how often.
    *
    * The aggregation gate is the one caller whose failure is its own to report: it takes its
@@ -410,6 +417,12 @@ export type DispatchOutcome =
   | "dispatched"
   /** The target is closed, or its state could not be read. Nobody was dispatched, and the escalation is posted. */
   | "refused-closed"
+  /**
+   * Work under the target is running or asked for, or that could not be read (#2083).
+   * Nobody was dispatched. A person who asked is told; a start the machinery began says
+   * nothing here, so a caller that needs somebody told says it itself.
+   */
+  | "refused-busy"
   /** A request for an agent was already outstanding on the target. Nobody was dispatched, and the marker is removed. */
   | "refused-outstanding"
   /**
@@ -556,6 +569,56 @@ function refuseClosedTarget(
 function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undefined, state: TargetState): string {
   if (blocker !== undefined) return `#${blocker.node} is ${blocker.reason}`;
   return state.known ? "not open" : `state not readable: ${state.why}`;
+}
+
+/**
+ * Refuse to start an agent on a node whose descendants are working (#2083).
+ *
+ * The person's command comes down with the refusal, as on a closed target: left standing
+ * it reads as a request still waiting, and the patrol would ask it again.
+ */
+function refuseBusyTarget(
+  d: RunnerDispatch,
+  under: Exclude<Descendants, { kind: "idle" }>,
+  commandedByPerson: boolean,
+): "refused-busy" {
+  const log = d.log ?? ((message: string) => console.error(message));
+  const busy = under.kind === "busy" ? under.numbers : [];
+  const why = under.kind === "busy" ? `#${busy.join(", #")} still running` : under.why;
+  log(`${d.context}: refused to dispatch onto #${d.number} (${why})`);
+  const notice = dispatchBusyNotice({
+    agent: d.agent,
+    number: Number(d.number),
+    busy,
+    ...(under.kind === "unreadable" ? { why: under.why } : {}),
+    notify: d.notify ?? "",
+  });
+  if (d.directive !== undefined && d.markerCommentId !== undefined) {
+    // Left as written, the comment is a request for a run that nothing will start, and it
+    // reads as work asked for to every check above this node.
+    const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(d.directive)}`);
+    const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`;
+    const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+    if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
+  } else if (commandedByPerson || d.refusalEnding !== undefined) {
+    const body = [...refusalEndingLines(d), notice].join("\n");
+    const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+    if (posted.code !== 0) log(`${d.context}: could not post the notice on #${d.number}: ${posted.stderr || posted.stdout}`);
+  }
+  const askId = askIdOf(d) ?? d.fulfils;
+  if (askId !== undefined) {
+    closeAsk({
+      ...(d.repo === undefined ? {} : { repo: d.repo }),
+      number: d.number,
+      askId,
+      closing: {
+        kind: "never-run",
+        reason: "Nothing is started on an issue while work under it is running, so this command was not run.",
+      },
+      log,
+    });
+  }
+  return "refused-busy";
 }
 
 /**
@@ -1476,6 +1539,13 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     const kind = node?.read ? node.kind : "issue";
     const state: TargetState = { known: true, kind, state: verdict.reason === "merged" ? "done" : "abandoned" };
     return refuseClosedTarget(d, state, verdict, commandedByPerson);
+  }
+
+  // A pull request is a leaf, so only an issue has anything under it.
+  if (d.type === "issue") {
+    const under = busyDescendants(d.repo ?? "{owner}/{repo}", target);
+    if (under.kind === "unreadable" && defers(d, under.why)) return deferDispatch(d, under.why);
+    if (under.kind !== "idle") return refuseBusyTarget(d, under, commandedByPerson);
   }
 
   // The marker goes out before the check, so the check has something to be ordered
