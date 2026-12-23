@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:30:15.805Z",
-  "runNumber": "3834",
+  "generatedAt": "2026-12-23T13:30:33.623Z",
+  "runNumber": "3831",
   "truncated": [],
   "issues": [
     {
@@ -50,7 +50,7 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2062
           ]
@@ -1923,13 +1923,13 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T13:29:23Z",
+          "updatedAt": "2026-12-23T13:30:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4131,15 +4131,34 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "engineer",
           "parent": 2183,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T13:15:59Z",
-          "prs": []
+          "updatedAt": "2026-12-23T13:30:17Z",
+          "prs": [
+            {
+              "number": 2194,
+              "title": "準備: マージ後処理を機械からも呼べるようにし、判定した head だけをマージする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2194",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-23T13:30:33Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "issues": [
+                2189
+              ]
+            }
+          ]
         },
         {
           "number": 2190,
