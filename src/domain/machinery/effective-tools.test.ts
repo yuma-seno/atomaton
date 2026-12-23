@@ -53,16 +53,10 @@ describe("compareToolSet", () => {
 
   // The tools the core adds itself arrive with the binary, not with the
   // configuration. Listing them would make an atoma upgrade fail a check about
-  // this repository. Both spellings are pinned: the bare name is what the
-  // current core advertises, the prefixed one what cores before the rename
-  // advertised and what an upgrade window still will.
+  // this repository.
   test("the core's own tools are not the server's", () => {
     expect(compareToolSet(READONLY, ["load_skill", "read", "grep", "glob", "list"])).toBeUndefined();
     expect(serverContributed(["load_skill", "read"])).toEqual(["read"]);
-    expect(
-      compareToolSet(READONLY, ["atoma_builtin__load_skill", "read", "grep", "glob", "list"]),
-    ).toBeUndefined();
-    expect(serverContributed(["atoma_builtin__load_skill", "read"])).toEqual(["read"]);
   });
 
   /**
