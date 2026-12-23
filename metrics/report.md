@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 2,187 | 2.1% | 44 | 4,724 | 6 | 7.9 |
-| Last 30 days | 4,773 | 3.3% | 93 | 5,108 | 9 | 10.0 |
-| Last year | 5,607 | 4.1% | 114 | 10,246 | 9 | 11.0 |
-| All time | 5,607 | 4.1% | 114 | 10,246 | 9 | 11.0 |
+| Last 7 days | 2,188 | 2.1% | 44 | 4,724 | 6 | 7.9 |
+| Last 30 days | 4,774 | 3.3% | 93 | 5,108 | 9 | 10.0 |
+| Last year | 5,608 | 4.1% | 114 | 10,246 | 9 | 11.0 |
+| All time | 5,608 | 4.1% | 114 | 10,246 | 9 | 11.0 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 5,376 |
+| `completed` | 5,377 |
 | `failed` | 178 |
 | `stopped` | 37 |
 | `context_limit` | 16 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 349,801 | 1,299,763 | 3,600,761 | 9,592,390 | 715,740,602 |
-| messages per session | 51 | 143 | 279 | 345 | 56,398 |
+| messages per session | 51 | 143 | 279 | 345 | 56,406 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -134,7 +134,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 574,908 | 2,922,028 | 9,337,047 | 35,882,108 | 2,968,571,715 |
-| messages per session | 81 | 223 | 340 | 598 | 201,977 |
+| messages per session | 81 | 223 | 340 | 598 | 201,985 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -239,7 +239,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 636,598 | 3,312,794 | 11,546,188 | 73,718,100 | 4,103,016,807 |
-| messages per session | 87 | 236 | 400 | 731 | 255,538 |
+| messages per session | 87 | 236 | 400 | 731 | 255,546 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -390,7 +390,7 @@ Neither figure covers 127 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 636,598 | 3,312,794 | 11,546,188 | 73,718,100 | 4,103,016,807 |
-| messages per session | 82 | 233 | 397 | 731 | 256,077 |
+| messages per session | 82 | 233 | 397 | 731 | 256,085 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -561,9 +561,9 @@ Skills never loaded:
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Check** | (all) | 7579 |
+| **Atomaton Check** | (all) | 7577 |
 | Atomaton Check | `run list` | 2718 |
-| Atomaton Check | `api repos/:repo/issues/:n/comments` | 1872 |
+| Atomaton Check | `api repos/:repo/issues/:n/comments` | 1871 |
 | Atomaton Check | `api graphql` | 735 |
 | Atomaton Check | `api repos/:repo/issues/:n` | 468 |
 | Atomaton Check | `api repos/:repo/actions/runs/:n` | 396 |
@@ -577,7 +577,7 @@ Skills never loaded:
 | Atomaton Check | `pr view` | 37 |
 | Atomaton Check | `api repos/:repo/collaborators/alice/permission` | 36 |
 | Atomaton Check | `api repos/:repo/collaborators/denied/permission` | 36 |
-| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 20 |
+| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 19 |
 | Atomaton Check | `api repos/:repo/pulls/:n/files` | 19 |
 | Atomaton Check | `api rate_limit` | 18 |
 | Atomaton Check | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 18 |
@@ -912,7 +912,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 9 |
 | Atomaton Deploy Entry | `workflow run` | 9 |
 
-Total: 15271 calls.
+Total: 15269 calls.
 
 ### By hour
 
