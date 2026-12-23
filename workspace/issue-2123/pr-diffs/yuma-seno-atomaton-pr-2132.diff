@@ -1,8 +1,8 @@
 diff --git a/src/workflows/actions/base.ts b/src/workflows/actions/base.ts
-index b3eb1f906..66492985e 100644
+index 507620f887..7ec5e28a8e 100644
 --- a/src/workflows/actions/base.ts
 +++ b/src/workflows/actions/base.ts
-@@ -467,10 +467,15 @@ export function ghCallSteps(tree: MachineryTree, options: { matrix?: boolean; ke
+@@ -479,10 +479,15 @@ export function ghCallSteps(tree: MachineryTree, options: { matrix?: boolean; ke
   * answer. A job with a real budget — the agent run, a validation that polls CI —
   * names its own, next to the reason.
   *
@@ -20,7 +20,7 @@ index b3eb1f906..66492985e 100644
  export class DefinedJob<TOutputsMap extends Record<string, string> = Record<never, string>> extends NormalJob {
    readonly outputs: Record<keyof TOutputsMap & string, string>;
 diff --git a/src/workflows/actions/setup-bun.ts b/src/workflows/actions/setup-bun.ts
-index 3524b467c..80edd5db6 100644
+index 3524b467cc..80edd5db69 100644
 --- a/src/workflows/actions/setup-bun.ts
 +++ b/src/workflows/actions/setup-bun.ts
 @@ -39,9 +39,20 @@
@@ -78,19 +78,19 @@ index 3524b467c..80edd5db6 100644
 +  return [key, restore, discard, new SetupBunAction(), save];
  }
 diff --git a/src/workflows/atomaton-check.wac.ts b/src/workflows/atomaton-check.wac.ts
-index c8bb3af6c..c5495625f 100644
+index 0f068866bd..200a593d5a 100644
 --- a/src/workflows/atomaton-check.wac.ts
 +++ b/src/workflows/atomaton-check.wac.ts
 @@ -1,7 +1,7 @@
  import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
  import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
  import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
--import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
-+import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+-import { countGhCallLine, DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
++import { countGhCallLine, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
  import {
    COMMANDS_VAR,
    matrixJob,
-@@ -261,7 +261,7 @@ const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string
+@@ -262,7 +262,7 @@ const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string
    PLAN_JOB,
    {
      "runs-on": runsOn("default"),
@@ -99,7 +99,7 @@ index c8bb3af6c..c5495625f 100644
      permissions: { contents: "read" },
      outputs: {
        ...(Object.fromEntries(
-@@ -572,7 +572,7 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
+@@ -573,7 +573,7 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
      needs: [planChecksJob, ...waveJobs, toolsJob],
      if: JobCondition.always(),
      "runs-on": runsOn("default"),
@@ -109,7 +109,7 @@ index c8bb3af6c..c5495625f 100644
      // answers that read without it; a private one refuses it, and the held launch stayed held.
      permissions: { contents: "read", issues: "read" },
 diff --git a/src/workflows/atomaton-deploy.wac.ts b/src/workflows/atomaton-deploy.wac.ts
-index 2b750e136..1a58da67c 100644
+index 028549a58c..0db8cb2d70 100644
 --- a/src/workflows/atomaton-deploy.wac.ts
 +++ b/src/workflows/atomaton-deploy.wac.ts
 @@ -1,7 +1,7 @@
@@ -121,7 +121,7 @@ index 2b750e136..1a58da67c 100644
  import {
    COMMANDS_VAR,
    matrixJob,
-@@ -175,7 +175,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
+@@ -161,7 +161,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before", string>>
    PLAN_JOB,
    {
      "runs-on": runsOn("default"),
@@ -131,7 +131,7 @@ index 2b750e136..1a58da67c 100644
      outputs: {
        // One matrix per wave slot, so each wave is a job of its own and the waves run in
 diff --git a/src/workflows/atomaton-update.wac.ts b/src/workflows/atomaton-update.wac.ts
-index c8c0305a2..e700c9a20 100644
+index c8c0305a2e..e700c9a202 100644
 --- a/src/workflows/atomaton-update.wac.ts
 +++ b/src/workflows/atomaton-update.wac.ts
 @@ -78,7 +78,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
@@ -144,7 +144,7 @@ index c8c0305a2..e700c9a20 100644
        "timeout-minutes": 60,
      },
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index a5ed3b988..9b16e9235 100644
+index 2884b40492..69d0731385 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -408,7 +408,7 @@ const definitionsJob = new DefinedJob(
@@ -157,7 +157,7 @@ index a5ed3b988..9b16e9235 100644
      // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
      // — but it makes a network hiccup a red update pull request, so the budget is the thirty
 diff --git a/tests/contract/setup-bun.test.ts b/tests/contract/setup-bun.test.ts
-index 4af8f0c6c..e4f0c7600 100644
+index 4af8f0c6c2..e4f0c76004 100644
 --- a/tests/contract/setup-bun.test.ts
 +++ b/tests/contract/setup-bun.test.ts
 @@ -55,7 +55,9 @@ describe("the Bun cache key", () => {
