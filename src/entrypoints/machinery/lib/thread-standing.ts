@@ -48,12 +48,15 @@ import type { NodeType } from "../../../domain/work/node-type.ts";
 import type { WatchComment } from "../../../domain/work/run-report.ts";
 import {
   readThreadStanding,
+  withFactsBeside,
   type CheckStanding,
   type MergeSignalsRead,
+  type ReadableStanding,
   type SessionLedger,
   type SiblingsRead,
   type ThreadFacts,
   type ThreadStanding,
+  type ThreadStandingReads,
 } from "../../../domain/work/thread-standing.ts";
 import { listSessionRefs } from "./atomaton-data.ts";
 import { checksOnHead } from "./handoff-validation.ts";
@@ -111,15 +114,38 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
     stopRequested: (body) => STOP_TAG.hasProse(body),
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
-    ...(source.runLiveness === true
-      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, Number(number), facts.openClaim, source.runListing) }
-      : {}),
+    ...besideReads(source),
     ...(sessions !== undefined ? { sessions: () => sessionsOn(sessions, number) } : {}),
     ...(source.mergeSignals === true
       ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
       : {}),
-    ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, Number(number)) } : {}),
   });
+}
+
+/**
+ * The same standing with a run's life or the children read now, the thread not read again
+ * (`withFactsBeside`). For a path whose own reading of the thread decides whether it needs
+ * them — a run's life only matters to a turn an agent claimed, the children only to a
+ * hand-back — so the listing and the link reads are made where they are consulted.
+ */
+export function standingBeside(
+  standing: ReadableStanding,
+  source: Pick<ThreadStandingSource, "repo" | "number" | "runLiveness" | "runListing" | "siblings">,
+): ReadableStanding {
+  return withFactsBeside(standing, besideReads(source));
+}
+
+/** The two reads beside the thread that a path asks for by flag, wired to GitHub. */
+function besideReads(
+  source: Pick<ThreadStandingSource, "repo" | "number" | "runLiveness" | "runListing" | "siblings">,
+): Pick<ThreadStandingReads, "runLiveness" | "siblings"> {
+  const number = Number(source.number);
+  return {
+    ...(source.runLiveness === true
+      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, number, facts.openClaim, source.runListing) }
+      : {}),
+    ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, number) } : {}),
+  };
 }
 
 /** Whether the node closed. An unreadable state is not a closed one. */

@@ -79,8 +79,10 @@ import { ADOPT_MARK, ADOPT_TOKEN } from "../../domain/machinery/release-mark.ts"
 import { noLongerShipped } from "../../domain/machinery/release-manifest.ts";
 import type { PlanEntry } from "../../domain/machinery/update-plan.ts";
 import { verdictSentence } from "../../domain/machinery/update-plan.ts";
+import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { changedDefinitionPaths } from "./lib/definition-diff.ts";
 import { overwritePlan } from "./lib/overwrite-plan.ts";
+import { treeContents } from "./lib/git-read.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
@@ -94,7 +96,6 @@ import {
   UPSTREAM_REPOSITORY,
   latestReleaseTag,
   readLocalManifest,
-  readTreeFiles,
   releaseFiles,
 } from "./lib/release-files.ts";
 
@@ -809,23 +810,28 @@ function main(): void {
     planWhy = `the target release (${latest.tag}) could not be read: ${targetRelease.why}`;
   } else {
     const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
-    const tree = readTreeFiles(paths);
-    // The plan the update itself acts on: definitions are left alone, so they are
-    // neither counted nor listed as overwritten. They get their own heading.
-    const computed = overwritePlan(
-      local.manifest.version,
-      latest.tag,
-      baseRelease.files.files,
-      targetRelease.files.files,
-      tree,
-    );
-    plan = {
-      take: computed.take,
-      add: computed.add,
-      deleted: computed.delete,
-      localDifferences: computed.localDifferences,
-      definitionChanges: changedDefinitionPaths(baseRelease.files.files, targetRelease.files.files),
-    };
+    // Read from the commit, as the update reads it, so the two count the same.
+    const tree = treeContents(machineryPath("."), "HEAD", paths);
+    if ("why" in tree) {
+      planWhy = `this repository's own files could not be read: ${tree.why}`;
+    } else {
+      // The plan the update itself acts on: definitions are left alone, so they are
+      // neither counted nor listed as overwritten. They get their own heading.
+      const computed = overwritePlan(
+        local.manifest.version,
+        latest.tag,
+        baseRelease.files.files,
+        targetRelease.files.files,
+        tree,
+      );
+      plan = {
+        take: computed.take,
+        add: computed.add,
+        deleted: computed.delete,
+        localDifferences: computed.localDifferences,
+        definitionChanges: changedDefinitionPaths(baseRelease.files.files, targetRelease.files.files),
+      };
+    }
   }
 
   const input: NoticeInput = {

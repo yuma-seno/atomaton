@@ -52,7 +52,13 @@
 import { childStillWorking } from "../../domain/work/thread-standing.ts";
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
-import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
+import {
+  listComments,
+  openClaimOn,
+  requestOutstandingOn,
+  wasLaunchedByAgentOn,
+  wasLaunchedOn,
+} from "./thread.ts";
 import { gateEntries } from "./launch-gate-thread.ts";
 import { commitCiStranded } from "./run-status.ts";
 import { gateStanding } from "../../domain/work/launch-gate.ts";
@@ -92,16 +98,26 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
   // A launch held for CI has children no run was started on yet, so nothing below counts
   // them -- and with every earlier child closed the count would reach zero and wake the
   // parent into concluding over work it has not handed out. Its tasks count as working.
-  const held = heldLaunchTasks(opts.repo, opts.parent).length;
+  return heldLaunchTasks(opts.repo, opts.parent).length + unfinishedChildren(links.children, opts).length;
+}
 
-  const open = links.children.filter((child) => child.state === "open");
+/**
+ * The linked children the parent still waits for: open, and `childStillWorking`.
+ * `finishedByMerge` says whether a child's merged pull request is the end of its work.
+ */
+function unfinishedChildren(
+  children: readonly { number: number; state: string }[],
+  opts: CountOpenSiblingsOptions,
+  finishedByMerge = (child: number) => mergedPullRequestOf(opts.repo, child),
+): number[] {
+  const open = children.filter((child) => child.state === "open");
   // Nothing to ask about, so nothing is read: a parent whose children are all closed
   // costs one request, not one per child plus its own thread.
-  if (open.length === 0) return held;
+  if (open.length === 0) return [];
 
   const reported = reportedChildren(opts.repo, opts.parent);
 
-  return held + open.filter((child) =>
+  return open.filter((child) =>
     childStillWorking({
       // Only a child this issue started is one it waits for (#1283). A child a person
       // started by hand is running on their account: counting it here would hold the
@@ -109,9 +125,48 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
       // the parent (`adapters/aggregation.ts` reads the same fact).
       launched: wasLaunchedByAgentOn(opts.repo, child.number),
       reported: reported.has(child.number),
-      merged: mergedPullRequestOf(opts.repo, child.number),
+      merged: finishedByMerge(child.number),
     }),
-  ).length;
+  ).map((child) => child.number);
+}
+
+/**
+ * The sub-issues whose work is under way below `issue`, which is what forbids waking it
+ * (#2073). Empty for an issue with none.
+ *
+ * Not the number `countOpenSiblings` answers: a merged pull request alone does not end a
+ * child here. A run may be judging the merge, or a second pull request may be open. A
+ * merged child with none of that is finished in both, so the count never wakes a parent
+ * only to have this refuse it for good.
+ *
+ * A launch still held for CI on `issue` is not counted: nothing is running under it yet.
+ *
+ * Throws when the children could not be read: "none" must not be the answer to that.
+ */
+export function workingChildren(repo: string, parent: number): number[] {
+  const links = issueLinks(repo, parent);
+  if (links.unavailable) throw new Error(`could not read the sub-issues of #${parent}: ${links.unavailable}`);
+  return unfinishedChildren(
+    links.children,
+    { repo, parent },
+    (child) => mergedPullRequestOf(repo, child) && !goingOnAfterMerge(repo, child),
+  );
+}
+
+/** Whether a run holds the turn on `node`. A park keeps its claim open and runs nothing. */
+function runsOn(repo: string, node: number): boolean {
+  const claim = openClaimOn(repo, node);
+  return claim !== undefined && !claim.parked;
+}
+
+/** Whether a child whose pull request merged still has work going. */
+function goingOnAfterMerge(repo: string, child: number): boolean {
+  return (
+    runsOn(repo, child) ||
+    requestOutstandingOn(repo, child) ||
+    issueLinks(repo, child).pullRequests.some((pr) => pr.state === "open") ||
+    workingChildren(repo, child).length > 0
+  );
 }
 
 /**

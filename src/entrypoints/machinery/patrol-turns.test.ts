@@ -389,9 +389,9 @@ describe("escalationBody without a refusal text", () => {
     expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
   });
 
-  test("for a validation says no CI run started for the head commit", () => {
+  test("for a validation says no verdict reached the head commit", () => {
     const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice", ask: 900 });
-    expect(body).toContain("no CI run started for the head commit");
+    expect(body).toContain("no validation verdict reached the head commit");
   });
 });
 
@@ -1148,6 +1148,8 @@ describe("patrol-turns.ts", () => {
         listed?: { body?: string; created_at?: string };
         /** When the head commit was made. */
         headCommittedAt?: string;
+        /** The pull request's head branch is in a fork. */
+        fork?: boolean;
         /** Replaces the answer to the validation dispatch. */
         dispatchAnswer?: Partial<FakeGhRule>;
         /** The newest `Atomaton PR Entry` run's URL when it was a `startup_failure`; the fake does not run `--jq`. */
@@ -1171,6 +1173,7 @@ describe("patrol-turns.ts", () => {
             headRefName: "atomaton/issue-1",
             baseRefName: "main",
             state: "OPEN",
+            isCrossRepository: options.fork === true,
             mergeStateStatus: "BLOCKED",
             body: "",
             labels: [],
@@ -1364,7 +1367,7 @@ describe("patrol-turns.ts", () => {
         created_at: hoursAgo(2),
       };
     }
-    const FAILED = [{ name: "check", status: "completed", conclusion: "failure", completed_at: hoursAgo(2) }];
+    const FAILED = [{ name: "atomaton-check", status: "completed", conclusion: "failure", external_id: "atomaton-mirror", completed_at: hoursAgo(2) }];
 
     test("an agent's pull request whose CI already ran still has its unanswered handoff picked up", () => {
       const r = run(
@@ -1406,8 +1409,21 @@ describe("patrol-turns.ts", () => {
       expect(dispatched(r.ghCalls)).toBeUndefined();
     });
 
-    test("whose head already has a check run is left alone", () => {
-      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: [{ name: "check", status: "completed", conclusion: "success", completed_at: hoursAgo(1) }] }));
+    // #2203: the validation was cancelled after CI started, so nothing it owes the head exists.
+    test("whose CI finished and left no verdict and no wait record is validated again", () => {
+      const r = run(
+        PASS,
+        pullRequestRules([validationHold(902, 2)], {
+          checkRuns: [{ name: "atomaton-check", status: "completed", conclusion: "success", external_id: "a-job-uuid", completed_at: hoursAgo(1) }],
+          ciRuns: [ciRun("completed", "success")],
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toContain("number=5");
+    });
+
+    test("whose head is a fork's is not validated", () => {
+      const r = run(PASS, pullRequestRules([validationHold(902, 2)], { fork: true }));
       expect(r.status).toBe(0);
       expect(dispatched(r.ghCalls)).toBeUndefined();
     });
