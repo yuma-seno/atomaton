@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T17:41:42.113Z",
-  "runNumber": "3943",
+  "generatedAt": "2026-12-23T17:41:46.099Z",
+  "runNumber": "3942",
   "truncated": [],
   "issues": [
     {
@@ -1331,11 +1331,13 @@
           "title": "fix(gh): run() が起動する子プロセスに10分の上限を付ける",
           "url": "https://github.com/yuma-seno/atomaton/pull/2191",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T17:41:42Z",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T17:41:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
