@@ -1,0 +1,10 @@
+diff --git a/src/domain/machinery/atoma-pin.ts b/src/domain/machinery/atoma-pin.ts
+index 6689b47640..ddb3c46dce 100644
+--- a/src/domain/machinery/atoma-pin.ts
++++ b/src/domain/machinery/atoma-pin.ts
+@@ -237,4 +237,4 @@
+  * and full hook/`load_skill` parity via Atoma's HTTP MCP bridge. Its credential
+  * is `CODEX_API_KEY` (`OPENAI_API_KEY` is stripped).
+  */
+-export const ATOMA_DEFAULT_VERSION = "v0.12.6";
++export const ATOMA_DEFAULT_VERSION = "v0.12.7";
