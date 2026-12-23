@@ -99464,8 +99464,8 @@
     {
       "path": "sessions/issue-2106/engineer.json",
       "agent": "engineer",
-      "messages": 109,
-      "calls": 49,
+      "messages": 117,
+      "calls": 52,
       "failed": 1,
       "refused": 1,
       "skills": [
@@ -99483,7 +99483,10 @@
         "commit_and_push": 2,
         "create_pr": 1,
         "update_pr": 1,
-        "search_issues": 1
+        "search_issues": 1,
+        "check_merge_readiness": 1,
+        "list_workflow_runs": 1,
+        "get_workflow_run": 1
       },
       "acts": {
         "other": 10,
@@ -99531,6 +99534,23 @@
             },
             "search": {
               "search_issues": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T00:13:14Z",
+          "ended": "2026-12-23T00:13:35Z",
+          "seconds": 21,
+          "ended_because": "completed",
+          "messages": 117,
+          "compactions": 0,
+          "iterations": 4,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1,
+              "get_workflow_run": 1,
+              "list_workflow_runs": 1
             }
           },
           "loop_recoveries": 0
@@ -165323,6 +165343,26 @@
       "artifactId": 17609467884
     },
     {
+      "runId": "51205757784",
+      "attempt": "1",
+      "workflow": "Atomaton Validate PR",
+      "job": "validate",
+      "at": "2026-12-23T00:14:44.568Z",
+      "counts": {
+        "pr view": 3,
+        "api repos/:repo/compare/b5394e33fe63aca6064f53295090ba56388a77c7...ef161b1391620824f4fc5a1b8a1ebedf12a87264": 1,
+        "release download": 1,
+        "api repos/:repo/rules/branches/main": 1,
+        "api repos/:repo/actions/workflows/atomaton-check.yml/runs": 1,
+        "api repos/:repo/issues/:n": 4,
+        "api repos/:repo/issues/:n/comments": 6,
+        "api repos/:repo/commits/ef161b1391620824f4fc5a1b8a1ebedf12a87264/check-runs": 1,
+        "api graphql": 1,
+        "workflow run": 1
+      },
+      "artifactId": 17609289850
+    },
+    {
       "runId": "51205165086",
       "attempt": "1",
       "workflow": "Atomaton Check",
@@ -167814,15 +167854,6 @@
         "end": 2529
       },
       "artifactId": 17595687352
-    },
-    {
-      "runId": "51177813363",
-      "attempt": "1",
-      "workflow": "Atomaton Deploy Entry",
-      "job": "hand-off",
-      "at": "2026-12-22T21:45:03.052Z",
-      "counts": {},
-      "artifactId": 17595619549
     }
   ],
   "ghCallsBacklog": true
