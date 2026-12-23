@@ -9,7 +9,7 @@
  * so the test can tell which writer's #1 the branch ended with. The read time is the clock, so
  * the order of the reads is the test's and not the order the processes happen to start in.
  */
-import { writeDashboard, type GraphqlReader } from "../write-issue-tree-dashboard.ts";
+import { ISSUES_PAGE, PRS_PAGE, RECENT, writeDashboard, type GraphqlReader } from "../write-issue-tree-dashboard.ts";
 
 const [repoDir, which, readAt] = Bun.argv.slice(2);
 if (!repoDir || !which || !readAt) throw new Error("usage: dashboard-writer.ts <repo dir> <node | full> <read time>");
@@ -28,9 +28,9 @@ const NO_MORE = { hasNextPage: false, endCursor: null };
 const issues = full ? [issue(1, "seed")] : [issue(1, `read by ${node}`), issue(node!, `node ${node}`)];
 
 const read = (<T,>(query: string): T => {
-  if (query.includes("issues(first: 80")) return { repository: { issues: { pageInfo: NO_MORE, nodes: issues } } } as T;
-  if (query.includes("pullRequests(first: 80")) return { repository: { pullRequests: { pageInfo: NO_MORE, nodes: [] } } } as T;
-  if (query.includes("issues(first: 50")) return { repository: { issues: { nodes: issues }, pullRequests: { nodes: [] } } } as T;
+  if (query.includes(`issues(first: ${ISSUES_PAGE}, after`)) return { repository: { issues: { pageInfo: NO_MORE, nodes: issues } } } as T;
+  if (query.includes(`pullRequests(first: ${PRS_PAGE}, after`)) return { repository: { pullRequests: { pageInfo: NO_MORE, nodes: [] } } } as T;
+  if (query.includes(`issues(first: ${RECENT}, orderBy`)) return { repository: { issues: { nodes: issues }, pullRequests: { nodes: [] } } } as T;
   // Histories: every issue under nobody.
   const aliases = [...query.matchAll(/n(\d+): issueOrPullRequest/g)].map((m) => Number(m[1]));
   return {
