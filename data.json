@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T09:49:05.275Z",
-  "runNumber": "3733",
+  "generatedAt": "2026-12-23T09:50:06.867Z",
+  "runNumber": "3736",
   "truncated": [],
   "issues": [
     {
@@ -468,13 +468,13 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T09:38:26Z",
+          "updatedAt": "2026-12-23T09:49:55Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
