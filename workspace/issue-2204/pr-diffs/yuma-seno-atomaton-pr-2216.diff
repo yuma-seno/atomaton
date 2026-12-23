@@ -1,0 +1,493 @@
+diff --git a/src/entrypoints/machinery/lib/git-read.test.ts b/src/entrypoints/machinery/lib/git-read.test.ts
+new file mode 100644
+index 0000000000..b2615ecc5a
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/git-read.test.ts
+@@ -0,0 +1,27 @@
++import { afterAll, describe, expect, test } from "bun:test";
++import { cleanupTemps, fixtureRepo } from "../testing/update-fixture.ts";
++import { treeContents } from "./git-read.ts";
++
++afterAll(cleanupTemps);
++
++describe("a commit's content", () => {
++  const path = ".github/workflows/a b.yml";
++  const { dir } = fixtureRepo({ [path]: "a: one\n" }, "v0.1.0");
++
++  test("a path the commit does not carry is absent, and the rest are read", () => {
++    const read = treeContents(dir, "HEAD", [".github/nothing.yml", path]);
++    if ("why" in read) throw new Error(read.why);
++    expect([...read]).toEqual([[path, "a: one\n"]]);
++  });
++
++  // git answers `missing` for every path of such a commit, which must not read as "no files".
++  test("a commit that does not exist is a reason, not an empty tree", () => {
++    const read = treeContents(dir, "0".repeat(40), [path]);
++    expect(read).toHaveProperty("why");
++  });
++
++  test("a path that is not a file is a reason", () => {
++    const read = treeContents(dir, "HEAD", [".github/workflows"]);
++    expect(read).toHaveProperty("why");
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/git-read.ts b/src/entrypoints/machinery/lib/git-read.ts
+index b67c0fdf6e..df0c28d4c9 100644
+--- a/src/entrypoints/machinery/lib/git-read.ts
++++ b/src/entrypoints/machinery/lib/git-read.ts
+@@ -1,5 +1,5 @@
+ /**
+- * git-read.ts — the two `git` calls the update lane makes about a tree it did not write.
++ * git-read.ts — the `git` reads the update lane makes about a tree it did not write.
+  *
+  * Both readers of an overwrite — the first-stage check that compares the machinery, and
+  * `validate-pull-request.ts`, which recomputes what the overwrite replaced — ask git the
+@@ -71,3 +71,66 @@ export function trailersOf(root: string, commit: string, key: string): string[]
+   const read = git(root, ["log", "-1", `--format=%(trailers:key=${key},valueonly)`, commit]);
+   return read.code === 0 ? read.text.split("\n").map((line) => line.trim()).filter((line) => line !== "") : [];
+ }
++
++/** `commit`, confirmed to be a commit this repository holds, as its full id. */
++export function commitId(root: string, commit: string): { id: string } | { why: string } {
++  const read = gitOrFail(root, ["rev-parse", "--verify", `${commit}^{commit}`], `find the commit ${commit}`);
++  return "why" in read ? read : { id: read.stdout.trim() };
++}
++
++/** Every file path `commit` carries under `directory`. */
++export function committedPaths(root: string, commit: string, directory: string): { paths: string[] } | { why: string } {
++  // `-z`: without it git quotes a path holding non-ASCII bytes, and the quoted form names no file.
++  const listed = gitOrFail(root, ["ls-tree", "-r", "-z", "--name-only", commit, directory], `list ${commit}'s ${directory} files`);
++  return "why" in listed ? listed : { paths: listed.stdout.split("\0").filter((path) => path !== "") };
++}
++
++/**
++ * Every requested path's content in `commit`, as git holds it.
++ *
++ * The one reader of "what this repository has" for a comparison with a release. The files on
++ * disk are not that: a checkout converts them on the way out (`core.autocrlf`, `.gitattributes`
++ * filters), so a tree nobody edited would differ from the release everywhere.
++ *
++ * A path is absent from the map only where git answers `missing` for it in a commit that
++ * exists. Anything else that keeps a path from being read is a `why`: counted as absent it
++ * would be reported as a file this repository changed.
++ *
++ * One `cat-file --batch` for the whole list rather than one spawn per path: the list is a
++ * release's file list, a few hundred long. Bytes are decoded because the release's own copy
++ * is a string (`lib/release-files.ts`), and both sides have to be compared as the same kind
++ * of thing.
++ */
++export function treeContents(root: string, commit: string, paths: Iterable<string>): Map<string, string> | { why: string } {
++  // Asked first: `cat-file` answers `missing` for every path of a commit that does not exist.
++  const found = commitId(root, commit);
++  if ("why" in found) return found;
++  const requests = [...paths].map((path) => ({ path, object: `${found.id}:${path}` }));
++  const contents = new Map<string, string>();
++  if (requests.length === 0) return contents;
++  const run = Bun.spawnSync({
++    cmd: ["git", "-C", root, "cat-file", "--batch"],
++    stdin: Buffer.from(requests.map(({ object }) => `${object}\n`).join(""), "utf8"),
++    stdout: "pipe",
++    stderr: "pipe",
++  });
++  const failed = (reason: string) => ({ why: `could not read ${found.id.slice(0, 12)}'s tree: ${reason}` });
++  if (run.exitCode !== 0) return failed(run.stderr?.toString("utf8").trim() || `git exited ${run.exitCode}`);
++  const out = run.stdout ?? Buffer.alloc(0);
++  let cursor = 0;
++  for (const { path, object } of requests) {
++    const headerEnd = out.indexOf(0x0a, cursor);
++    if (headerEnd < 0) return failed(`git's answer ends before ${path}`);
++    const header = out.subarray(cursor, headerEnd).toString("utf8");
++    cursor = headerEnd + 1;
++    if (header === `${object} missing`) continue;
++    const size = /^[0-9a-f]+ blob (\d+)$/.exec(header)?.[1];
++    if (size === undefined) return failed(`git answered \`${header}\` for ${path}`);
++    const length = Number(size);
++    // The content is followed by one newline, so a whole answer reaches past `length`.
++    if (cursor + length >= out.length) return failed(`git's answer is cut off inside ${path}`);
++    contents.set(path, out.subarray(cursor, cursor + length).toString("utf8"));
++    cursor += length + 1;
++  }
++  return contents;
++}
+diff --git a/src/entrypoints/machinery/lib/overwritten-paths.ts b/src/entrypoints/machinery/lib/overwritten-paths.ts
+index b58587ad09..e06a30c85f 100644
+--- a/src/entrypoints/machinery/lib/overwritten-paths.ts
++++ b/src/entrypoints/machinery/lib/overwritten-paths.ts
+@@ -30,7 +30,7 @@ import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.
+ import { leftoversOf } from "../../../domain/machinery/update-plan.ts";
+ import { overwritePlan } from "./overwrite-plan.ts";
+ import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
+-import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, git, gitOrFail, trailerOf, trailersOf } from "./git-read.ts";
++import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, committedPaths, gitOrFail, trailerOf, trailersOf, treeContents } from "./git-read.ts";
+ import { releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
+ 
+ function log(message: string): void {
+@@ -122,48 +122,6 @@ function releaseAt(lookup: ReleaseLookup, tag: string): ReleaseFiles | { why: st
+   return read;
+ }
+ 
+-/**
+- * Every requested path's content in `commit`'s tree, as git holds it.
+- *
+- * One `cat-file --batch` for the whole list rather than one spawn per path: the list is
+- * a release's file list, and a few hundred processes to read a few hundred files is time
+- * spent on the wrong thing in a job that is already waiting on CI. A path the commit does
+- * not carry is simply absent from the map, which is what a deleted file is.
+- *
+- * Bytes are decoded because the release's own copy is a string — `lib/release-files.ts`
+- * takes the asset as text and asserts it at publish time — and the two sides have to be
+- * compared as the same kind of thing.
+- */
+-function treeContents(root: string, commit: string, paths: readonly string[]): Map<string, string> | { why: string } {
+-  const contents = new Map<string, string>();
+-  if (paths.length === 0) return contents;
+-  const run = Bun.spawnSync({
+-    cmd: ["git", "-C", root, "cat-file", "--batch"],
+-    stdin: Buffer.from(`${paths.map((path) => `${commit}:${path}`).join("\n")}\n`, "utf8"),
+-    stdout: "pipe",
+-    stderr: "pipe",
+-  });
+-  if ((run.exitCode ?? 1) !== 0) {
+-    const stderr = run.stderr?.toString("utf8").trim() ?? "";
+-    return { why: `could not read ${commit.slice(0, 12)}'s tree: ${stderr || `git exited ${run.exitCode}`}` };
+-  }
+-  const out = run.stdout ?? Buffer.alloc(0);
+-  let cursor = 0;
+-  for (const path of paths) {
+-    const headerEnd = out.indexOf(0x0a, cursor);
+-    if (headerEnd < 0) break;
+-    const header = out.subarray(cursor, headerEnd).toString("utf8");
+-    cursor = headerEnd + 1;
+-    // `<sha> <type> <size>` — or `<request> missing`, which is the path being absent.
+-    const size = /^[0-9a-f]+ \w+ (\d+)$/.exec(header);
+-    const length = Number(size?.[1] ?? "");
+-    if (size === null || !Number.isFinite(length)) continue;
+-    contents.set(path, out.subarray(cursor, cursor + length).toString("utf8"));
+-    cursor += length + 1;
+-  }
+-  return contents;
+-}
+-
+ export interface OverwrittenPathsInput {
+   /** The pull request's tree: a checkout of its head branch, history included. */
+   readonly root: string;
+@@ -239,9 +197,9 @@ export function modifiedLeftovers(input: {
+   readonly base: ReleaseFiles;
+   readonly target: ReleaseFiles;
+ }): { modified: readonly string[] } | { why: string } {
+-  const listed = gitOrFail(input.root, ["ls-tree", "-r", "--name-only", "HEAD", ".github"], "list the head tree's .github files");
++  const listed = committedPaths(input.root, "HEAD", ".github");
+   if ("why" in listed) return listed;
+-  const leftovers = leftoversOf(input.target.manifest, listed.stdout.split("\n").filter((line) => line !== ""));
++  const leftovers = leftoversOf(input.target.manifest, listed.paths);
+   if (leftovers.length === 0) return { modified: [] };
+   const contents = treeContents(input.root, "HEAD", leftovers);
+   if ("why" in contents) return contents;
+diff --git a/src/entrypoints/machinery/lib/release-files.ts b/src/entrypoints/machinery/lib/release-files.ts
+index 64227aa257..c348b89e29 100644
+--- a/src/entrypoints/machinery/lib/release-files.ts
++++ b/src/entrypoints/machinery/lib/release-files.ts
+@@ -1,11 +1,11 @@
+ /**
+- * release-files.ts — the release assets as file contents, and the tree beside them.
++ * release-files.ts — the release assets as file contents.
+  *
+  * The update machinery answers questions that need FILE CONTENTS, not just the
+  * manifest's path list: whether this tree changed a file, and what upstream did to
+- * it. Everything here exists to put three content maps on the table — the release
+- * the tree came from, the release being taken, and the tree itself — which is what
+- * `domain/machinery/update-plan.ts` reads.
++ * it. This puts two of the three content maps `domain/machinery/update-plan.ts` reads
++ * on the table — the release the tree came from and the release being taken; the
++ * tree's own side is read from a commit (`lib/git-read.ts`).
+  *
+  * ## The zip, read here rather than through a binary
+  *
+@@ -21,7 +21,7 @@
+  * string. That is asserted at publish time by `src/verify-release-archive.ts`, on the
+  * bytes, before the release exists — see the tolerance explained at the file loop.
+  */
+-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
++import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { ghRead } from "../../../adapters/github/gh.ts";
+@@ -152,38 +152,6 @@ export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: stri
+   }
+ }
+ 
+-/** The tree's own contents at the given paths. Missing paths are simply absent. */
+-export function readTreeFiles(paths: Iterable<string>): Map<string, string> {
+-  const files = new Map<string, string>();
+-  for (const path of paths) {
+-    const onDisk = machineryPath(path);
+-    if (!existsSync(onDisk)) continue;
+-    try {
+-      files.set(path, readFileSync(onDisk, "utf8"));
+-    } catch {
+-      // A file that cannot be read is treated as absent: the plan then keeps
+-      // whatever the tree has rather than overwriting what it cannot see.
+-    }
+-  }
+-  return files;
+-}
+-
+-/** Every file under the deployed tree, as the manifest comparison names them. */
+-export function treePaths(): string[] {
+-  const root = machineryPath(".github");
+-  if (!existsSync(root)) return [];
+-  const found: string[] = [];
+-  const walk = (dir: string, prefix: string): void => {
+-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+-      const here = `${prefix}/${entry.name}`;
+-      if (entry.isDirectory()) walk(join(dir, entry.name), here);
+-      else found.push(here);
+-    }
+-  };
+-  walk(root, ".github");
+-  return found.sort();
+-}
+-
+ /** The release this tree came from, or the reason it cannot be read. */
+ export function readLocalManifest(): { manifest: ReleaseManifest } | { why: string } {
+   const path = machineryPath(RELEASE_MANIFEST);
+diff --git a/src/entrypoints/machinery/notify-new-release.test.ts b/src/entrypoints/machinery/notify-new-release.test.ts
+index 8ca2e1a262..4fda9b1339 100644
+--- a/src/entrypoints/machinery/notify-new-release.test.ts
++++ b/src/entrypoints/machinery/notify-new-release.test.ts
+@@ -17,6 +17,7 @@ import {
+ import { ADOPT_MARK, ADOPT_TOKEN } from "../../domain/machinery/release-mark.ts";
+ import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
+ import { removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { gitIn } from "./testing/update-fixture.ts";
+ 
+ /**
+  * The announcement, against the fake `gh`.
+@@ -76,7 +77,7 @@ const TARGET_FILES: Tree = { [CHECK]: "check: two\n" };
+ const manifestJson = (version: string, files: string[]): string =>
+   JSON.stringify({ version, files: [RELEASE_MANIFEST, ...files] });
+ 
+-/** A checkout-shaped temp directory: the manifest, and every file it lists, on disk. */
++/** An adopted tree: the manifest and every file it lists, committed. */
+ function checkout(entries: Tree, version = "v0.1.0"): string {
+   const dir = temp("atomaton-new-release-");
+   for (const [path, content] of Object.entries(entries)) {
+@@ -90,6 +91,9 @@ function checkout(entries: Tree, version = "v0.1.0"): string {
+   // deliverable does not ship.
+   mkdirSync(dirname(join(dir, ".github/atomaton/config.yaml")), { recursive: true });
+   writeFileSync(join(dir, ".github/atomaton/config.yaml"), 'base_branch: ""\n');
++  gitIn(dir, ["init", "--quiet"]);
++  gitIn(dir, ["add", "-A"]);
++  gitIn(dir, ["-c", "user.name=fixture", "-c", "user.email=fixture@example.test", "commit", "--quiet", "-m", "seed"]);
+   return dir;
+ }
+ 
+diff --git a/src/entrypoints/machinery/notify-new-release.ts b/src/entrypoints/machinery/notify-new-release.ts
+index 402658b0c0..d3a541587d 100644
+--- a/src/entrypoints/machinery/notify-new-release.ts
++++ b/src/entrypoints/machinery/notify-new-release.ts
+@@ -79,8 +79,10 @@ import { ADOPT_MARK, ADOPT_TOKEN } from "../../domain/machinery/release-mark.ts"
+ import { noLongerShipped } from "../../domain/machinery/release-manifest.ts";
+ import type { PlanEntry } from "../../domain/machinery/update-plan.ts";
+ import { verdictSentence } from "../../domain/machinery/update-plan.ts";
++import { machineryPath } from "../../adapters/runner/machinery.ts";
+ import { changedDefinitionPaths } from "./lib/definition-diff.ts";
+ import { overwritePlan } from "./lib/overwrite-plan.ts";
++import { treeContents } from "./lib/git-read.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
+ import { prOnHead } from "./lib/open-pull-request.ts";
+@@ -94,7 +96,6 @@ import {
+   UPSTREAM_REPOSITORY,
+   latestReleaseTag,
+   readLocalManifest,
+-  readTreeFiles,
+   releaseFiles,
+ } from "./lib/release-files.ts";
+ 
+@@ -809,23 +810,28 @@ function main(): void {
+     planWhy = `the target release (${latest.tag}) could not be read: ${targetRelease.why}`;
+   } else {
+     const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
+-    const tree = readTreeFiles(paths);
+-    // The plan the update itself acts on: definitions are left alone, so they are
+-    // neither counted nor listed as overwritten. They get their own heading.
+-    const computed = overwritePlan(
+-      local.manifest.version,
+-      latest.tag,
+-      baseRelease.files.files,
+-      targetRelease.files.files,
+-      tree,
+-    );
+-    plan = {
+-      take: computed.take,
+-      add: computed.add,
+-      deleted: computed.delete,
+-      localDifferences: computed.localDifferences,
+-      definitionChanges: changedDefinitionPaths(baseRelease.files.files, targetRelease.files.files),
+-    };
++    // Read from the commit, as the update reads it, so the two count the same.
++    const tree = treeContents(machineryPath("."), "HEAD", paths);
++    if ("why" in tree) {
++      planWhy = `this repository's own files could not be read: ${tree.why}`;
++    } else {
++      // The plan the update itself acts on: definitions are left alone, so they are
++      // neither counted nor listed as overwritten. They get their own heading.
++      const computed = overwritePlan(
++        local.manifest.version,
++        latest.tag,
++        baseRelease.files.files,
++        targetRelease.files.files,
++        tree,
++      );
++      plan = {
++        take: computed.take,
++        add: computed.add,
++        deleted: computed.delete,
++        localDifferences: computed.localDifferences,
++        definitionChanges: changedDefinitionPaths(baseRelease.files.files, targetRelease.files.files),
++      };
++    }
+   }
+ 
+   const input: NoticeInput = {
+diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
+index e7efc7780e..57dba169b6 100644
+--- a/src/entrypoints/machinery/update-atomaton.test.ts
++++ b/src/entrypoints/machinery/update-atomaton.test.ts
+@@ -1,6 +1,6 @@
+ import { afterAll, describe, expect, test } from "bun:test";
+ import { crc32 } from "node:zlib";
+-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { tmpdir } from "node:os";
+ import { spawnSync } from "node:child_process";
+@@ -105,6 +105,40 @@ describe("a run that is already settled", () => {
+   });
+ });
+ 
++describe("what this repository has is read from its commit, not from its disk", () => {
++  const KEPT = ".github/workflows/atomaton-kept.yml";
++  const base: Tree = { ...BASE_FILES, [KEPT]: "kept: one\n" };
++  const target: Tree = { ...TARGET_FILES, [KEPT]: "kept: one\n" };
++  /** Check the tree out again as a Windows clone does: CRLF on disk, LF in git. */
++  const asCrlf = (dir: string): void => {
++    gitIn(dir, ["config", "core.autocrlf", "true"]);
++    for (const path of [CHECK, GONE, KEPT, RELEASE_MANIFEST]) rmSync(join(dir, path));
++    gitIn(dir, ["checkout", "--", "."]);
++    expect(readFileSync(join(dir, KEPT), "utf8")).toBe("kept: one\r\n");
++  };
++
++  test("a CRLF checkout nobody edited differs from its release nowhere", () => {
++    const { dir } = fixtureRepo(base, "v0.1.0");
++    asCrlf(dir);
++    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base, target });
++    expect(r.status).toBe(0);
++    expect(r.stderr).toContain("applied:");
++    expect(r.stderr).not.toContain("replacing content");
++    // The unedited leftover is still recognised as the release's own copy.
++    expect(existsSync(join(dir, GONE))).toBe(false);
++  });
++
++  test("one committed edit is the one difference", () => {
++    const { dir } = fixtureRepo({ ...base, [KEPT]: "kept: by the adopter\n" }, "v0.1.0");
++    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base, target });
++    expect(r.status).toBe(0);
++    expect(r.stderr).toContain("1 of them replacing content");
++    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
++    const body = create[create.indexOf("--body") + 1] ?? "";
++    expect(body).toContain(KEPT);
++  });
++});
++
+ describe("a clean update", () => {
+   test("applies the plan, pushes the branch, opens the pull request, vouches for it and leaves the merge to the auto-merge job", () => {
+     const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index def8742091..4efe5e913d 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -103,7 +103,7 @@
+  *   update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]
+  */
+ import { parseArgs } from "node:util";
+-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
++import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { gh, ghRead } from "../../adapters/github/gh.ts";
+ import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
+@@ -115,7 +115,7 @@ import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { machineryPath } from "../../adapters/runner/machinery.ts";
+ import { readConfigText } from "../../adapters/runner/config.ts";
+ import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
+-import { REFUSED_TRAILER } from "./lib/git-read.ts";
++import { REFUSED_TRAILER, commitId, committedPaths, treeContents } from "./lib/git-read.ts";
+ import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
+ import { leftoversOf, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
+ import { overwritePlan } from "./lib/overwrite-plan.ts";
+@@ -143,10 +143,8 @@ import {
+   UPSTREAM_REPOSITORY,
+   latestReleaseTag,
+   readLocalManifest,
+-  readTreeFiles,
+   type ReleaseFiles,
+   releaseFiles,
+-  treePaths,
+ } from "./lib/release-files.ts";
+ 
+ export interface UpdateAtomatonArgs {
+@@ -370,8 +368,9 @@ function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
+     log(`WARN config.yaml not checked against ${targetTag}: ${judged.why}`);
+     return [];
+   }
+-  const text = readTreeFiles([CONFIG_FILE]).get(CONFIG_FILE);
+-  if (text === undefined) return [];
++  const onDisk = machineryPath(CONFIG_FILE);
++  if (!existsSync(onDisk)) return [];
++  const text = readFileSync(onDisk, "utf8");
+   const read = readConfigText(text, CONFIG_FILE);
+   if (read.status !== "read" || read.config === undefined) {
+     log(`WARN config.yaml not checked against ${targetTag}: it could not be read as YAML`);
+@@ -776,7 +775,18 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+   );
+ 
+   const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
+-  const tree = readTreeFiles(paths);
++  // This repository's side of every comparison below is the commit the update starts from,
++  // not the files on disk (`treeContents`). All of it is read before anything is written,
++  // and a read that fails stops the run: an unread file must not count as an edited one.
++  const root = machineryPath(".");
++  const unreadable = (why: string): never => {
++    console.error(`::error::this repository's own files could not be read: ${why}. Nothing was written.`);
++    process.exit(1);
++  };
++  const head = commitId(root, "HEAD");
++  if ("why" in head) return unreadable(head.why);
++  const tree = treeContents(root, head.id, paths);
++  if ("why" in tree) return unreadable(tree.why);
+   // `plan` is the machinery's: what this branch writes, and what it replaced. The
+   // definitions are never written, only shown: the diff between the two releases.
+   const plan = overwritePlan(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
+@@ -822,14 +832,18 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+   // Leftovers are sorted by the release the tree came from: what it shipped and the tree
+   // still holds unedited is removed with the rest; the paths are `.github/` ones, workflows
+   // included. Its files are already read, so this downloads nothing.
+-  const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
+-  const { abandoned, modified } = classifyLeftovers(leftovers, baseRelease.files.files, readTreeFiles(leftovers));
++  const listed = committedPaths(root, head.id, ".github");
++  if ("why" in listed) return unreadable(listed.why);
++  const leftovers = leftoversOf(targetRelease.files.manifest, listed.paths);
++  const leftoverContents = treeContents(root, head.id, leftovers);
++  if ("why" in leftoverContents) return unreadable(leftoverContents.why);
++  const { abandoned, modified } = classifyLeftovers(leftovers, baseRelease.files.files, leftoverContents);
+   const notice = findOpenNotice(repo);
+   // The machinery, and only the machinery. Handing `applyPlan` the whole release would
+   // write the definitions over this tree's own, so both sides of the apply are the overwrite class: the plan that
+   // decided what to write and the map of what there is to write.
+   const applied = applyPlan(
+-    machineryPath("."),
++    root,
+     plan,
+     new Map([...targetRelease.files.files].filter(([path]) => isOverwrittenByUpdate(path))),
+     abandoned,
