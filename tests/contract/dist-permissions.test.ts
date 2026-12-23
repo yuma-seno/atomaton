@@ -25,6 +25,7 @@ describe("the built dist/", () => {
     const root = mkdtempSync(join(tmpdir(), "dist-permissions-"));
     try {
       cpSync("src", join(root, "src"), { recursive: true });
+      cpSync("assets", join(root, "assets"), { recursive: true });
       cpSync("package.json", join(root, "package.json"));
       symlinkSync(join(process.cwd(), "node_modules"), join(root, "node_modules"));
 
