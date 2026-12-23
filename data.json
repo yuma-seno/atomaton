@@ -1,78 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:35:58.580Z",
+  "generatedAt": "2026-12-23T19:38:11.946Z",
+  "runNumber": "3983",
   "truncated": [],
   "issues": [
-    {
-      "number": 1759,
-      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:35:12Z",
-      "prs": [
-        {
-          "number": 2224,
-          "title": "Set podman's cgroup manager to cgroupfs on the runner",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2224",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:32:10Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            1759
-          ]
-        },
-        {
-          "number": 1762,
-          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-19T18:57:06Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            1759
-          ]
-        }
-      ]
-    },
     {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
@@ -92,56 +24,8 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "agent": "atomaton",
       "parent": null,
       "children": [
-        {
-          "number": 2047,
-          "title": "Leaf A: Remove the shipped release feature (release workflow and `release.bump`)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2047",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T19:26:17Z",
-          "prs": [
-            {
-              "number": 2049,
-              "title": "Remove the shipped release feature (release workflow and `release.bump`)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2049",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T19:22:08Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2047
-              ]
-            }
-          ]
-        },
         {
           "number": 1999,
           "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
@@ -169,6 +53,52 @@
           },
           "updatedAt": "2026-12-22T21:40:51Z",
           "prs": []
+        },
+        {
+          "number": 2047,
+          "title": "Leaf A: Remove the shipped release feature (release workflow and `release.bump`)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2047",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T19:38:08Z",
+          "prs": [
+            {
+              "number": 2049,
+              "title": "Remove the shipped release feature (release workflow and `release.bump`)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2049",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T19:22:08Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2047
+              ]
+            }
+          ]
         },
         {
           "number": 1995,
@@ -411,10 +341,10 @@
         }
       ],
       "progress": {
-        "done": 5,
+        "done": 6,
         "total": 7
       },
-      "updatedAt": "2026-12-23T19:24:00Z",
+      "updatedAt": "2026-12-23T19:37:03Z",
       "prs": [
         {
           "number": 2041,
@@ -465,6 +395,77 @@
           "agent": "reviewer",
           "issues": [
             1991
+          ]
+        }
+      ]
+    },
+    {
+      "number": 1759,
+      "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1759",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:35:12Z",
+      "prs": [
+        {
+          "number": 2224,
+          "title": "Set podman's cgroup manager to cgroupfs on the runner",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2224",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T19:36:15Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            1759
+          ]
+        },
+        {
+          "number": 1762,
+          "title": "Give the untrusted tool user its own USER, LOGNAME and XDG_RUNTIME_DIR",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1762",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-19T18:57:06Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            1759
           ]
         }
       ]
@@ -630,13 +631,13 @@
           "title": "atoma の版を v0.12.7 に上げ、圧縮のあとも依頼が届くようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2218",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T18:54:44Z",
+          "updatedAt": "2026-12-23T19:37:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -684,7 +685,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -735,7 +736,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -803,13 +804,13 @@
               "title": "reviewer の指示: 未読を残して /reviewer で続けるのをやめ、1 回の run で diff を読み切る",
               "url": "https://github.com/yuma-seno/atomaton/pull/2213",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T19:28:57Z",
+              "updatedAt": "2026-12-23T19:37:43Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4224,11 +4225,13 @@
               "title": "ダッシュボード 2/2: index.html を data.json を読んで描く外枠にし、表示を直す",
               "url": "https://github.com/yuma-seno/atomaton/pull/2222",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T19:17:45Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-23T19:36:41Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4492,7 +4495,7 @@
           "draft": false,
           "checks": "NONE",
           "labels": [],
-          "updatedAt": "2026-12-23T19:05:55Z",
+          "updatedAt": "2026-12-23T19:37:22Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -42994,36 +42997,15 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2221,
-      "title": "release: declare 0.45.28",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2221",
-      "state": "OPEN",
-      "turnState": "needs",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-23T19:35:55Z",
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "issues": []
-    },
-    {
       "number": 2220,
       "title": "Runner の REST の読みを条件付きにし、304 を数え分ける",
       "url": "https://github.com/yuma-seno/atomaton/pull/2220",
       "state": "OPEN",
-      "turnState": "needs",
+      "turnState": "open",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-23T19:22:07Z",
+      "labels": [],
+      "updatedAt": "2026-12-23T19:36:59Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -43034,6 +43016,23 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "issues": []
+    },
+    {
+      "number": 2221,
+      "title": "release: declare 0.45.28",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2221",
+      "state": "MERGED",
+      "turnState": "done",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-23T19:36:50Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
       "issues": []
     },
     {
