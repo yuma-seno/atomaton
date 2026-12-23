@@ -24,6 +24,7 @@ import { ref as planChecksRef } from "../entrypoints/machinery/plan-checks.ts";
 import { ref as checkVerdictRef } from "../entrypoints/machinery/check-verdict.ts";
 import { ref as launchGateRef } from "../entrypoints/machinery/launch-gate.ts";
 import { ref as launchGateWaitingRef } from "../entrypoints/machinery/launch-gate-waiting.ts";
+import { ref as signalValidationRef } from "../entrypoints/machinery/signal-validation.ts";
 
 /** The step of the verdict job that finds the parent branch, and the job that settles its launch. */
 const LAUNCH_PARENT_STEP_ID = "launch_parent";
@@ -724,6 +725,44 @@ export const launchGateJob = new DefinedJob(
   ],
 );
 
+/**
+ * Starts the validation that stopped to wait for this run.
+ *
+ * The last job, so the verdict it resumes to read is already in: validation dispatches this
+ * workflow, leaves a record on the head commit (`ci-wait.ts`) and ends. Whether anything is
+ * waiting is read from that record rather than from an input, because a run this workflow's
+ * other starters began can be the one a validation adopted.
+ *
+ * `always()`, so a red or cancelled run is reported like a green one. A job of its own for
+ * the reason `launch-gate` is: `actions: write` with none of the branch's code. The script
+ * never fails, because the run's conclusion is the pull request's verdict; a signal that
+ * does not arrive is found by the patrol.
+ */
+export const signalValidationJob = new DefinedJob(
+  "signal-validation",
+  {
+    needs: [checkResultJob],
+    if: JobCondition.of("always() && inputs.pr_head != ''"),
+    "runs-on": runsOn("default"),
+    "timeout-minutes": 15,
+    permissions: { contents: "read", actions: "write", checks: "read", "pull-requests": "read" },
+  },
+  [
+    defaultBranchCheckout("Checkout the default branch, which holds the machinery"),
+    ...setupBunSteps(),
+    new TypedOutputsStep({
+      name: "Start the validation waiting on this commit's CI",
+      shell: "bash",
+      env: { GH_TOKEN: "${{ github.token }}", [PR_HEAD_VAR]: PR_HEAD_REF },
+      run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, signalValidationRef, {
+        repo: "\${GITHUB_REPOSITORY}",
+        head: `\${${PR_HEAD_VAR}}`,
+        "run-id": "${{ github.run_id }}",
+      })}\n`,
+    }),
+  ],
+);
+
 export const atomatonCheck = new Workflow("atomaton-check", {
   name: "Atomaton Check",
   // The pull request this run judges, in the run's own title.
@@ -760,4 +799,4 @@ export const atomatonCheck = new Workflow("atomaton-check", {
   // GitHub: the check run a ruleset reads is written by atomaton-validate-pr, which
   // holds `checks: write` for that one purpose.
   permissions: { contents: "read" },
-}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob, launchGateJob]);
+}).addJobs([planChecksJob, ...waveJobs, toolsJob, checkResultJob, launchGateJob, signalValidationJob]);

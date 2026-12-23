@@ -16,6 +16,12 @@
  * update does not wait: its `auto-merge` job starts once the validation is green
  * (`atomaton-validate-pr.wac.ts`).
  *
+ * ## Why a finished validation ends the wait
+ *
+ * The validator is what writes the check, so once the pull request's newest validation
+ * run is over and the rollup still lacks it, nothing is coming: a run that exits before
+ * starting CI would otherwise be waited on for the whole bound (#2093).
+ *
  * ## Why the bounds come from the environment
  *
  * The same seam `runWaitOptions()` uses, for the same reason: a test exercises the
@@ -25,6 +31,7 @@
  * still coming as one that never registered.
  */
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+import { runFinished, startedValidationRun } from "../../../adapters/github/run-status.ts";
 import { CHECK_JOB_NAME } from "../../../domain/delivery/required-check.ts";
 
 /** How long a wait may last, and how often it asks. */
@@ -49,6 +56,14 @@ export const CHECK_WAIT_INTERVAL_MS_VAR = "ATOMATON_CHECK_WAIT_INTERVAL_MS";
 const DEFAULT_ATTEMPTS = 360;
 const DEFAULT_INTERVAL_MS = 10_000;
 
+/**
+ * How many rollup reads pass between two reads of the run listing: a minute at the
+ * default interval. Not every poll, because a long wait would double its API calls; not
+ * the first, because a validation just dispatched may not be listed yet and an earlier,
+ * finished one would be taken for the newest.
+ */
+const POLLS_PER_RUN_LOOK = 6;
+
 function positiveInt(raw: string | undefined, fallback: number): number {
   const value = Number((raw ?? "").trim());
   return Number.isInteger(value) && value > 0 ? value : fallback;
@@ -62,10 +77,20 @@ export function checkWaitOptions(env: NodeJS.ProcessEnv = process.env): CheckWai
   };
 }
 
-/** What a bounded wait saw: whether the check arrived, and how many reads it took. */
+/** The validation run that ended without the check. */
+export interface FinishedValidation {
+  readonly id: number;
+  readonly conclusion: string;
+}
+
+/**
+ * What a bounded wait saw: whether the check arrived, and how many reads it took.
+ * `ended` is set when the wait stopped early because no check can still arrive.
+ */
 export interface RequiredCheckWait {
   readonly found: boolean;
   readonly polls: number;
+  readonly ended?: FinishedValidation;
 }
 
 /**
@@ -82,11 +107,23 @@ export function waitForRequiredCheck(
   pr: number,
   options: CheckWaitOptions = checkWaitOptions(),
 ): RequiredCheckWait {
+  let ended: FinishedValidation | undefined;
   for (let attempt = 0; attempt < options.attempts; attempt += 1) {
     const rollup = readPullRequest<{ statusCheckRollup?: Array<{ name?: string }> }>(repo, pr, "statusCheckRollup");
-    const seen =
-      rollup.known && (rollup.value.statusCheckRollup ?? []).some((check) => check.name === CHECK_JOB_NAME);
-    if (seen) return { found: true, polls: attempt + 1 };
+    if (rollup.known) {
+      const seen = (rollup.value.statusCheckRollup ?? []).some((check) => check.name === CHECK_JOB_NAME);
+      if (seen) return { found: true, polls: attempt + 1 };
+      // `ended` was seen on an earlier turn, so this read is from after the run was over.
+      if (ended) return { found: false, polls: attempt + 1, ended };
+    }
+    if ((attempt + 1) % POLLS_PER_RUN_LOOK === 0) {
+      // An unreadable listing is not a finished run: `ended` stays unset and the wait goes on.
+      const newest = startedValidationRun(repo, pr, 0);
+      ended =
+        newest.read && newest.run && runFinished(newest.run.status)
+          ? { id: newest.run.id, conclusion: newest.run.conclusion }
+          : undefined;
+    }
     if (attempt + 1 < options.attempts) Bun.sleepSync(options.intervalMs);
   }
   return { found: false, polls: options.attempts };

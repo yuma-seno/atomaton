@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { deploymentRefusal, type BranchRules } from "./branch-rules.ts";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { deploymentRefusal, readBranchRules, type BranchRules } from "./branch-rules.ts";
 
 const PROTECTED: BranchRules = { known: true, enforceable: true, contexts: [], pullRequestRequired: true };
 
@@ -62,5 +65,46 @@ describe("deploymentRefusal", () => {
     for (const rules of cases) {
       expect(deploymentRefusal("develop", rules)).toMatch(/Deploy from|deploy the deployment|deploy from|or move|Add a ruleset/);
     }
+  });
+});
+
+/** Run `readBranchRules` against a `gh` whose first `failures` calls fail with `error`. */
+function readWithFailures(failures: number, error: string): BranchRules {
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-branch-rules-"));
+  const impl = join(dir, "gh.ts");
+  writeFileSync(
+    impl,
+    `import { appendFileSync, readFileSync } from "node:fs";
+const calls = ${JSON.stringify(join(dir, "calls"))};
+appendFileSync(calls, "x");
+if (readFileSync(calls, "utf8").length <= ${failures}) {
+  console.error(${JSON.stringify(error)});
+  process.exit(1);
+}
+console.log("[]");
+`,
+  );
+  const before = process.env.ATOMATON_FAKE_GH;
+  process.env.ATOMATON_FAKE_GH = impl;
+  try {
+    return readBranchRules("o/r", "main");
+  } finally {
+    if (before === undefined) delete process.env.ATOMATON_FAKE_GH;
+    else process.env.ATOMATON_FAKE_GH = before;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe("readBranchRules", () => {
+  test("a transient failure is retried", () => {
+    expect(readWithFailures(1, "gh: Bad Gateway (HTTP 502)").known).toBe(true);
+  });
+
+  test("a read that failed says what GitHub answered", () => {
+    const rules = readWithFailures(1, "gh: API rate limit exceeded (HTTP 403)");
+    expect(rules).toEqual({
+      known: false,
+      why: "the branch rules for main could not be read: gh: API rate limit exceeded (HTTP 403)",
+    });
   });
 });

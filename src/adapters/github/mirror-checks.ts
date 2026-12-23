@@ -71,3 +71,23 @@ export function mirrorCheckRunBody(
     ...mirrorCheckRunOutput(ciConclusion),
   };
 }
+
+/**
+ * The creation body of a mirror for a commit CI has not answered yet: the marker, no
+ * conclusion, and the record of the wait. A mirror that already concluded keeps its
+ * conclusion and takes only the output (`pendingMirrorOutput`), since GitHub does not
+ * take a conclusion back.
+ */
+export function pendingMirrorBody(name: string, headSha: string, summary: string) {
+  return {
+    name,
+    head_sha: headSha,
+    status: "in_progress",
+    external_id: MIRROR_EXTERNAL_ID,
+    ...pendingMirrorOutput(mirrorCiTitle("waiting"), summary),
+  };
+}
+
+export function pendingMirrorOutput(title: string, summary: string): MirrorCheckRunOutput {
+  return { "output[title]": title, "output[summary]": summary };
+}
