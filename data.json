@@ -1,10 +1,242 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:42:09.706Z",
-  "runNumber": "4016",
+  "generatedAt": "2026-12-23T20:43:10.293Z",
+  "runNumber": "4018",
   "truncated": [],
   "issues": [
+    {
+      "number": 2060,
+      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
+      "state": "open",
+      "subtreeState": "needs",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T20:42:43Z",
+      "prs": [
+        {
+          "number": 2219,
+          "title": "fix: 開いている子（Issue・PR）がある間、親を待ちのままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2219",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T20:38:26Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2060
+          ]
+        },
+        {
+          "number": 2069,
+          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T18:27:57Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "issues": [
+            2060
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2071,
+      "title": "ダッシュボードのバグを改善",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2088,
+          "title": "ダッシュボード 2/2: HTML が data.json を読んで描画し、ツリーを見直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2088",
+          "state": "needs",
+          "subtreeState": "needs",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched",
+            "atomaton/waiting-for-person"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 2071,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T20:41:57Z",
+          "prs": [
+            {
+              "number": 2222,
+              "title": "ダッシュボード 2/2: index.html を data.json を読んで描く外枠にし、表示を直す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2222",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-23T20:42:21Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2088
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2087,
+          "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2087",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "parent": 2071,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T08:33:02Z",
+          "prs": [
+            {
+              "number": 2101,
+              "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す (#2087)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2101",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T03:16:57Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "issues": [
+                2087
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 2
+      },
+      "updatedAt": "2026-12-23T20:42:14Z",
+      "prs": [
+        {
+          "number": 2157,
+          "title": "ダッシュボードの直し（#2071 のうち #2087・#2134）を main に入れる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2157",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T07:09:11Z",
+          "author": {
+            "login": "yuma-seno",
+            "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+          },
+          "commenters": [
+            {
+              "login": "github-actions",
+              "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+            }
+          ],
+          "issues": [
+            2071
+          ]
+        }
+      ]
+    },
     {
       "number": 2223,
       "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
@@ -1217,80 +1449,6 @@
       "prs": []
     },
     {
-      "number": 2060,
-      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
-      "state": "open",
-      "subtreeState": "needs",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:06:54Z",
-      "prs": [
-        {
-          "number": 2219,
-          "title": "fix: 開いている子（Issue・PR）がある間、親を待ちのままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2219",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T20:38:26Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2060
-          ]
-        },
-        {
-          "number": 2069,
-          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T18:27:57Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "issues": [
-            2060
-          ]
-        }
-      ]
-    },
-    {
       "number": 2178,
       "title": "atoma v0.12.6 で予約名になった builtin を、atomaton の MCP サーバー名の検査が弾いていないおそれ",
       "url": "https://github.com/yuma-seno/atomaton/issues/2178",
@@ -1448,164 +1606,6 @@
       ]
     },
     {
-      "number": 2071,
-      "title": "ダッシュボードのバグを改善",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2088,
-          "title": "ダッシュボード 2/2: HTML が data.json を読んで描画し、ツリーを見直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2088",
-          "state": "needs",
-          "subtreeState": "needs",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched",
-            "atomaton/waiting-for-person"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 2071,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T20:41:57Z",
-          "prs": [
-            {
-              "number": 2222,
-              "title": "ダッシュボード 2/2: index.html を data.json を読んで描く外枠にし、表示を直す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2222",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-23T20:41:54Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "engineer",
-              "issues": [
-                2088
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2087,
-          "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2087",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "parent": 2071,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T08:33:02Z",
-          "prs": [
-            {
-              "number": 2101,
-              "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す (#2087)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2101",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T03:16:57Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "issues": [
-                2087
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 2
-      },
-      "updatedAt": "2026-12-23T18:27:51Z",
-      "prs": [
-        {
-          "number": 2157,
-          "title": "ダッシュボードの直し（#2071 のうち #2087・#2134）を main に入れる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2157",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T07:09:11Z",
-          "author": {
-            "login": "yuma-seno",
-            "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-          },
-          "commenters": [
-            {
-              "login": "github-actions",
-              "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-            }
-          ],
-          "issues": [
-            2071
-          ]
-        }
-      ]
-    },
-    {
       "number": 2204,
       "title": "取り込みの PR が、前の版と同じ仕組みのファイルを全部「利用先が書き換えた」と数える",
       "url": "https://github.com/yuma-seno/atomaton/issues/2204",
@@ -1644,13 +1644,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:41:34Z",
+          "updatedAt": "2026-12-23T20:43:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2204
           ]
@@ -2936,12 +2936,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:41:50Z",
+          "updatedAt": "2026-12-23T20:42:18Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "engineer",
           "issues": [
             2163
           ]
@@ -3313,13 +3314,13 @@
           "title": "#2095: 巡回が起動した run のノードを「空いた」と書かない",
           "url": "https://github.com/yuma-seno/atomaton/pull/2098",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:27:35Z",
+          "updatedAt": "2026-12-23T20:43:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3374,7 +3375,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:33:53Z",
+          "updatedAt": "2026-12-23T20:42:53Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3424,7 +3425,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:38:38Z",
+          "updatedAt": "2026-12-23T20:42:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
