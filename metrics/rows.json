@@ -110777,7 +110777,7 @@
     {
       "path": "sessions/issue-2202/reviewer.json",
       "agent": "reviewer",
-      "messages": 22,
+      "messages": 25,
       "calls": 8,
       "failed": 0,
       "refused": 0,
@@ -110811,6 +110811,17 @@
               "check_merge_readiness": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T17:25:11Z",
+          "ended": "2026-12-23T17:25:13Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 25,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
