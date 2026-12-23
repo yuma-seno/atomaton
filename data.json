@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:40:59.960Z",
+  "generatedAt": "2026-12-23T23:41:07.038Z",
   "fullReadAt": "2026-12-23T22:42:44.486Z",
-  "runNumber": "4129",
+  "runNumber": "4130",
   "truncated": [],
   "issues": [
     {
@@ -609,13 +609,13 @@
           "title": "fix: 開いている子（Issue・PR）がある間、親を待ちのままにする (#2060)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2219",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "PENDING",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T23:35:09Z",
+          "updatedAt": "2026-12-23T23:41:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
