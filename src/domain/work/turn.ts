@@ -311,6 +311,14 @@ export interface TurnSignals {
    */
   checksNotLanded?: boolean;
   /**
+   * A required check on the head is failing.
+   *
+   * Beside `checksNotLanded`, which is also true while anything else runs on the head. A
+   * hand-off is held only for a verdict still to come, and a red one has come: held, it
+   * would go back to the agent that wrote it rather than to the one it names (#2211).
+   */
+  checksRed?: boolean;
+  /**
    * That state could not be read at all (#947, #1122).
    *
    * Its own signal rather than folded into `checksNotLanded`: "a check is still
@@ -419,11 +427,13 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // makes the dispatch below it the right thing to send rather than a second run
   // stacked on a held node.
   //
-  // Unless the head's checks have not settled: a hand-off written after a push is held
+  // Unless the head's checks have no result yet: a hand-off written after a push is held
   // for them, as `create_pr`'s call is, and the validation armed for the wait starts the
   // agent named here once CI is green (or sends the work back to this one on red). The
-  // name stays on the ending so the result comment still carries the call.
-  if (next && !signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
+  // name stays on the ending so the result comment still carries the call. A red check is
+  // a result already, so the hand-off goes now.
+  const awaitsResult = signals.checksUnread === true || (signals.checksNotLanded === true && signals.checksRed !== true);
+  if (next && !signals.merged && awaitsResult)
     return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
   if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
   // A park is read from the thread, not from this run's path (#1118): work is open

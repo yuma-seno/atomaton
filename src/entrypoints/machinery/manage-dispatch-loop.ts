@@ -23,7 +23,7 @@ import { parseArgs } from "node:util";
 import { resolveNoProgressLimit, runsWithoutChange, stopReason, type ChainComment } from "../../domain/work/progress.ts";
 import { getNoProgressLimit } from "../../adapters/runner/config.ts";
 import { listComments, shapeComment } from "../../adapters/github/thread.ts";
-import { AGENT_TAG, CHANGED_TAG, NEXT_TAG, isResultComment } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, DISPATCHED_BY_TAG, DISPATCH_TAG, LLM_CONTEXT_TAG, NEXT_TAG, TOOK_TAG, isResultComment } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -104,7 +104,10 @@ function main(): void {
   );
   // Counts only result comments with no `changed=yes` whose `next` tag equals their `agent`
   // tag, i.e. a run that named its own agent as the successor.
-  // Any person's comment, any other agent and any commit ends the walk, as above.
+  // Any person's comment, any other agent and any commit ends the walk, as above. The
+  // records of a run being started do not: one of them sits between any two results, so
+  // ending on them would hold this count at 1. A marker another agent wrote
+  // (`dispatched-by`) is not one of those records, and ends it.
   const selfHandoffs = runsWithoutChange(
     comments,
     (body) =>
@@ -112,6 +115,10 @@ function main(): void {
       CHANGED_TAG.readProse(body) !== "yes" &&
       NEXT_TAG.readProse(body) !== undefined &&
       NEXT_TAG.readProse(body) === AGENT_TAG.readProse(body),
+    (body) =>
+      LLM_CONTEXT_TAG.readProse(body) === "exclude" &&
+      (TOOK_TAG.hasProse(body) || DISPATCH_TAG.hasProse(body)) &&
+      !DISPATCHED_BY_TAG.hasProse(body),
   );
   const decision = stopReason({ runsWithoutChange: stalled, noProgressLimit, selfHandoffs });
 

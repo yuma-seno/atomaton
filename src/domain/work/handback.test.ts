@@ -59,7 +59,7 @@ const readers: TurnReaders = {
 const entry = (id: number, body: string, isHuman = false): IdentifiedComment => ({ id, body, isHuman });
 
 /**
- * A verdict of one standing, for the concluded-checks rule. The context name is carried
+ * A verdict of one standing, for the checks rule. The context name is carried
  * because a standing without one can only be counted, never matched to a requirement
  * (#1145 review); nothing in this rule reads it.
  */
@@ -113,11 +113,8 @@ describe("handbackStands", () => {
     };
     const checks = (standing_: CheckStanding["standing"]) => [verdict(standing_)];
 
-    test("a scope that owns the hand-off stands the handover down over a passing check", () => {
-      for (const scope of ["passing", "concluded"] as const) {
-        const answer = handbackStands(state({ ...standing, checks: checks("passing"), checksScope: scope }));
-        expect(answer.stands, scope).toBe(false);
-      }
+    test("the passing scope stands the handover down over a passing check", () => {
+      expect(handbackStands(state({ ...standing, checks: checks("passing"), checksScope: "passing" })).stands).toBe(false);
     });
 
     /** The expiry's pinned scoping (#961): its own verdict wrote the failing mirror, so only green stands it down. */
@@ -125,16 +122,9 @@ describe("handbackStands", () => {
       expect(handbackStands(state({ ...standing, checks: checks("failing"), checksScope: "passing" })).stands).toBe(true);
     });
 
-    /** A run parking the turn on the checks: a failing conclusion also owns the hand-off. */
-    test("the concluded scope stands down over a failing check too", () => {
-      const answer = handbackStands(state({ ...standing, checks: checks("failing"), checksScope: "concluded" }));
-      expect(answer.stands).toBe(false);
-      expect(!answer.stands && answer.why).toContain("conclusion");
-    });
-
     test("a scope of none, and an unreadable check list, leave the handover standing", () => {
       expect(handbackStands(state({ ...standing, checks: checks("passing"), checksScope: "none" })).stands).toBe(true);
-      expect(handbackStands(state({ ...standing, checks: undefined, checksScope: "concluded" })).stands).toBe(true);
+      expect(handbackStands(state({ ...standing, checks: undefined, checksScope: "passing" })).stands).toBe(true);
     });
   });
 
