@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:11:20.858Z",
-  "runNumber": "3744",
+  "generatedAt": "2026-12-23T10:13:42.505Z",
+  "runNumber": "3748",
   "truncated": [],
   "issues": [
     {
@@ -438,13 +438,13 @@
           "title": "巡回がすべての開いたノードにいずれ届くようにする (#2163)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2175",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:10:21Z",
+          "updatedAt": "2026-12-23T10:13:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -621,11 +621,13 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:57:29Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T10:11:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -718,19 +720,18 @@
           "title": "ラベル付け替えの失敗や集計の API 消費で、次の agent の起動が止まらないようにする（#2125）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2145",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T09:13:24Z",
+          "updatedAt": "2026-12-23T10:11:56Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
           "issues": [
             2125
           ]
@@ -848,11 +849,13 @@
           "title": "plan-checks が Bun のキャッシュ復元の遅れで打ち切られないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2132",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:53:44Z",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T10:12:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -950,13 +953,13 @@
           "title": "create_root_issue: 同じ鍵の欠陥報告は、開いている Issue へのコメントにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2120",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T09:49:00Z",
+          "updatedAt": "2026-12-23T10:12:44Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1023,11 +1026,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "SUCCESS",
+              "checks": "NONE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T10:10:12Z",
+              "updatedAt": "2026-12-23T10:13:00Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1336,7 +1339,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:11:16Z",
+          "updatedAt": "2026-12-23T10:11:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1381,19 +1384,18 @@
           "title": "検証の run がチェックなしで終わったら、Release の待ちをすぐ失敗させる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2104",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T09:40:24Z",
+          "updatedAt": "2026-12-23T10:13:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
           "issues": [
             2093
           ]
@@ -1519,11 +1521,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:09:57Z",
+          "updatedAt": "2026-12-23T10:12:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2567,7 +2569,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T10:11:13Z",
+              "updatedAt": "2026-12-23T10:11:25Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
