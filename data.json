@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T01:59:07.219Z",
-  "runNumber": "3626",
+  "generatedAt": "2026-12-23T01:59:19.269Z",
+  "runNumber": "3628",
   "issues": [
     {
       "number": 2134,
@@ -62,7 +62,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:55:14Z"
+          "updatedAt": "2026-12-23T01:59:25Z"
         }
       ]
     },
@@ -221,7 +221,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:54:32Z"
+          "updatedAt": "2026-12-23T01:59:18Z"
         }
       ]
     },
@@ -2135,6 +2135,34 @@
       "prs": []
     },
     {
+      "number": 2103,
+      "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2103",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:59:18Z",
+      "prs": []
+    },
+    {
+      "number": 2066,
+      "title": "全テストを含むコマンドがタイムアウトした後、シェルの呼び出しがすべてタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2066",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:59:10Z",
+      "prs": []
+    },
+    {
       "number": 2068,
       "title": "shell ツールが全テスト実行の後、echo にも応答しなくなる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2068",
@@ -2145,7 +2173,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T01:59:06Z",
+      "updatedAt": "2026-12-23T01:59:08Z",
       "prs": []
     },
     {
@@ -2296,34 +2324,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
-      "prs": []
-    },
-    {
-      "number": 2066,
-      "title": "全テストを含むコマンドがタイムアウトした後、シェルの呼び出しがすべてタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2066",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:58:29Z",
-      "prs": []
-    },
-    {
-      "number": 2103,
-      "title": "shell の bash が一度タイムアウトした後、すべての呼び出しがタイムアウトする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2103",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:58:25Z",
       "prs": []
     },
     {
