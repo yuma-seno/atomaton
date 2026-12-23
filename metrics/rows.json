@@ -81810,6 +81810,52 @@
       ]
     },
     {
+      "path": "sessions/issue-1886/reviewer.json",
+      "agent": "reviewer",
+      "messages": 63,
+      "calls": 25,
+      "failed": 4,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "get_issue": 1,
+        "grep": 12,
+        "read": 8,
+        "check_merge_readiness": 1,
+        "get_issue_comments": 1,
+        "load_skill": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-23T20:32:40Z",
+          "ended": "2026-12-23T20:33:41Z",
+          "seconds": 61,
+          "ended_because": "completed",
+          "messages": 63,
+          "compactions": 0,
+          "iterations": 17,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 12,
+              "read": 8
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue": 1,
+              "get_issue_comments": 1,
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-1887/architect.json",
       "agent": "architect",
       "messages": 13,
