@@ -1,38 +1,9 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T02:25:39.321Z",
-  "runNumber": "3643",
+  "generatedAt": "2026-12-23T02:26:28.554Z",
+  "runNumber": "1826",
   "issues": [
-    {
-      "number": 2055,
-      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
-      "state": "needs",
-      "parent": null,
-      "children": [
-        {
-          "number": 2057,
-          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
-          "state": "open",
-          "parent": 2055,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T14:30:56Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-23T02:23:38Z",
-      "prs": []
-    },
     {
       "number": 2080,
       "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
@@ -44,7 +15,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:22:54Z",
+      "updatedAt": "2026-12-23T02:26:00Z",
       "prs": []
     },
     {
@@ -119,7 +90,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:24:26Z"
+          "updatedAt": "2026-12-23T02:26:35Z"
         }
       ]
     },
@@ -641,7 +612,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T02:25:25Z"
+          "updatedAt": "2026-12-23T02:25:52Z"
         }
       ]
     },
@@ -1872,6 +1843,20 @@
       ]
     },
     {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:26:27Z",
+      "prs": []
+    },
+    {
       "number": 2141,
       "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2141",
@@ -1882,7 +1867,36 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:24:52Z",
+      "updatedAt": "2026-12-23T02:26:02Z",
+      "prs": []
+    },
+    {
+      "number": 2055,
+      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 2057,
+          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
+          "state": "open",
+          "parent": 2055,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T14:30:56Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-23T02:26:02Z",
       "prs": []
     },
     {
@@ -1908,20 +1922,6 @@
           "updatedAt": "2026-12-23T02:24:38Z"
         }
       ]
-    },
-    {
-      "number": 2079,
-      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T02:24:35Z",
-      "prs": []
     },
     {
       "number": 2062,
