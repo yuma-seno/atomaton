@@ -1,9 +1,81 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:04:09.389Z",
-  "runNumber": "464",
+  "generatedAt": "2026-12-23T00:10:03.653Z",
+  "runNumber": "3585",
   "issues": [
+    {
+      "number": 2102,
+      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2102",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:08:59Z",
+      "prs": [
+        {
+          "number": 2120,
+          "title": "create_root_issue: 同じ鍵の欠陥報告は、開いている Issue へのコメントにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2120",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T00:06:54Z"
+        }
+      ]
+    },
+    {
+      "number": 2105,
+      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:08:42Z",
+      "prs": [
+        {
+          "number": 2119,
+          "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2119",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-22T23:02:34Z"
+        }
+      ]
+    },
+    {
+      "number": 2114,
+      "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2114",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:07:29Z",
+      "prs": [
+        {
+          "number": 2121,
+          "title": "子 Issue の PR が、親のブランチ未作成を理由に main へ向かないようにする (#2114)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2121",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T00:06:32Z"
+        }
+      ]
+    },
     {
       "number": 2106,
       "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
@@ -24,7 +96,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T23:21:24Z"
+          "updatedAt": "2026-12-23T00:07:51Z"
         }
       ]
     },
@@ -96,7 +168,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-22T23:05:48Z"
+          "updatedAt": "2026-12-23T00:08:21Z"
         }
       ]
     },
@@ -1820,6 +1892,20 @@
       ]
     },
     {
+      "number": 2116,
+      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:10:02Z",
+      "prs": []
+    },
+    {
       "number": 2123,
       "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2123",
@@ -1848,92 +1934,6 @@
       "prs": []
     },
     {
-      "number": 2114,
-      "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2114",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T23:17:28Z",
-      "prs": [
-        {
-          "number": 2121,
-          "title": "子 Issue の PR が、親のブランチ未作成を理由に main へ向かないようにする (#2114)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2121",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T23:17:27Z"
-        }
-      ]
-    },
-    {
-      "number": 2102,
-      "title": "run の中の欠陥報告が、同じ症状の開いている Issue を探さずに新しく立てる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2102",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T23:15:33Z",
-      "prs": [
-        {
-          "number": 2120,
-          "title": "create_root_issue: 同じ鍵の欠陥報告は、開いている Issue へのコメントにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2120",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T23:15:32Z"
-        }
-      ]
-    },
-    {
-      "number": 2116,
-      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T23:07:18Z",
-      "prs": []
-    },
-    {
-      "number": 2105,
-      "title": "CI の秘密スキャンが gitleaks の最新版を API で調べるので、API 上限のたびに CI が落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2105",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T23:05:12Z",
-      "prs": [
-        {
-          "number": 2119,
-          "title": "秘密スキャンの gitleaks 最新タグを GitHub API を使わずに解決する (#2105)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2119",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-22T23:02:34Z"
-        }
-      ]
-    },
-    {
       "number": 2076,
       "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2076",
@@ -1951,7 +1951,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T23:23:10Z",
+          "updatedAt": "2026-12-23T00:09:58Z",
           "prs": []
         },
         {
