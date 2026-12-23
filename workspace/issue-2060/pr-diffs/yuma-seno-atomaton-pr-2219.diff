@@ -125,7 +125,7 @@ index 94f273db42..ce92e631be 100644
    test("a parent's thread that could not be read throws rather than counting zero", () => {
      const configDir = makeConfigDir({});
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index 5fa64b46d6..2d50f6f318 100644
+index 6d99bc397a..c00a2accab 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
 @@ -303,9 +303,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
@@ -141,10 +141,10 @@ index 5fa64b46d6..2d50f6f318 100644
  
    // `countOpenSiblings` throws when the sub-issue links could not be read, while every other
 diff --git a/src/adapters/github/sibling-check.ts b/src/adapters/github/sibling-check.ts
-index af9067941a..79ebb542ea 100644
+index f559de02c2..89e4c0a585 100644
 --- a/src/adapters/github/sibling-check.ts
 +++ b/src/adapters/github/sibling-check.ts
-@@ -14,28 +14,10 @@
+@@ -14,28 +14,14 @@
   * while `parentIssueOf` followed the new one. Both confident, neither aware of the
   * other. See `adapters/github/parent-issue.ts`.
   *
@@ -152,7 +152,10 @@ index af9067941a..79ebb542ea 100644
 + * ## What counts as done
   *
 - * A child is finished when the record says so, not when a caller says it knows:
-- *
++ * To the parent's wait (`countOpenSiblings`): a closed child, and nothing else (#2060). A
++ * completion report or a merged pull request on a child still open does not wake the parent;
++ * the child's close does.
+  *
 - *   - its completion report stands on the parent's thread — the child's own closing run
 - *     wrote what it did, and that is the one statement of completion anywhere in the
 - *     system that the child made itself;
@@ -171,31 +174,65 @@ index af9067941a..79ebb542ea 100644
 - * gate — so a close that arrived by another route (a person merging, a re-invocation that
 - * closed the issue) found the same child counted as working, and a merge event that fired
 - * before the child existed found nothing to exclude. Both are now read where they stand.
-+ * A closed child, and nothing else (#2060). A completion report or a merged pull request on
-+ * a child still open does not wake the parent; the child's close does.
++ * `workingChildren` asks a narrower question, whether a start on the parent would collide
++ * with work under way, and says so where it is.
   *
   * ## Why "launched" is read from the thread
   *
-@@ -49,7 +31,6 @@
+@@ -49,7 +35,6 @@
   * The cost is one comment read per open child, plus one for the parent's own thread. The
   * labels used to arrive free with the links, but a label that can be wrong is not free.
   */
 -import { childStillWorking } from "../../domain/work/thread-standing.ts";
  import { issueLinks } from "./issue-links.ts";
  import { reportedChildren } from "./sub-issue-report.ts";
- import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
-@@ -94,24 +75,11 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
-   // parent into concluding over work it has not handed out. Its tasks count as working.
-   const held = heldLaunchTasks(opts.repo, opts.parent).length;
+ import {
+@@ -84,10 +69,7 @@ export function heldLaunchTasks(repo: string, parent: number): number[] {
+  *
+  * Throws when the children could not be read, and that is the point: this number
+  * decides whether the atomaton is re-invoked, and a list nobody could read
+- * counted as zero would dispatch it while its children are still working. The same rule
+- * one level down: a report or a pull request that could not be read is not one that
+- * said "done", so the child stays counted — the direction that starts nothing rather
+- * than the one that starts a run over work that is still going.
++ * counted as zero would dispatch it while its children are still working.
+  */
+ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+   const links = issueLinks(opts.repo, opts.parent);
+@@ -95,49 +77,34 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+     throw new Error(`countOpenSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`);
+   }
  
--  const open = links.children.filter((child) => child.state === "open");
+-  // A launch held for CI has children no run was started on yet, so nothing below counts
+-  // them -- and with every earlier child closed the count would reach zero and wake the
++  // A launch still held for CI (`heldLaunchTasks`) has no dispatch marker on its tasks yet,
++  // so `startedOpenChildren` does not count them -- and with every earlier child closed the count would reach zero and wake the
+   // parent into concluding over work it has not handed out. Its tasks count as working.
+-  return heldLaunchTasks(opts.repo, opts.parent).length + unfinishedChildren(links.children, opts).length;
++  return heldLaunchTasks(opts.repo, opts.parent).length + startedOpenChildren(opts.repo, links.children).length;
+ }
+ 
+ /**
+- * The linked children the parent still waits for: open, and `childStillWorking`.
+- * `finishedByMerge` says whether a child's merged pull request is the end of its work.
++ * The open children this issue's agent started. Only those are waited for (#1283): a child a
++ * person started by hand is running on their account, and its close does not wake the parent
++ * (`adapters/aggregation.ts` reads the same fact). A child nothing started is left out too: a
++ * later phase of a plan is launched by the parent this count wakes (#1278).
+  */
+-function unfinishedChildren(
+-  children: readonly { number: number; state: string }[],
+-  opts: CountOpenSiblingsOptions,
+-  finishedByMerge = (child: number) => mergedPullRequestOf(opts.repo, child),
+-): number[] {
+-  const open = children.filter((child) => child.state === "open");
 -  // Nothing to ask about, so nothing is read: a parent whose children are all closed
 -  // costs one request, not one per child plus its own thread.
--  if (open.length === 0) return held;
+-  if (open.length === 0) return [];
 -
 -  const reported = reportedChildren(opts.repo, opts.parent);
 -
--  return held + open.filter((child) =>
+-  return open.filter((child) =>
 -    childStillWorking({
 -      // Only a child this issue started is one it waits for (#1283). A child a person
 -      // started by hand is running on their account: counting it here would hold the
@@ -203,18 +240,49 @@ index af9067941a..79ebb542ea 100644
 -      // the parent (`adapters/aggregation.ts` reads the same fact).
 -      launched: wasLaunchedByAgentOn(opts.repo, child.number),
 -      reported: reported.has(child.number),
--      merged: mergedPullRequestOf(opts.repo, child.number),
+-      merged: finishedByMerge(child.number),
 -    }),
--  ).length;
-+  // Only a child this issue started is one it waits for (#1283). A child a person started
-+  // by hand is running on their account, and its close does not wake the parent
-+  // (`adapters/aggregation.ts` reads the same fact). A child nothing started is left out
-+  // too: a later phase of a plan is launched by the parent this count wakes (#1278).
-+  return held + links.children.filter((child) => child.state === "open" && wasLaunchedByAgentOn(opts.repo, child.number)).length;
+-  ).map((child) => child.number);
++function startedOpenChildren(repo: string, children: readonly { number: number; state: string }[]): number[] {
++  return children.filter((child) => child.state === "open" && wasLaunchedByAgentOn(repo, child.number)).map((child) => child.number);
  }
  
  /**
-@@ -164,11 +132,8 @@ export function siblingsHoldingClose(opts: CountOpenSiblingsOptions): {
+  * The sub-issues whose work is under way below `issue`, which is what forbids waking it
+  * (#2073). Empty for an issue with none.
+  *
+- * Not the number `countOpenSiblings` answers: a merged pull request alone does not end a
+- * child here. A run may be judging the merge, or a second pull request may be open. A
+- * merged child with none of that is finished in both, so the count never wakes a parent
+- * only to have this refuse it for good.
++ * Not the number `countOpenSiblings` answers: a child that posted its completion report, or
++ * whose pull request merged with nothing else going, is not under way though it is still
++ * open. The count keeps the parent waiting for its close; this only refuses a start that
++ * would collide with work. Every child named here is counted there too, so the count never
++ * wakes a parent only to have this refuse it for good.
++ *
++ * A merged pull request alone does not end a child: a run may be judging the merge, or a
++ * second pull request may be open.
+  *
+  * A launch still held for CI on `issue` is not counted: nothing is running under it yet.
+  *
+@@ -146,10 +113,11 @@ function unfinishedChildren(
+ export function workingChildren(repo: string, parent: number): number[] {
+   const links = issueLinks(repo, parent);
+   if (links.unavailable) throw new Error(`could not read the sub-issues of #${parent}: ${links.unavailable}`);
+-  return unfinishedChildren(
+-    links.children,
+-    { repo, parent },
+-    (child) => mergedPullRequestOf(repo, child) && !goingOnAfterMerge(repo, child),
++  const started = startedOpenChildren(repo, links.children);
++  if (started.length === 0) return [];
++  const reported = reportedChildren(repo, parent);
++  return started.filter(
++    (child) => !reported.has(child) && !(mergedPullRequestOf(repo, child) && !goingOnAfterMerge(repo, child)),
+   );
+ }
+ 
+@@ -219,11 +187,8 @@ export function siblingsHoldingClose(opts: CountOpenSiblingsOptions): {
   * long as it takes native auto-close to land — and under the Actions `GITHUB_TOKEN` that
   * can be forever. An unreadable link list answers `false`: the child then stays counted,
   * and the gate waits instead of releasing a parent whose child may still be working.
@@ -543,7 +611,7 @@ index 1606ae6e72..b381fc48d7 100644
    return { write: true, phase: "with-person", why };
  }
 diff --git a/src/domain/work/turn-standing.test.ts b/src/domain/work/turn-standing.test.ts
-index 383b4b58cf..aa44eb88d5 100644
+index e028ed4943..a108370fec 100644
 --- a/src/domain/work/turn-standing.test.ts
 +++ b/src/domain/work/turn-standing.test.ts
 @@ -109,14 +109,8 @@ const LIVE: RunLiveness = { source: "run-infrastructure", node: { read: true, li
@@ -624,7 +692,7 @@ index 383b4b58cf..aa44eb88d5 100644
       * #1145 review: the park is children AND pull requests.
       *
 diff --git a/src/domain/work/turn-standing.ts b/src/domain/work/turn-standing.ts
-index 1bb2c2ff8e..19c53c2ffc 100644
+index 703906e0e9..b612f16102 100644
 --- a/src/domain/work/turn-standing.ts
 +++ b/src/domain/work/turn-standing.ts
 @@ -23,7 +23,7 @@
@@ -633,7 +701,7 @@ index 1bb2c2ff8e..19c53c2ffc 100644
   * | `chainContinues` / `…Unread` | the thread asks with nobody claiming it, and the run infrastructure lists a live run for the node |
 - * | `launchedOpenUnder` / `…Unread` | the standing's read of the issue tree, narrowed to children something is already coming for |
 + * | `openUnder` / `…Unread` | the standing's read of the issue tree, counting what is still open |
-  * | `checksNotLanded` / `checksUnread` | the pull request's own record of its head and its required checks |
+  * | `checksNotLanded` / `checksRed` / `checksUnread` | the pull request's own record of its head and its required checks |
   * | `merged` | the node's closure — the record a merge leaves |
   *
 @@ -44,7 +44,7 @@
@@ -645,7 +713,7 @@ index 1bb2c2ff8e..19c53c2ffc 100644
  import { endingOf, workOpenUnder, type TurnEnding } from "./turn.ts";
  
  /**
-@@ -215,35 +215,18 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
+@@ -235,35 +235,18 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
  }
  
  /**
@@ -777,7 +845,7 @@ index 1327174540..5ebfe6a0c3 100644
      // The third (#937): the machinery armed a validation for this head and calls the
      // agent back when it lands. Releasing here would write `waiting-for-person` while
 diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
-index 6b47439a77..32ecb37881 100644
+index fbedec256f..eeb6071871 100644
 --- a/src/domain/work/turn.ts
 +++ b/src/domain/work/turn.ts
 @@ -121,12 +121,11 @@ export type Ending =
@@ -828,7 +896,7 @@ index 6b47439a77..32ecb37881 100644
    /**
     * The links could not be read, so nobody knows whether work is open under this node.
     *
-@@ -498,14 +492,13 @@ export function shouldReleaseGuard(ending: TurnEnding): boolean {
+@@ -508,14 +502,13 @@ export function shouldReleaseGuard(ending: TurnEnding): boolean {
   * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
   * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.
   *
@@ -866,7 +934,7 @@ index 06b2e0ba32..15a9ae4779 100644
      repo,
      parent: Number(parent),
 diff --git a/src/entrypoints/machinery/decide-turn-ending.test.ts b/src/entrypoints/machinery/decide-turn-ending.test.ts
-index 0805c12a27..968dd41c3f 100644
+index 942ccaa288..d4633a9980 100644
 --- a/src/entrypoints/machinery/decide-turn-ending.test.ts
 +++ b/src/entrypoints/machinery/decide-turn-ending.test.ts
 @@ -82,15 +82,8 @@ const liveRun = (status: string) => ({
@@ -908,7 +976,7 @@ index 0805c12a27..968dd41c3f 100644
  
      test("a tree nobody could read parks, and holds the node", () => {
 diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
-index a41c5c7d11..deabaf0779 100644
+index 82fe6972ea..a655269874 100644
 --- a/src/entrypoints/machinery/dispatch-agent.ts
 +++ b/src/entrypoints/machinery/dispatch-agent.ts
 @@ -423,7 +423,7 @@ function main(): void {
@@ -1130,7 +1198,7 @@ index 8e55b4965b..a3ee2bae8e 100644
      // on a child (`create_pr` waits on what it opened, #1145 review).
      pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index aa9b344c21..e1b04efe16 100644
+index 0c8ae6f740..af5022a740 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -522,7 +522,7 @@ function escalate(args: {
@@ -1143,7 +1211,7 @@ index aa9b344c21..e1b04efe16 100644
    // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
    // The ask is named too, so a claim on it — or a sweep record superseding it — stands
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
-index 3dce4b4c0c..41b2140ad8 100644
+index 6696eee55f..245ab3a6c4 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
 +++ b/src/entrypoints/machinery/post-result-comment.test.ts
 @@ -19,7 +19,6 @@ import {
