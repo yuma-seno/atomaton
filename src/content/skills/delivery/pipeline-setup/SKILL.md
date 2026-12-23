@@ -149,8 +149,9 @@ not cancel the entries beside it; it stops everything after the wave.
 
 `timeout_minutes` is the entry's own job ceiling — 30 for a check, 60 for a deployment
 when it is not written, and never more than 360. Raise it for an entry that is slow
-rather than one that hangs: the validation and the tag dispatch wait for the whole
-plan, and a plan that would outlast a waiting job is refused where it is written.
+rather than one that hangs: the validation waits for the whole check plan, and a check
+plan that would outlast a waiting job is refused where it is written. Nothing waits
+for a deployment plan.
 
 `$ATOMATON_DEPLOY_TARGET` holds the entry's name inside its commands.
 

@@ -54,6 +54,7 @@ export interface PostMergeOutcome {
     | "reinvoked"
     | "busy"
     | "unreadable"
+    | "not-started"
     | "closed"
     | "branch-remains"
     | "close-requested"
@@ -105,27 +106,19 @@ export async function handOffAfterMerge(request: PostMergeRequest): Promise<Post
         return { closed_issue: null, parent_issue: handoff.parentIssue, parent_outcome: "reinvoked", reinvoked_agent: agent };
       }
       // Nothing judged the merge, so closing here would complete an issue nobody looked at.
-      if (outcome === "refused-busy") {
-        return {
-          closed_issue: null,
-          parent_issue: handoff.parentIssue,
-          parent_outcome: "busy",
-          note: `#${handoff.parentIssue} was left open and ${agent} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
-        };
-      }
-      if (outcome === "refused-unreadable") {
-        log(`handOffAfterMerge: the state of #${handoff.parentIssue} could not be read, so it was left open`);
-        return {
-          closed_issue: null,
-          parent_issue: handoff.parentIssue,
-          parent_outcome: "unreadable",
-          note: `#${handoff.parentIssue} was left open and ${agent} was not started on it: its state could not be read. How to start it is on its thread, unless that write failed too.`,
-        };
-      }
-      // The preferred handoff (re-invoking the origin agent) failed to
-      // dispatch -- fall back to closing the parent directly ourselves,
-      // same as the "close-directly" case below.
-      return closeAndReport(request, handoff.parentIssue);
+      const [parentOutcome, why] =
+        outcome === "refused-busy"
+          ? (["busy", "work under it is running, or could not be read. The reason is on its thread."] as const)
+          : outcome === "refused-unreadable"
+            ? (["unreadable", "its state could not be read. How to start it is on its thread, unless that write failed too."] as const)
+            : (["not-started", `the start answered \`${outcome}\`. Say so in your report, because the write to its thread may have failed too.`] as const);
+      log(`${agent} was not started on #${handoff.parentIssue} (${outcome}), so it was left open`);
+      return {
+        closed_issue: null,
+        parent_issue: handoff.parentIssue,
+        parent_outcome: parentOutcome,
+        note: `#${handoff.parentIssue} was left open and ${agent} was not started on it: ${why}`,
+      };
     }
     case "close-directly":
       return closeAndReport(request, handoff.parentIssue);

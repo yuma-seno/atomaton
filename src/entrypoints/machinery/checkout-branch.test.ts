@@ -220,6 +220,28 @@ describe("the branch an `issue` run starts from", () => {
     }
   });
 
+  test("a sub-issue starts on a parent branch that conflicts with main, and origin is left alone", () => {
+    const fixture = makeFixture(["atomaton/issue-9"]);
+    try {
+      const seed = join(fixture.root, "seed");
+      for (const branch of ["atomaton/issue-9", "main"]) {
+        git(seed, "checkout", branch);
+        writeFileSync(join(seed, "value.txt"), `${branch}\n`);
+        git(seed, "commit", "-am", `diverge ${branch}`);
+        git(seed, "push", "origin", branch);
+      }
+      const before = git(fixture.work, "ls-remote", "origin");
+
+      const result = run("checkout-issue-branch.ts", fixture, { STACK_BRANCH: "atomaton/issue-9", BASE_BRANCH: "main" });
+
+      expect(result.status).toBe(0);
+      expect(head(fixture).commit).toBe(git(seed, "rev-parse", "atomaton/issue-9"));
+      expect(git(fixture.work, "ls-remote", "origin")).toBe(before);
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true });
+    }
+  });
+
   test("a resume wins over the base, so a run never re-starts on the base", () => {
     const fixture = makeFixture(["atomaton/issue-9"]);
     try {
