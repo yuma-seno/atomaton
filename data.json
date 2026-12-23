@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T17:05:18.468Z",
-  "runNumber": "3936",
+  "generatedAt": "2026-12-23T17:07:24.574Z",
+  "runNumber": "3934",
   "truncated": [],
   "issues": [
     {
@@ -395,11 +395,11 @@
               "state": "OPEN",
               "turnState": "needs",
               "draft": false,
-              "checks": "NONE",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T16:41:59Z",
+              "updatedAt": "2026-12-23T17:07:15Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1143,19 +1143,19 @@
           "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2200",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T17:05:01Z",
+          "updatedAt": "2026-12-23T17:07:20Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "atomaton",
+          "agent": "reviewer",
           "issues": [
             2198
           ]
@@ -2256,7 +2256,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -2846,13 +2846,13 @@
           "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2108",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T17:05:03Z",
+          "updatedAt": "2026-12-23T17:07:22Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
