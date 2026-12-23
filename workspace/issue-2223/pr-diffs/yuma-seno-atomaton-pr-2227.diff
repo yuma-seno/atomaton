@@ -361,7 +361,7 @@ index c631a64ad0..8201ed6ca0 100644
      name: "reload_environment",
      description:
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 6d5b0ee88a..119b569e62 100644
+index 4c5dccf137..56460f77f4 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -14,6 +14,7 @@
@@ -372,15 +372,15 @@ index 6d5b0ee88a..119b569e62 100644
   * - `pr-write.ts` — opening a pull request, updating one's body, and amending the
   *   machinery on the base branch
   * - `git.ts`      — the local git work on this run's branch: commit, push, sync, base merge
-@@ -53,6 +54,7 @@ import {
+@@ -54,6 +55,7 @@ import {
    log,
  } from "./lib/github/plumbing.ts";
- import { closeSubIssue, createRootIssue, reportToOwner, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
+ import { closeSubIssue, createRootIssue, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
 +import { REQUEST_CLOSE_ISSUE_SCHEMA, requestCloseIssue } from "./lib/github/conclude.ts";
  import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
  import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
  import {
-@@ -90,6 +92,38 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+@@ -91,6 +93,38 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
      schema: SUB_ISSUE_CLOSE_SCHEMA,
      handler: closeSubIssue,
    }),
@@ -417,8 +417,8 @@ index 6d5b0ee88a..119b569e62 100644
 +        : undefined,
 +  }),
    defineMcpTool({
-     name: "report_to_owner",
-     description: "Report a defect you noticed in the code of the work tree this run is in -- a run on an `atomaton/issue-*` branch, an issue that has a parent, or a pull request that delivers one -- to the issue that owns the tree: the report is posted on its thread and the agent that was on it is asked to take it up. It decides whether to fix the defect itself or split it into a child; no issue is created and no run is started on anything but the owner. Use this INSTEAD of create_root_issue for such defects, which would be an issue with no parent that no tree counts and no owner chose; create_root_issue stays for what is not the tree's code -- a defect in the tools or the environment. The owner is found from this run's own node: an issue's parent, or the issue a pull request delivers. Refused on a run whose issue has no parent, since that run owns its tree and decides itself. This mutates GitHub and records the operation in Atomaton's audit log.",
+     name: "create_root_issue",
+     description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
 diff --git a/src/entrypoints/tools/mcp/lib/github/conclude.ts b/src/entrypoints/tools/mcp/lib/github/conclude.ts
 new file mode 100644
 index 0000000000..66e7ae63ea
@@ -571,10 +571,10 @@ index 0000000000..66e7ae63ea
 +  };
 +}
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 50a8d022c4..3343643667 100644
+index 196a5d2d82..cf5d090d92 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -6600,7 +6600,7 @@ describe("mcp/github.ts", () => {
+@@ -6740,7 +6740,7 @@ describe("mcp/github.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -583,7 +583,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 26, method: "tools/call",
            params: {
-@@ -6662,7 +6662,7 @@ describe("mcp/github.ts", () => {
+@@ -6802,7 +6802,7 @@ describe("mcp/github.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -592,7 +592,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 27, method: "tools/call",
            params: {
-@@ -6720,7 +6720,7 @@ describe("mcp/github.ts", () => {
+@@ -6860,7 +6860,7 @@ describe("mcp/github.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -601,7 +601,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 28, method: "tools/call",
            params: {
-@@ -7243,7 +7243,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -7383,7 +7383,7 @@ describe("mcp/atomaton.ts", () => {
     */
    test("request_close_issue refuses on a pull request run", async () => {
      const r = await sendRequest(
@@ -610,7 +610,7 @@ index 50a8d022c4..3343643667 100644
        {
          jsonrpc: "2.0", id: 7, method: "tools/call",
          params: { name: "request_close_issue", arguments: { summary: "done" } },
-@@ -7839,7 +7839,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -7979,7 +7979,7 @@ describe("mcp/atomaton.ts", () => {
      const dir = mkdtempSync(join(tmpdir(), "atomaton-ending-comment-"));
      try {
        const r = await sendRequest(
@@ -619,7 +619,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 40, method: "tools/call",
            params: {
-@@ -7884,7 +7884,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8024,7 +8024,7 @@ describe("mcp/atomaton.ts", () => {
      const dir = mkdtempSync(join(tmpdir(), "atomaton-ending-comment-"));
      try {
        const r = await sendRequest(
@@ -628,7 +628,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 41, method: "tools/call",
            params: {
-@@ -7938,7 +7938,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8078,7 +8078,7 @@ describe("mcp/atomaton.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -637,7 +637,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 42, method: "tools/call",
            params: {
-@@ -8023,16 +8023,16 @@ describe("mcp/atomaton.ts", () => {
+@@ -8163,16 +8163,16 @@ describe("mcp/atomaton.ts", () => {
     * optional while `summary` is required.
     */
    test("the session-ending schemas carry no reporting-only argument", async () => {
@@ -660,7 +660,7 @@ index 50a8d022c4..3343643667 100644
      expect(Object.keys(launch.properties)).toEqual(["tasks"]);
    });
  
-@@ -8057,8 +8057,20 @@ describe("mcp/atomaton.ts", () => {
+@@ -8197,8 +8197,20 @@ describe("mcp/atomaton.ts", () => {
     * description is resent on every turn of every run holding the tool, so the next
     * clause goes inside that, not on top of it.
     */
@@ -682,7 +682,7 @@ index 50a8d022c4..3343643667 100644
      const d = (r.result.tools as { name: string; description: string }[]).find(
        (t) => t.name === "request_close_issue",
      )!.description;
-@@ -8111,7 +8123,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8251,7 +8263,7 @@ describe("mcp/atomaton.ts", () => {
     */
    test("request_close_issue explains the retired `reason` argument", async () => {
      const r = await sendRequest(
@@ -691,7 +691,7 @@ index 50a8d022c4..3343643667 100644
        {
          jsonrpc: "2.0", id: 44, method: "tools/call",
          params: { name: "request_close_issue", arguments: { reason: "done", summary: "It landed in #123." } },
-@@ -8160,7 +8172,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8300,7 +8312,7 @@ describe("mcp/atomaton.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -700,7 +700,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 52, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
-@@ -8202,7 +8214,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8342,7 +8354,7 @@ describe("mcp/atomaton.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -709,7 +709,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 53, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
-@@ -8239,7 +8251,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8379,7 +8391,7 @@ describe("mcp/atomaton.ts", () => {
      const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1801-"));
      try {
        const r = await sendRequest(
@@ -718,7 +718,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 1801, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
-@@ -8271,7 +8283,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8411,7 +8423,7 @@ describe("mcp/atomaton.ts", () => {
      const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1802-"));
      try {
        const r = await sendRequest(
@@ -727,7 +727,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 1802, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
-@@ -8303,7 +8315,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8443,7 +8455,7 @@ describe("mcp/atomaton.ts", () => {
      const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unreadable-children-"));
      try {
        const r = await sendRequest(
@@ -736,7 +736,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 54, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
-@@ -8343,7 +8355,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8483,7 +8495,7 @@ describe("mcp/atomaton.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -745,7 +745,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 46, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "All six children landed." } },
-@@ -8381,7 +8393,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8521,7 +8533,7 @@ describe("mcp/atomaton.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -754,7 +754,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 45, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "It is done." } },
-@@ -8411,7 +8423,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8551,7 +8563,7 @@ describe("mcp/atomaton.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -763,7 +763,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 48, method: "tools/call",
            params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
-@@ -8448,7 +8460,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8588,7 +8600,7 @@ describe("mcp/atomaton.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
@@ -772,7 +772,7 @@ index 50a8d022c4..3343643667 100644
          {
            jsonrpc: "2.0", id: 47, method: "tools/call",
            params: {
-@@ -8506,7 +8518,7 @@ describe("mcp/atomaton.ts", () => {
+@@ -8646,7 +8658,7 @@ describe("mcp/atomaton.ts", () => {
      const log = join(dir, "gh.log");
      try {
        const r = await sendRequest(
