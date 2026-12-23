@@ -1,20 +1,30 @@
 diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
-index c7374413b..133f91e73 100644
+index c7374413b..b917ec433 100644
 --- a/docs/concepts/issue-tree.md
 +++ b/docs/concepts/issue-tree.md
-@@ -86,4 +86,6 @@ Each issue:
+@@ -61,7 +61,8 @@ Top level:
+ | --- | --- | --- |
+ | `schemaVersion` | integer | `2` for this schema. |
+ | `repo` | string | `owner/name`. |
+-| `generatedAt` | string | ISO 8601 UTC time collecting began. |
++| `generatedAt` | string | ISO 8601 UTC time collecting for this write began. |
++| `fullReadAt` | string, optional | ISO 8601 UTC time the last read of everything began; an item may be as old as this. Absent until there has been one. |
+ | `runNumber` | string, optional | The run that wrote it; absent when no run did. |
+ | `truncated` | array of string | Walks that hit their bound (`issues`, `pullRequests`); empty when nothing is missing. |
+ | `issues` | array | The root issues, in the page's order. |
+@@ -86,4 +87,6 @@ Each issue:
  
  Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `turnState` (`needs` \| `running` \| `open` \| `done`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE` when the head reported nothing), `labels`, `updatedAt`, `author`, `commenters`, `agent`, and `issues` (the issue numbers its branch or body names).
  
-+**Reading it from a run.** The `get_issue_family` tool returns the parent, siblings and children of the run's own issue, with their pull requests, from this file. It fetches the branch with git and makes no API call. It is as old as `generatedAt`; `get_issue` and `get_pr` read an item live.
++**Reading it from a run.** The `get_issue_family` tool returns the parent, siblings and children of the run's own issue, with their pull requests, from this file. It fetches the branch with git and makes no API call. `generatedAt` is the last write, which re-read only part of the tree; an item may be as old as `fullReadAt`, and the tool prints both. `get_issue` and `get_pr` read an item live.
 +
  **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.
 diff --git a/src/domain/record/issue-family.ts b/src/domain/record/issue-family.ts
 new file mode 100644
-index 000000000..e9993fc2e
+index 000000000..efc972f69
 --- /dev/null
 +++ b/src/domain/record/issue-family.ts
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,56 @@
 +/**
 + * issue-family.ts — one issue's parent, siblings and children, as a short table.
 + *
@@ -45,7 +55,10 @@ index 000000000..e9993fc2e
 +  };
 +  data.issues.forEach(collect);
 +
-+  const asOf = `data as of ${data.generatedAt}`;
++  // Both times: the last write re-reads only around one issue, so the newer one alone overstates how fresh a row is.
++  const asOf = data.fullReadAt
++    ? `data last written ${data.generatedAt}, everything last read ${data.fullReadAt} (an item may be as old as that)`
++    : `data last written ${data.generatedAt}, not everything has been read yet (an item's age is unknown)`;
 +  const self = node.isPr
 +    ? [...byNumber.values()].find((issue) => issue.prs.some((pr) => pr.number === node.number))
 +    : byNumber.get(node.number);
@@ -69,7 +82,7 @@ index 000000000..e9993fc2e
 +  return lines.join("\n");
 +}
 diff --git a/src/domain/record/issue-tree-dashboard-data.ts b/src/domain/record/issue-tree-dashboard-data.ts
-index a6992d400..fce9b51a6 100644
+index a6992d400..39493e5ed 100644
 --- a/src/domain/record/issue-tree-dashboard-data.ts
 +++ b/src/domain/record/issue-tree-dashboard-data.ts
 @@ -23,6 +23,10 @@ import {
@@ -83,8 +96,52 @@ index a6992d400..fce9b51a6 100644
  
  /** An issue before its pull requests are attached. */
  export type IssueRecord = Omit<IssueData, "prs">;
+@@ -82,6 +86,8 @@ export interface DashboardData {
+   repo: string;
+   /** ISO 8601, UTC: when collecting began, so a change made after it is re-read next time. */
+   generatedAt: string;
++  /** When the last read of every item began; a write between two such reads leaves most items as they were. */
++  fullReadAt?: string;
+   runNumber?: string;
+   truncated: readonly string[];
+   issues: DashboardDataIssue[];
+@@ -160,12 +166,14 @@ export function renderDashboardData(
+   snapshot: Snapshot,
+   meta: Pick<DashboardMeta, "repo" | "runNumber">,
+   generatedAt: string,
++  fullReadAt?: string,
+ ): DashboardData {
+   const { issues, unlinked } = assembleSnapshot(snapshot);
+   return {
+     schemaVersion: DASHBOARD_DATA_SCHEMA_VERSION,
+     repo: meta.repo,
+     generatedAt,
++    ...(fullReadAt === undefined ? {} : { fullReadAt }),
+     ...(meta.runNumber === undefined ? {} : { runNumber: meta.runNumber }),
+     truncated: snapshot.truncated,
+     issues: buildForest(issues).map((node) => issueOf(node, meta.repo)),
+diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+index 322b1afca..adcf5e1a3 100644
+--- a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
++++ b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+@@ -28,6 +28,7 @@ import {
+ import {
+   assembleSnapshot,
+   renderDashboardData,
++  type DashboardData,
+   type Snapshot,
+ } from "../../domain/record/issue-tree-dashboard-data.ts";
+ import {
+@@ -777,6 +778,7 @@ describe("writing the branch", () => {
+       expect(write({ rebuildIfStale: true }, at(T0))).toBeUndefined();
+       expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(true);
+       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(T0);
++      expect((JSON.parse(show("data.json")) as DashboardData).fullReadAt).toBe(T0);
+       const rootOf = () => (JSON.parse(show("data.json")).issues as { number: number; children: { number: number; title: string }[] }[]).find((i) => i.number === 1)!;
+       expect(rootOf().children[0]!.number).toBe(2);
+ 
 diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
-index 2e49da86d..870ca7aed 100644
+index da4cab587..b7d782f18 100644
 --- a/src/entrypoints/machinery/write-issue-tree-dashboard.ts
 +++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
 @@ -86,6 +86,8 @@ import type {
@@ -109,7 +166,7 @@ index 2e49da86d..870ca7aed 100644
  /** What both are rendered from, with each item's read time (`issue-tree-dashboard-state.ts`). */
  const STATE_PATH = "state.json";
  
-@@ -530,7 +528,7 @@ export function publishDashboard(
+@@ -543,7 +541,7 @@ export function publishDashboard(
    /** Every command in the worktree, via `-C` so nothing here depends on the caller's cwd. */
    const inTree = (...args: string[]): RunResult => gitRun("-C", worktreeDir, ...args);
    try {
@@ -118,7 +175,7 @@ index 2e49da86d..870ca7aed 100644
      // `--exit-code` makes 2 mean "no such branch"; anything else non-zero is a failure to
      // ask, which must not be read as an absent branch and answered by creating one.
      if (listed.code === 2) {
-@@ -541,19 +539,19 @@ export function publishDashboard(
+@@ -554,19 +552,19 @@ export function publishDashboard(
        inRepo("config", "user.email", "action@github.com");
        inRepo("config", "user.name", "GitHub Actions");
        // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
@@ -146,7 +203,7 @@ index 2e49da86d..870ca7aed 100644
      }
      // A detached worktree of a fetched branch has no identity of its own; the
      // commit here is machinery, so the identity is the Actions one (same as
-@@ -571,9 +569,9 @@ export function publishDashboard(
+@@ -584,9 +582,9 @@ export function publishDashboard(
      for (let attempt = 0; attempt < PUSH_ATTEMPTS; attempt++) {
        if (attempt > 0) {
          pause(attempt);
@@ -159,7 +216,7 @@ index 2e49da86d..870ca7aed 100644
        }
        const built = build(published);
        if (built === undefined) return undefined;
-@@ -583,11 +581,11 @@ export function publishDashboard(
+@@ -596,11 +594,11 @@ export function publishDashboard(
        // An unchanged page is success, the way `lib/atomaton-data.ts` reads it.
        if (inTree("diff", "--cached", "--quiet").code === 0) return undefined;
        if (inTree("commit", "-m", message).code !== 0) return "could not commit the page";
@@ -173,7 +230,32 @@ index 2e49da86d..870ca7aed 100644
    } finally {
      rmSync(worktreeDir, { recursive: true, force: true });
      inRepo("worktree", "prune");
-@@ -657,14 +655,14 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
+@@ -608,14 +606,14 @@ export function publishDashboard(
+ }
+ 
+ /** The page and `data.json` for `snapshot`, as of `now`. */
+-function renderFiles(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number): { html: string; data: string } {
++function renderFiles(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number, fullReadAt: string | undefined): { html: string; data: string } {
+   const meta: DashboardMeta = { repo, logoSvg: LOGO_SVG, generatedAtUtc: utcClock(now), runNumber };
+   if (snapshot.truncated.length > 0) {
+     console.log(`::warning::Issue tree dashboard is incomplete: the ${snapshot.truncated.join(" and ")} walk hit its page bound`);
+   }
+   return {
+     html: renderDashboard(assembleSnapshot(snapshot).issues, meta, now),
+-    data: `${JSON.stringify(renderDashboardData(snapshot, meta, new Date(now).toISOString()), null, 2)}\n`,
++    data: `${JSON.stringify(renderDashboardData(snapshot, meta, new Date(now).toISOString(), fullReadAt), null, 2)}\n`,
+   };
+ }
+ 
+@@ -663,21 +661,21 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
+       const next = applyReading(state ?? emptyState(repo), reading);
+       const snapshot = snapshotOf(next);
+       count = snapshot.issues.length;
+-      const { html, data } = renderFiles(snapshot, repo, runNumber, Date.parse(reading.readAt));
++      const { html, data } = renderFiles(snapshot, repo, runNumber, Date.parse(reading.readAt), next.fullReadAt);
+       // The commit says which run wrote the page, and a writer that is not a run says
+       // only when — a close between two runs is the case that has no number.
+       const message = runNumber === undefined
          ? `dashboard: between runs (${count} issues)`
          : `dashboard: after run ${runNumber} (${count} issues)`;
        return {
@@ -190,8 +272,18 @@ index 2e49da86d..870ca7aed 100644
    return why;
  }
  
+@@ -698,7 +696,8 @@ async function main(): Promise<void> {
+   const runNumber = values["run-number"];
+ 
+   if (values.stdout) {
+-    const { html, data } = renderFiles(collectAll(repoCoordinates(repo)), repo, runNumber, Date.now());
++    const now = Date.now();
++    const { html, data } = renderFiles(collectAll(repoCoordinates(repo)), repo, runNumber, now, new Date(now).toISOString());
+     console.log(values.json ? data : html);
+     return;
+   }
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 7b60da707..61f46b631 100644
+index 7b60da707..52f7668a2 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -17,6 +17,7 @@
@@ -210,7 +302,7 @@ index 7b60da707..61f46b631 100644
  import {
    COMMIT_AND_PUSH_SCHEMA,
    CREATE_PR_SCHEMA,
-@@ -134,6 +136,20 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+@@ -134,6 +136,22 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
      schema: UPDATE_PR_SCHEMA,
      handler: updatePr,
    }),
@@ -221,8 +313,10 @@ index 7b60da707..61f46b631 100644
 +      "its children, each with whose turn it is and how many of its own children are done, and each pull request with " +
 +      "OPEN/MERGED/CLOSED, draft, CI and whose turn. Takes no arguments; on a pull request run it starts from the issue " +
 +      "that pull request delivers. Turn words: needs (a person's), running (an agent run holds it), open (neither), done. " +
-+      "Makes no GitHub API call: it reads the dashboard's data.json over git, a snapshot written at the start and end of " +
-+      "agent runs and when an issue closes, so it is not live and the answer says what time it is from. Something missing " +
++      "Makes no GitHub API call: it reads the dashboard's data.json over git, a snapshot, not live. The writes at the start and " +
++      "end of agent runs and when an issue closes re-read only around their own issue and the recently updated items; the " +
++      "patrol re-reads everything about once an hour. So an item, such as a sibling's CI result, can be older than the last " +
++      "write, and the answer gives both the last write and the last read of everything. Something missing " +
 +      "from the data is not proof that it does not exist. To read one of them in detail or live, open it with get_issue, " +
 +      "get_issue_comments, get_pr, get_pr_diff, get_pr_reviews or list_pr_review_comments. Does not mutate GitHub.",
 +    schema: z.object({}),
@@ -233,10 +327,10 @@ index 7b60da707..61f46b631 100644
    defineMcpTool({ name: "list_prs", description: "List pull request summaries in the current repository, optionally filtered by state. Use this to discover PRs; use get_pr for full metadata. Returns {state, limit, returned, total, pull_requests} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `pull_requests` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_PRS_SCHEMA, handler: listPrs }),
 diff --git a/src/entrypoints/tools/mcp/lib/github/family.test.ts b/src/entrypoints/tools/mcp/lib/github/family.test.ts
 new file mode 100644
-index 000000000..94b191dac
+index 000000000..c86665b47
 --- /dev/null
 +++ b/src/entrypoints/tools/mcp/lib/github/family.test.ts
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,119 @@
 +import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 +import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 +import { tmpdir } from "node:os";
@@ -327,10 +421,18 @@ index 000000000..94b191dac
 +
 +  test("what the data lacks is said to be missing from it", () => {
 +    publishTree();
-+    expect(run(99)).toContain(`Issue #99 is not in the dashboard data (data as of ${AS_OF})`);
++    expect(run(99)).toContain(`Issue #99 is not in the dashboard data (data last written ${AS_OF}, not everything has been read yet (an item's age is unknown))`);
 +    expect(run(99, "pr")).toContain("The issue for PR #99 is not in the dashboard data");
 +    expect(run(6)).toContain("parent #5: not in the data");
 +    expect(run(6)).toContain("does not mean it does not exist");
++  });
++
++  test("shows when everything was last read beside when the data was written", () => {
++    publishTree();
++    expect(run(2)).toContain(`data last written ${AS_OF}, not everything has been read yet`);
++    const full = "2026-12-22T14:40:00.000Z";
++    publish(JSON.stringify({ schemaVersion: 2, repo: "o/r", generatedAt: AS_OF, fullReadAt: full, issues: tree }));
++    expect(run(2)).toContain(`data last written ${AS_OF}, everything last read ${full}`);
 +  });
 +
 +  test("reads the newest commit on the branch, on every call", () => {
