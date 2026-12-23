@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T01:59:36.234Z",
-  "runNumber": "3622",
+  "generatedAt": "2026-12-23T02:00:11.937Z",
+  "runNumber": "3629",
   "issues": [
     {
       "number": 2134,
@@ -141,7 +141,7 @@
               "state": "OPEN",
               "draft": false,
               "checks": "PENDING",
-              "updatedAt": "2026-12-23T01:55:34Z"
+              "updatedAt": "2026-12-23T02:00:10Z"
             }
           ]
         },
@@ -389,7 +389,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:58:54Z"
+          "updatedAt": "2026-12-23T01:59:54Z"
         }
       ]
     },
@@ -2191,20 +2191,6 @@
       "prs": []
     },
     {
-      "number": 2139,
-      "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2139",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:57:14Z",
-      "prs": []
-    },
-    {
       "number": 2030,
       "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
       "url": "https://github.com/yuma-seno/atomaton/issues/2030",
@@ -2324,6 +2310,20 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2139,
+      "title": "作業中の Issue の本文を書き換える道具がなく、依頼された本文の更新ができない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2139",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T02:00:03Z",
       "prs": []
     },
     {
