@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:32:51.307Z",
-  "runNumber": "3601",
+  "generatedAt": "2026-12-23T00:34:23.460Z",
+  "runNumber": "3602",
   "issues": [
     {
       "number": 2102,
@@ -24,7 +24,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:31:12Z"
+          "updatedAt": "2026-12-23T00:34:17Z"
         }
       ]
     },
@@ -72,7 +72,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:29:16Z"
+          "updatedAt": "2026-12-23T00:34:23Z"
         }
       ]
     },
@@ -264,7 +264,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:28:04Z"
+          "updatedAt": "2026-12-23T00:34:15Z"
         }
       ]
     },
@@ -1868,6 +1868,20 @@
       ]
     },
     {
+      "number": 2123,
+      "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2123",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:34:22Z",
+      "prs": []
+    },
+    {
       "number": 2114,
       "title": "子 Issue の PR が、親のブランチではなく main に向いて作られ、そのままマージされた (#2094)",
       "url": "https://github.com/yuma-seno/atomaton/issues/2114",
@@ -1927,20 +1941,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T00:31:43Z",
-      "prs": []
-    },
-    {
-      "number": 2123,
-      "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2123",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:31:42Z",
       "prs": []
     },
     {
