@@ -1,10 +1,33 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:15:26.444Z",
-  "runNumber": "2021",
+  "generatedAt": "2026-12-23T19:17:19.477Z",
+  "runNumber": "3978",
   "truncated": [],
   "issues": [
+    {
+      "number": 2195,
+      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:16:48Z",
+      "prs": []
+    },
     {
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
@@ -45,51 +68,6 @@
           "agent": "reviewer",
           "issues": [
             1759
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2198,
-      "title": "マージ後に起こす依頼のコメント投稿が失敗すると、判定されないまま Issue が閉じられるか集約に回る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2198",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:13:57Z",
-      "prs": [
-        {
-          "number": 2200,
-          "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2200",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:15:10Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2198
           ]
         }
       ]
@@ -381,35 +359,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2195,
-      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T16:31:14Z",
-      "prs": []
     },
     {
       "number": 1886,
@@ -2761,12 +2710,17 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T17:07:22Z",
+          "updatedAt": "2026-12-23T19:17:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "agent": "engineer",
           "issues": [
             2073
@@ -4144,6 +4098,51 @@
           "agent": "reviewer",
           "issues": [
             1867
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2198,
+      "title": "マージ後に起こす依頼のコメント投稿が失敗すると、判定されないまま Issue が閉じられるか集約に回る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2198",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T19:17:09Z",
+      "prs": [
+        {
+          "number": 2200,
+          "title": "マージ後にエージェントを起こせなかったときは、Issue を開いたままにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2200",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T19:15:10Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2198
           ]
         }
       ]
@@ -42928,6 +42927,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2221,
+      "title": "release: declare 0.45.28",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2221",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [],
+      "updatedAt": "2026-12-23T19:16:14Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2220,
       "title": "Runner の REST の読みを条件付きにし、304 を数え分ける",
