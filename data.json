@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:36:20.054Z",
-  "fullReadAt": "2026-12-23T22:42:44.486Z",
-  "runNumber": "4127",
+  "generatedAt": "2026-12-23T23:36:35.982Z",
+  "runNumber": "4096",
   "truncated": [],
   "issues": [
     {
@@ -534,7 +533,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -1944,13 +1943,13 @@
           "title": "fix(patrol): 6 時間の知らせは、確かめたことだけを書き、名指した依頼にリンクする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2215",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T23:35:32Z",
+          "updatedAt": "2026-12-23T23:36:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3522,12 +3521,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T23:33:54Z",
+          "updatedAt": "2026-12-23T23:36:35Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2196
           ]
