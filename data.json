@@ -1,10 +1,56 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T21:32:31.036Z",
-  "runNumber": "4048",
+  "generatedAt": "2026-12-23T21:34:14.900Z",
+  "runNumber": "4044",
   "truncated": [],
   "issues": [
+    {
+      "number": 2214,
+      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress",
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T21:34:15Z",
+      "prs": [
+        {
+          "number": 2218,
+          "title": "atoma の版を v0.12.7 に上げ、圧縮のあとも依頼が届くようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2218",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T21:31:11Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "atomaton",
+          "issues": [
+            2214
+          ]
+        }
+      ]
+    },
     {
       "number": 2073,
       "title": "report_to_owner を消し、子が動いている間に親を起こさない",
@@ -41,7 +87,7 @@
           "draft": false,
           "checks": "SUCCESS",
           "labels": [],
-          "updatedAt": "2026-12-23T21:31:47Z",
+          "updatedAt": "2026-12-23T21:33:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50,51 +96,6 @@
           "agent": "reviewer",
           "issues": [
             2073
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2214,
-      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T21:31:17Z",
-      "prs": [
-        {
-          "number": 2218,
-          "title": "atoma の版を v0.12.7 に上げ、圧縮のあとも依頼が届くようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2218",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T21:31:11Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "atomaton",
-          "issues": [
-            2214
           ]
         }
       ]
@@ -1706,17 +1707,17 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T21:31:15Z",
+              "updatedAt": "2026-12-23T21:33:17Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2189
               ]
@@ -3409,9 +3410,10 @@
           "number": 2199,
           "title": "!stop を出した run を job の中で必ず止める（開始前の !stop も拾う）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2199",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -3425,14 +3427,13 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "engineer",
           "parent": 2196,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T21:30:24Z",
+          "updatedAt": "2026-12-23T21:34:14Z",
           "prs": [
             {
               "number": 2201,
@@ -3502,17 +3503,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T21:23:49Z",
+          "updatedAt": "2026-12-23T21:34:11Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2060
           ]
