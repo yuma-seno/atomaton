@@ -253,7 +253,7 @@ export interface RunnerDispatch {
    * coming for would make this refuse every later dispatch silently, over a claim nothing
    * holds — the stand-down the tie-break exists to remove, delivered one crash later.
    * Answering "not a peer" is safe: the marker falls through to the standing-ask
-   * judgement below, which settles a dead ask on the thread.
+   * judgement below, which dispatches past a dead ask.
    *
    * Omitted by every caller whose marker is nothing another caller could duplicate.
    */

@@ -994,7 +994,7 @@ export interface MarkerCheck {
  * the same silence #1196 is about, one crash later. What counts as too old is the
  * caller's to say — it passes the marker's `created_at` to `peersWith` — and it should
  * err towards NOT being a peer, because the path a non-peer marker falls through to is
- * the standing-ask judgement, which settles a dead ask on the thread instead.
+ * the standing-ask judgement, which dispatches past a dead ask instead.
  *
  * Throws when the read fails, like every other reader here.
  */
