@@ -94,7 +94,7 @@ index 4cadff738..ec754ab46 100644
  
  /**
 diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
-index 9475a94fe..b19b92440 100644
+index 56447fd0c..85928dd6a 100644
 --- a/src/adapters/github/node-lock.test.ts
 +++ b/src/adapters/github/node-lock.test.ts
 @@ -12,7 +12,7 @@
@@ -960,10 +960,10 @@ index 860c06d66..d5c4a1481 100644
    if (failed > 0) process.exit(1);
  }
 diff --git a/src/entrypoints/machinery/lib/wait-for-required-check.ts b/src/entrypoints/machinery/lib/wait-for-required-check.ts
-index 88e0cd427..9658aa4f7 100644
+index e3ea7b80b..479693822 100644
 --- a/src/entrypoints/machinery/lib/wait-for-required-check.ts
 +++ b/src/entrypoints/machinery/lib/wait-for-required-check.ts
-@@ -18,7 +18,7 @@
+@@ -24,7 +24,7 @@
   *
   * ## Why the bounds come from the environment
   *
@@ -1022,7 +1022,7 @@ index b05cfa72b..d8d01a65a 100644
  }
  
 diff --git a/src/entrypoints/machinery/wait-for-required-check.test.ts b/src/entrypoints/machinery/wait-for-required-check.test.ts
-index f4bec4a72..a9b21ef9f 100644
+index e94d55286..e91e89eac 100644
 --- a/src/entrypoints/machinery/wait-for-required-check.test.ts
 +++ b/src/entrypoints/machinery/wait-for-required-check.test.ts
 @@ -10,8 +10,7 @@
