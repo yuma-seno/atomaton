@@ -517,23 +517,23 @@ function refuseDeliveredCopy(given: string, title: string, body: string): void {
 
   const node = nodeNumber();
   const posted = node !== undefined && commentOnDetailed(REPO, node, comment).ok;
-  let marked = false;
+  let unmarked = "this run has no issue or pull request";
   if (node !== undefined) {
     try {
       // No hand-off check: the run is still going, and its own ending makes that one.
       applyTurnLabels("with-person", REPO, String(node), { handoffCheck: false });
-      marked = true;
+      unmarked = "";
     } catch (error) {
-      log(`could not mark #${node} as waiting for a person: ${(error as Error).message}`);
+      unmarked = (error as Error).message;
     }
   }
-  logOp("create_root_issue_refused", { path, posted, marked });
+  logOp("create_root_issue_refused", { path, posted, marked: unmarked === "" });
   mcpFail(
     `Nothing was filed: \`${path}\` is a copy a release delivered. Do not patch it; stop the work this defect blocks. ` +
       (posted
         ? `The text to file in ${UPSTREAM_REPOSITORY} is now a comment on #${node}. `
         : `The text could NOT be posted as a comment, so put it in your closing message:\n\n${comment}\n\n`) +
-      (marked ? "" : "The waiting-for-person mark could NOT be set; say so in your closing message. ") +
+      (unmarked && `The waiting-for-person mark could NOT be set (${unmarked}); say so in your closing message. `) +
       `If ${UPSTREAM_REPOSITORY} already has an issue for this (open or closed), give its number in your report. ` +
       "End with no agent call, so the issue waits for a person.",
   );
