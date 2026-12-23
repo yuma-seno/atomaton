@@ -1,33 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:04:02.332Z",
-  "runNumber": "3672",
+  "generatedAt": "2026-12-23T08:04:25.307Z",
+  "runNumber": "3673",
   "truncated": [],
   "issues": [
-    {
-      "number": 2141,
-      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:01:43Z",
-      "prs": []
-    },
     {
       "number": 2149,
       "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
@@ -277,36 +254,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2080,
-      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress",
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T03:08:26Z",
-      "prs": []
     },
     {
       "number": 2125,
@@ -868,26 +815,32 @@
       ]
     },
     {
-      "number": 2144,
-      "title": "load_skill が一覧にあるのに、呼ぶと「No such tool available」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2144",
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
       "state": "running",
       "subtreeState": "running",
       "labels": [
         "atomaton/in-progress"
       ],
       "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T08:03:54Z",
+      "updatedAt": "2026-12-23T08:04:19Z",
       "prs": []
     },
     {
@@ -916,13 +869,36 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T08:01:49Z",
+      "updatedAt": "2026-12-23T08:04:18Z",
       "prs": []
     },
     {
-      "number": 2079,
-      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "number": 2141,
+      "title": "巡回が、実行済みに見える依頼を起こし直し、人が後から出した /reviewer が実行されなくなった（PR #2113）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2141",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:04:16Z",
+      "prs": []
+    },
+    {
+      "number": 2080,
+      "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる（親を起こさない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2080",
       "state": "running",
       "subtreeState": "running",
       "labels": [
@@ -945,7 +921,30 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T02:26:27Z",
+      "updatedAt": "2026-12-23T08:04:14Z",
+      "prs": []
+    },
+    {
+      "number": 2144,
+      "title": "load_skill が一覧にあるのに、呼ぶと「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2144",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:03:54Z",
       "prs": []
     },
     {
