@@ -1,5 +1,5 @@
 diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
-index c7374413b..b917ec433 100644
+index c7374413b4..b917ec4334 100644
 --- a/docs/concepts/issue-tree.md
 +++ b/docs/concepts/issue-tree.md
 @@ -61,7 +61,8 @@ Top level:
@@ -21,7 +21,7 @@ index c7374413b..b917ec433 100644
  **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.
 diff --git a/src/domain/record/issue-family.ts b/src/domain/record/issue-family.ts
 new file mode 100644
-index 000000000..efc972f69
+index 0000000000..efc972f69a
 --- /dev/null
 +++ b/src/domain/record/issue-family.ts
 @@ -0,0 +1,56 @@
@@ -82,7 +82,7 @@ index 000000000..efc972f69
 +  return lines.join("\n");
 +}
 diff --git a/src/domain/record/issue-tree-dashboard-data.ts b/src/domain/record/issue-tree-dashboard-data.ts
-index a6992d400..39493e5ed 100644
+index a6992d400a..39493e5edd 100644
 --- a/src/domain/record/issue-tree-dashboard-data.ts
 +++ b/src/domain/record/issue-tree-dashboard-data.ts
 @@ -23,6 +23,10 @@ import {
@@ -121,7 +121,7 @@ index a6992d400..39493e5ed 100644
      truncated: snapshot.truncated,
      issues: buildForest(issues).map((node) => issueOf(node, meta.repo)),
 diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
-index 322b1afca..adcf5e1a3 100644
+index 322b1afcaf..adcf5e1a3d 100644
 --- a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
 +++ b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
 @@ -28,6 +28,7 @@ import {
@@ -141,7 +141,7 @@ index 322b1afca..adcf5e1a3 100644
        expect(rootOf().children[0]!.number).toBe(2);
  
 diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
-index da4cab587..b7d782f18 100644
+index da4cab587a..b7d782f183 100644
 --- a/src/entrypoints/machinery/write-issue-tree-dashboard.ts
 +++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
 @@ -86,6 +86,8 @@ import type {
@@ -283,7 +283,7 @@ index da4cab587..b7d782f18 100644
      return;
    }
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 7b60da707..52f7668a2 100644
+index 6d5b0ee88a..6e588f17e6 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -17,6 +17,7 @@
@@ -302,7 +302,7 @@ index 7b60da707..52f7668a2 100644
  import {
    COMMIT_AND_PUSH_SCHEMA,
    CREATE_PR_SCHEMA,
-@@ -134,6 +136,22 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+@@ -140,6 +142,22 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
      schema: UPDATE_PR_SCHEMA,
      handler: updatePr,
    }),
@@ -327,7 +327,7 @@ index 7b60da707..52f7668a2 100644
    defineMcpTool({ name: "list_prs", description: "List pull request summaries in the current repository, optionally filtered by state. Use this to discover PRs; use get_pr for full metadata. Returns {state, limit, returned, total, pull_requests} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `pull_requests` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_PRS_SCHEMA, handler: listPrs }),
 diff --git a/src/entrypoints/tools/mcp/lib/github/family.test.ts b/src/entrypoints/tools/mcp/lib/github/family.test.ts
 new file mode 100644
-index 000000000..c86665b47
+index 0000000000..c86665b475
 --- /dev/null
 +++ b/src/entrypoints/tools/mcp/lib/github/family.test.ts
 @@ -0,0 +1,119 @@
@@ -452,7 +452,7 @@ index 000000000..c86665b47
 +});
 diff --git a/src/entrypoints/tools/mcp/lib/github/family.ts b/src/entrypoints/tools/mcp/lib/github/family.ts
 new file mode 100644
-index 000000000..a0e1a0f91
+index 0000000000..a0e1a0f91e
 --- /dev/null
 +++ b/src/entrypoints/tools/mcp/lib/github/family.ts
 @@ -0,0 +1,43 @@
