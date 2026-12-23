@@ -1,6 +1,6 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
-import { startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { DefinedJob, JobCondition, startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
@@ -41,23 +41,26 @@ import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/writ
 //
 // ## The dashboard rebuild
 //
-// The last step before the quota report rebuilds the dashboard from scratch, after the
-// passes above have finished changing what it shows. The runs' own writes only re-read
-// what changed, so this is what repairs a write that failed or never happened. It is why
-// the workflow holds `contents: write`: it pushes the `atomaton-dashboard` branch.
+// A job of its own, after the pass has finished changing what the page shows, reads every
+// issue and pull request again — when the last such read is 45 minutes old or more, so
+// once an hour on a half-hourly schedule (`write-issue-tree-dashboard.ts`). The runs' own
+// writes read only around their node; this is what brings what no run looked at, and what
+// repairs a write that failed. It is the one job that holds `contents: write`, to push the
+// `atomaton-dashboard` branch: the pass that dispatches runs does not get it.
 //
 // ## The disable switch is `patrol.mode`
 //
 // Not deleting this workflow: the file is Atomaton's tree and every release replaces it,
 // so a project that wants the pass off sets `patrol.mode: off` in config.yaml and the
-// script returns before it lists anything.
+// script returns before it lists anything. The dashboard job does not read the switch: a
+// project with the pass off still gets its page repaired.
 export const atomatonPatrol = new Workflow("atomaton-patrol", {
   name: "Atomaton Patrol",
   on: {
     schedule: [{ cron: "*/30 * * * *" }],
     workflow_dispatch: {},
   },
-  // `contents: write` for the dashboard branch alone; `issues: write` for the comments and
+  // `contents: read` here: the dashboard job asks for `write` on its own. `issues: write` for the comments and
   // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
   // for the same two labels on a pull request -- a pull request's labels are not
   // `issues: write`, which is what refused this workflow's hand-over until #1154 -- and
@@ -67,7 +70,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
   // required check missing from its head), and without that read the repair degrades to a
   // warning on exactly the state it exists for.
   permissions: {
-    contents: "write",
+    contents: "read",
     issues: "write",
     actions: "write",
     "pull-requests": "write",
@@ -114,17 +117,6 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, patrolRunnerHealthRef, { repo: "\${REPO}" })}\n`,
       }),
       new TypedOutputsStep({
-        name: "Rebuild the issue tree dashboard",
-        if: "!cancelled()",
-        "continue-on-error": true,
-        shell: "bash",
-        env: {
-          GH_TOKEN: "${{ github.token }}",
-          GITHUB_REPOSITORY: "${{ github.repository }}",
-        },
-        run: `${scriptCommand(WORKTREE_MACHINERY, { runtimePath: writeIssueTreeDashboardRef.runtimePath })} --full\n`,
-      }),
-      new TypedOutputsStep({
         name: "Log the API quota (end of job)",
         if: "always()",
         shell: "bash",
@@ -132,5 +124,39 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
         run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, logRateLimitRef, { phase: "end" })}\n`,
       }),
     ],
-  ).jobs(),
+  )
+    .then(
+      (patrolJob) =>
+        new DefinedJob(
+          "dashboard",
+          {
+            needs: [patrolJob],
+            // After the pass, whatever it did: a pass that failed changed less, not nothing.
+            if: JobCondition.of("!cancelled()"),
+            "runs-on": runsOn("watch"),
+            "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+            // A job's permissions replace the workflow's: read the tree, write the branch.
+            permissions: {
+              contents: "write",
+              issues: "read",
+              "pull-requests": "read",
+              checks: "read",
+            },
+          },
+          [
+            defaultBranchCheckout("Checkout the default branch, the tree the dashboard script is in"),
+            ...setupBunSteps(),
+            new TypedOutputsStep({
+              name: "Rebuild the issue tree dashboard (when the last full read is old)",
+              shell: "bash",
+              env: {
+                GH_TOKEN: "${{ github.token }}",
+                GITHUB_REPOSITORY: "${{ github.repository }}",
+              },
+              run: `${scriptCommand(WORKTREE_MACHINERY, { runtimePath: writeIssueTreeDashboardRef.runtimePath })} --rebuild-if-stale\n`,
+            }),
+          ],
+        ),
+    )
+    .jobs(),
 );
