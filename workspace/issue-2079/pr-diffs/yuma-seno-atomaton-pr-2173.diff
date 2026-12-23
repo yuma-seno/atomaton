@@ -1,16 +1,17 @@
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 4cadff738..f7a413d86 100644
+index 4cadff738a..75f79afd9f 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
-@@ -77,6 +77,7 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
+@@ -77,6 +77,8 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
  import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
  import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
  import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 +import { heldFromAutoWake } from "../github/awaited-issues.ts";
++import { readTargetState } from "../github/target-state.ts";
  
  // Every workflow name this module starts is a constant in
  // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
-@@ -380,6 +381,14 @@ export function dispatchPostMergeAgent(
+@@ -380,6 +382,16 @@ export function dispatchPostMergeAgent(
    agent: string,
    notify?: string,
  ): DispatchOutcome {
@@ -19,14 +20,16 @@ index 4cadff738..f7a413d86 100644
 +  try {
 +    if (heldFromAutoWake(repo, subIssueNum)) return "refused-busy";
 +  } catch (error) {
-+    console.error(`could not read what #${subIssueNum} waits for, so ${agent} was not started: ${(error as Error).message}`);
-+    return "refused-busy";
++    console.error(`could not read what #${subIssueNum} waits for: ${(error as Error).message}`);
++    // An issue whose state cannot be read either goes on to the dispatch, which refuses
++    // it and says so on the thread (#2106).
++    if (readTargetState(subIssueNum, repo).known) return "refused-busy";
 +  }
    return dispatchDirective(repo, subIssueNum, agent, {
      context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
      // The tag the merged pull request carries, when it carried one: that is the person
 diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
-index 795fe6d10..53198860c 100644
+index 795fe6d107..53198860c7 100644
 --- a/src/adapters/aggregation.test.ts
 +++ b/src/adapters/aggregation.test.ts
 @@ -415,6 +415,22 @@ describe("aggregation.ts dispatch gate", () => {
@@ -53,7 +56,7 @@ index 795fe6d10..53198860c 100644
      const { kind, ghCalls } = runGate([
        ...subIssues(11),
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index 5fa64b46d..a431fd223 100644
+index 5fa64b46d6..a431fd2236 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
 @@ -37,6 +37,7 @@
@@ -108,7 +111,7 @@ index 5fa64b46d..a431fd223 100644
    // The read above is guarded, with five lines explaining why: not finding the
 diff --git a/src/adapters/github/awaited-issues.ts b/src/adapters/github/awaited-issues.ts
 new file mode 100644
-index 000000000..56f9d57be
+index 0000000000..56f9d57be2
 --- /dev/null
 +++ b/src/adapters/github/awaited-issues.ts
 @@ -0,0 +1,75 @@
@@ -189,7 +192,7 @@ index 000000000..56f9d57be
 +}
 diff --git a/src/adapters/github/comment-list.ts b/src/adapters/github/comment-list.ts
 new file mode 100644
-index 000000000..69ed1a8b3
+index 0000000000..69ed1a8b34
 --- /dev/null
 +++ b/src/adapters/github/comment-list.ts
 @@ -0,0 +1,61 @@
@@ -255,7 +258,7 @@ index 000000000..69ed1a8b3
 +  return flat;
 +}
 diff --git a/src/adapters/github/issue-links.ts b/src/adapters/github/issue-links.ts
-index c083007f1..f1aeae905 100644
+index c083007f1e..f1aeae9052 100644
 --- a/src/adapters/github/issue-links.ts
 +++ b/src/adapters/github/issue-links.ts
 @@ -14,6 +14,7 @@
@@ -281,10 +284,10 @@ index c083007f1..f1aeae905 100644
  
  /** How many children and pull requests to ask for. Past this the reader is not reading, they are scrolling. */
 diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
-index 9475a94fe..7bdea8edf 100644
+index 56447fd0cc..88a3c8004b 100644
 --- a/src/adapters/github/node-lock.test.ts
 +++ b/src/adapters/github/node-lock.test.ts
-@@ -544,7 +544,8 @@ describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
+@@ -578,7 +578,8 @@ describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
    });
  
    const abandoned = (rules: Rule[], parkedAt = PARKED_AT): boolean =>
@@ -295,7 +298,7 @@ index 9475a94fe..7bdea8edf 100644
          `lockAbandoned("o/r", 42, ` +
            `{ claim: { ask: 55, run: 900, at: ${JSON.stringify(parkedAt)} }, ` +
 diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
-index bd2ca10ee..ed08e2d1e 100644
+index bd2ca10eee..ed08e2d1e9 100644
 --- a/src/adapters/github/tags.ts
 +++ b/src/adapters/github/tags.ts
 @@ -405,12 +405,19 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
@@ -319,7 +322,7 @@ index bd2ca10ee..ed08e2d1e 100644
  export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
  /** Which agent originally created a PR (for post-merge/rejection re-invocation). */
 diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
-index 0cb000a9a..95b1ebbe1 100644
+index bf06232897..ed6bff297a 100644
 --- a/src/adapters/github/thread.ts
 +++ b/src/adapters/github/thread.ts
 @@ -33,7 +33,8 @@
@@ -410,7 +413,7 @@ index 0cb000a9a..95b1ebbe1 100644
   * The same read, reduced to the raw bodies.
   *
 diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
-index 1c8959ed3..7c256fea1 100644
+index 1c8959ed32..7c256fea1e 100644
 --- a/src/adapters/github/work-tree.ts
 +++ b/src/adapters/github/work-tree.ts
 @@ -338,7 +338,7 @@ export type LastEnding =
@@ -423,7 +426,7 @@ index 1c8959ed3..7c256fea1 100644
   * still name its ending. The reader throws on a failed read and this function answers
   * it as itself: that policy is this function's, the I/O is the reader's.
 diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
-index e1bc328ab..7ef8f0142 100644
+index e1bc328ab5..7ef8f01421 100644
 --- a/src/content/agent-definitions/atomaton.md
 +++ b/src/content/agent-definitions/atomaton.md
 @@ -121,7 +121,7 @@ When the issue is a new project with no application yet, load `project-bootstrap
@@ -436,7 +439,7 @@ index e1bc328ab..7ef8f0142 100644
  Repository setup gaps such as a missing Atomaton label are not product decisions and must not change the decomposition. `create_sub_issue` provisions the required sub-issue label. If a creation call fails, read the tool error, correct the call when possible, and retry the child creation. Never replace a multi-child plan with a partial `/engineer` handoff on the root issue.
  
 diff --git a/src/content/prompt-template.md b/src/content/prompt-template.md
-index 71f5332fb..62fc78472 100644
+index 71f5332fb3..62fc784726 100644
 --- a/src/content/prompt-template.md
 +++ b/src/content/prompt-template.md
 @@ -37,8 +37,9 @@ broken finishes this run and leaves the next one to meet it again.
@@ -452,7 +455,7 @@ index 71f5332fb..62fc78472 100644
  **The reason outlives the decision and cannot be recovered from the result.**
  
 diff --git a/src/content/skills/engineering/environment/SKILL.md b/src/content/skills/engineering/environment/SKILL.md
-index 3984ecb98..da5ce6d33 100644
+index 3984ecb98b..da5ce6d332 100644
 --- a/src/content/skills/engineering/environment/SKILL.md
 +++ b/src/content/skills/engineering/environment/SKILL.md
 @@ -38,10 +38,13 @@ The thing to fix is not only CI — prompts, agent definitions and skills under
@@ -474,7 +477,7 @@ index 3984ecb98..da5ce6d33 100644
  Why an issue rather than a fix on your own branch: a sub-issue's branch merges into
  its parent's, so a change there reaches the default branch only when the whole tree
 diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
-index d13a70724..aefc6fd2f 100644
+index d13a70724d..aefc6fd2f9 100644
 --- a/src/domain/work/thread-standing.ts
 +++ b/src/domain/work/thread-standing.ts
 @@ -312,6 +312,8 @@ export type SiblingsRead =
@@ -487,7 +490,7 @@ index d13a70724..aefc6fd2f 100644
    | { readonly source: "issue-tree"; readonly read: false; readonly why: string };
  
 diff --git a/src/domain/work/turn-labels.ts b/src/domain/work/turn-labels.ts
-index 1606ae6e7..4c2113259 100644
+index 1606ae6e72..4c2113259f 100644
 --- a/src/domain/work/turn-labels.ts
 +++ b/src/domain/work/turn-labels.ts
 @@ -239,6 +239,9 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
@@ -501,7 +504,7 @@ index 1606ae6e7..4c2113259 100644
      return { write: true, phase: "running", why: "a child an agent launched is still working under this node, so the turn waits on it, not on a person (#1850)" };
    }
 diff --git a/src/domain/work/turn-standing.test.ts b/src/domain/work/turn-standing.test.ts
-index 383b4b58c..a7a3a0f84 100644
+index 383b4b58cf..a7a3a0f845 100644
 --- a/src/domain/work/turn-standing.test.ts
 +++ b/src/domain/work/turn-standing.test.ts
 @@ -308,6 +308,12 @@ describe("endingFromStanding", () => {
@@ -518,7 +521,7 @@ index 383b4b58c..a7a3a0f84 100644
        expect(endingFromStanding(standing(), word()).heldByOpenWork).toBe(false);
      });
 diff --git a/src/domain/work/turn-standing.ts b/src/domain/work/turn-standing.ts
-index 1bb2c2ff8..e63a55e0b 100644
+index 1bb2c2ff8e..e63a55e0bc 100644
 --- a/src/domain/work/turn-standing.ts
 +++ b/src/domain/work/turn-standing.ts
 @@ -245,5 +245,5 @@ function openUnderOf(standing: ThreadStanding): { launchedOpenUnder?: number; op
@@ -529,7 +532,7 @@ index 1bb2c2ff8..e63a55e0b 100644
 +  return { launchedOpenUnder: pullRequests + working + (siblings.awaited?.length ?? 0) };
  }
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
-index d6e409444..b43dea5cd 100644
+index d6e4094445..b43dea5cd4 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
 @@ -153,6 +153,18 @@ describe("dispatch-post-merge.ts", () => {
@@ -552,7 +555,7 @@ index d6e409444..b43dea5cd 100644
      const r = run(BODY, [
        { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
-index 9fa0251b7..829d7d38f 100644
+index 9fa0251b7c..829d7d38fb 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.ts
 @@ -109,7 +109,7 @@ function main(): void {
@@ -565,7 +568,7 @@ index 9fa0251b7..829d7d38f 100644
        } else if (outcome === "refused-unreadable") {
          say(`The state of #${handoff.parentIssue} could not be read, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
 diff --git a/src/entrypoints/machinery/lib/thread-standing.test.ts b/src/entrypoints/machinery/lib/thread-standing.test.ts
-index 2f725c0c5..52325360d 100644
+index 2f725c0c5c..52325360da 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.test.ts
 +++ b/src/entrypoints/machinery/lib/thread-standing.test.ts
 @@ -256,6 +256,7 @@ describe("threadStandingOn", () => {
@@ -577,7 +580,7 @@ index 2f725c0c5..52325360d 100644
          { number: 8, state: "open", launched: true, reported: false, merged: false },
          { number: 9, state: "done", launched: false, reported: true, merged: false },
 diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
-index 3a1c9b05f..cf747c519 100644
+index 3a1c9b05f3..cf747c5192 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.ts
 +++ b/src/entrypoints/machinery/lib/thread-standing.ts
 @@ -33,6 +33,7 @@
@@ -597,7 +600,7 @@ index 3a1c9b05f..cf747c519 100644
        number: child.number,
        state: child.state,
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index fc86d92a6..9b0bd9a7c 100644
+index 0cc8191852..553b23a221 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
 @@ -1117,6 +1117,24 @@ describe("patrol-turns.ts", () => {
@@ -626,7 +629,7 @@ index fc86d92a6..9b0bd9a7c 100644
      const comments = [marker(900, "reviewer", 3), validationHold(902, 1)];
      const r = run(PASS, rules(comments));
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.test.ts b/src/entrypoints/machinery/resume-waiting-issue.test.ts
-index dae6670c3..d8914c607 100644
+index dae6670c35..d8914c6074 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.test.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.test.ts
 @@ -14,7 +14,8 @@ function run(rules: FakeGhRule[]) {
@@ -735,7 +738,7 @@ index dae6670c3..d8914c607 100644
      const r = run([issue("Environment defect.", "completed"), ...waiter()]);
      expect(r.status).toBe(0);
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
-index b998ecdf4..55d98a425 100644
+index b998ecdf49..55d98a4259 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.ts
 @@ -1,19 +1,23 @@
@@ -914,7 +917,7 @@ index b998ecdf4..55d98a425 100644
  
  if (import.meta.main) main();
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 7b60da707..2cfd1dce6 100644
+index 7b60da7071..2cfd1dce64 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -98,7 +98,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
@@ -927,7 +930,7 @@ index 7b60da707..2cfd1dce6 100644
      handler: createRootIssue,
    }),
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
-index 53b6718b5..3e24033ca 100644
+index 53b6718b5e..3e24033caf 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
 @@ -18,11 +18,13 @@ import { conclusionComment } from "../../../../../domain/work/close-request.ts";
@@ -1141,7 +1144,7 @@ index 53b6718b5..3e24033ca 100644
  
  /**
 diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
-index da9b1d0cc..07ef02a85 100644
+index da9b1d0cc0..07ef02a855 100644
 --- a/src/entrypoints/tools/mcp/lib/github/merge.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
 @@ -133,7 +133,7 @@ export async function mergePr(): Promise<string> {
@@ -1154,7 +1157,7 @@ index da9b1d0cc..07ef02a85 100644
        }
        if (outcome === "refused-unreadable") {
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-index 30b78635c..62a2f3362 100644
+index 30b78635cc..62a2f3362f 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 @@ -314,9 +314,10 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
@@ -1172,7 +1175,7 @@ index 30b78635c..62a2f3362 100644
  });
  
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index e6a0ea7a5..f84a8a92a 100644
+index e6a0ea7a51..f84a8a92a4 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -4184,7 +4184,7 @@ describe("mcp/github.ts", () => {
@@ -1237,7 +1240,7 @@ index e6a0ea7a5..f84a8a92a 100644
        const dir = mkdtempSync(join(tmpdir(), "atomaton-root-start-"));
        const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
 diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
-index aac94ee82..3f6cd8a7e 100644
+index aac94ee826..3f6cd8a7ec 100644
 --- a/tests/contract/comment-read-sites.test.ts
 +++ b/tests/contract/comment-read-sites.test.ts
 @@ -1,6 +1,6 @@
