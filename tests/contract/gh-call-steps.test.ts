@@ -192,6 +192,22 @@ describe("where a job's gh-call record goes", () => {
     }
   });
 
+  // The other way round: a job left out of the list must have a reason the list gives.
+  test("a job that may write contents, runs no project command, and keeps its credentials, pushes", () => {
+    const could = jobs.filter(({ job, contents }) => {
+      const checkouts = (job.steps ?? []).filter((step) => step.uses?.startsWith("actions/checkout@"));
+      return (
+        recordStep(job) !== undefined &&
+        contents === "write" &&
+        !runsProjectCommands(job) &&
+        checkouts.some((step) => step.with?.path === undefined) &&
+        checkouts.every((step) => String(step.with?.["persist-credentials"] ?? true) === "true")
+      );
+    });
+    expect(could.length, "some job could push").toBeGreaterThan(0);
+    for (const { key, job } of could) expect(pushes(job), `${key} could push and does not`).toBe(true);
+  });
+
   test("every record is keyed by run, attempt, job, and a matrix entry's index", () => {
     const key = "${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}";
     const index = "${{ strategy.job-index }}";
