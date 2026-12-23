@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T14:08:10.242Z",
-  "runNumber": "3859",
+  "generatedAt": "2026-12-23T14:08:28.041Z",
+  "runNumber": "3861",
   "truncated": [],
   "issues": [
     {
@@ -1508,7 +1508,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T14:08:10Z",
+          "updatedAt": "2026-12-23T14:08:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4023,9 +4023,10 @@
           "number": 2199,
           "title": "!stop を出した run を job の中で必ず止める（開始前の !stop も拾う）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2199",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -4040,7 +4041,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T14:05:13Z",
+          "updatedAt": "2026-12-23T14:08:22Z",
           "prs": []
         }
       ],
