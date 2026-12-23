@@ -78,7 +78,7 @@ index 3524b467c..80edd5db6 100644
 +  return [key, restore, discard, new SetupBunAction(), save];
  }
 diff --git a/src/workflows/atomaton-check.wac.ts b/src/workflows/atomaton-check.wac.ts
-index 1408c07c3..9a454e71e 100644
+index c8bb3af6c..c5495625f 100644
 --- a/src/workflows/atomaton-check.wac.ts
 +++ b/src/workflows/atomaton-check.wac.ts
 @@ -1,7 +1,7 @@
@@ -105,9 +105,9 @@ index 1408c07c3..9a454e71e 100644
      "runs-on": runsOn("default"),
 -    "timeout-minutes": 5,
 +    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-     permissions: { contents: "read" },
-     // The parent whose launch this run's commit may be holding up, for `launch-gate`.
-     outputs: { parent: `\${{ steps.${LAUNCH_PARENT_STEP_ID}.outputs.parent }}` },
+     // `issues: read` is for the launch record on the parent's thread. A public repository
+     // answers that read without it; a private one refuses it, and the held launch stayed held.
+     permissions: { contents: "read", issues: "read" },
 diff --git a/src/workflows/atomaton-deploy.wac.ts b/src/workflows/atomaton-deploy.wac.ts
 index 2b750e136..1a58da67c 100644
 --- a/src/workflows/atomaton-deploy.wac.ts
