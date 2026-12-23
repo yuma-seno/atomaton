@@ -602,17 +602,6 @@ export function getWorkflowName(kind: WorkflowKind, fallback?: DispatchableWorkf
 }
 
 /**
- * How many consecutive runs may change nothing before a person is asked.
- *
- * Returned raw rather than defaulted here: `domain/work/progress.ts` owns what an
- * absent or nonsense value means, and owns the default the escalation comment quotes
- * back.
- */
-export function getNoProgressLimit(): unknown {
-  return loadConfig().chain?.after_runs_without_change;
-}
-
-/**
  * How many times one piece of work may rebuild its environment.
  *
  * Raw, for `resolveReloadLimit` to interpret. The domain module owns what absent,

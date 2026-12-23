@@ -22,9 +22,6 @@ interface ApiComment {
   author_association?: string;
 }
 
-/** The body a run that changed nothing posts: the result tag, and `changed=no` beside it. */
-const NO_CHANGE = "<!-- atomaton:agent=engineer -->\n<!-- atomaton:changed=no -->\nNothing to do here.";
-
 /** The script's answer, as it writes it to $GITHUB_OUTPUT, with the fake `gh` answering one thread. */
 function run(comments: ApiComment[]): Map<string, string> {
   const configDir = makeConfigDir({});
@@ -48,24 +45,9 @@ function run(comments: ApiComment[]): Map<string, string> {
   }
 }
 
-describe("manage-dispatch-loop.ts reads shaped bodies", () => {
-  test("the machinery's own no-change result is counted", () => {
-    const answer = run([{ id: 1, body: NO_CHANGE, user: { type: "Bot" } }]);
-    expect(answer.get("runs_without_change")).toBe("1");
-  });
-
-  // The same text in a person's comment is somebody explaining the format, not a run:
-  // the shaping drops a person's tags, and with them the record. Read raw, this counted
-  // as a stalled run -- and enough of them withhold the next dispatch.
-  test("the same text in a person's comment is not", () => {
-    const answer = run([{ id: 1, body: NO_CHANGE, user: { type: "User" }, author_association: "MEMBER" }]);
-    expect(answer.get("runs_without_change")).toBe("0");
-  });
-});
-
 /** A run of `agent` that named `next` as its successor; `changed` is left off unless given. */
-function handoff(id: number, next: string, changed?: "yes" | "no", ended = "handoff"): ApiComment {
-  const tags = `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:ended=${ended} answers=1 run=${id} -->\n<!-- atomaton:next=${next} -->`;
+function handoff(id: number, next: string, changed?: "yes" | "no", ended = "handoff", agent = "atomaton"): ApiComment {
+  const tags = `<!-- atomaton:agent=${agent} -->\n<!-- atomaton:ended=${ended} answers=1 run=${id} -->\n<!-- atomaton:next=${next} -->`;
   const body = `${tags}\n${changed ? `<!-- atomaton:changed=${changed} -->\n` : ""}Handing over.`;
   return { id, body, user: { type: "Bot" } };
 }
@@ -129,10 +111,62 @@ describe("manage-dispatch-loop.ts and the records of a run being started", () =>
     const comments = [handoff(1, "atomaton"), handoffMarker(10), between, CLAIM, handoff(40, "atomaton")];
     expect(run(comments).get("loop_limit_reached")).toBe("false");
   });
+});
 
-  test("the count of runs that changed nothing still ends on them", () => {
-    const unchanged = (id: number): ApiComment => ({ id, body: NO_CHANGE, user: { type: "Bot" } });
-    expect(run([unchanged(1), CLAIM, unchanged(20)]).get("runs_without_change")).toBe("1");
+/** A thread of results, each `[agent, the agent it named]`, with a start record before each successor. */
+function chain(...hops: [string, string][]): ApiComment[] {
+  return hops.flatMap(([from, to], i) => [
+    ...(i === 0 ? [] : [i % 2 ? CLAIMED_MARKER : CLAIM]),
+    handoff(100 + i, to, "no", "handoff", from),
+  ]);
+}
+
+const PING: [string, string] = ["atomaton", "architect"];
+const PONG: [string, string] = ["architect", "atomaton"];
+const stopped = (comments: ApiComment[]) => run(comments).get("loop_limit_reached");
+
+describe("manage-dispatch-loop.ts and two agents calling each other", () => {
+  test("the fourth hand-off between them is refused, and the reason says why", () => {
+    const answer = run(chain(PING, PONG, PING, PONG));
+    expect(answer.get("loop_limit_reached")).toBe("true");
+    expect(answer.get("stop_reason")).toContain("`atomaton` and `architect` handed this node back and forth 4 times");
+  });
+
+  test.each<[string, [string, string][]]>([
+    ["three hand-offs between two agents", [PING, PONG, PING]],
+    ["a consultation, then the work handed on", [PING, PONG, ["atomaton", "engineer"]]],
+    ["a finding, its rebuttal and the decision", [["reviewer", "engineer"], ["engineer", "reviewer"], ["reviewer", "engineer"]]],
+    ["a third agent joining", [PING, PONG, PING, ["architect", "engineer"]]],
+    ["a loop through three agents", [["a", "b"], ["b", "c"], ["c", "a"], ["a", "b"], ["b", "c"], ["c", "a"]]],
+  ])("%s goes on", (_, hops) => {
+    expect(stopped(chain(...hops))).toBe("false");
+  });
+
+  test.each<[string, ApiComment]>([
+    ["a person's comment", HUMAN],
+    ["a marker another agent wrote", handoffMarker(30, "engineer")],
+  ])("%s among them starts the count again", (_, between) => {
+    const thread = chain(PING, PONG, PING, PONG);
+    expect(stopped([...thread.slice(0, -1), between, ...thread.slice(-1)])).toBe("false");
+  });
+
+  test("a run that pushed a commit starts the count again", () => {
+    const thread = chain(PING, PONG, PING, PONG);
+    thread[2] = handoff(101, "atomaton", "yes", "handoff", "architect");
+    expect(stopped(thread)).toBe("false");
+  });
+
+  test("a run that names nobody is not refused, whatever came before it", () => {
+    const silent = machinery(200, "<!-- atomaton:agent=atomaton -->\n<!-- atomaton:changed=no -->\nWaiting for CI.");
+    expect(stopped([...chain(PING, PONG, PING, PONG), silent])).toBe("false");
+    expect(stopped([silent, silent, silent])).toBe("false");
+  });
+
+  // The shaping drops a person's tags, and with them the record: read raw, somebody
+  // explaining the format would be counted as a run.
+  test("result tags in a person's comments are not hand-offs", () => {
+    const quoted = chain(PING, PONG, PING, PONG).map((c) => ({ ...c, user: { type: "User" }, author_association: "MEMBER" }));
+    expect(stopped(quoted)).toBe("false");
   });
 });
 

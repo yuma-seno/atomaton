@@ -85,7 +85,7 @@ export const loopControlStep = new TypedOutputsStep(
       number: "${{ inputs.number }}",
     })}\n`,
   },
-  ["loop_limit_reached", "runs_without_change", "stop_reason"] as const,
+  ["loop_limit_reached", "stop_reason"] as const,
 );
 
 // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the

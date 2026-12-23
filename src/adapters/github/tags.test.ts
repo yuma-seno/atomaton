@@ -437,7 +437,7 @@ describe("isResultComment", () => {
   /**
    * `atomaton:agent` says which agent wrote a body, and since #354 every turn-ending
    * comment a run writes carries it — so the tag alone no longer answers "is this a
-   * result comment", which is what the no-progress count reads.
+   * result comment", which is what the hand-off count reads.
    *
    * A parked turn is the case that matters: the run ended inside a child-starting tool,
    * so its work is UNDER the node rather than reported on it. A long orchestration parks
