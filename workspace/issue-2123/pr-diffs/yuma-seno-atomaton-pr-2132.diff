@@ -1,8 +1,8 @@
 diff --git a/src/workflows/actions/base.ts b/src/workflows/actions/base.ts
-index cc7f4898e..d581c7b8d 100644
+index b3eb1f906..66492985e 100644
 --- a/src/workflows/actions/base.ts
 +++ b/src/workflows/actions/base.ts
-@@ -438,10 +438,15 @@ export function ghCallSteps(tree: MachineryTree, matrix = false): Step[] {
+@@ -467,10 +467,15 @@ export function ghCallSteps(tree: MachineryTree, options: { matrix?: boolean; ke
   * answer. A job with a real budget — the agent run, a validation that polls CI —
   * names its own, next to the reason.
   *
@@ -144,7 +144,7 @@ index c8c0305a2..e700c9a20 100644
        "timeout-minutes": 60,
      },
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index 90c092a98..c75fa8a86 100644
+index a5ed3b988..9b16e9235 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -408,7 +408,7 @@ const definitionsJob = new DefinedJob(
