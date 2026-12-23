@@ -1,9 +1,56 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T01:41:26.592Z",
-  "runNumber": "3611",
+  "generatedAt": "2026-12-23T01:42:42.433Z",
   "issues": [
+    {
+      "number": 2116,
+      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:42:33Z",
+      "prs": [
+        {
+          "number": 2126,
+          "title": "auto-merge: status の書き手を、creator を返す API で読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2126",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T01:42:36Z"
+        }
+      ]
+    },
+    {
+      "number": 2109,
+      "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2109",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:42:23Z",
+      "prs": [
+        {
+          "number": 2111,
+          "title": "非公開のリポジトリでも、CI 通過後に保留中の子が起動するようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2111",
+          "state": "MERGED",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T01:42:28Z"
+        }
+      ]
+    },
     {
       "number": 2123,
       "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
@@ -25,30 +72,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-23T01:32:38Z"
-        }
-      ]
-    },
-    {
-      "number": 2116,
-      "title": "取り込み PR の自動マージが、auto-merge の status を書いた人を空として読み、断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2116",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:04:53Z",
-      "prs": [
-        {
-          "number": 2126,
-          "title": "auto-merge: status の書き手を、creator を返す API で読む",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2126",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:33:59Z"
         }
       ]
     },
@@ -208,30 +231,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-23T01:06:59Z"
-        }
-      ]
-    },
-    {
-      "number": 2109,
-      "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2109",
-      "state": "needs",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T22:33:57Z",
-      "prs": [
-        {
-          "number": 2111,
-          "title": "非公開のリポジトリでも、CI 通過後に保留中の子が起動するようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2111",
-          "state": "OPEN",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:34:36Z"
         }
       ]
     },
@@ -399,7 +398,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T01:37:32Z"
+          "updatedAt": "2026-12-23T01:41:58Z"
         }
       ]
     },
@@ -2013,7 +2012,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T01:41:11Z",
+      "updatedAt": "2026-12-23T01:42:25Z",
       "prs": []
     },
     {
@@ -2027,7 +2026,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T01:40:58Z",
+      "updatedAt": "2026-12-23T01:42:08Z",
       "prs": []
     },
     {
@@ -2056,34 +2055,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T01:03:35Z",
-      "prs": []
-    },
-    {
-      "number": 2129,
-      "title": "shell の bash が、テスト全体の実行後に `echo ok` でも時間切れになる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2129",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:03:29Z",
-      "prs": []
-    },
-    {
-      "number": 2131,
-      "title": "shell の bash が、長いコマンドが一度タイムアウトした後は `echo ok` にも応答しなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2131",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T01:03:19Z",
       "prs": []
     },
     {
@@ -2305,6 +2276,34 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2131,
+      "title": "shell の bash が、長いコマンドが一度タイムアウトした後は `echo ok` にも応答しなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2131",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:42:41Z",
+      "prs": []
+    },
+    {
+      "number": 2129,
+      "title": "shell の bash が、テスト全体の実行後に `echo ok` でも時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2129",
+      "state": "done",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T01:42:00Z",
       "prs": []
     },
     {
