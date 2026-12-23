@@ -438,10 +438,15 @@ export function ghCallSteps(tree: MachineryTree, matrix = false): Step[] {
  * answer. A job with a real budget — the agent run, a validation that polls CI —
  * names its own, next to the reason.
  *
+ * Ten rather than five because getting Bun onto the runner can itself be slow: a
+ * cache restore and then a download once used up five and the job was cancelled
+ * before its script started (#2123). The price is that a job that really hung is
+ * noticed up to five minutes later.
+ *
  * `tests/contract/job-timeouts.test.ts` refuses a generated job that declares
  * neither this nor `uses:`.
  */
-export const SCRIPT_JOB_TIMEOUT_MINUTES = 5;
+export const SCRIPT_JOB_TIMEOUT_MINUTES = 10;
 
 export class DefinedJob<TOutputsMap extends Record<string, string> = Record<never, string>> extends NormalJob {
   readonly outputs: Record<keyof TOutputsMap & string, string>;

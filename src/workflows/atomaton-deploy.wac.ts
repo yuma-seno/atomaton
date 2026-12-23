@@ -1,7 +1,7 @@
 import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
+import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import {
   COMMANDS_VAR,
   matrixJob,
@@ -175,7 +175,7 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
   PLAN_JOB,
   {
     "runs-on": runsOn("default"),
-    "timeout-minutes": 5,
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     permissions: { contents: "read" },
     outputs: {
       // One matrix per wave slot, so each wave is a job of its own and the waves run in
