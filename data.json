@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:25:40.899Z",
-  "runNumber": "4121",
+  "generatedAt": "2026-12-23T23:25:56.574Z",
+  "runNumber": "4122",
   "truncated": [],
   "issues": [
     {
@@ -480,13 +480,13 @@
           "title": "マージ済みの子でも run が動いていれば、親を起こさない (#2073)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2231",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T23:25:37Z",
+          "updatedAt": "2026-12-23T23:25:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1215,12 +1215,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T23:16:23Z",
+          "updatedAt": "2026-12-23T23:25:51Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "engineer",
           "issues": [
             2223
           ]
