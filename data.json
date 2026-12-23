@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:44:21.113Z",
-  "runNumber": "3984",
+  "generatedAt": "2026-12-23T19:45:31.916Z",
+  "runNumber": "3988",
   "truncated": [],
   "issues": [
     {
@@ -1006,7 +1006,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T16:11:13Z",
+          "updatedAt": "2026-12-23T19:44:46Z",
           "prs": [
             {
               "number": 2213,
@@ -1016,10 +1016,8 @@
               "turnState": "done",
               "draft": false,
               "checks": "PENDING",
-              "labels": [
-                "atomaton/waiting-for-person"
-              ],
-              "updatedAt": "2026-12-23T19:41:47Z",
+              "labels": [],
+              "updatedAt": "2026-12-23T19:45:27Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2033,7 +2031,7 @@
               "draft": false,
               "checks": "SUCCESS",
               "labels": [],
-              "updatedAt": "2026-12-23T19:28:18Z",
+              "updatedAt": "2026-12-23T19:44:27Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3509,23 +3507,18 @@
           "title": "親・兄弟・子の Issue と PR の今の状態を 1 回で返す get_issue_family を追加",
           "url": "https://github.com/yuma-seno/atomaton/pull/2067",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T19:41:08Z",
+          "updatedAt": "2026-12-23T19:45:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "issues": [
             2053
           ]
