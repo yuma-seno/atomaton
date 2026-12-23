@@ -412,7 +412,7 @@ function main(): void {
   // The checks are not read: nothing machinery-side stands behind them for a refusal's
   // label move — a verdict flow's own dispatch decision is what brought this refusal
   // about, so a check that has its answer cannot own this hand-off.
-  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "unconfirmed" || outcome === "failed");
+  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "refused-busy" || outcome === "unconfirmed" || outcome === "failed");
   if (refusalLabelMove) {
     if (outcome === "refused-closed") {
       // No read: the act names its side, and a closed node's labels come off through the
