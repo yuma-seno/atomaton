@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:03:48.340Z",
-  "runNumber": "3671",
+  "generatedAt": "2026-12-23T08:04:02.332Z",
+  "runNumber": "3672",
   "truncated": [],
   "issues": [
     {
@@ -26,29 +26,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T08:01:43Z",
-      "prs": []
-    },
-    {
-      "number": 2144,
-      "title": "load_skill が一覧にあるのに、呼ぶと「No such tool available」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2144",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:01:26Z",
       "prs": []
     },
     {
@@ -889,6 +866,29 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2144,
+      "title": "load_skill が一覧にあるのに、呼ぶと「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2144",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:03:54Z",
+      "prs": []
     },
     {
       "number": 2140,
