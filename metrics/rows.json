@@ -171495,7 +171495,7 @@
     {
       "path": "sessions/pr-2192/reviewer.json",
       "agent": "reviewer",
-      "messages": 82,
+      "messages": 86,
       "calls": 38,
       "failed": 1,
       "refused": 0,
@@ -171531,6 +171531,17 @@
               "get_pr_diff": 1
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T17:15:07Z",
+          "ended": "2026-12-23T17:15:09Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 86,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
