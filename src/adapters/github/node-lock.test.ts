@@ -80,7 +80,9 @@ function withFakeGh<T>(rules: Rule[], body: () => T): { result: T; calls: string
       .map((line) => JSON.parse(line) as string[]);
     return { result, calls };
   } finally {
-    process.env.ATOMATON_FAKE_GH = before;
+    // Assigning `undefined` would leave the string "undefined" for every later test file.
+    if (before === undefined) delete process.env.ATOMATON_FAKE_GH;
+    else process.env.ATOMATON_FAKE_GH = before;
     rmSync(dir, { recursive: true, force: true });
   }
 }

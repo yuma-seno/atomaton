@@ -12,7 +12,7 @@ Work in Atomaton is a tree of issues. The `atomaton` agent files sub-issues unde
 - A branch that is still on origin counts as unmerged work. An issue whose own branch (`atomaton/issue-N`, `-2`, `-3` …) remains cannot be closed by an agent, and if a person closes it, it is reopened and the person to notify is mentioned. A child's branch goes when it merges into its parent's branch; the parent's branch stays until it merges into the base branch. To throw the work away on purpose, use `!close_with_remove_branch` ([stop, resume and restart](../how-to/stop-resume-restart.md#discard-the-work-for-good)).
 - A restoring run is the exception: an update's follow-up issue (its body opens with `<!-- atomaton:follow-up:<branch>@<tag> -->`) hands back paths the update overwrote, and those commits belong on the update pull request's branch. While the issue is open and the marker names an `atomaton/update-…` branch that is on origin, the run starts checked out on it and `commit_and_push` pushes there (fast-forward only) instead of cutting `atomaton/issue-N`. `create_pr` refuses on that branch, since its pull request already exists. Any other branch name, or a branch origin lacks, is ignored and the run starts on the base.
 - A sub-issue's branch is cut from its parent's branch and merges back into it, so siblings see each other's work as it lands.
-- The parent's branch is created when the first child commits, from where the parent's own first commit would have been cut: its parent's branch if it is itself a sub-issue, the base branch if it is a root. If that place cannot be read, no parent branch is created and the child is cut from the base branch. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
+- The parent's branch is created when the first child commits, from where the parent's own first commit would have been cut: its parent's branch if it is itself a sub-issue, the base branch if it is a root. If that place cannot be read at the commit, no parent branch is created and the child is cut from the base branch. Its pull request still aims at the parent's branch: `create_pr` creates the branch if it is missing, and refuses to open the pull request if it cannot. It reaches the base branch as one pull request once every child is done. **The default branch gets nothing until the top delivers.**
 - **A launch waits for CI on the parent's pushed head.** When an atomaton calls `launch_sub_agent` and its branch exists on origin with no green CI run on its head, the call records the launch on the parent issue and the run ends there; nothing is started. The last job of `atomaton-check` finds the record from the commit it ran on. Green: every child starts. Red: no child starts, the failed jobs, steps and log tails are commented on the parent, and the parent's atomaton is started again to fix its branch and call `launch_sub_agent` once more. A third red in a row for the same launch goes to a person instead. Work that was not pushed is not tested. A branch that does not exist yet, or a head that already has a green run, launches at once. This adds CI runs, not agent turns, except the one restart after a red. The 30-minute patrol picks up a launch whose CI run was cancelled, never started, or ran on a head that has since moved.
 - A merge into a parent's branch does not deploy and is not checked against `merge.policy`, `merge.governed_paths` or `merge.gates`; only the final pull request into the base branch is.
 - If a parent's branch moves ahead, the child brings it in with a merge (never a rebase). On a conflict, the agent resolves it.
@@ -37,13 +37,19 @@ Atomaton writes one static HTML page showing every issue tree in the repository:
 | `open` | Open with neither label. |
 | `done` | Closed (a merged or closed pull request counts as done). |
 
-A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it.
+A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it. A pull request that needs you or is running raises its issue's row, and so the parents', the same way a child does.
 
 **Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. You can read it as source on GitHub straight away. To serve it as a page, turn on GitHub Pages from that branch and the `/ (root)` folder; this is optional, see [GitHub settings](../setup/github-settings.md).
 
-**When it updates.** At the start and the end of every run, and again the moment an issue closes. A failure to write it never fails a run. The page checks for a newer version about every 10 seconds and refreshes in place; it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
+**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. The page checks for a newer version about every 10 seconds and refreshes in place; it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
 
-It reads at most 400 closed issues and 60 pages of 80 items, so a very large repository shows its most recently updated work.
+It holds every issue and pull request. Each walk is bounded at 200 pages of 80 items; past that the job warns and `data.json` names the walk in `truncated`.
+
+The writes at a run's start and end and at a close build on `state.json`, beside the page on the same branch. They read, in at most 10 API requests: the 50 most recently updated issues and the 50 most recently updated pull requests; the issue itself, its open pull requests, its parent and its open children (or, for a pull request, the issues it names); and the parent of that issue and of any issue the state did not have yet. A CI result does not move `updatedAt`, which is why the issue's own pull requests are read by number. When the parents cannot be read within the 10 requests, the write keeps the parents it had and says so in a warning.
+
+The patrol's job `dashboard`, after each pass, reads everything when the last read of everything is 45 minutes old or more, so about once an hour. It puts right what the writes around one issue cannot see: a person's close or merge elsewhere in the tree, a CI result on another pull request, a re-parenting, a deleted issue. It runs with `patrol.mode: off` as well. A run's or a close's write never reads everything. On a branch with no `state.json` yet (just after this version is installed), such a write starts from nothing, so the page holds only what it read until the patrol's job runs; finding no read of everything yet, that job reads everything at once. `data.json` is built from `state.json` on every write and never read back.
+
+`state.json` holds every issue and pull request with the time it was read, and an issue's parent with the time that was read. Of two reads of the same item, the later one is kept, whichever lands first. A push that is refused (another write landed first) is tried again on the new branch with what was already read, up to 10 times, with a random wait between tries; nothing is read from GitHub twice. Only a read of everything removes an item, and only one read before it began. `state.json` is internal: its shape may change without notice; read `data.json`.
 
 ## `data.json`: the dashboard as data
 
@@ -53,24 +59,31 @@ Top level:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `schemaVersion` | integer | `1` for this schema. |
+| `schemaVersion` | integer | `2` for this schema. |
 | `repo` | string | `owner/name`. |
-| `generatedAt` | string | ISO 8601 UTC time of generation. |
+| `generatedAt` | string | ISO 8601 UTC time collecting began. |
 | `runNumber` | string, optional | The run that wrote it; absent when no run did. |
+| `truncated` | array of string | Walks that hit their bound (`issues`, `pullRequests`); empty when nothing is missing. |
 | `issues` | array | The root issues, in the page's order. |
+| `unlinkedPrs` | array | Pull requests that name no issue in this data. |
 
 Each issue:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `number`, `title`, `url` | integer, string, string | The issue. |
-| `state` | `needs` \| `running` \| `open` \| `done` | The same word as the page's state pill, for the issue itself (not its subtree). |
-| `parent` | integer \| null | The parent's number. An issue whose parent was not fetched still carries it, and is listed as a root. |
+| `state` | `needs` \| `running` \| `open` \| `done` | The state of the issue itself. `done` means closed. |
+| `subtreeState` | same | The page's state pill: the strongest of the issue, its pull requests that need you or are running, and everything under it. |
+| `labels` | array of string | The issue's labels. |
+| `author` | person, optional | Who opened it: `{login, avatarUrl?}`. |
+| `commenters` | array of person | Up to two recent commenters other than the author. |
+| `agent` | string, optional | The agent the last run on it named. It is on it now when `labels` holds `atomaton/in-progress`. |
+| `parent` | integer \| null | The parent's number. An issue whose parent is not in the data still carries it, and is listed as a root. |
 | `children` | array of issues | Sub-issues, nested, in the page's order. |
 | `progress` | `{done, total}` | Direct children only, as the page's meter counts them. |
 | `updatedAt` | string | ISO 8601; the source of the age. |
 | `prs` | array | Pull requests delivering the issue. |
 
-Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE`), `updatedAt`.
+Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `turnState` (`needs` \| `running` \| `open` \| `done`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE` when the head reported nothing), `labels`, `updatedAt`, `author`, `commenters`, `agent`, and `issues` (the issue numbers its branch or body names).
 
 **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.
