@@ -1,11 +1,66 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:52:53.671Z",
+  "generatedAt": "2026-12-23T23:53:21.737Z",
   "fullReadAt": "2026-12-23T23:46:38.961Z",
-  "runNumber": "4130",
+  "runNumber": "2067",
   "truncated": [],
   "issues": [
+    {
+      "number": 2054,
+      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T23:53:19Z",
+      "prs": [
+        {
+          "number": 2096,
+          "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2096",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "FAILURE",
+          "labels": [],
+          "updatedAt": "2026-12-23T09:57:16Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "agent": "reviewer",
+          "issues": [
+            2054
+          ]
+        }
+      ]
+    },
     {
       "number": 2214,
       "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
@@ -4416,61 +4471,6 @@
           "agent": "reviewer",
           "issues": [
             1867
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2054,
-      "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2054",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T23:52:52Z",
-      "prs": [
-        {
-          "number": 2096,
-          "title": "atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2096",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2026-12-23T09:57:16Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "agent": "reviewer",
-          "issues": [
-            2054
           ]
         }
       ]
@@ -43345,7 +43345,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-23T23:39:59Z",
       "author": {
