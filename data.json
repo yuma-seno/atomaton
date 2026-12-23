@@ -1,10 +1,57 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:13:20.121Z",
-  "runNumber": "4002",
+  "generatedAt": "2026-12-23T20:16:46.267Z",
+  "runNumber": "4003",
   "truncated": [],
   "issues": [
+    {
+      "number": 2223,
+      "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2223",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T20:13:56Z",
+      "prs": [
+        {
+          "number": 2227,
+          "title": "fix: request_close_issue を github サーバーへ移す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2227",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T20:16:33Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2223
+          ]
+        }
+      ]
+    },
     {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
@@ -661,13 +708,13 @@
           "title": "fix: チェックの結論を理由に答えを見送らず、赤のときの引き継ぎはすぐ渡す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2225",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T20:13:01Z",
+          "updatedAt": "2026-12-23T20:13:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1312,7 +1359,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T19:37:28Z",
+          "updatedAt": "2026-12-23T20:14:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1377,13 +1424,13 @@
               "title": "ダッシュボード 2/2: index.html を data.json を読んで描く外枠にし、表示を直す",
               "url": "https://github.com/yuma-seno/atomaton/pull/2222",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T20:00:47Z",
+              "updatedAt": "2026-12-23T20:14:04Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1516,13 +1563,13 @@
           "title": "取り込みの比較で、利用先の側をコミットの中身から読む",
           "url": "https://github.com/yuma-seno/atomaton/pull/2216",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T19:51:47Z",
+          "updatedAt": "2026-12-23T20:14:41Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1568,13 +1615,13 @@
           "title": "fix(patrol): 6 時間の知らせは、確かめたことだけを書き、名指した依頼にリンクする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2215",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T19:53:04Z",
+          "updatedAt": "2026-12-23T20:14:53Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2411,7 +2458,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T19:38:53Z",
+          "updatedAt": "2026-12-23T20:16:22Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3200,7 +3247,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T19:06:29Z",
+          "updatedAt": "2026-12-23T20:14:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4387,53 +4434,6 @@
           "commenters": [],
           "issues": [
             1886
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2223,
-      "title": "request_close_issue がツール一覧にあるのに「No such tool available」で呼べない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2223",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T19:44:19Z",
-      "prs": [
-        {
-          "number": 2227,
-          "title": "fix: request_close_issue を github サーバーへ移す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2227",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T20:11:37Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2223
           ]
         }
       ]
@@ -43105,6 +43105,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2229,
+      "title": "Take Atomaton v0.45.28 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2229",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-23T20:13:53Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2220,
       "title": "Runner の REST の読みを条件付きにし、304 を数え分ける",
