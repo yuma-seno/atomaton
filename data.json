@@ -1,10 +1,86 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:12:23.698Z",
-  "runNumber": "4114",
+  "generatedAt": "2026-12-23T23:13:21.470Z",
+  "runNumber": "4115",
   "truncated": [],
   "issues": [
+    {
+      "number": 2060,
+      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T23:12:57Z",
+      "prs": [
+        {
+          "number": 2219,
+          "title": "fix: 開いている子（Issue・PR）がある間、親を待ちのままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2219",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T23:10:11Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2060
+          ]
+        },
+        {
+          "number": 2069,
+          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T18:27:57Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "issues": [
+            2060
+          ]
+        }
+      ]
+    },
     {
       "number": 2210,
       "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
@@ -770,11 +846,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "SUCCESS",
+              "checks": "NONE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T23:10:34Z",
+              "updatedAt": "2026-12-23T23:13:04Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1006,80 +1082,6 @@
           "agent": "atomaton",
           "issues": [
             2214
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2060,
-      "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2060",
-      "state": "open",
-      "subtreeState": "needs",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T20:42:43Z",
-      "prs": [
-        {
-          "number": 2219,
-          "title": "fix: 開いている子（Issue・PR）がある間、親を待ちのままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2219",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T23:10:11Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2060
-          ]
-        },
-        {
-          "number": 2069,
-          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T18:27:57Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "issues": [
-            2060
           ]
         }
       ]
@@ -2899,10 +2901,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "PENDING",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T23:11:42Z",
+          "labels": [],
+          "updatedAt": "2026-12-23T23:12:44Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3053,7 +3053,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T14:39:09Z",
+          "updatedAt": "2026-12-23T23:12:39Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3793,6 +3793,35 @@
       ]
     },
     {
+      "number": 2195,
+      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T23:12:57Z",
+      "prs": []
+    },
+    {
       "number": 2196,
       "title": "走っている run に !stop を出しても、道具の呼び出しが返らないと job の上限まで止まらない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2196",
@@ -3811,6 +3840,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -3920,7 +3950,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-23T23:12:16Z",
+      "updatedAt": "2026-12-23T23:12:35Z",
       "prs": [
         {
           "number": 2244,
@@ -3931,7 +3961,7 @@
           "draft": false,
           "checks": "NONE",
           "labels": [],
-          "updatedAt": "2026-12-23T23:12:15Z",
+          "updatedAt": "2026-12-23T23:12:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3942,35 +3972,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2195,
-      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T23:09:29Z",
-      "prs": []
     },
     {
       "number": 1974,
@@ -43312,7 +43313,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-23T23:10:42Z",
       "author": {
