@@ -1,0 +1,207 @@
+diff --git a/src/entrypoints/machinery/scan-secrets.test.ts b/src/entrypoints/machinery/scan-secrets.test.ts
+index 2d577868e..615d27415 100644
+--- a/src/entrypoints/machinery/scan-secrets.test.ts
++++ b/src/entrypoints/machinery/scan-secrets.test.ts
+@@ -11,7 +11,7 @@ import { baseBranch, branchRange, scanSecrets, type BaseRead, type ScanDeps } fr
+  * carrying its own cause — an empty log would be the same silence whichever of them
+  * happened.
+  *
+- * The fakes are the tools the script reaches (`git`, `gh`, and the commands whose exit
++ * The fakes are the tools the script reaches (`git`, `curl`, and the commands whose exit
+  * code decides whether gitleaks arrived), not a rearrangement of its steps: every
+  * test states the answers it wants and reads the lines the check would have printed.
+  */
+@@ -52,7 +52,7 @@ interface Scan {
+   readonly out: string[];
+   readonly err: string[];
+   readonly git: Tool;
+-  readonly gh: Tool;
++  readonly curl: Tool;
+   readonly commands: External;
+ }
+ 
+@@ -61,19 +61,19 @@ function scan(
+     env?: NodeJS.ProcessEnv;
+     projectBase?: () => BaseRead;
+     git?: Answer[];
+-    gh?: Answer[];
++    curl?: Answer[];
+     commands?: Record<string, number>;
+   } = {},
+ ): Scan {
+   const out: string[] = [];
+   const err: string[] = [];
+   const git = fakeTool(options.git);
+-  const gh = fakeTool(options.gh);
++  const curl = fakeTool(options.curl);
+   const commands = fakeCommands(options.commands);
+   return {
+     deps: {
+       git,
+-      gh,
++      curl,
+       run: commands,
+       env: options.env ?? {},
+       projectBase: options.projectBase ?? (() => ({ known: true, branch: "main" })),
+@@ -83,14 +83,15 @@ function scan(
+     out,
+     err,
+     git,
+-    gh,
++    curl,
+     commands,
+   };
+ }
+ 
+ const MERGE_BASE: Answer = { match: ["merge-base"], stdout: "abc123" };
+ const TWO_COMMITS: Answer = { match: ["rev-list", "--count"], stdout: "2" };
+-const RELEASE: Answer = { match: ["repos/gitleaks/gitleaks/releases/latest"], stdout: "v8.18.0" };
++const LATEST = "https://github.com/gitleaks/gitleaks/releases/latest";
++const RELEASE: Answer = { match: [LATEST], stdout: "https://github.com/gitleaks/gitleaks/releases/tag/v8.18.0" };
+ 
+ describe("the commits to scan", () => {
+   test("with the merge base known, the range is the one git answered", () => {
+@@ -155,35 +156,42 @@ describe("the scan", () => {
+     expect(s.out).toContain("Scanning abc123..HEAD");
+     expect(s.out).toContain("0 commits: nothing this branch adds");
+     // Nothing was fetched and nothing was run: an empty branch is answered by the count.
+-    expect(s.gh.calls).toEqual([]);
++    expect(s.curl.calls).toEqual([]);
+     expect(s.commands.calls).toEqual([]);
+   });
+ 
+   test("a range that adds commits downloads gitleaks and scans it", () => {
+-    const s = scan({ git: [MERGE_BASE, TWO_COMMITS], gh: [RELEASE] });
++    const s = scan({ git: [MERGE_BASE, TWO_COMMITS], curl: [RELEASE] });
+     expect(scanSecrets(s.deps)).toBe(0);
+     expect(s.out).toContain("Scanning abc123..HEAD");
+-    expect(s.gh.calls[0]).toContain("repos/gitleaks/gitleaks/releases/latest");
++    expect(s.curl.calls[0]).toContain(LATEST);
+ 
+     const [download, gitleaks] = s.commands.calls;
+     expect(download?.[0]).toBe("bash");
++    expect(download?.join(" ")).toContain("/releases/download/v8.18.0/gitleaks_8.18.0_linux_x64.tar.gz");
+     // Without pipefail a `curl` that failed is reported through `tar`, which succeeds
+     // on an empty stream and leaves no gitleaks behind.
+     expect(download?.join(" ")).toContain("set -o pipefail");
+     expect(gitleaks).toContain("--log-opts=abc123..HEAD");
+   });
+ 
+-  test("a gitleaks release that cannot be resolved fails the scan", () => {
+-    const s = scan({ git: [MERGE_BASE, TWO_COMMITS], gh: [{ match: ["repos/gitleaks/gitleaks/releases/latest"], code: 1 }] });
++  test.each([
++    ["the request fails", { code: 22 }],
++    ["there is no redirect", { stdout: "" }],
++    ["the redirect is not to a tag", { stdout: "https://github.com/gitleaks/gitleaks/releases" }],
++    ["the redirect leaves the gitleaks repository", { stdout: "https://github.com/login" }],
++    ["the tag would not be safe in a command", { stdout: "https://github.com/gitleaks/gitleaks/releases/tag/v1$(id)" }],
++  ])("when %s, the release is unresolved and the scan fails", (_, answer) => {
++    const s = scan({ git: [MERGE_BASE, TWO_COMMITS], curl: [{ match: [LATEST], ...answer }] });
+     expect(scanSecrets(s.deps)).toBe(1);
+-    expect(s.err.join("\n")).toContain("could not resolve the latest gitleaks release");
++    expect(s.err.join("\n")).toContain("::error::could not resolve the latest gitleaks release");
+     expect(s.err.join("\n")).not.toContain("found a credential");
+     // Nothing was downloaded and nothing was scanned.
+     expect(s.commands.calls).toEqual([]);
+   });
+ 
+   test("a download that fails fails the scan, and gitleaks is not run", () => {
+-    const s = scan({ git: [MERGE_BASE, TWO_COMMITS], gh: [RELEASE], commands: { bash: 1 } });
++    const s = scan({ git: [MERGE_BASE, TWO_COMMITS], curl: [RELEASE], commands: { bash: 1 } });
+     expect(scanSecrets(s.deps)).toBe(1);
+     expect(s.err.join("\n")).toContain("could not download gitleaks v8.18.0");
+     expect(s.err.join("\n")).not.toContain("found a credential");
+@@ -191,7 +199,7 @@ describe("the scan", () => {
+   });
+ 
+   test("a credential gitleaks finds is reported as one, and is non-zero", () => {
+-    const s = scan({ git: [MERGE_BASE, TWO_COMMITS], gh: [RELEASE], commands: { "/tmp/gitleaks": 1 } });
++    const s = scan({ git: [MERGE_BASE, TWO_COMMITS], curl: [RELEASE], commands: { "/tmp/gitleaks": 1 } });
+     expect(scanSecrets(s.deps)).toBe(1);
+     expect(s.err.join("\n")).toContain("::error::gitleaks found a credential in this branch's commits");
+   });
+diff --git a/src/entrypoints/machinery/scan-secrets.ts b/src/entrypoints/machinery/scan-secrets.ts
+index 516299e7f..61d12a10a 100644
+--- a/src/entrypoints/machinery/scan-secrets.ts
++++ b/src/entrypoints/machinery/scan-secrets.ts
+@@ -25,6 +25,9 @@
+  * whatever was current the day someone wrote the number down. A project that
+  * would rather review each update can pin it here.
+  *
++ * The tag is read from where `releases/latest` on github.com redirects, not from the
++ * API: the API's rate limit failed this check whatever the branch held (#2105).
++ *
+  * ## When it cannot run, it fails
+  *
+  * A required check is read as a verdict: green means this branch was looked at and
+@@ -44,7 +47,7 @@
+  * Usage:
+  *   scan-secrets.ts
+  */
+-import { gh, gitRun, type RunResult } from "../../adapters/github/gh.ts";
++import { gitRun, type RunResult } from "../../adapters/github/gh.ts";
+ import { baseBranch as repositoryBaseBranch } from "../../adapters/github/branch-reads.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -76,8 +79,8 @@ export type RangeRead =
+ export interface ScanDeps {
+   /** `git`, run in the checkout being scanned. */
+   readonly git: (...args: string[]) => RunResult;
+-  /** `gh`, asked for the latest gitleaks release. */
+-  readonly gh: (...args: string[]) => RunResult;
++  /** `curl`, asked where the latest gitleaks release redirects to. */
++  readonly curl: (...args: string[]) => RunResult;
+   /** A command with stdout and stderr inherited; its exit code. */
+   readonly run: (cmd: string[]) => number;
+   /** Where `GITHUB_BASE_REF` is read. */
+@@ -133,6 +136,19 @@ export function branchRange(base: BaseRead, git: ScanDeps["git"]): RangeRead {
+   return { known: true, range: `${mergeBase.stdout.trim()}..HEAD` };
+ }
+ 
++const LATEST_RELEASE = "https://github.com/gitleaks/gitleaks/releases/latest";
++
++/**
++ * The one redirect that names a release. The tag's characters are limited because it
++ * goes into the download's shell command.
++ */
++const RELEASE_REDIRECT = /^https:\/\/github\.com\/gitleaks\/gitleaks\/releases\/tag\/(v[0-9A-Za-z._-]+)$/;
++
++function curl(...args: string[]): RunResult {
++  const result = Bun.spawnSync({ cmd: ["curl", ...args], stdout: "pipe", stderr: "pipe" });
++  return { code: result.exitCode ?? 1, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
++}
++
+ function run(cmd: string[]): number {
+   return Bun.spawnSync({ cmd, stdout: "inherit", stderr: "inherit" }).exitCode ?? 1;
+ }
+@@ -165,11 +181,17 @@ export function scanSecrets(deps: ScanDeps): number {
+     return 0;
+   }
+ 
+-  const release = deps.gh("api", "repos/gitleaks/gitleaks/releases/latest", "--jq", ".tag_name");
+-  if (release.code !== 0 || !release.stdout.trim()) {
+-    return didNotRun(deps, `could not resolve the latest gitleaks release (gh exited ${release.code})`);
++  // No `-L`: the redirect is what is asked for, not the page behind it.
++  const latest = deps.curl("-sSf", "-o", "/dev/null", "-w", "%{redirect_url}", LATEST_RELEASE);
++  if (latest.code !== 0) {
++    deps.err(latest.stderr.trim());
++    return didNotRun(deps, `could not resolve the latest gitleaks release (curl exited ${latest.code})`);
++  }
++  const redirect = latest.stdout.trim();
++  const tag = RELEASE_REDIRECT.exec(redirect)?.[1];
++  if (!tag) {
++    return didNotRun(deps, `could not resolve the latest gitleaks release (redirected to '${redirect}', not to a release tag)`);
+   }
+-  const tag = release.stdout.trim();
+   const url = `https://github.com/gitleaks/gitleaks/releases/download/${tag}/gitleaks_${tag.replace(/^v/, "")}_linux_x64.tar.gz`;
+ 
+   // `pipefail` is what makes a failed `curl` fail the download: without it the pipeline
+@@ -190,7 +212,7 @@ export function scanSecrets(deps: ScanDeps): number {
+ function main(): void {
+   const status = scanSecrets({
+     git: gitRun,
+-    gh,
++    curl,
+     run,
+     env: process.env,
+     projectBase: repositoryBaseBranch,
