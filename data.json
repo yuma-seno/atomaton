@@ -1,9 +1,23 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T03:21:23.592Z",
-  "runNumber": "3656",
+  "generatedAt": "2026-12-23T03:23:12.900Z",
+  "runNumber": "3657",
   "issues": [
+    {
+      "number": 2147,
+      "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2147",
+      "state": "needs",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T03:22:32Z",
+      "prs": []
+    },
     {
       "number": 2133,
       "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
@@ -296,7 +310,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T03:21:12Z"
+          "updatedAt": "2026-12-23T03:23:08Z"
         }
       ]
     },
@@ -2020,20 +2034,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
-      "prs": []
-    },
-    {
-      "number": 2147,
-      "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2147",
-      "state": "open",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T03:20:52Z",
       "prs": []
     },
     {
