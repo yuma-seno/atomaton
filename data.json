@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T16:41:41.688Z",
-  "runNumber": "3926",
+  "generatedAt": "2026-12-23T16:42:01.815Z",
+  "runNumber": "3929",
   "truncated": [],
   "issues": [
     {
@@ -349,13 +349,13 @@
               "title": "reviewer の指示: 未読を残して /reviewer で続けるのをやめ、1 回の run で diff を読み切る",
               "url": "https://github.com/yuma-seno/atomaton/pull/2213",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T16:41:04Z",
+              "updatedAt": "2026-12-23T16:41:59Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1222,7 +1222,7 @@
               "state": "OPEN",
               "turnState": "needs",
               "draft": false,
-              "checks": "NONE",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/waiting-for-person"
               ],
