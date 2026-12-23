@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T21:19:38.603Z",
-  "runNumber": "4042",
+  "generatedAt": "2026-12-23T21:20:17.247Z",
+  "runNumber": "4043",
   "truncated": [],
   "issues": [
     {
@@ -2451,13 +2451,13 @@
           "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2108",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T21:13:44Z",
+          "updatedAt": "2026-12-23T21:20:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
