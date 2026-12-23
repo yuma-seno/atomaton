@@ -6,7 +6,7 @@
  * asked for a record, and nothing is written.
  */
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { GH_CALLS_FILE_ENV } from "../../domain/delivery/api-usage.ts";
+import { GH_CALLS_FILE_ENV } from "../../domain/record/gh-calls.ts";
 
 /** Append one JSONL line. Never throws: a measurement must not fail the process it measures. */
 export function appendGhCallLine(line: string, env: Readonly<Record<string, string | undefined>> = process.env): void {
