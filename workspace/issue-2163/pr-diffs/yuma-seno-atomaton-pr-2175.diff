@@ -1,6 +1,6 @@
 diff --git a/src/domain/work/patrol-sweep.test.ts b/src/domain/work/patrol-sweep.test.ts
 new file mode 100644
-index 000000000..eaebcc2be
+index 0000000000..eaebcc2be8
 --- /dev/null
 +++ b/src/domain/work/patrol-sweep.test.ts
 @@ -0,0 +1,41 @@
@@ -47,7 +47,7 @@ index 000000000..eaebcc2be
 +});
 diff --git a/src/domain/work/patrol-sweep.ts b/src/domain/work/patrol-sweep.ts
 new file mode 100644
-index 000000000..5a3db8024
+index 0000000000..5a3db80240
 --- /dev/null
 +++ b/src/domain/work/patrol-sweep.ts
 @@ -0,0 +1,28 @@
@@ -80,10 +80,10 @@ index 000000000..5a3db8024
 +  return 0;
 +}
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 3ad66fb9f..9dc818a22 100644
+index 0cc8191852..30b29fdd3c 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -2020,3 +2020,41 @@ describe("a person's request whose run died before taking it", () => {
+@@ -2078,3 +2078,41 @@ describe("a person's request whose run died before taking it", () => {
      expect(escalationOf(r)).toContain("@alice");
    });
  });
@@ -126,10 +126,10 @@ index 3ad66fb9f..9dc818a22 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index 86ac4978c..c1b1ad6e9 100644
+index ad0f6973fa..76d49e1228 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -171,6 +171,7 @@ import { getLabel, getPatrolMode } from "../../adapters/runner/config.ts";
+@@ -177,6 +177,7 @@ import { checksWaitMinutes, getLabel, getPatrolMode, getWorkflowName } from "../
  import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
  import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
  import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
@@ -137,7 +137,7 @@ index 86ac4978c..c1b1ad6e9 100644
  import { handbackStands } from "../../domain/work/handback.ts";
  import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
  import { actorOfUserType } from "../../adapters/github/actor.ts";
-@@ -1278,7 +1279,16 @@ function sameLabels(a: string[], b: string[]): boolean {
+@@ -1353,7 +1354,16 @@ function sameLabels(a: string[], b: string[]): boolean {
    return a.length === b.length && a.every((name) => b.includes(name));
  }
  
@@ -154,7 +154,7 @@ index 86ac4978c..c1b1ad6e9 100644
    const { values } = parseArgs({
      args: Bun.argv.slice(2),
      options: { repo: { type: "string" } },
-@@ -1314,7 +1324,8 @@ function main(): void {
+@@ -1389,7 +1399,8 @@ function main(): void {
      "waiting-on-children": 0,
      refused: 0,
    };
@@ -164,7 +164,7 @@ index 86ac4978c..c1b1ad6e9 100644
      // A launch held for CI that nothing settled. Its own pass and its own records: the
      // turn state machine below never sees it, and it never writes a turn event.
      if (node.pull_request === undefined) {
-@@ -1334,7 +1345,8 @@ function main(): void {
+@@ -1409,7 +1420,8 @@ function main(): void {
        console.error(`[patrol-turns] #${node.number}: ${(error as Error).message}`);
      }
      reconcileLabels(repo, node, runs);
@@ -175,7 +175,7 @@ index 86ac4978c..c1b1ad6e9 100644
      for (const node of closedNodesWearingTurnLabels(repo)) stripClosedNode(node, repo);
    } catch (error) {
 diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
-index 15c158053..21b1dc489 100644
+index 15c158053f..21b1dc489d 100644
 --- a/src/workflows/atomaton-patrol.wac.ts
 +++ b/src/workflows/atomaton-patrol.wac.ts
 @@ -94,11 +94,10 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
