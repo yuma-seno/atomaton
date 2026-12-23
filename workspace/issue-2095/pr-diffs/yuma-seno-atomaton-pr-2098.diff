@@ -1,5 +1,5 @@
 diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
-index d8fd1b1c8..8633a405d 100644
+index d8fd1b1c88..8633a405d6 100644
 --- a/src/adapters/actions/dispatch.test.ts
 +++ b/src/adapters/actions/dispatch.test.ts
 @@ -1345,7 +1345,7 @@ console.log(outcome);
@@ -139,7 +139,7 @@ index d8fd1b1c8..8633a405d 100644
  });
  
 diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
-index 337628670..053915b51 100644
+index 337628670f..a46337dfe3 100644
 --- a/src/adapters/actions/dispatch.ts
 +++ b/src/adapters/actions/dispatch.ts
 @@ -43,7 +43,6 @@ import {
@@ -158,6 +158,15 @@ index 337628670..053915b51 100644
  import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
  import type { RequestClaim } from "../../domain/work/thread.ts";
  import { handoverRecordBody } from "../github/handover-record.ts";
+@@ -255,7 +253,7 @@ export interface RunnerDispatch {
+    * coming for would make this refuse every later dispatch silently, over a claim nothing
+    * holds — the stand-down the tie-break exists to remove, delivered one crash later.
+    * Answering "not a peer" is safe: the marker falls through to the standing-ask
+-   * judgement below, which settles a dead ask on the thread.
++   * judgement below, which dispatches past a dead ask.
+    *
+    * Omitted by every caller whose marker is nothing another caller could duplicate.
+    */
 @@ -771,33 +769,25 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
  }
  
@@ -328,7 +337,7 @@ index 337628670..053915b51 100644
        bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => shapeComment(comment).body),
        readers: endingWalkReaders,
 diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
-index 74c04e702..65e20b314 100644
+index 74c04e7022..65e20b314e 100644
 --- a/src/adapters/aggregation.test.ts
 +++ b/src/adapters/aggregation.test.ts
 @@ -991,10 +991,9 @@ describe("the aggregation scenes of #1196", () => {
@@ -356,7 +365,7 @@ index 74c04e702..65e20b314 100644
  
    /**
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index a6eea1ef1..db7f7b42f 100644
+index a6eea1ef12..db7f7b42fe 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
 @@ -651,7 +651,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
@@ -368,8 +377,21 @@ index a6eea1ef1..db7f7b42f 100644
   *
   * The same window a dispatch that never fired gets, from `stale-lock.ts`: one number for
   * "a run that is real and not yet visible", so the two readers of that question cannot
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 0cb000a9ab..f7f7b2714d 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -994,7 +994,7 @@ export interface MarkerCheck {
+  * the same silence #1196 is about, one crash later. What counts as too old is the
+  * caller's to say — it passes the marker's `created_at` to `peersWith` — and it should
+  * err towards NOT being a peer, because the path a non-peer marker falls through to is
+- * the standing-ask judgement, which settles a dead ask on the thread instead.
++ * the standing-ask judgement, which dispatches past a dead ask instead.
+  *
+  * Throws when the read fails, like every other reader here.
+  */
 diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
-index 6161d42be..9002accca 100644
+index 6161d42bef..9002accca8 100644
 --- a/src/domain/work/thread.ts
 +++ b/src/domain/work/thread.ts
 @@ -992,9 +992,8 @@ export function latestRequest(
@@ -385,7 +407,7 @@ index 6161d42be..9002accca 100644
      if (answered.has(entry.id) || dispatched.comments.has(entry.id)) continue;
      return { agent, claim: { kind: "comment", id: entry.id } };
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 3ad66fb9f..280a1d95d 100644
+index 3ad66fb9f8..280a1d95dd 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
 @@ -80,11 +80,7 @@ const PERMISSION_RULES: FakeGhRule[] = [
@@ -555,10 +577,22 @@ index 3ad66fb9f..280a1d95d 100644
      expect(dispatched(r.ghCalls)).toBeUndefined();
      expect(escalationOf(r)).toContain("@alice");
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index 86ac4978c..5172ae704 100644
+index 86ac4978c9..00aaaa12b7 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -980,18 +980,14 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+@@ -530,9 +530,8 @@ function escalate(args: {
+   // notice's words on a node nobody can work, with both labels stripped off it (#352), which
+   // is the one state a reader cannot tell from a person holding the turn.
+   const standing = threadStandingOn({ repo, number });
+-  // The word this handover rides behind: the thread's newest turn event, which after a
+-  // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
+-  // The ask is named too, so a claim on it — or a sweep record superseding it — stands
++  // The word this handover rides behind: the thread's newest turn event, which is not
++  // always the ask. The ask is named too, so a claim on it — or a sweep record superseding it — stands
+   // the notice down.
+   const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
+   const verdict = handbackStands({
+@@ -980,18 +979,14 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
    // `release` the pass may act on, and asking the hold's judgement first would read a
    // run-listing it has no business paying for.
    //
@@ -583,7 +617,7 @@ index 86ac4978c..5172ae704 100644
    const settledPast = standing.newestTurnEvent?.event === "wrapped-up";
  
    // CI that was never started is nobody's turn to wait on, so it is judged before a person's
-@@ -1058,8 +1054,8 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+@@ -1058,8 +1053,8 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
      notify: resolveNotify(repo, number),
      // The ask this pass is re-dispatching FOR (#1299), recorded on the marker it posts.
      // The request is still on the thread by construction — that is what `release` means:
