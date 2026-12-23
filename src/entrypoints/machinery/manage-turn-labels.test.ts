@@ -584,6 +584,30 @@ describe("manage-turn-labels.ts", () => {
     expect(labelled).toBeLessThan(dispatched);
   });
 
+  // The read already shows the person's label alone, so there is no label to move — and
+  // the handoff is still a handoff: the head has to be mergeable whether or not this call
+  // wrote anything. A node already handed over is exactly where a missed check would stay.
+  test("with-person on a pull request already wearing the person's label still dispatches a validation", () => {
+    const handedOver = {
+      ...prOpenNoMirror,
+      stdout: JSON.stringify({
+        state: "open",
+        pull_request: { merged_at: null },
+        labels: [{ name: "atomaton/waiting-for-person" }],
+      }),
+    };
+    const r = run(
+      "with-person",
+      [handedOver, prView(), requiresAtomatonCheck, checksOnHead([]), ...labelRulesOnly, { match: ["workflow", "run"], stdout: "" }],
+      { GITHUB_REPOSITORY: "o/r" },
+    );
+    expect(r.status).toBe(0);
+    expect(addsOf(r)).toEqual([]);
+    const dispatch = r.ghCalls.find((c) => c[0] === "workflow" && c[1] === "run") ?? [];
+    expect(dispatch[2]).toBe("atomaton-validate-pr.yml");
+    expect(dispatch).toContain("number=42");
+  });
+
   test("with-person on a pull request whose head already passes dispatches nothing", () => {
     const r = run(
       "with-person",
