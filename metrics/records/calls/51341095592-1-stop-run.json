@@ -1,0 +1,1 @@
+{"runId":"51341095592","attempt":"1","workflow":"Atomaton Sub-Issue Closed","job":"stop-run","at":"2026-12-23T13:15:23.025Z","counts":{"api repos/:repo/issues/:n":4,"api repos/:repo/issues/:n/comments":5,"api graphql":7,"pr list":2,"issue comment":1}}
