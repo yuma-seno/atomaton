@@ -1,8 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:40:11.794Z",
-  "runNumber": "3788",
+  "generatedAt": "2026-12-23T11:40:42.848Z",
   "truncated": [],
   "issues": [
     {
@@ -217,13 +216,13 @@
           "title": "PR の検証で、接頭辞ありの `builtin` という MCP サーバー名をエラーにする (#2178)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2182",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "NONE",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T11:29:43Z",
+          "updatedAt": "2026-12-23T11:40:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4359,32 +4358,6 @@
       "prs": []
     },
     {
-      "number": 2068,
-      "title": "shell ツールが全テスト実行の後、echo にも応答しなくなる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2068",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:57:19Z",
-      "prs": []
-    },
-    {
       "number": 2122,
       "title": "shell の bash が一度時間切れになると、以後 `echo ok` も時間切れになる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2122",
@@ -4555,6 +4528,32 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2068,
+      "title": "shell ツールが全テスト実行の後、echo にも応答しなくなる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2068",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:40:36Z",
       "prs": []
     },
     {
