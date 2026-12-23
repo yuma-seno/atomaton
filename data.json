@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T18:25:26.699Z",
-  "runNumber": "3948",
+  "generatedAt": "2026-12-23T18:27:04.594Z",
+  "runNumber": "2002",
   "truncated": [],
   "issues": [
     {
@@ -350,7 +350,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T18:25:14Z",
+              "updatedAt": "2026-12-23T18:27:03Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2317,11 +2317,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T18:15:47Z",
+          "updatedAt": "2026-12-23T18:26:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2332,7 +2332,6 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "agent": "engineer",
           "issues": [
             2080
           ]
@@ -3343,7 +3342,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T18:23:12Z",
+              "updatedAt": "2026-12-23T18:26:53Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4289,7 +4288,8 @@
           "state": "open",
           "subtreeState": "open",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -4302,7 +4302,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T17:04:30Z",
+          "updatedAt": "2026-12-23T18:25:50Z",
           "prs": []
         },
         {
@@ -4364,7 +4364,7 @@
         "done": 1,
         "total": 2
       },
-      "updatedAt": "2026-12-23T18:23:55Z",
+      "updatedAt": "2026-12-23T18:27:02Z",
       "prs": [
         {
           "number": 2157,
@@ -42923,13 +42923,13 @@
       "title": "イベントで動く 3 つの workflow の読みを減らす（Run Watch・Manual Comment・Sub-Issue Closed）",
       "url": "https://github.com/yuma-seno/atomaton/pull/2192",
       "state": "OPEN",
-      "turnState": "needs",
+      "turnState": "running",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [
-        "atomaton/waiting-for-person"
+        "atomaton/in-progress"
       ],
-      "updatedAt": "2026-12-23T18:25:18Z",
+      "updatedAt": "2026-12-23T18:26:45Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
