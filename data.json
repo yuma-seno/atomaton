@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T21:53:40.394Z",
-  "runNumber": "4061",
+  "generatedAt": "2026-12-23T21:53:46.398Z",
+  "runNumber": "4060",
   "truncated": [],
   "issues": [
     {
@@ -3375,6 +3375,29 @@
       ]
     },
     {
+      "number": 2234,
+      "title": "create_root_issue が、道具の定義にない defect 引数を必須にしている",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2234",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T21:53:46Z",
+      "prs": []
+    },
+    {
       "number": 2233,
       "title": "atoma を止めても、別ユーザーで動く shell コマンドのプロセスが残る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2233",
@@ -4491,27 +4514,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-22T15:51:21Z",
-      "prs": []
-    },
-    {
-      "number": 2234,
-      "title": "create_root_issue が、道具の定義にない defect 引数を必須にしている",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2234",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T21:50:56Z",
       "prs": []
     },
     {
