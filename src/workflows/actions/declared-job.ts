@@ -164,6 +164,9 @@ export function matrixJob(
       "timeout-minutes": "${{ fromJSON(matrix.timeout_minutes) }}" as unknown as number,
       permissions: options.permissions,
       machinery: options.machinery,
+      // Every matrix job runs a declared entry's commands, from the tree it checked out, as
+      // this user: no store of kept answers for them to write (`gh-conditional.ts`).
+      keptReads: false,
       strategy: {
         // No `max-parallel`: everything in a wave runs at the same time, and the batches
         // are the wave jobs' `needs` chain rather than one job's inner queue.

@@ -148,15 +148,19 @@ export function parseCallRecord(key: string, text: string): GhCallRecord | undef
   const id = parseCallKey(key);
   const v = jsonObject(text);
   if (!id || !v) return undefined;
-  const { workflow, job, at, counts, coreUsed } = v;
+  const { workflow, job, at, counts, coreUsed, notModified, graphqlUsed } = v;
   if (typeof workflow !== "string" || typeof job !== "string" || typeof at !== "string") return undefined;
   if (!isObject(counts) || !Object.values(counts).every(isCount)) return undefined;
   const record: GhCallRecord = { runId: id.runId, attempt: id.attempt, workflow, job, at, counts: counts as Record<string, number> };
-  if (isObject(coreUsed)) {
-    const { start, end } = coreUsed;
-    record.coreUsed = { ...(isCount(start) ? { start } : {}), ...(isCount(end) ? { end } : {}) };
-  }
+  if (isObject(coreUsed)) record.coreUsed = startEnd(coreUsed);
+  // Both written since conditional reads (`adapters/github/gh-conditional.ts`); older records have neither.
+  if (isCount(notModified) && notModified > 0) record.notModified = notModified;
+  if (isObject(graphqlUsed)) record.graphqlUsed = startEnd(graphqlUsed);
   return record;
+}
+
+function startEnd({ start, end }: Record<string, unknown>): { start?: number; end?: number } {
+  return { ...(isCount(start) ? { start } : {}), ...(isCount(end) ? { end } : {}) };
 }
 
 /**

@@ -20,6 +20,7 @@ import { classifyDispatchRejection, type DispatchRejection } from "../../domain/
 import { CallCounter } from "../../domain/delivery/api-usage.ts";
 import { ghCallLine } from "../../domain/record/gh-calls.ts";
 import { appendGhCallLine } from "./gh-call-file.ts";
+import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
 import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
@@ -46,7 +47,7 @@ function countCall(args: readonly string[]): void {
       if (line === "") return;
       console.error(line);
       // The job-wide file is how an MCP process's calls reach its parent job's record.
-      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
+      appendGhCallLine(ghCallLine({ counts: calls.snapshot(), ...(calls.notModified > 0 ? { notModified: calls.notModified } : {}) }));
     });
   }
   calls.record(args);
@@ -151,8 +152,37 @@ function refuseDispatch(args: readonly string[]): void {
  */
 function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
   refuseDispatch(args);
+  // A call given its own environment reads as another token; only the ambient one is kept.
+  const plan = env === undefined ? planRead(args, readStore(), ambientIdentity()) : ({ kind: "plain" } as const);
+  if (plan.kind === "plain") {
+    countCall(args);
+    return run([...ghCommand(), ...args], env);
+  }
   countCall(args);
-  return run([...ghCommand(), ...args], env);
+  const settled = settleRead(plan, run([...ghCommand(), ...plan.argv]), readStore()!);
+  if (settled.kind === "done") {
+    if (settled.notModified) calls.recordNotModified();
+    return settled.result;
+  }
+  countCall(args);
+  return run([...ghCommand(), ...args]);
+}
+
+/** The job's store of kept reads, opened once per process; null outside a job that made one. */
+let store: ReadStore | null | undefined;
+function readStore(): ReadStore | null {
+  if (store === undefined) store = openStore();
+  return store;
+}
+
+/**
+ * What else picks the answer besides argv: the checkout `{owner}/{repo}` resolves in, and
+ * the token. It only keeps apart reads that would otherwise overwrite one another's kept
+ * answer. A key shared by two requests cannot hand back a wrong body: GitHub answers 304
+ * only when the body it would send carries the ETag that was kept with it.
+ */
+function ambientIdentity(): { repo: string; token: string } {
+  return { repo: `cwd:${process.cwd()}`, token: process.env.GH_TOKEN ?? "" };
 }
 
 /**

@@ -12,7 +12,7 @@
 import { parseArgs } from "node:util";
 import { ghJson } from "../../adapters/github/gh.ts";
 import { appendGhCallLine } from "../../adapters/github/gh-call-file.ts";
-import { parseCoreRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
+import { parseCoreRateLimit, parseGraphqlRateLimit, rateLimitLine } from "../../domain/delivery/api-usage.ts";
 import { ghCallLine } from "../../domain/record/gh-calls.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -27,8 +27,16 @@ function main(): void {
   const { values } = parseArgs({ args: Bun.argv.slice(2), options: { phase: { type: "string" } } });
   const phase = values.phase ?? "start";
   try {
-    const core = parseCoreRateLimit(ghJson("api", "rate_limit"));
-    if (core !== null) appendGhCallLine(ghCallLine({ coreUsed: { [phase === "end" ? "end" : "start"]: core.used } }));
+    const response = ghJson("api", "rate_limit");
+    const core = parseCoreRateLimit(response);
+    const graphql = parseGraphqlRateLimit(response);
+    const side = phase === "end" ? "end" : "start";
+    if (core !== null || graphql !== null) {
+      appendGhCallLine(ghCallLine({
+        ...(core !== null ? { coreUsed: { [side]: core.used } } : {}),
+        ...(graphql !== null ? { graphqlUsed: { [side]: graphql.used } } : {}),
+      }));
+    }
     console.log(core === null ? `[rate-limit] ${phase} core is missing from the response` : rateLimitLine(phase, core, new Date(core.reset * 1000).toISOString()));
   } catch (error) {
     console.log(`[rate-limit] ${phase} could not be read: ${(error as Error).message.split("\n")[0]}`);

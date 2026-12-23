@@ -39,10 +39,17 @@ export function endpointKey(args: readonly string[]): string {
 /** A tally of calls by `endpointKey`. */
 export class CallCounter {
   private readonly counts = new Map<string, number>();
+  /** Of the calls recorded, how many GitHub answered 304: still calls, not spent from the quota. */
+  notModified = 0;
 
   record(args: readonly string[]): void {
     const key = endpointKey(args);
     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+  }
+
+  /** One of the recorded calls came back 304 (`adapters/github/gh-conditional.ts`). */
+  recordNotModified(): void {
+    this.notModified++;
   }
 
   /** The tally as a plain object, for the JSONL line a process leaves behind. */
@@ -60,7 +67,8 @@ export class CallCounter {
   summary(): string {
     if (this.total === 0) return "";
     const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
+    const free = this.notModified > 0 ? ` not-modified=${this.notModified}` : "";
+    return `[gh-calls] total=${this.total}${free} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
   }
 }
 
@@ -74,7 +82,20 @@ export interface CoreRateLimit {
 
 /** The `core` bucket out of the `rate_limit` response, or null when it is not there. */
 export function parseCoreRateLimit(response: unknown): CoreRateLimit | null {
-  const core = (response as { resources?: { core?: Partial<CoreRateLimit> } } | null)?.resources?.core;
+  return parseBucket(response, "core");
+}
+
+/**
+ * The `graphql` bucket. It is spent in points, not calls, so what a job spent there is
+ * read from it rather than counted from its `gh api graphql` calls.
+ */
+export function parseGraphqlRateLimit(response: unknown): CoreRateLimit | null {
+  return parseBucket(response, "graphql");
+}
+
+function parseBucket(response: unknown, bucket: "core" | "graphql"): CoreRateLimit | null {
+  const resources = (response as { resources?: Record<string, Partial<CoreRateLimit> | undefined> } | null)?.resources;
+  const core = resources?.[bucket];
   if (core === undefined) return null;
   const { limit, used, remaining, reset } = core;
   if ([limit, used, remaining, reset].some((v) => typeof v !== "number")) return null;
