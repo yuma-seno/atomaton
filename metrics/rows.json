@@ -106023,8 +106023,8 @@
     {
       "path": "sessions/issue-2141/engineer.json",
       "agent": "engineer",
-      "messages": 99,
-      "calls": 41,
+      "messages": 104,
+      "calls": 42,
       "failed": 0,
       "refused": 0,
       "skills": [],
@@ -106037,7 +106037,7 @@
         "reload_environment": 1,
         "search_issues": 2,
         "create_pr": 1,
-        "merge_base_into_branch": 3,
+        "merge_base_into_branch": 4,
         "check_merge_readiness": 3,
         "get_branch": 1,
         "sync_branch": 1,
@@ -106153,6 +106153,21 @@
           "seconds": 93,
           "ended_because": "completed",
           "messages": 99,
+          "compactions": 0,
+          "iterations": 2,
+          "server_calls": {
+            "github": {
+              "merge_base_into_branch": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T14:09:47Z",
+          "ended": "2026-12-23T14:11:20Z",
+          "seconds": 93,
+          "ended_because": "completed",
+          "messages": 104,
           "compactions": 0,
           "iterations": 2,
           "server_calls": {
