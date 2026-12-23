@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:43:13.744Z",
-  "runNumber": "3605",
+  "generatedAt": "2026-12-23T00:45:33.827Z",
+  "runNumber": "3599",
   "issues": [
     {
       "number": 2102,
@@ -1906,20 +1906,6 @@
       ]
     },
     {
-      "number": 2125,
-      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:31:43Z",
-      "prs": []
-    },
-    {
       "number": 2030,
       "title": "Take PRs merge themselves even when the incoming workflow files are invalid",
       "url": "https://github.com/yuma-seno/atomaton/issues/2030",
@@ -1931,7 +1917,17 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T00:18:36Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 2130,
+          "title": "GitHubが読み込めないワークフローを含むリリースの取り込みPRを赤にする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2130",
+          "state": "OPEN",
+          "draft": false,
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T00:45:41Z"
+        }
+      ]
     },
     {
       "number": 2076,
@@ -2061,6 +2057,48 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2125,
+      "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2125",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:45:22Z",
+      "prs": []
+    },
+    {
+      "number": 2129,
+      "title": "shell の bash が、テスト全体の実行後に `echo ok` でも時間切れになる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2129",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:45:13Z",
+      "prs": []
+    },
+    {
+      "number": 2128,
+      "title": "reload_environment がレート制限中に「Issue は open ではない」と誤って断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2128",
+      "state": "open",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:44:07Z",
       "prs": []
     },
     {
@@ -10813,54 +10851,6 @@
           "draft": false,
           "checks": "PENDING",
           "updatedAt": "2026-12-09T18:03:55Z"
-        }
-      ]
-    },
-    {
-      "number": 1176,
-      "title": "issue 側の引き継ぎで起動される reviewer が issue の node に置かれ、PR をマージできない（PR 側と二重に走る）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1176",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-10T13:36:55Z",
-      "prs": [
-        {
-          "number": 1184,
-          "title": "Leave a node that is waiting on its children to its park, and collect the child's request there (#1176)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1184",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-10T13:13:33Z"
-        }
-      ]
-    },
-    {
-      "number": 1179,
-      "title": "結果コメントのログ抜粋にANSIエスケープが入ると読み戻し検証が不一致で失敗する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1179",
-      "state": "done",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-10T12:26:33Z",
-      "prs": [
-        {
-          "number": 1180,
-          "title": "結果コメントのログ抜粋からANSIエスケープを除去する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1180",
-          "state": "MERGED",
-          "draft": false,
-          "checks": "PENDING",
-          "updatedAt": "2026-12-10T11:59:45Z"
         }
       ]
     }
