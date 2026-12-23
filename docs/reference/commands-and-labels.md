@@ -31,6 +31,8 @@ A command is a line whose whole content (after trimming) is the command. A comma
 
 Starts the named agent on this issue or pull request, continuing that agent's saved session with the lines below the command as the instruction. On a pull request the request goes to validation, which waits for CI, before the agent starts.
 
+On an issue, no agent is started while anything under it (a sub-issue, its pull request, or their descendants) has a run running or asked for, including a stopped run that has not finished its current step. The command is taken down and a notice names the busy numbers; comment `!stop` to stop them, or send the command again once they finish. A descendant that is stopped and finished does not count, nor does a child that reported completion or a merged pull request. If this cannot be read, nothing is started. The same rule holds for starts the machinery makes, checked at dispatch and again when the run claims its turn. When the start after a merge is refused this way, the issue is left open, its parent is not aggregated, and the request comment on the issue is rewritten to say why.
+
 ### `/<agent> recover`
 
 Starts the agent with `session_mode=recover`: the saved session is archived and rebuilt from the issue instead of continued. A failed run's notice offers both choices: comment `/<agent>` to continue, or `/<agent> recover` to start clean.

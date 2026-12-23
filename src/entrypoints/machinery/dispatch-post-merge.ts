@@ -28,7 +28,7 @@
  * down (the judgement re-invokes the parent once the sub-issue is closed). Otherwise
  * `false`, and the aggregate job runs as before: there was no origin agent to ask, or
  * the dispatch failed, and aggregating is the fallback either way — the same fallback
- * `mergePr` takes when its own `dispatchPostMergeAgent` returns false.
+ * `mergePr` takes when its own `dispatchPostMergeAgent` fails.
  *
  * ## Where the tags come from (#1149)
  *
@@ -103,8 +103,13 @@ function main(): void {
       writeStepOutput({ reinvoked: false });
       return;
     case "reinvoke-origin-agent": {
-      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
-      if (dispatched) {
+      const outcome = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+      if (outcome === "refused-busy") {
+        // `reinvoked` stands the aggregate job down, and it has to here too: nothing
+        // judged this issue, so it is not to be reported upward as finished.
+        say(`Work under #${handoff.parentIssue} is running, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
+        writeStepOutput({ reinvoked: true });
+      } else if (outcome === "dispatched") {
         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
         writeStepOutput({ reinvoked: true });
       } else {

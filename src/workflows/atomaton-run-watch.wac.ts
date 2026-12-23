@@ -147,6 +147,7 @@ export const atomatonRunWatch = new Workflow("atomaton-run-watch", {
   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
 }).addJob(
   new DefinedJob("watch", {
+    ghCalls: "data-branch",
     "runs-on": runsOn("watch"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
   }, [

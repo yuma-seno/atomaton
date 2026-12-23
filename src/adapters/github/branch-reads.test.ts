@@ -640,6 +640,68 @@ describe("branch-placement.ts creation path", () => {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }
   });
+
+  /**
+   * #2094. The child committed while a read was failing, so it was cut from the base and no
+   * parent branch was made. Its pull request must not follow it there.
+   */
+  describe("a parent branch that is missing when the pull request is opened", () => {
+    const prBase = `process.stdout.write(JSON.stringify({ base: placement.createPrBase("o/r") ?? null }));`;
+    const env = { TYPE: "issue", NUMBER: "1" };
+    const neverCommitted = [...SUB_ISSUE, ownsBranches(12), noPullRequestsFrom("atomaton/issue-12")];
+
+    test("is created at the base's tip, not at the child's commit, and aimed at", () => {
+      // Another branch so that `refs/heads/atomaton/` exists in the bare remote.
+      const { root, seed, work } = makeRemote(["atomaton/issue-99"]);
+      try {
+        const tip = join(root, "tip");
+        writeFileSync(tip, `${git(seed, "rev-parse", "main")}\n`);
+        git(work, "config", "user.name", "Atomaton Test");
+        git(work, "config", "user.email", "atomaton@example.com");
+        writeFileSync(join(work, "value.txt"), "child\n");
+        git(work, "commit", "-am", "the child's work");
+        // The creating call writes the ref into the bare remote, as GitHub would: the
+        // walk has to find it missing, and the fetch that follows has to find it there.
+        const { value, ghCalls } = run<{ base: string }>(prBase, work, {
+          env,
+          rules: [...neverCommitted, { match: ["api", "git/refs"], stdout: "", writes: [{ name: "../remote.git/refs/heads/atomaton/issue-12", from: tip }] }],
+        });
+        expect(value.base).toBe("atomaton/issue-12");
+        expect(createdBranchSha(ghCalls)).toBe(git(seed, "rev-parse", "main"));
+      } finally {
+        rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+      }
+    });
+
+    test("refuses the pull request when it cannot be created", () => {
+      const { root, work } = makeRemote();
+      try {
+        const { value } = run<{ threw?: string }>(prBase, work, {
+          env,
+          rules: [...neverCommitted, { match: ["api", "git/refs"], code: 1, stdout: "", stderr: "HTTP 403" }],
+        });
+        expect(value.threw).toContain("could not be created");
+        expect(value.threw).toContain("HTTP 403");
+      } finally {
+        rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+      }
+    });
+
+    test("is not created by the read that taking the base in uses", () => {
+      const { root, work } = makeRemote();
+      try {
+        const body = `process.stdout.write(JSON.stringify({ base: placement.stackedPrBase("o/r") ?? null }));`;
+        const { value, ghCalls } = run<{ base: string | null }>(body, work, {
+          env,
+          rules: [...neverCommitted, { match: ["api", "git/refs"], stdout: "" }],
+        });
+        expect(value.base).toBeNull();
+        expect(createsBranch(ghCalls)).toBe(false);
+      } finally {
+        rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+      }
+    });
+  });
 });
 
 /**
