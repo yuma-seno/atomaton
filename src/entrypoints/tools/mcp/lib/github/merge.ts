@@ -136,6 +136,17 @@ export async function mergePr(): Promise<string> {
           note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, it is waiting for an environment issue, or one of those could not be read. Its thread says which.`,
         });
       }
+      if (outcome === "refused-unreadable") {
+        log(`mergePr: the state of #${handoff.parentIssue} could not be read, so it was left open`);
+        return JSON.stringify({
+          merged: true,
+          closed_issue: null,
+          parent_issue: handoff.parentIssue,
+          parent_outcome: "unreadable",
+          ...stackedMerge,
+          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: its state could not be read. How to start it is on its thread, unless that write failed too.`,
+        });
+      }
       // The preferred handoff (re-invoking the origin agent) failed to
       // dispatch -- fall back to closing the parent directly ourselves,
       // same as the "close-directly" case below.

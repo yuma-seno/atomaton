@@ -25,7 +25,9 @@
  * ## What it writes
  *
  * `reinvoked=true` when the origin agent was dispatched, so the aggregate job stands
- * down (the judgement re-invokes the parent once the sub-issue is closed). Otherwise
+ * down (the judgement re-invokes the parent once the sub-issue is closed), and when the
+ * start was refused because work under the issue is running or its state could not be
+ * read, since nothing judged it. Otherwise
  * `false`, and the aggregate job runs as before: there was no origin agent to ask, or
  * the dispatch failed, and aggregating is the fallback either way — the same fallback
  * `mergePr` takes when its own `dispatchPostMergeAgent` fails.
@@ -108,6 +110,9 @@ function main(): void {
         // `reinvoked` stands the aggregate job down, and it has to here too: nothing
         // judged this issue, so it is not to be reported upward as finished.
         say(`#${handoff.parentIssue} is busy or waiting, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
+        writeStepOutput({ reinvoked: true });
+      } else if (outcome === "refused-unreadable") {
+        say(`The state of #${handoff.parentIssue} could not be read, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
         writeStepOutput({ reinvoked: true });
       } else if (outcome === "dispatched") {
         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);

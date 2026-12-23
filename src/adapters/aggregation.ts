@@ -519,7 +519,11 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // empty agent, refused before anything was sent — which `dispatchFailedNotice` cannot
   // quote; `withDispatchFailureNotice` says which of the two it is.
   let rejection: { readonly cause: string; readonly attempts: number } | undefined;
+  let unreadable = "";
   const outcome = dispatchRunner({
+    onUnreadable: (why) => {
+      unreadable = why;
+    },
     context,
     agent,
     type: "issue",
@@ -608,6 +612,11 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   if (outcome === "refused-closed") {
     takeBackDispatchTag();
     return { kind: "parent-closed" };
+  }
+  // Not knowing is not closed (#2106): the claim comes back so a later close aggregates.
+  if (outcome === "refused-unreadable") {
+    const why = `could not read the state of #${opts.parent} (${unreadable})`;
+    return withNotice(opts, { kind: "undetermined", why }, takeBackMarker(why));
   }
   // The parent already had an agent asked for on it, so this dispatch stood down. The
   // marker has to come back for the same reason as a failure: it claims an aggregation
@@ -814,15 +823,18 @@ function stoppedParentNotice(opts: DispatchGateOptions, stopId: number): Dispatc
  * non-zero — and it is said in the log, because that is now the only place left that
  * knows the notice is missing.
  */
-function withNotice(opts: DispatchGateOptions, result: DispatchGateResult): DispatchGateResult {
+function withNotice(opts: DispatchGateOptions, result: DispatchGateResult, canRetry = true): DispatchGateResult {
   if (result.kind !== "undetermined") return result;
   const body = withLLMContext(
     "exclude",
     `Atomaton: this sub-issue's completion could not be aggregated into this issue — ` +
       `${result.why}.\n\n` +
       `Nothing will retry on its own, and the work under this issue is done. ` +
-      `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
-      `sub-issues again to retry the aggregation.`,
+      (canRetry
+        ? `Fix the cause and comment \`/atomaton\` here to continue, or close one of the ` +
+          `sub-issues again to retry the aggregation.`
+        : `Fix the cause and comment \`/atomaton\` here to continue. Closing a sub-issue again ` +
+          `will not retry it, because the aggregation marker could not be removed.`),
   );
   // The exit code is READ, not caught. `gh` returns a result and does not throw, so the
   // `try { … } catch { }` that used to stand here caught nothing at all: a failed post
