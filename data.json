@@ -1,9 +1,62 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T03:11:13.940Z",
-  "runNumber": "3655",
+  "generatedAt": "2026-12-23T03:13:20.026Z",
+  "runNumber": "3652",
   "issues": [
+    {
+      "number": 2071,
+      "title": "ダッシュボードのバグを改善",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
+      "state": "running",
+      "parent": null,
+      "children": [
+        {
+          "number": 2087,
+          "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2087",
+          "state": "needs",
+          "parent": 2071,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T19:35:13Z",
+          "prs": [
+            {
+              "number": 2101,
+              "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す (#2087)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2101",
+              "state": "OPEN",
+              "draft": false,
+              "checks": "PENDING",
+              "updatedAt": "2026-12-23T02:24:04Z"
+            }
+          ]
+        },
+        {
+          "number": 2088,
+          "title": "ダッシュボード 2/2: HTML が data.json を読んで描画し、ツリーを見直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2088",
+          "state": "open",
+          "parent": 2071,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T17:04:30Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-23T03:13:05Z",
+      "prs": []
+    },
     {
       "number": 2133,
       "title": "メトリクスの報告を差分の書き足しにし、全体の読み直しは patrol で 1 時間に 1 回にする",
@@ -243,7 +296,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T03:11:21Z"
+          "updatedAt": "2026-12-23T03:13:18Z"
         }
       ]
     },
@@ -425,8 +478,8 @@
           "url": "https://github.com/yuma-seno/atomaton/pull/2098",
           "state": "OPEN",
           "draft": false,
-          "checks": "FAILURE",
-          "updatedAt": "2026-12-23T03:07:20Z"
+          "checks": "PENDING",
+          "updatedAt": "2026-12-23T03:13:22Z"
         }
       ]
     },
@@ -573,59 +626,6 @@
           "updatedAt": "2026-12-23T03:10:45Z"
         }
       ]
-    },
-    {
-      "number": 2071,
-      "title": "ダッシュボードのバグを改善",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2071",
-      "state": "running",
-      "parent": null,
-      "children": [
-        {
-          "number": 2087,
-          "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2087",
-          "state": "needs",
-          "parent": 2071,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T19:35:13Z",
-          "prs": [
-            {
-              "number": 2101,
-              "title": "ダッシュボード 1/2: data.json を全件・正確にし、patrol が作り直す (#2087)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2101",
-              "state": "OPEN",
-              "draft": false,
-              "checks": "PENDING",
-              "updatedAt": "2026-12-23T02:24:04Z"
-            }
-          ]
-        },
-        {
-          "number": 2088,
-          "title": "ダッシュボード 2/2: HTML が data.json を読んで描画し、ツリーを見直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2088",
-          "state": "open",
-          "parent": 2071,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T17:04:30Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 2
-      },
-      "updatedAt": "2026-12-22T17:11:20Z",
-      "prs": []
     },
     {
       "number": 1886,
