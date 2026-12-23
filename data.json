@@ -1,10 +1,39 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:21:09.137Z",
-  "runNumber": "1848",
+  "generatedAt": "2026-12-23T08:21:25.635Z",
+  "runNumber": "3678",
   "truncated": [],
   "issues": [
+    {
+      "number": 2078,
+      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:21:20Z",
+      "prs": []
+    },
     {
       "number": 2147,
       "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
@@ -1216,35 +1245,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2078,
-      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T17:01:08Z",
-      "prs": []
     },
     {
       "number": 2052,
@@ -3788,34 +3788,6 @@
       ]
     },
     {
-      "number": 2149,
-      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2149",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:20:59Z",
-      "prs": []
-    },
-    {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2079",
@@ -3841,7 +3813,35 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T08:20:27Z",
+      "updatedAt": "2026-12-23T08:21:23Z",
+      "prs": []
+    },
+    {
+      "number": 2149,
+      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2149",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:20:59Z",
       "prs": []
     },
     {
