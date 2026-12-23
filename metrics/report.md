@@ -605,28 +605,28 @@ Skills never loaded:
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2123` | 1 |
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2125` | 1 |
 | Atomaton Runner | `api repos/:repo/merges` | 1 |
-| **Atomaton Check** | (all) | 1356 |
-| Atomaton Check | `run list` | 488 |
-| Atomaton Check | `api repos/:repo/issues/:n/comments` | 356 |
-| Atomaton Check | `api graphql` | 108 |
-| Atomaton Check | `issue list` | 84 |
-| Atomaton Check | `api repos/:repo/actions/runs/:n` | 72 |
-| Atomaton Check | `api repos/:repo/issues/:n` | 72 |
-| Atomaton Check | `api repos/:repo/actions/runs/:n/jobs` | 32 |
-| Atomaton Check | `pr list` | 32 |
-| Atomaton Check | `api repos/:repo/collaborators` | 28 |
-| Atomaton Check | `issue create` | 28 |
-| Atomaton Check | `api repos/:repo/collaborators/alice/permission` | 8 |
-| Atomaton Check | `api repos/:repo/collaborators/denied/permission` | 8 |
-| Atomaton Check | `workflow run` | 8 |
-| Atomaton Check | `api repos/:repo/collaborators/bob/permission` | 4 |
-| Atomaton Check | `api repos/:repo/collaborators/broken/permission` | 4 |
-| Atomaton Check | `api repos/:repo/collaborators/gone/permission` | 4 |
-| Atomaton Check | `api repos/:repo/collaborators/outsider/permission` | 4 |
-| Atomaton Check | `api repos/:repo/issues/comments/:n` | 4 |
-| Atomaton Check | `api repos/:repo/releases/latest` | 4 |
-| Atomaton Check | `issue close` | 4 |
-| Atomaton Check | `issue comment` | 4 |
+| **Atomaton Check** | (all) | 1694 |
+| Atomaton Check | `run list` | 610 |
+| Atomaton Check | `api repos/:repo/issues/:n/comments` | 444 |
+| Atomaton Check | `api graphql` | 135 |
+| Atomaton Check | `issue list` | 105 |
+| Atomaton Check | `api repos/:repo/actions/runs/:n` | 90 |
+| Atomaton Check | `api repos/:repo/issues/:n` | 90 |
+| Atomaton Check | `api repos/:repo/actions/runs/:n/jobs` | 40 |
+| Atomaton Check | `pr list` | 40 |
+| Atomaton Check | `api repos/:repo/collaborators` | 35 |
+| Atomaton Check | `issue create` | 35 |
+| Atomaton Check | `api repos/:repo/collaborators/alice/permission` | 10 |
+| Atomaton Check | `api repos/:repo/collaborators/denied/permission` | 10 |
+| Atomaton Check | `workflow run` | 10 |
+| Atomaton Check | `api repos/:repo/collaborators/bob/permission` | 5 |
+| Atomaton Check | `api repos/:repo/collaborators/broken/permission` | 5 |
+| Atomaton Check | `api repos/:repo/collaborators/gone/permission` | 5 |
+| Atomaton Check | `api repos/:repo/collaborators/outsider/permission` | 5 |
+| Atomaton Check | `api repos/:repo/issues/comments/:n` | 5 |
+| Atomaton Check | `api repos/:repo/releases/latest` | 5 |
+| Atomaton Check | `issue close` | 5 |
+| Atomaton Check | `issue comment` | 5 |
 | **Atomaton Validate PR** | (all) | 413 |
 | Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 275 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 26 |
@@ -714,7 +714,7 @@ Skills never loaded:
 | Atomaton New Release | `api repos/:repo/releases/latest` | 1 |
 | Atomaton New Release | `issue list` | 1 |
 
-Total: 4900 calls.
+Total: 5238 calls.
 
 ### By hour
 
@@ -725,7 +725,7 @@ Total: 4900 calls.
 | 2026-12-22 21:00 | 53 | 11879 | Atomaton Validate PR: 738, Atomaton Runner: 8044, Atomaton Check: 2373, Atomaton Run Watch: 134, Atomaton Manual Comment: 248, Atomaton Deploy: 64, Atomaton Update: 191, Atomaton PR Closed: 9, Atomaton Patrol: 6, Atomaton Sub-Issue Closed: 69, Atomaton Deploy Entry: 1, Atomaton New Release: 2 |
 | 2026-12-22 22:00 | 25 | 5254 | Atomaton Sub-Issue Closed: 20, Atomaton Manual Comment: 38, Atomaton Validate PR: 400, Atomaton Run Watch: 43, Atomaton Runner: 3368, Atomaton Deploy: 4, Atomaton Check: 1356, Atomaton Entry: 3, Atomaton Patrol: 11, Atomaton PR Closed: 9, Atomaton Deploy Entry: 1, Atomaton New Release: 1 |
 | 2026-12-22 23:00 | 24 | 3905 | Atomaton Runner: 2907, Atomaton Patrol: 6, Atomaton Validate PR: 153, Atomaton Check: 337, Atomaton Entry: 326, Atomaton Sub-Issue Closed: 118, Atomaton New Release: 1, Atomaton Run Watch: 39, Atomaton Manual Comment: 18 |
-| 2026-12-23 00:00 | 38 | 4896 | Atomaton Validate PR: 413, Atomaton Run Watch: 101, Atomaton Check: 1356, Atomaton Manual Comment: 345, Atomaton Patrol: 2, Atomaton Entry: 329, Atomaton Runner: 2345, Atomaton New Release: 2, Atomaton Deploy: 3 |
+| 2026-12-23 00:00 | 38 | 5234 | Atomaton Validate PR: 413, Atomaton Run Watch: 101, Atomaton Check: 1694, Atomaton Manual Comment: 345, Atomaton Patrol: 2, Atomaton Entry: 329, Atomaton Runner: 2345, Atomaton New Release: 2, Atomaton Deploy: 3 |
 
 ### By run (latest 20)
 
@@ -733,7 +733,28 @@ Total: 4900 calls.
 | --- | --- | --- | --- | --- |
 | **51205991463#1** |  |  | 0 |  |
 | **51206052612#1** |  |  | 0 |  |
-| **51206315247#1** |  |  | 0 |  |
+| **51206315247#1** |  |  | 338 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `run list` | 122 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/issues/:n/comments` | 88 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api graphql` | 27 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `issue list` | 21 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/actions/runs/:n` | 18 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/issues/:n` | 18 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/actions/runs/:n/jobs` | 8 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `pr list` | 8 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/collaborators` | 7 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `issue create` | 7 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/collaborators/alice/permission` | 2 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/collaborators/denied/permission` | 2 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `workflow run` | 2 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/collaborators/bob/permission` | 1 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/collaborators/broken/permission` | 1 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/collaborators/gone/permission` | 1 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/collaborators/outsider/permission` | 1 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/issues/comments/:n` | 1 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `api repos/:repo/releases/latest` | 1 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `issue close` | 1 |  |
+| 51206315247 | Atomaton Check / checks-w1 | `issue comment` | 1 |  |
 | **51206327904#1** |  |  | 23 | 54 |
 | 51206327904 | Atomaton Run Watch / watch | `run list` | 8 |  |
 | 51206327904 | Atomaton Run Watch / watch | `api graphql` | 4 |  |
