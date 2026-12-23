@@ -1,5 +1,5 @@
 diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
-index 282c0f91e..8607c1426 100644
+index 282c0f91e7..8607c14266 100644
 --- a/.github/atomaton/config.yaml
 +++ b/.github/atomaton/config.yaml
 @@ -71,14 +71,6 @@ checks:
@@ -18,7 +18,7 @@ index 282c0f91e..8607c1426 100644
  #
  # In two halves on purpose. The merge puts the tag on; the TAG publishes. One
 diff --git a/.github/atomaton/scripts/bump-version.sh b/.github/atomaton/scripts/bump-version.sh
-index dceafae9b..5c4a95943 100755
+index dceafae9b3..5c4a959434 100755
 --- a/.github/atomaton/scripts/bump-version.sh
 +++ b/.github/atomaton/scripts/bump-version.sh
 @@ -2,9 +2,8 @@
@@ -34,7 +34,7 @@ index dceafae9b..5c4a95943 100755
  # A prerelease suffix is dropped by minor and major, and kept by patch, which moves
  # the last segment (`0.3.0-rc.1` -> `0.3.0-rc.2`).
 diff --git a/docs/reference/config.md b/docs/reference/config.md
-index b23abf11b..6837cb135 100644
+index b23abf11bc..6837cb1359 100644
 --- a/docs/reference/config.md
 +++ b/docs/reference/config.md
 @@ -39,8 +39,6 @@ This is the same check that runs as the required check on an agent's pull reques
@@ -72,7 +72,7 @@ index b23abf11b..6837cb135 100644
  
  ### `api_quota.defer_below`
 diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
-index 474e87233..d5b2652c6 100644
+index 474e872338..d5b2652c6b 100644
 --- a/src/adapters/github/merge-execution.test.ts
 +++ b/src/adapters/github/merge-execution.test.ts
 @@ -91,9 +91,6 @@ const CHILD_VIEW = {
@@ -203,7 +203,7 @@ index 474e87233..d5b2652c6 100644
          FAKE_GH_LOG: log,
        });
 diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
-index f31cf6904..af3b05290 100644
+index f31cf6904c..af3b05290d 100644
 --- a/src/adapters/github/merge-execution.ts
 +++ b/src/adapters/github/merge-execution.ts
 @@ -46,7 +46,6 @@ import { dispatchCd } from "../actions/dispatch-targets.ts";
@@ -275,7 +275,7 @@ index f31cf6904..af3b05290 100644
    if (eligibility.token !== mergingAs) {
      return {
 diff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts
-index 5da2cf668..cd851d821 100644
+index 5da2cf6680..cd851d8216 100644
 --- a/src/adapters/github/merge-signals.test.ts
 +++ b/src/adapters/github/merge-signals.test.ts
 @@ -84,7 +84,7 @@ const REST_OF_THE_READS = [
@@ -296,7 +296,7 @@ index 5da2cf668..cd851d821 100644
        // Asked twice, which is the whole point: the failure was outlasted rather than
        // handed to the caller.
 diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
-index 62dd374fc..912a60677 100644
+index 62dd374fc9..912a60677a 100644
 --- a/src/adapters/github/merge-signals.ts
 +++ b/src/adapters/github/merge-signals.ts
 @@ -65,13 +65,11 @@ export interface PullRequestRefs {
@@ -324,7 +324,7 @@ index 62dd374fc..912a60677 100644
    };
  }
 diff --git a/src/content/config.yaml b/src/content/config.yaml
-index 264d6287f..909375680 100644
+index 264d6287fa..9093756805 100644
 --- a/src/content/config.yaml
 +++ b/src/content/config.yaml
 @@ -198,16 +198,6 @@ patrol:
@@ -345,7 +345,7 @@ index 264d6287f..909375680 100644
  #
  # Almost every run is started by something that already knows who it wants: a
 diff --git a/src/domain/delivery/auto-merge.test.ts b/src/domain/delivery/auto-merge.test.ts
-index 2c7b074c3..9ab9a0249 100644
+index 2c7b074c34..9ab9a02492 100644
 --- a/src/domain/delivery/auto-merge.test.ts
 +++ b/src/domain/delivery/auto-merge.test.ts
 @@ -4,7 +4,6 @@ import {
@@ -421,7 +421,7 @@ index 2c7b074c3..9ab9a0249 100644
    test("a status created by another login is refused", () =>
      refused(release({ statuses: [status("success", "engineer")] }), "written by `engineer`"));
 diff --git a/src/domain/delivery/auto-merge.ts b/src/domain/delivery/auto-merge.ts
-index 42ee72206..82cf207d6 100644
+index 42ee722061..82cf207d6e 100644
 --- a/src/domain/delivery/auto-merge.ts
 +++ b/src/domain/delivery/auto-merge.ts
 @@ -1,8 +1,8 @@
@@ -540,7 +540,7 @@ index 42ee72206..82cf207d6 100644
 +  return { ok: true, kind: kindName, token };
  }
 diff --git a/src/domain/delivery/declared-config.ts b/src/domain/delivery/declared-config.ts
-index 1b2c1c6aa..88b596802 100644
+index 1b2c1c6aaf..88b596802b 100644
 --- a/src/domain/delivery/declared-config.ts
 +++ b/src/domain/delivery/declared-config.ts
 @@ -263,20 +263,6 @@ export interface AtomatonConfig {
@@ -565,7 +565,7 @@ index 1b2c1c6aa..88b596802 100644
     * What to do when the token's remaining API quota is low. See
     * `docs/reference/config.md`.
 diff --git a/src/domain/delivery/deliverable-integrity.test.ts b/src/domain/delivery/deliverable-integrity.test.ts
-index cbd77ca5d..08e9238a4 100644
+index cbd77ca5dd..08e9238a4a 100644
 --- a/src/domain/delivery/deliverable-integrity.test.ts
 +++ b/src/domain/delivery/deliverable-integrity.test.ts
 @@ -44,26 +44,6 @@ const facts = (config: unknown, declaration?: ConfigDeclaration) => ({
@@ -596,7 +596,7 @@ index cbd77ca5d..08e9238a4 100644
    test("reports nothing", () => {
      expect(problemsFor(SOUND)).toEqual([]);
 diff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts
-index a60f5cea9..d89474b56 100644
+index a60f5cea9e..d89474b562 100644
 --- a/src/domain/delivery/deliverable-integrity.ts
 +++ b/src/domain/delivery/deliverable-integrity.ts
 @@ -140,9 +140,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
@@ -638,7 +638,7 @@ index a60f5cea9..d89474b56 100644
    //
    // A label configured as "" is applied as "" and matched as "", so a filter on it
 diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
-index f8cd06115..c34b525cc 100644
+index f8cd061153..c34b525cce 100644
 --- a/src/entrypoints/machinery/auto-merge.test.ts
 +++ b/src/entrypoints/machinery/auto-merge.test.ts
 @@ -7,7 +7,7 @@ import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
@@ -685,7 +685,7 @@ index f8cd06115..c34b525cc 100644
      const view = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
      const calls = runScript(view, [".github/workflows/x.yml", "src/a.ts"], { ATOMATON_UPDATE_TOKEN: "tok" });
 diff --git a/src/entrypoints/machinery/auto-merge.ts b/src/entrypoints/machinery/auto-merge.ts
-index 9dfc4b4fe..4479380d4 100644
+index 9dfc4b4fea..4479380d43 100644
 --- a/src/entrypoints/machinery/auto-merge.ts
 +++ b/src/entrypoints/machinery/auto-merge.ts
 @@ -26,7 +26,6 @@ import { commentOn } from "../../adapters/github/comments.ts";
@@ -726,7 +726,7 @@ index 9dfc4b4fe..4479380d4 100644
        handBack(repo, number, `it could not be judged: ${message}`);
        process.exit(1);
 diff --git a/src/entrypoints/machinery/merge-pr.ts b/src/entrypoints/machinery/merge-pr.ts
-index d2835c7f2..737c8d9b0 100644
+index d2835c7f26..737c8d9b0d 100644
 --- a/src/entrypoints/machinery/merge-pr.ts
 +++ b/src/entrypoints/machinery/merge-pr.ts
 @@ -26,7 +26,6 @@
@@ -748,7 +748,7 @@ index d2835c7f2..737c8d9b0 100644
        process.exit(1);
 diff --git a/src/entrypoints/machinery/release-pr.test.ts b/src/entrypoints/machinery/release-pr.test.ts
 deleted file mode 100644
-index 47a498ee2..000000000
+index 47a498ee2b..0000000000
 --- a/src/entrypoints/machinery/release-pr.test.ts
 +++ /dev/null
 @@ -1,69 +0,0 @@
@@ -823,7 +823,7 @@ index 47a498ee2..000000000
 -});
 diff --git a/src/entrypoints/machinery/release-pr.ts b/src/entrypoints/machinery/release-pr.ts
 deleted file mode 100644
-index 420a22d7e..000000000
+index 420a22d7ef..0000000000
 --- a/src/entrypoints/machinery/release-pr.ts
 +++ /dev/null
 @@ -1,166 +0,0 @@
@@ -994,7 +994,7 @@ index 420a22d7e..000000000
 -
 -if (import.meta.main) main();
 diff --git a/src/workflows/actions/machinery-checkout.ts b/src/workflows/actions/machinery-checkout.ts
-index 9156d00a1..ca60db46b 100644
+index 9156d00a18..ca60db46bb 100644
 --- a/src/workflows/actions/machinery-checkout.ts
 +++ b/src/workflows/actions/machinery-checkout.ts
 @@ -76,14 +76,8 @@ export const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
@@ -1016,7 +1016,7 @@ index 9156d00a1..ca60db46b 100644
  /**
 diff --git a/src/workflows/atomaton-release.wac.ts b/src/workflows/atomaton-release.wac.ts
 deleted file mode 100644
-index 74cdbb48e..000000000
+index 74cdbb48eb..0000000000
 --- a/src/workflows/atomaton-release.wac.ts
 +++ /dev/null
 @@ -1,122 +0,0 @@
@@ -1143,7 +1143,7 @@ index 74cdbb48e..000000000
 -    .jobs(),
 -);
 diff --git a/tests/contract/auto-merge-job.test.ts b/tests/contract/auto-merge-job.test.ts
-index 7ade8e59d..eee47170f 100644
+index 7ade8e59d0..eee47170fc 100644
 --- a/tests/contract/auto-merge-job.test.ts
 +++ b/tests/contract/auto-merge-job.test.ts
 @@ -6,7 +6,7 @@
@@ -1168,10 +1168,10 @@ index 7ade8e59d..eee47170f 100644
        .filter((file) => file.endsWith(".yml"))
        .filter((file) => {
 diff --git a/tests/contract/gh-call-steps.test.ts b/tests/contract/gh-call-steps.test.ts
-index 68846ee70..150887b8d 100644
+index 50824c483d..b5e9c698be 100644
 --- a/tests/contract/gh-call-steps.test.ts
 +++ b/tests/contract/gh-call-steps.test.ts
-@@ -136,7 +136,6 @@ describe("a tool server's gh calls", () => {
+@@ -162,7 +162,6 @@ describe("a tool server's gh calls", () => {
   *
   * - `atomaton-runner.yml:run` sets up the project's environment and runs its agent.
   * - `atomaton-deploy.yml:deploy-w*` run the project's deploy commands.
@@ -1180,7 +1180,7 @@ index 68846ee70..150887b8d 100644
   */
  const PUSH_JOBS = [
 diff --git a/tests/contract/merge-sites.test.ts b/tests/contract/merge-sites.test.ts
-index 15c7e183f..3f92be4dc 100644
+index 15c7e183f4..3f92be4dc5 100644
 --- a/tests/contract/merge-sites.test.ts
 +++ b/tests/contract/merge-sites.test.ts
 @@ -109,7 +109,7 @@ describe("the places that make a merge", () => {
@@ -1193,7 +1193,7 @@ index 15c7e183f..3f92be4dc 100644
     * forgot to call the module is caught here.
     */
 diff --git a/tests/contract/push-sites.test.ts b/tests/contract/push-sites.test.ts
-index 1becc31b9..81e977f46 100644
+index 1becc31b95..81e977f46e 100644
 --- a/tests/contract/push-sites.test.ts
 +++ b/tests/contract/push-sites.test.ts
 @@ -21,7 +21,6 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
@@ -1206,7 +1206,7 @@ index 1becc31b9..81e977f46 100644
  };
 diff --git a/tests/contract/release-workflow.test.ts b/tests/contract/release-workflow.test.ts
 deleted file mode 100644
-index a56412edd..000000000
+index a56412edd6..0000000000
 --- a/tests/contract/release-workflow.test.ts
 +++ /dev/null
 @@ -1,88 +0,0 @@
