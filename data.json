@@ -1,10 +1,91 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T13:54:34.985Z",
-  "runNumber": "3847",
+  "generatedAt": "2026-12-23T13:56:10.669Z",
+  "runNumber": "3845",
   "truncated": [],
   "issues": [
+    {
+      "number": 2195,
+      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T13:56:08Z",
+      "prs": []
+    },
+    {
+      "number": 2140,
+      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2140",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T13:54:54Z",
+      "prs": [
+        {
+          "number": 2164,
+          "title": "patrol は検証の結果が届くまで起こし直し、3 回で手番を人に返す (#2140)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2164",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T12:03:48Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2140
+          ]
+        }
+      ]
+    },
     {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
@@ -1923,58 +2004,6 @@
           "agent": "reviewer",
           "issues": [
             2080
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2140,
-      "title": "patrol が CI の再起動を attempt 1 の 1 回で止め、in-progress を手放さない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2140",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:36:42Z",
-      "prs": [
-        {
-          "number": 2164,
-          "title": "patrol は検証の結果が届くまで起こし直し、3 回で手番を人に返す (#2140)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2164",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T12:03:48Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2140
           ]
         }
       ]
@@ -4017,80 +4046,6 @@
       ]
     },
     {
-      "number": 2106,
-      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T13:54:25Z",
-      "prs": [
-        {
-          "number": 2113,
-          "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2113",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T13:52:26Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2106
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2195,
-      "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2195",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T13:52:07Z",
-      "prs": []
-    },
-    {
       "number": 2196,
       "title": "走っている run に !stop を出しても、道具の呼び出しが返らないと job の上限まで止まらない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2196",
@@ -4253,6 +4208,27 @@
       "prs": []
     },
     {
+      "number": 2198,
+      "title": "マージ後に起こす依頼のコメント投稿が失敗すると、判定されないまま Issue が閉じられるか集約に回る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2198",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T13:55:49Z",
+      "prs": []
+    },
+    {
       "number": 2148,
       "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2148",
@@ -4398,6 +4374,51 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2106,
+      "title": "reload_environment が、状態を読めなかっただけの Issue を「is no longer open」と答える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2106",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T13:56:03Z",
+      "prs": [
+        {
+          "number": 2113,
+          "title": "対象の状態が読めなかった場合を「閉じている」と区別する (#2106)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2113",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T13:52:26Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2106
+          ]
+        }
+      ]
     },
     {
       "number": 2062,
