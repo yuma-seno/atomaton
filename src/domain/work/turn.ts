@@ -121,8 +121,7 @@ export type Ending =
    * What makes a node wait is work still under way beneath it — the same fact
    * `stale-lock.ts`'s `lockVerdict` reads for a thread that says it is waiting.
    *
-   * "Still under way" is the whole of it (#1278): a child nobody started collects
-   * nothing, so it parks nothing — that parent ends ordinarily and a person is asked.
+   * Open is the whole test (#2060): a child nobody started holds its parent too.
    *
    * Named apart from `handed-off` because the two hold the node differently: a
    * hand-off moves this node to the next agent, while a park leaves it held by
@@ -270,26 +269,21 @@ export interface TurnSignals {
    */
   chainContinuesUnread?: boolean;
   /**
-   * How many things under this node are already work under way — children a run was
-   * started on that have neither reported nor merged, and pull requests this node opened
-   * (#1278).
+   * How many sub-issues and pull requests are still open under this node (#2060).
    *
    * The park's whole signal. It is read rather than inferred, and read from the same
    * account of the node the guard asks about a `waiting` thread, so the two cannot
-   * describe one node differently. A pull request counts because `create_pr` opened it and
-   * dispatched its validation: something is already coming for it.
+   * describe one node differently.
    *
-   * An open child NOBODY STARTED is deliberately not counted. A later phase of a plan sits
-   * unlaunched until the phase before it finishes, so nothing collects it — no run is
-   * coming and no aggregation re-invocation fires — and parking on it held the node for a
-   * turn that could not come, silently, with no mention either (#1277's measurement). That
-   * parent ends ordinarily instead, and the completion mention asks a person.
+   * Whether a run was started on a child, or has reported, does not matter: the parent's
+   * turn comes when the child closes. The cost is that a child nobody starts holds its
+   * parent with nobody mentioned.
    *
    * Optional, and absent means "nothing known open" — which is the answer for every
    * caller that predates the park concept, and the same answer those runs deserve.
    * A read that FAILED is not this: it is `openUnderUnread` beside it.
    */
-  launchedOpenUnder?: number;
+  openUnder?: number;
   /**
    * The links could not be read, so nobody knows whether work is open under this node.
    *
@@ -498,14 +492,13 @@ export function shouldReleaseGuard(ending: TurnEnding): boolean {
  * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
  * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.
  *
- * The count is `launchedOpenUnder`, so a child nobody started does not hold the node
- * (#1278): nothing collects that child, so the parent hands back and the completion
- * mention asks a person instead of the node waiting in silence (#1277).
+ * The count is `openUnder`, so anything still open under the node holds it, whether or
+ * not a run was started there (#2060).
  */
 export function workOpenUnder(
-  signals: Pick<TurnSignals, "launchedOpenUnder" | "openUnderUnread">,
+  signals: Pick<TurnSignals, "openUnder" | "openUnderUnread">,
 ): boolean {
-  return signals.openUnderUnread === true || (signals.launchedOpenUnder ?? 0) > 0;
+  return signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0;
 }
 
 /**

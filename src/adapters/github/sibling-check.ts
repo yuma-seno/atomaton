@@ -14,28 +14,10 @@
  * while `parentIssueOf` followed the new one. Both confident, neither aware of the
  * other. See `adapters/github/parent-issue.ts`.
  *
- * ## What counts as done (#1149)
+ * ## What counts as done
  *
- * A child is finished when the record says so, not when a caller says it knows:
- *
- *   - its completion report stands on the parent's thread — the child's own closing run
- *     wrote what it did, and that is the one statement of completion anywhere in the
- *     system that the child made itself;
- *   - or its own pull request merged. A sub-issue's pull request merges into its parent's
- *     branch, and a reopened or not-yet-auto-closed child whose change is already in that
- *     branch is not work anybody should wait for.
- *
- * The three facts are folded by `childStillWorking` (`domain/work/thread-standing.ts`),
- * the one definition of "a child the parent still waits for": the park's own read of the
- * same tree asks it too, so the label and this gate cannot answer it differently (#1278).
- *
- * The gate used to be told, instead, to drop one specific child (`exclude`), because it
- * was called from the pull request's close event and native "Closes #N" auto-close is
- * unreliable under the Actions `GITHUB_TOKEN`: the caller knew the child's work was done
- * while GitHub still reported it open. That made completion a fact of WHICH EVENT woke the
- * gate — so a close that arrived by another route (a person merging, a re-invocation that
- * closed the issue) found the same child counted as working, and a merge event that fired
- * before the child existed found nothing to exclude. Both are now read where they stand.
+ * A closed child, and nothing else (#2060). A completion report or a merged pull request on
+ * a child still open does not wake the parent; the child's close does.
  *
  * ## Why "launched" is read from the thread
  *
@@ -49,7 +31,6 @@
  * The cost is one comment read per open child, plus one for the parent's own thread. The
  * labels used to arrive free with the links, but a label that can be wrong is not free.
  */
-import { childStillWorking } from "../../domain/work/thread-standing.ts";
 import { issueLinks } from "./issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
 import { listComments, wasLaunchedByAgentOn, wasLaunchedOn } from "./thread.ts";
@@ -94,24 +75,11 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
   // parent into concluding over work it has not handed out. Its tasks count as working.
   const held = heldLaunchTasks(opts.repo, opts.parent).length;
 
-  const open = links.children.filter((child) => child.state === "open");
-  // Nothing to ask about, so nothing is read: a parent whose children are all closed
-  // costs one request, not one per child plus its own thread.
-  if (open.length === 0) return held;
-
-  const reported = reportedChildren(opts.repo, opts.parent);
-
-  return held + open.filter((child) =>
-    childStillWorking({
-      // Only a child this issue started is one it waits for (#1283). A child a person
-      // started by hand is running on their account: counting it here would hold the
-      // parent's aggregation on work nothing will aggregate, and its close does not wake
-      // the parent (`adapters/aggregation.ts` reads the same fact).
-      launched: wasLaunchedByAgentOn(opts.repo, child.number),
-      reported: reported.has(child.number),
-      merged: mergedPullRequestOf(opts.repo, child.number),
-    }),
-  ).length;
+  // Only a child this issue started is one it waits for (#1283). A child a person started
+  // by hand is running on their account, and its close does not wake the parent
+  // (`adapters/aggregation.ts` reads the same fact). A child nothing started is left out
+  // too: a later phase of a plan is launched by the parent this count wakes (#1278).
+  return held + links.children.filter((child) => child.state === "open" && wasLaunchedByAgentOn(opts.repo, child.number)).length;
 }
 
 /**
@@ -164,11 +132,8 @@ export function siblingsHoldingClose(opts: CountOpenSiblingsOptions): {
  * long as it takes native auto-close to land — and under the Actions `GITHUB_TOKEN` that
  * can be forever. An unreadable link list answers `false`: the child then stays counted,
  * and the gate waits instead of releasing a parent whose child may still be working.
- *
- * Exported because the park's own read asks the same question of the same child
- * (`entrypoints/machinery/lib/thread-standing.ts`, for `SiblingStanding.merged`).
  */
-export function mergedPullRequestOf(repo: string, child: number): boolean {
+function mergedPullRequestOf(repo: string, child: number): boolean {
   const links = issueLinks(repo, child);
   if (links.unavailable !== undefined) return false;
   return links.pullRequests.some((pr) => pr.state === "done");

@@ -23,6 +23,7 @@
  */
 import { readFileSync } from "node:fs";
 import { MACHINERY_ROOT_VAR } from "../../../domain/machinery/machinery-layout.ts";
+import { GH_CALLS_FILE_ENV } from "../../../domain/record/gh-calls.ts";
 /** What a server sees, spelled as `NAME=VALUE` strings, in the order they are declared. */
 export function buildAgentEnv(
   source: Record<string, string | undefined>,
@@ -56,11 +57,23 @@ export function buildAgentEnv(
     // (#285), and the pair is what the watch compares.
     ["GITHUB_RUN_ID", source.GITHUB_RUN_ID ?? ""],
     ["ATOMATON_OPS_LOG", source.ATOMATON_OPS_LOG ?? ""],
+    // The file the tools append their `gh` counts to. atoma starts under `sudo env`,
+    // which passes nothing it is not given, so without this line the tools' calls are
+    // never counted and the record reads as if the agent made none.
+    [GH_CALLS_FILE_ENV, source[GH_CALLS_FILE_ENV] ?? ""],
     // This run's own directory, and the URL for the run itself. The tools use the
     // first to record which comment ended the run's turn, and the second to link
     // the artifacts they leave back to the run that made them.
     ["ATOMATON_RUN_DIR", paths.runDir],
     ["ATOMATON_RUN_URL", `${source.GITHUB_SERVER_URL ?? ""}/${source.GITHUB_REPOSITORY ?? ""}/actions/runs/${source.GITHUB_RUN_ID ?? ""}`],
+    // The claude CLI's own limits on an MCP call, which atoma passes on to it. Left
+    // alone it gives up on a tool that has not answered in 60 seconds (or 5 minutes
+    // of silence) while the tool runs to the end, so the model reads a failure for
+    // work that was done. Each server's `request_timeout_secs` is the limit meant to
+    // apply, so this one sits above the longest shipped one.
+    ["MCP_TOOL_TIMEOUT", "3720000"],
+    // 0 turns the silence limit off: atoma's bridge sends nothing until the tool ends.
+    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
     // Caches, because $HOME is read-only to this user. CARGO_HOME is not a cache
     // directory — redirecting it also hides ~/.cargo/config.toml — but cargo has no
     // separate cache variable, and a project needing that config can commit

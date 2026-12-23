@@ -82,15 +82,8 @@ const liveRun = (status: string) => ({
 const runListingRefused = { match: ["run", "list", "atomaton-runner.yml"], code: 1, stdout: "boom" };
 
 /**
- * An issue with `count` open children, each of them launched — the park's own signal
- * (#1118).
- *
- * Launched matters since #1278: an open child nobody started is not work in progress, so
- * it does not park, and a fixture meaning "the parent is held" has to say a run was
- * started on the child. Since #1283 it has to say an AGENT started it — a bare dispatch
- * marker is a person's run, and the parent does not wait for that — so the markers carry
- * `atomaton:dispatched-by`. The links come from the one graphql answer this file's fake
- * gives.
+ * An issue with `count` open children. `launched` writes an agent's dispatch marker on
+ * each child's thread; the park does not depend on it.
  */
 const childrenOpen = (count: number, launched = true): FakeGhRule[] => [
   linkHistoryRule(Number(NODE), null),
@@ -271,15 +264,11 @@ describe("decide-turn-ending.ts", () => {
       expect(r.out.held_by_open_work).toBe("true");
     });
 
-    /**
-     * #1277/#1278: an open child nobody started is not work in progress. Nothing collects
-     * it — no run is coming and no aggregation re-invocation fires — so the node is handed
-     * back rather than parked, and the completion mention is what asks a person.
-     */
-    test("an open child nobody started does not park the node", () => {
+    /** #2060: the parent waits until the child closes, whatever state the child is in. */
+    test("an open child nobody started parks the node too", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [thread(), ...childrenOpen(1, false)]);
-      expect(r.out.ended).toBe("finished");
-      expect(r.out.held_by_open_work).toBe("false");
+      expect(r.out.ended).toBe("parked");
+      expect(r.out.held_by_open_work).toBe("true");
     });
 
     test("a tree nobody could read parks, and holds the node", () => {

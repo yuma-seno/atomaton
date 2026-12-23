@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
-import { claimHandledAtHead, contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson } from "./pr-validation.ts";
+import { claimHandledAtHead, contextsPassed, REFUSED_WORKFLOW, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson } from "./pr-validation.ts";
 import { addressed } from "./testing/addressee.ts";
 import type { ThreadHold } from "./thread.ts";
 
@@ -381,6 +381,21 @@ describe("machinery that is not the release it overwrote from's", () => {
     expect(outcome.summary).toContain("machinery");
     expect(outcome.summary).not.toContain(".github/atomaton/ is not internally consistent");
     expect(outcome.summary).not.toContain("\n");
+  });
+
+  test("a release with refused workflows is not called different, and no edit is asked for", () => {
+    const refused = [`v0.45.21${REFUSED_WORKFLOW}.github/workflows/atomaton-patrol.yml: \`env\` reads \`runner\``];
+    const nobodyNamed = decideValidationOutcome({
+      conclusion: "",
+      engineerAgent: agents.engineerAgent,
+      hold: free,
+      machineryProblems: refused,
+    });
+    expect(nobodyNamed.summary).toBe(
+      "the release this pull request takes ships workflows GitHub would not load (1 problem), so CI was not run. " +
+        "Editing this pull request cannot fix that: it needs a fixed release.",
+    );
+    expect(contextsPassed(nobodyNamed.verdict)).toBe(false);
   });
 
   test("one difference is not pluralised", () => {

@@ -45,7 +45,7 @@
  * verifies the move landed (#1125).
  */
 import { restartDecision, type RestartFacts } from "./patrol-restart.ts";
-import { childStillWorking, type ThreadStanding } from "./thread-standing.ts";
+import { openUnder, type ThreadStanding } from "./thread-standing.ts";
 
 /**
  * Which of the five states the node's labels should show. `untouched` is an open node no
@@ -229,20 +229,16 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
 }
 
 /**
- * The turn leaves the run: a person's, unless work under the node is still moving — a child
- * an agent launched (#1850), or a pull request of the node's own that is not yet a person's
- * (#2060). The node waits on that, not on a person, so it keeps `running`. Children are
- * decided on the same `childStillWorking` the park and the aggregation gate use; a standing
- * with no siblings read (or none readable) decides nothing here, so the caller that wants
- * this answer reads `siblings`.
+ * The turn leaves the run: a person's, unless a sub-issue or pull request is still open
+ * under the node (#1850, #2060). A parent with open work under it is not waiting on a
+ * person, so it keeps `running` until that work is closed. A standing with no siblings
+ * read (or none readable) decides nothing here, so the caller that wants this answer reads
+ * `siblings`.
  */
 function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
   const siblings = standing?.readable === true ? standing.siblings : undefined;
-  if (siblings?.read === true && siblings.children.some(childStillWorking)) {
-    return { write: true, phase: "running", why: "a child an agent launched is still working under this node, so the turn waits on it, not on a person (#1850)" };
-  }
-  if (siblings?.read === true && siblings.pullRequests.some((linked) => linked.working)) {
-    return { write: true, phase: "running", why: "a pull request of this node's own is still moving, so the turn waits on it, not on a person (#2060)" };
+  if (siblings?.read === true && openUnder(siblings) > 0) {
+    return { write: true, phase: "running", why: "work is still open under this node, so the turn waits on it, not on a person (#1850, #2060)" };
   }
   return { write: true, phase: "with-person", why };
 }

@@ -109,14 +109,8 @@ const LIVE: RunLiveness = { source: "run-infrastructure", node: { read: true, li
 const IDLE: RunLiveness = { source: "run-infrastructure", node: { read: true, live: false } };
 const UNREADABLE: RunLiveness = { source: "run-infrastructure", node: { read: false, why: "refused" } };
 
-/**
- * One child, as the tree and this node's thread say it stands (#1278).
- *
- * `launched` defaults to true and the two finishing facts to false: a child a run was
- * started on and which has not finished is what a park is about, so a case that is not
- * about those three facts does not have to spell them.
- */
-type ChildFact = Partial<Omit<SiblingStanding, "number" | "state">> & { state?: NodeState };
+/** One child, as the tree says it stands; open unless the case is about a closed one. */
+type ChildFact = { state?: NodeState };
 
 const children = (...facts: readonly ChildFact[]): SiblingsRead => ({
   source: "issue-tree",
@@ -124,9 +118,6 @@ const children = (...facts: readonly ChildFact[]): SiblingsRead => ({
   children: facts.map((fact, index) => ({
     number: 100 + index,
     state: fact.state ?? "open",
-    launched: fact.launched ?? true,
-    reported: fact.reported ?? false,
-    merged: fact.merged ?? false,
   })),
   pullRequests: [],
 });
@@ -136,7 +127,7 @@ const pullRequests = (states: readonly NodeState[]): SiblingsRead => ({
   source: "issue-tree",
   read: true,
   children: [],
-  pullRequests: states.map((state, index) => ({ number: 200 + index, state, working: state === "open" })),
+  pullRequests: states.map((state, index) => ({ number: 200 + index, state })),
 });
 const UNREADABLE_TREE: SiblingsRead = { source: "issue-tree", read: false, why: "refused" };
 
@@ -246,44 +237,13 @@ describe("endingFromStanding", () => {
       expect(ended.heldByOpenWork).toBe(true);
     });
 
-    /**
-     * #1277/#1278: a child nobody started is not work in progress.
-     *
-     * A later phase of a plan sits unlaunched until the phase before it finishes, so no run
-     * is coming for it and no aggregation re-invocation fires. The parent parked on it
-     * anyway — held for a turn that could never come, with the completion mention silenced
-     * — and this is the case the narrowing exists for: it ends ordinarily, and the mention
-     * is what reaches a person who can start the unlaunched phase by hand.
-     */
-    test("a child nobody started does not park the parent, and the mention asks a person", () => {
-      const ended = endingFromStanding(standing({ siblings: children({ launched: false }) }), word());
-      expect(ended.ending.ended).toBe("finished");
-      expect(ended.heldByOpenWork).toBe(false);
-      expect(shouldReleaseGuard(ended.ending), "nothing is coming, so the node is free").toBe(true);
-      expect(mentioned(ended.ending, ended.chainContinues)).toBe(true);
-    });
-
-    /** The same parent with a launched child left: work is under way, so it parks and is silent. */
-    test("a launched child that has not finished still parks, and silences the mention", () => {
-      const ended = endingFromStanding(standing({ siblings: children({}, { launched: false }) }), word());
+    /** #2060: open is the whole test, whatever was started or reported there. */
+    test("one open child among closed ones parks the parent and silences the mention", () => {
+      const ended = endingFromStanding(standing({ siblings: children({}, { state: "done" }) }), word());
       expect(ended.ending.ended).toBe("parked");
       expect(ended.heldByOpenWork).toBe(true);
       expect(shouldReleaseGuard(ended.ending)).toBe(false);
       expect(mentioned(ended.ending, ended.chainContinues)).toBe(false);
-    });
-
-    /**
-     * The boundary the change moves: a child that reported is finished however its state
-     * still reads, so a parent whose launched children have all finished and which is left
-     * with only unlaunched ones is NOT parked — it asks a person, where it used to park.
-     */
-    test("launched children that all finished leave only the unlaunched ones, and that is no park", () => {
-      const ended = endingFromStanding(
-        standing({ siblings: children({ reported: true }, { merged: true }, { launched: false }) }),
-        word(),
-      );
-      expect(ended.ending.ended).toBe("finished");
-      expect(mentioned(ended.ending, ended.chainContinues)).toBe(true);
     });
 
     /**

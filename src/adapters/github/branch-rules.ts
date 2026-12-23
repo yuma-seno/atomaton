@@ -27,7 +27,7 @@
  * Returning the distinction makes each caller answer for itself what an unknown
  * means, which is the only place that question can be answered honestly.
  */
-import { gh } from "./gh.ts";
+import { ghRead } from "./gh.ts";
 
 interface BranchRule {
   type: string;
@@ -75,7 +75,7 @@ export type BranchRules =
 export function readBranchRules(repo: string, baseRef: string): BranchRules {
   if (!baseRef) return { known: false, why: "no base branch was given" };
 
-  const { code, stdout, stderr } = gh("api", `repos/${repo}/rules/branches/${baseRef}`);
+  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/rules/branches/${baseRef}`);
   if (code) {
     if (FEATURE_UNAVAILABLE.test(`${stderr} ${stdout}`)) {
       return {
@@ -88,7 +88,8 @@ export function readBranchRules(repo: string, baseRef: string): BranchRules {
           "private one), so GitHub cannot require a status check or refuse a merge here",
       };
     }
-    return { known: false, why: `the branch rules for ${baseRef} could not be read` };
+    const error = (stderr || stdout || `gh exited ${code}`).trim();
+    return { known: false, why: `the branch rules for ${baseRef} could not be read: ${error}` };
   }
 
   try {

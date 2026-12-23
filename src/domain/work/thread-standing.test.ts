@@ -205,8 +205,8 @@ describe("readThreadStanding", () => {
         siblings: () => ({
           source: "issue-tree",
           read: true,
-          children: [{ number: 8, state: "done", launched: true, reported: true, merged: false }],
-          pullRequests: [{ number: 9, state: "open", working: true }],
+          children: [{ number: 8, state: "done" }],
+          pullRequests: [{ number: 9, state: "open" }],
         }),
       }),
     );
@@ -221,8 +221,8 @@ describe("readThreadStanding", () => {
     expect(asked.readable && asked.siblings).toEqual({
       source: "issue-tree",
       read: true,
-      children: [{ number: 8, state: "done", launched: true, reported: true, merged: false }],
-      pullRequests: [{ number: 9, state: "open", working: true }],
+      children: [{ number: 8, state: "done" }],
+      pullRequests: [{ number: 9, state: "open" }],
     });
     // Not asked is not the same as read and empty: a path that did not ask pays no read.
     expect(notAsked.readable && notAsked.runLiveness).toBeUndefined();

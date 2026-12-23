@@ -66,11 +66,11 @@ describe("endingOf", () => {
    * carries that narrowing (#1278) — a child nobody started is not in it.
    */
   test("work still under way under the node parks the turn", () => {
-    expect(endingFor({ launchedOpenUnder: 1, reported: false }).ended).toBe("parked");
-    expect(endingFor({ launchedOpenUnder: 2 }).ended).toBe("parked");
-    expect(shouldReleaseGuard(endingFor({ launchedOpenUnder: 1 }))).toBe(false);
+    expect(endingFor({ openUnder: 1, reported: false }).ended).toBe("parked");
+    expect(endingFor({ openUnder: 2 }).ended).toBe("parked");
+    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
     // Nothing under way is the ordinary ending: the node handed back.
-    expect(endingFor({ launchedOpenUnder: 0 }).ended).toBe("finished");
+    expect(endingFor({ openUnder: 0 }).ended).toBe("finished");
   });
 
   /**
@@ -83,10 +83,10 @@ describe("endingOf", () => {
   test("a hand-off outranks a park", () => {
     for (const shape of [
       // The dispatch that started the child, and nothing else.
-      { launchedOpenUnder: 1, directive: addressed("reviewer") },
+      { openUnder: 1, directive: addressed("reviewer") },
       // The same run also having started a run on this node's own chain: a second
       // signal about what happened, and not a reason to drop the hand-off either.
-      { launchedOpenUnder: 1, chainContinues: true, directive: addressed("reviewer") },
+      { openUnder: 1, chainContinues: true, directive: addressed("reviewer") },
     ]) {
       const ending = endingFor(shape);
       expect(ending.ended).toBe("handed-off");
@@ -96,7 +96,7 @@ describe("endingOf", () => {
 
   /** The third acceptance shape: every child closed, then a hand-off written. */
   test("a hand-off after the last child closed is a hand-off", () => {
-    expect(endingFor({ launchedOpenUnder: 0, directive: addressed("engineer") }).ended).toBe("handed-off");
+    expect(endingFor({ openUnder: 0, directive: addressed("engineer") }).ended).toBe("handed-off");
   });
 
   /**
@@ -110,19 +110,19 @@ describe("endingOf", () => {
    * "post /X to resume" while it is set (#1118).
    */
   test("the chain limit outranks a park's word but not the work open under the node", () => {
-    const refused = endingFor({ launchedOpenUnder: 1, loopLimitReached: true });
+    const refused = endingFor({ openUnder: 1, loopLimitReached: true });
     expect(refused.ended).toBe("chain-over");
     expect(refused.openUnder).toBe(true);
     expect(shouldReleaseGuard(refused), "the node is not a person's while a child is working").toBe(false);
 
-    const named = endingFor({ launchedOpenUnder: 1, loopLimitReached: true, directive: addressed("reviewer") });
+    const named = endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") });
     expect(named.ended).toBe("chain-over");
     expect(named.next).toEqual({ agent: addressed("reviewer") });
     expect(refusedByChainLimit(named)).toEqual({ agent: addressed("reviewer") });
     expect(shouldReleaseGuard(named)).toBe(false);
 
     // Nothing open under it: the refusal is the whole ending, and the label is moved.
-    expect(shouldReleaseGuard(endingFor({ launchedOpenUnder: 0, loopLimitReached: true }))).toBe(true);
+    expect(shouldReleaseGuard(endingFor({ openUnder: 0, loopLimitReached: true }))).toBe(true);
   });
 
   /**
@@ -338,7 +338,7 @@ describe("shouldReleaseGuard", () => {
     expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
     // A park is the second holder (#208): work is open under this node, and the
     // aggregation re-invocation is the collection of the turn, not a new one.
-    expect(shouldReleaseGuard(endingFor({ launchedOpenUnder: 1 }))).toBe(false);
+    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
     // And it holds whatever the word says (#1118): the endings decided above a park
     // are about what stopped THIS run or refused its hand-off, not about the subtree
     // that is still working.
@@ -349,7 +349,7 @@ describe("shouldReleaseGuard", () => {
       { endedBecause: "stopped" },
       { reported: false },
     ]) {
-      expect(shouldReleaseGuard(endingFor({ launchedOpenUnder: 1, ...overrides })), JSON.stringify(overrides)).toBe(false);
+      expect(shouldReleaseGuard(endingFor({ openUnder: 1, ...overrides })), JSON.stringify(overrides)).toBe(false);
     }
     // The third (#937): the machinery armed a validation for this head and calls the
     // agent back when it lands. Releasing here would write `waiting-for-person` while

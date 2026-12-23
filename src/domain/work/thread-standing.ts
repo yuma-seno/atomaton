@@ -242,60 +242,11 @@ export type MergeSignalsRead =
   | { readonly source: "merge-signals"; readonly read: true; readonly signals: MergeStanding }
   | { readonly source: "merge-signals"; readonly read: false; readonly why: string };
 
-/** One child of this node, as the tree and this node's thread say it stands (#1144). */
+/** A sub-issue or pull request under this node, and how it stands (#1144). */
 export interface SiblingStanding {
   readonly number: number;
   /** How the work there stands, in the tree's own vocabulary. */
   readonly state: NodeState;
-  /**
-   * Whether an AGENT started a run on this child (`wasLaunchedByAgentOn`, #1283).
-   *
-   * A run a person started by hand is theirs: the parent does not wait for it, and its
-   * close does not wake the parent. A child nothing started at all is neither.
-   */
-  readonly launched: boolean;
-  /** Whether that child's completion report stands on this node's thread. */
-  readonly reported: boolean;
-  /** Whether the child's own pull request merged. */
-  readonly merged: boolean;
-}
-
-/**
- * Whether an open child is work its parent still waits for (#1278).
- *
- * One definition, because two readers ask it of the same child and must not answer
- * differently: the park's read (`domain/work/turn-standing.ts`, `launchedOpenUnder`) and
- * the aggregation gate that re-invokes the parent (`adapters/github/sibling-check.ts`).
- *
- * A child no agent started is not work in progress — a later phase of a plan sits
- * unlaunched until the phase before it finishes, and no run and no aggregation
- * re-invocation is coming for it (#1278); a child a person started is running on their
- * account, and is not the parent's to wait for (#1283). A child that posted its
- * completion report, or whose own pull request merged, is finished whatever its state
- * still says.
- */
-export function childStillWorking(
-  child: Pick<SiblingStanding, "launched" | "reported" | "merged">,
-): boolean {
-  return child.launched && !child.reported && !child.merged;
-}
-
-/**
- * A pull request opened against this node, and how it stands.
- *
- * Its own shape rather than a `SiblingStanding`, because a pull request posts no
- * completion report: it closes, and that is the whole of what it says.
- */
-export interface LinkedPullStanding {
-  readonly number: number;
-  readonly state: NodeState;
-  /**
-   * Whether this node waits on the pull request rather than on a person: it is open, this
-   * node's own work (its body carries the parent-issue tag — a person's pull request that
-   * merely closes the issue is not), and does not wear `waiting-for-person`. An unlabelled one
-   * is working: `create_pr` has dispatched a validation and no run has claimed it yet.
-   */
-  readonly working: boolean;
 }
 
 /**
@@ -305,22 +256,27 @@ export interface LinkedPullStanding {
  * this node and waits for it, and `create_pr` waits on the pull request it just opened.
  * A leaf issue has no children at all, so a read that carried only children would call
  * that park "nothing is open under this node" and release a node a reviewer is working
- * (#1145 review — the reader this replaces counted both, `openUnderOf`).
- *
- * The children's second fact — whether each has posted its report here — is beside it in
- * `SiblingStanding` because only children report: GitHub's sub-issue links say how a child
- * stands, and the parent's own comments say whether that child's report reached it. A
- * report nobody could look for is not a missing report, so that failure is this read's
- * `read: false` rather than `reported: false` on a child.
+ * (#1145 review).
  */
 export type SiblingsRead =
   | {
       readonly source: "issue-tree";
       readonly read: true;
       readonly children: readonly SiblingStanding[];
-      readonly pullRequests: readonly LinkedPullStanding[];
+      readonly pullRequests: readonly SiblingStanding[];
     }
   | { readonly source: "issue-tree"; readonly read: false; readonly why: string };
+
+/**
+ * How much under this node is still open (#2060).
+ *
+ * Open is the whole test: whether anything was started there, and whether it has reported
+ * or merged, do not matter. A parent waits until what is under it is closed, and both its
+ * labels and the end of its run ask this.
+ */
+export function openUnder(siblings: Extract<SiblingsRead, { readonly read: true }>): number {
+  return [...siblings.children, ...siblings.pullRequests].filter((node) => node.state === "open").length;
+}
 
 /**
  * The claim the walk leaves open: the unanswered ask and the run that holds it.
