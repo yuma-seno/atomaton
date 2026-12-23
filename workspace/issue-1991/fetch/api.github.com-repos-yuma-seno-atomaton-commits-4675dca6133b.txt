@@ -1,0 +1,698 @@
+[
+  {
+    "sha": "b49aea6d40ccb9ed55e71e473b9ccd85333bf529",
+    "node_id": "C_kwDOUudl8toAKGI0OWFlYTZkNDBjY2I5ZWQ1NWU3MWU0NzNiOWNjZDg1MzMzYmY1Mjk",
+    "commit": {
+      "author": {
+        "name": "github-actions[bot]",
+        "email": "41898282+github-actions[bot]@users.noreply.github.com",
+        "date": "2026-12-23T18:15:31Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T18:15:31Z"
+      },
+      "message": "Merge main into atomaton/issue-1991",
+      "tree": {
+        "sha": "598c4377a6daf388bafb7de022b4f70068246adf",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/598c4377a6daf388bafb7de022b4f70068246adf"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/b49aea6d40ccb9ed55e71e473b9ccd85333bf529",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrLA/DCRC1aQ7uu5UhlAAAwMUQACN0hxnP4mVZK/wN7eFwsl/B\ngdfL0Vliu9AP0TY+efMekUKhfT9BrMlsVjwo5i2NZeM6JPsAZYTeFTKO7LriR8vu\n+wfilm8mN8uswjmp7DIG2SBiLU0qqEgBo13Binf1SyvMbFzTyCO7FM8BYGGYlUIo\nN7mLCnWgxt9juWiI/JmIzUkReW0m8a82tnbRg/TuksHyPbnDSLX3o/3RnEpQ2Kg9\nH0FBpMWhw2H5ulm9P9zq5ECk/pGXPh97a3OO54qYjxjmQJHica8izrJtRyYwGep2\nzONFJLGpEtQ6ODpfoIBCYg7xTI57KAclcjHK5KFrj0W5rILCwc0TmKczt5DOvGnp\nnAnfl+c7skPvXrCUb8fHMxH76M7hRX/TtwSjWkYvg721Gbc3jmUiAuk4jaDo2/G/\ngI1pO73bfEfvSd4clh5z3VYu/kvBKUQjO89JqWGXFQUHkzKaozLBp1eePybEHREv\njomzZlXqdFPGElbt1rhUlNXfulTTHY+Ub7mp3u4qyw3jcqo9f91Mz+uNVGRKMzmR\nyp44MbO5rSJaNghcw6ATrnuor+QSrU64GxRLXwb0wkiSKuXUNSODTVhdeMDBINDa\n1XGQjDH6XnK/qFJJgIdOqhmz9eir3mT5jCnNpkgeurpJ9E//s963cXxJTlp62+Rz\ngCoh7UDJnBx1HOb7+k0q\n=91rs\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 598c4377a6daf388bafb7de022b4f70068246adf\nparent e2053371511915ff27da308feb120219ede5d12e\nparent 585512f8562f89086ac84e6d6920f3ffcc18e3cf\nauthor github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com> 1798049731 +0000\ncommitter GitHub <noreply@github.com> 1798049731 +0000\n\nMerge main into atomaton/issue-1991\n",
+        "verified_at": "2026-12-23T18:15:32Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b49aea6d40ccb9ed55e71e473b9ccd85333bf529",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/b49aea6d40ccb9ed55e71e473b9ccd85333bf529",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b49aea6d40ccb9ed55e71e473b9ccd85333bf529/comments",
+    "author": {
+      "login": "github-actions[bot]",
+      "id": 41898282,
+      "node_id": "MDM6Qm90NDE4OTgyODI=",
+      "avatar_url": "https://avatars.githubusercontent.com/in/15368?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/github-actions%5Bbot%5D",
+      "html_url": "https://github.com/apps/github-actions",
+      "followers_url": "https://api.github.com/users/github-actions%5Bbot%5D/followers",
+      "following_url": "https://api.github.com/users/github-actions%5Bbot%5D/following{/other_user}",
+      "gists_url": "https://api.github.com/users/github-actions%5Bbot%5D/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/github-actions%5Bbot%5D/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/github-actions%5Bbot%5D/subscriptions",
+      "organizations_url": "https://api.github.com/users/github-actions%5Bbot%5D/orgs",
+      "repos_url": "https://api.github.com/users/github-actions%5Bbot%5D/repos",
+      "events_url": "https://api.github.com/users/github-actions%5Bbot%5D/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/github-actions%5Bbot%5D/received_events",
+      "type": "Bot",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "e2053371511915ff27da308feb120219ede5d12e",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/e2053371511915ff27da308feb120219ede5d12e",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/e2053371511915ff27da308feb120219ede5d12e"
+      },
+      {
+        "sha": "585512f8562f89086ac84e6d6920f3ffcc18e3cf",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/585512f8562f89086ac84e6d6920f3ffcc18e3cf",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/585512f8562f89086ac84e6d6920f3ffcc18e3cf"
+      }
+    ]
+  },
+  {
+    "sha": "585512f8562f89086ac84e6d6920f3ffcc18e3cf",
+    "node_id": "C_kwDOUudl8toAKDU4NTUxMmY4NTYyZjg5MDg2YWM4NGU2ZDY5MjBmM2ZmY2MxOGUzY2Y",
+    "commit": {
+      "author": {
+        "name": "Yuma Seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-23T18:08:36Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T18:08:36Z"
+      },
+      "message": "Merge pull request #2180 from yuma-seno/local/api-calls-count\n\ngh の呼び出しを漏れなく数え、拒否のときは当たった枠をログに出す",
+      "tree": {
+        "sha": "844b28cc542b25a354e20099cdff1b8be962720c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/844b28cc542b25a354e20099cdff1b8be962720c"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/585512f8562f89086ac84e6d6920f3ffcc18e3cf",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrLA4kCRC1aQ7uu5UhlAAAN2cQAI0b0nWHSA3mtQO89h1+gVDt\nLrsXFY81qMebwbdS2RBw4HVZwgewiuSxcni5XoErdTZgbvn3Qa3cYwlUlFTPy7Ak\nQOla9RWrwNcwSmEIOTLPvkURkmN1nJVtn5ZOMYEBbsVM2/nFoE/mBkDwaI5qfzA9\nVG9TbRe/sVeDws3XxmkfDLpUE0dPtnTksFSw0Dn7gOmYYLMumfAVMh/XKxvJOw+p\nnrZkGAWZTDdLKa+1CYulCNIRV//Kq3sEfNxUPQOJLk5SIz/s3736OsZDKh+yKPUx\n9eIKSMK36U0h3R8Kg73LSEgdkqvWdQV6wpOG7oLzcAy9XOGWfGGTLdcVBdax0V1e\nRSHWi/0chi7zG8IN+d7SHmAHwfAQmC0k9gkpfQyBOIau8E2tiYskhHiWg06DradZ\n1T1+NMmlVuIejtppQXUvQLE1/hbcbcVFo9QnCSXzWFKvBhkTAq1AyCnLjax9XEhR\n4Hz59/QDbD1CWewA4ug7fkqBvfW7plON0vKCgMIHpA22DGDe1K1K66dSnwcAs//f\nFO+ObK20OGOLLuBDtnjJu6xtS0h3SkQeqosnj89BRKvENOjoao0lL8xqgZcCmEhj\nQ7bxxSOoyLpiJQhw23Rg3FpsMorZ5bz3HTyeR/5sm/2tKYNA2cxaAacDzOssBqfO\nK+cJyMhrcQfo5/AxOuxv\n=Ibb8\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 844b28cc542b25a354e20099cdff1b8be962720c\nparent 8fa810007457364548318c6944e6ad794ac015d2\nparent a38e65514bb488ca9fb3271f6d4610c66b73ef5b\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798049316 +0900\ncommitter GitHub <noreply@github.com> 1798049316 +0900\n\nMerge pull request #2180 from yuma-seno/local/api-calls-count\n\ngh の呼び出しを漏れなく数え、拒否のときは当たった枠をログに出す",
+        "verified_at": "2026-12-23T18:08:37Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/585512f8562f89086ac84e6d6920f3ffcc18e3cf",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/585512f8562f89086ac84e6d6920f3ffcc18e3cf",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/585512f8562f89086ac84e6d6920f3ffcc18e3cf/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "8fa810007457364548318c6944e6ad794ac015d2",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/8fa810007457364548318c6944e6ad794ac015d2",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/8fa810007457364548318c6944e6ad794ac015d2"
+      },
+      {
+        "sha": "a38e65514bb488ca9fb3271f6d4610c66b73ef5b",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/a38e65514bb488ca9fb3271f6d4610c66b73ef5b",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/a38e65514bb488ca9fb3271f6d4610c66b73ef5b"
+      }
+    ]
+  },
+  {
+    "sha": "a38e65514bb488ca9fb3271f6d4610c66b73ef5b",
+    "node_id": "C_kwDOUudl8toAKGEzOGU2NTUxNGJiNDg4Y2E5ZmIzMjcxZjZkNDYxMGM2NmI3M2VmNWI",
+    "commit": {
+      "author": {
+        "name": "Yuma Seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-23T16:22:46Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T16:22:46Z"
+      },
+      "message": "Merge branch 'main' into local/api-calls-count",
+      "tree": {
+        "sha": "844b28cc542b25a354e20099cdff1b8be962720c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/844b28cc542b25a354e20099cdff1b8be962720c"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/a38e65514bb488ca9fb3271f6d4610c66b73ef5b",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrK/VXCRC1aQ7uu5UhlAAAEGQQAEnHI57M0cW2uXJCCs7t0OT1\n65QxtRyNtCUSwGS21l4bv/x0vXYFa0i7Ji72CTiTbF7xOxa6CvfDfXIZWtl8eGtv\nkJBl/bLcQypu+kJSO+dpVAAGoWbu1eALULvKJUMGWkC4RL6nAHJfmgnGbs/8hX0n\nXz7krY6vqbV1Y0sU5o51SGTJ/zN7XExZ2lO7TY0MhibeS6vXTRHTPaIzUU/Wq/2v\nIAgcLdCcu+bTiBy2PEqYtSPqLr/06+W2rgSKrgQ7OLPkBKZScXDxtRbJtfBianlM\n0GmIDKMb2vB2o+X9AzvD3Uk3bkvle3KqR9BuXzIDc3O4zXs9D23DcYGeoWWcz7VV\nevYkEWwjDwbb9xwvFXp3I2FbVLH8Wz2xL/FYq1J3LZ0kU57EYZevn/SEmWxGislI\nrXsN3N/pUf2esMDpka9ZKOafY48B9J+44YNNqN4HtS7FT1XG8cN+dlZERPplrgAA\nPqs9j/4mBDv1kuyEEQL865XyzNQUlRTmXIEmz5hv3Nm40Wml24ALpikVVt8EIzw3\nZZjWKqz1rkoMSAqp091B/8HRTZcaRYv9CzMzi7IK/5qMs+ddDJVBFM12IBQdQKHx\nyaMU0BUlspVtomRArPlGkfHKepnVeiLDx5Cc28EaekpkyjS3qiOGkcLktNyV9VlG\nWOV2UHJ/IhxpY+ZYOLqE\n=mS2a\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 844b28cc542b25a354e20099cdff1b8be962720c\nparent f8b4511f392081d7037679aaffd362f3d34446e2\nparent 8fa810007457364548318c6944e6ad794ac015d2\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798042966 +0900\ncommitter GitHub <noreply@github.com> 1798042966 +0900\n\nMerge branch 'main' into local/api-calls-count",
+        "verified_at": "2026-12-23T16:22:47Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/a38e65514bb488ca9fb3271f6d4610c66b73ef5b",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/a38e65514bb488ca9fb3271f6d4610c66b73ef5b",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/a38e65514bb488ca9fb3271f6d4610c66b73ef5b/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "f8b4511f392081d7037679aaffd362f3d34446e2",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/f8b4511f392081d7037679aaffd362f3d34446e2",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/f8b4511f392081d7037679aaffd362f3d34446e2"
+      },
+      {
+        "sha": "8fa810007457364548318c6944e6ad794ac015d2",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/8fa810007457364548318c6944e6ad794ac015d2",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/8fa810007457364548318c6944e6ad794ac015d2"
+      }
+    ]
+  },
+  {
+    "sha": "8fa810007457364548318c6944e6ad794ac015d2",
+    "node_id": "C_kwDOUudl8toAKDhmYTgxMDAwNzQ1NzM2NDU0ODMxOGM2OTQ0ZTZhZDc5NGFjMDE1ZDI",
+    "commit": {
+      "author": {
+        "name": "Yuma Seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-23T15:41:39Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T15:41:39Z"
+      },
+      "message": "Merge pull request #2197 from yuma-seno/local/api-runwatch-skip-success\n\nRun Watch：成功で終わった初回の run では動かさない（API 削減）",
+      "tree": {
+        "sha": "23c4743d482c4963f656faf5e664756cabaf7cba",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/23c4743d482c4963f656faf5e664756cabaf7cba"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/8fa810007457364548318c6944e6ad794ac015d2",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrK+uzCRC1aQ7uu5UhlAAAt+EQAKMktsY0kNxWMITyTNycKlq+\nX54rqUB/Z9AcMGjjBebikLQLAXND7S5O1dhkwfFHPAIB4yQHe4Q1HyOsr/kN1G0/\nGs8l64AzGZS75o3Z+DsZ3FtbkI840R2+W9D80Imj70JI2OFl3S9T5X13kMOHdwuY\nc16QzbjHmiFe6NE74mFZiAnzffzkfrT3Wi9Ecwd+cHzMYXebZ0niRZOu1y7CHB93\n8cewYwMb+fYBunME6nZDmNPhnpGrtUpWVrUMRM3LhcqyvQAOfM5B+qo969OoVtr6\niRUmFXO2MYfW/duGuB1T2kwRV/3d5XbXcDQedNzVdPW9BnWOEXSwJDTZuUD5vT9e\nu/THMAEeBgDVWK4Is6NXfSGUG551qNiZv6HDRfVT+mf98+HYDck/o7p+haqu/Us2\nCHk+R7uXMaskpgszjTPG9ImLe8VycFPgZK0+syRw8jOC6V1+4y/f5u+Ii5ngBitI\nbzY/fAkuuR4nCacIVmhzVIqgoKjf2QLnY26ZCLfDFWc/O+UOzxRAz+jbrJkzIciX\ntUtHZfEQ3uuebGfGAsk62e2ii5l2teZXsH64Zmx6jX4R3lP7bK0W8qu8Ohc0aq02\nIi2rSVEiJfmgqFnv4uGBruOkKJlQksxPfb1FGzzV/Civ0DfXxajWPQXBYmqOY9/O\nqR9ELsOdY4KdnIwIrECu\n=g5Hh\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 23c4743d482c4963f656faf5e664756cabaf7cba\nparent c71b025efb278d5c6aad6893ebe00e3df580ee7c\nparent b05a360bcc7ccc39e15b41ea0b087bf0171fdb26\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798040499 +0900\ncommitter GitHub <noreply@github.com> 1798040499 +0900\n\nMerge pull request #2197 from yuma-seno/local/api-runwatch-skip-success\n\nRun Watch：成功で終わった初回の run では動かさない（API 削減）",
+        "verified_at": "2026-12-23T15:41:40Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/8fa810007457364548318c6944e6ad794ac015d2",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/8fa810007457364548318c6944e6ad794ac015d2",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/8fa810007457364548318c6944e6ad794ac015d2/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "c71b025efb278d5c6aad6893ebe00e3df580ee7c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/c71b025efb278d5c6aad6893ebe00e3df580ee7c",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/c71b025efb278d5c6aad6893ebe00e3df580ee7c"
+      },
+      {
+        "sha": "b05a360bcc7ccc39e15b41ea0b087bf0171fdb26",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b05a360bcc7ccc39e15b41ea0b087bf0171fdb26",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/b05a360bcc7ccc39e15b41ea0b087bf0171fdb26"
+      }
+    ]
+  },
+  {
+    "sha": "b05a360bcc7ccc39e15b41ea0b087bf0171fdb26",
+    "node_id": "C_kwDOUudl8toAKGIwNWEzNjBiY2M3Y2NjMzllMTViNDFlYTBiMDg3YmYwMTcxZmRiMjY",
+    "commit": {
+      "author": {
+        "name": "Yuma Seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-23T15:27:10Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T15:27:10Z"
+      },
+      "message": "Merge branch 'main' into local/api-runwatch-skip-success",
+      "tree": {
+        "sha": "23c4743d482c4963f656faf5e664756cabaf7cba",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/23c4743d482c4963f656faf5e664756cabaf7cba"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/b05a360bcc7ccc39e15b41ea0b087bf0171fdb26",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrK+hOCRC1aQ7uu5UhlAAAaYUQAKnpR0m/gzsScXZe9dw7u9oP\n3XjqAxwaX3dGSSKQAIvN9/g/oBuJqMh3oUl6kM9Ezf1+gGXx0cMJlNogpZQsUB5B\nUKq5B3KAwDPrkw72HPdMwSwmp94Q9kFrAR2zypYWac32fCFGjqitkJTQ+7wTMh2u\nhIROfikKyYysBX8BrjgM4lEruVjzWCou5Fy0jAeks/SfbenX1oT+GVjQOMZi3wU7\nm1JRPyZVezEnuuvCNaW/tK9D557Ib6XW4Bfpt2ai4+sgjbDs5dH5ljW1pp5C/vk5\nLB2964ZBhgCEQV/SE1C1KHdxbaKsKK8TToA4J4d6vDiGfn47UTQmgzBRpAy3jZCt\nDc+/t5xR034C1O3Tl7Pw4qjUnbHO1BZbkgd+vr2ABYLPdlCT83v0MukPRYp5d0vm\nBFJrGYiCk9xryp+Wqx8luAABN3fdOwnP+4+VG9T5MDufFZSXxoe2d/WnkKcxbXdw\nCSEPGQLidlXqHztVcvEQJt8B2fEXViZ7zZ5iABd+w6PVGDDJjumBdUDdSZGv3yoi\n5U74LK/c3s5+DFlGfZ162WG9mAhTCa2B1OTiGVNXOSsfekbINVrx52PX0UY65Eny\ndgnyPtH0ba93GAvbmLIy6NjoBdkH1Oe2zByy3ubMFmfbJtKqR1hApDtnwdvrOcaX\nPlJ6OFwlxOGi0wSt6V2J\n=rGoO\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 23c4743d482c4963f656faf5e664756cabaf7cba\nparent bdbffce0783c5b7f79100e4a9a2df59933452811\nparent c71b025efb278d5c6aad6893ebe00e3df580ee7c\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798039630 +0900\ncommitter GitHub <noreply@github.com> 1798039630 +0900\n\nMerge branch 'main' into local/api-runwatch-skip-success",
+        "verified_at": "2026-12-23T15:27:10Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b05a360bcc7ccc39e15b41ea0b087bf0171fdb26",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/b05a360bcc7ccc39e15b41ea0b087bf0171fdb26",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/b05a360bcc7ccc39e15b41ea0b087bf0171fdb26/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "bdbffce0783c5b7f79100e4a9a2df59933452811",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/bdbffce0783c5b7f79100e4a9a2df59933452811",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/bdbffce0783c5b7f79100e4a9a2df59933452811"
+      },
+      {
+        "sha": "c71b025efb278d5c6aad6893ebe00e3df580ee7c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/c71b025efb278d5c6aad6893ebe00e3df580ee7c",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/c71b025efb278d5c6aad6893ebe00e3df580ee7c"
+      }
+    ]
+  },
+  {
+    "sha": "c71b025efb278d5c6aad6893ebe00e3df580ee7c",
+    "node_id": "C_kwDOUudl8toAKGM3MWIwMjVlZmIyNzhkNWM2YWFkNjg5M2ViZTAwZTNkZjU4MGVlN2M",
+    "commit": {
+      "author": {
+        "name": "Yuma Seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-23T15:10:23Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T15:10:23Z"
+      },
+      "message": "Merge pull request #2193 from yuma-seno/local/api-graphql-light\n\nダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
+      "tree": {
+        "sha": "a7e40c5b67ced240d4489ae3b577cd19ce7eec49",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/a7e40c5b67ced240d4489ae3b577cd19ce7eec49"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/c71b025efb278d5c6aad6893ebe00e3df580ee7c",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrK+RfCRC1aQ7uu5UhlAAA3VEQAHqsYBAsbyMQlO7sl/NqiJzr\n4qt4NYC5UU0RQqBeI5wJn43kT7kRzodEtYe6BVJCCOCkENPJ7c+Rh0ovGLYDaxc2\nbo+hI2fUcy9TkDAbi/Gy0o3vYm/qBT58pZmXVdS2hA7+u22EJtJOp6xEZo3GYDET\nosBtTDTHdrr7rwkY7nmwJm6sk9oWPr3wMP5R/kVeWY1WiPEfqV1XcwDd5i3JJ5Mg\nxBVU3rVGhXd+/1mw74nfnyNp9ReRKIgBgWWB4HULipzp3cavGILwG1yA3Hujuqek\n3mzeSaCqXzGMI8yEHkRbKR54R9U1BwxTz0Ey/GzKlJ3qjyMjDPbDVMZqvA9Mohks\nWYTh6OgmE33UHxkLQeUWH39RtGuN2B4c7pV0M1SnPZ2Np7NBx0yKyl6XPqonBMfZ\nysu4Sy7LCyGOe+tzxBfovlTiTqJimgF1ZAhUXM80N4aiELjeE7gImGR4zAIEQ1Tn\nnGS8whycHkMqfWYZaC0N+MiErYgR50K9Mw+iPzg91TUBi0m4MwYNFvNCXUF2pd1U\n5Sj6TS9wsJSGCBEae36hDvL++gPOTtOwRjU+/N4rnt0B5aIPds0o4+MuWqtgTOL3\njH1kquCQ9Yd8PyYKPq76WSQoA/qTsCC1URLQJRgKZWE4OI586/LPy3O2QFQ48O8h\njsOBwWRp629MosQVKz05\n=nABA\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree a7e40c5b67ced240d4489ae3b577cd19ce7eec49\nparent 6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8\nparent 15adcf8bc250c4b3019cec2a0e814bc65f821fee\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798038623 +0900\ncommitter GitHub <noreply@github.com> 1798038623 +0900\n\nMerge pull request #2193 from yuma-seno/local/api-graphql-light\n\nダッシュボードの読む件数を、GraphQL の point が上がる境目の下にする",
+        "verified_at": "2026-12-23T15:10:24Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/c71b025efb278d5c6aad6893ebe00e3df580ee7c",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/c71b025efb278d5c6aad6893ebe00e3df580ee7c",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/c71b025efb278d5c6aad6893ebe00e3df580ee7c/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8"
+      },
+      {
+        "sha": "15adcf8bc250c4b3019cec2a0e814bc65f821fee",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/15adcf8bc250c4b3019cec2a0e814bc65f821fee",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/15adcf8bc250c4b3019cec2a0e814bc65f821fee"
+      }
+    ]
+  },
+  {
+    "sha": "15adcf8bc250c4b3019cec2a0e814bc65f821fee",
+    "node_id": "C_kwDOUudl8toAKDE1YWRjZjhiYzI1MGM0YjMwMTljZWMyYTBlODE0YmM2NWY4MjFmZWU",
+    "commit": {
+      "author": {
+        "name": "Yuma Seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-23T14:27:50Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T14:27:50Z"
+      },
+      "message": "Merge branch 'main' into local/api-graphql-light",
+      "tree": {
+        "sha": "a7e40c5b67ced240d4489ae3b577cd19ce7eec49",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/a7e40c5b67ced240d4489ae3b577cd19ce7eec49"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/15adcf8bc250c4b3019cec2a0e814bc65f821fee",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrK9pmCRC1aQ7uu5UhlAAAVUYQAClkLyz0RBv1fKBSRtbt5Hkz\n5GunjS791nMlsQlIWgkY8bm7Oeyn/JlG/toPNn9Uj+DvC6v67rQ2bbTKW3vL44Ox\ncg6Kw1Z2pvaqmUSLC6fDJRiqEFNBim2it86nWMNgvNiWOd/pLNuQORSWDvPmMT+o\nnd/C8XOmimbGOIqQTReg9p8PU5YDx3wSTKD7vhR78fdpJ+ApOuIXO8thwXlO55gJ\np7lYrZdetbN6J73bIHtdPGj0ZDbAb4HFzYUe8xrq8EdypMj1clYpgxD5bvoDNWtd\nD8boVDtwHnN7ipoum4MJidQJ7IdBJ3niByGGA78csoLF2UZcyEsQsqFsHBsU5sZn\n+AQXYG8gw1uoqeGZtZfjeFPn/GPx5l64JyPDdmwCbn9yvkKv8MnOdHF0UXjmbDyw\noYMPUIZoFlb5woC2atV0IB+2WnRhmhXJYG8CcF6laktnP0qVNFiMQ6fNvzu5HfIV\noMqDvFn6uuu7x5Rk+Pqqknpm6uXJmu6taOyNt4jpcUivLOHlUclWxzLfXP64dg30\ntSd/6uogEJgJBuUI54UNN4q+wq9NVfbFo0+znp73XibUalEuIPHxQpJjaECg1lEo\nCVMDwQDCuWvduxDiqeWojzzhYJ0hft4Zbe42CQvZgsMniIXfPrcwgDs5a03KEdyc\np3rjoJuepv927BWtgxdc\n=DWnN\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree a7e40c5b67ced240d4489ae3b577cd19ce7eec49\nparent 735af86785b2b45faa1b1f0e2e530a1595163195\nparent 6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798036070 +0900\ncommitter GitHub <noreply@github.com> 1798036070 +0900\n\nMerge branch 'main' into local/api-graphql-light",
+        "verified_at": "2026-12-23T14:27:51Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/15adcf8bc250c4b3019cec2a0e814bc65f821fee",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/15adcf8bc250c4b3019cec2a0e814bc65f821fee",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/15adcf8bc250c4b3019cec2a0e814bc65f821fee/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "735af86785b2b45faa1b1f0e2e530a1595163195",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/735af86785b2b45faa1b1f0e2e530a1595163195",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/735af86785b2b45faa1b1f0e2e530a1595163195"
+      },
+      {
+        "sha": "6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8"
+      }
+    ]
+  },
+  {
+    "sha": "6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8",
+    "node_id": "C_kwDOUudl8toAKDZlM2M0N2MwZDQzNmZjYzllN2JkZDAwMWNiNWQ2YTZhMjk5MGMzZjg",
+    "commit": {
+      "author": {
+        "name": "Yuma Seno",
+        "email": "yuma.seno.se@gmail.com",
+        "date": "2026-12-23T14:27:09Z"
+      },
+      "committer": {
+        "name": "GitHub",
+        "email": "noreply@github.com",
+        "date": "2026-12-23T14:27:09Z"
+      },
+      "message": "Merge pull request #2169 from yuma-seno/atomaton/issue-2141\n\n巡回が実行済みの依頼を起こし直さず、人の新しいコマンドを見落とさないようにする (#2141)",
+      "tree": {
+        "sha": "053c0628a5117bd1d26b7a45c725ef8e08a8c560",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/git/trees/053c0628a5117bd1d26b7a45c725ef8e08a8c560"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton/git/commits/6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8",
+      "comment_count": 0,
+      "verification": {
+        "verified": true,
+        "reason": "valid",
+        "signature": "-----BEGIN PGP SIGNATURE-----\n\nwsFcBAABCAAQBQJrK9o9CRC1aQ7uu5UhlAAApCsQAB8ohAoNSTpkXRLwnhmJqWaB\npQP7SEueIwt1BwHeMUwpQOUpeXcl4rqYIY3eCfFwgG9iEgJnTKqQcdB/3jJGvUti\nOTHX4CD2/xcm79CJB7lOQsF5u9VIwWa/JAVVNA3yNC5V7eZBq7cuOiM55j5yoPuF\nyjHelneDtmPLAqkdyx6jnqKq28TG/X3opAEQbK2S3vaRSmRFjGVPEEamgrotWUPT\nc5n8G1gkQH0gpx+IwkMJhH6CIOjEMi19bxri3PweDlDjUEiTipfoRBIj51vexBk1\nOFdFCfgCwwi601HxfXE0hGdFE8f1fS+Q+TQiUpt/pi+O6hR+EM54xO7nnGjbnaEs\n9VzZQyMmg/SDqP9CuSuinvSquRNVTvQssFzjg3j5++jzNbPuYG7NhmfyTg4SP+uC\nGN/rKdgEbFwpYNrsdJXHk7XsEFpVwf8IFGKgdprVgX9Gk02n6VXbbWAzASKu6cTC\nfP+wE4e3s7Z5tuooNNOnSLJ4tXuQAdy+CenwfjEO6ZbYuRW3uZtBS0PDj06wM/su\nnstIBZZPR6oOhG7cRn5/Svofqe3DPN4yv5pGQliOPYdcKE9/BxMUkOd45FToUuuX\ncz/wCTfs/5HcPwKuzTAhb1mvyngsF7FPwnVgLPX8OFa5jnPR4AJUc1mFcqf50DG4\nelHB821iYSNfAfjPX+NE\n=6xSV\n-----END PGP SIGNATURE-----\n",
+        "payload": "tree 053c0628a5117bd1d26b7a45c725ef8e08a8c560\nparent 11858aab89fc25532d1afd349e1520fefbb1c780\nparent ed6a16bde3c9954f40189400959e9a8b165d2ff2\nauthor Yuma Seno <yuma.seno.se@gmail.com> 1798036029 +0900\ncommitter GitHub <noreply@github.com> 1798036029 +0900\n\nMerge pull request #2169 from yuma-seno/atomaton/issue-2141\n\n巡回が実行済みの依頼を起こし直さず、人の新しいコマンドを見落とさないようにする (#2141)",
+        "verified_at": "2026-12-23T14:27:10Z"
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8",
+    "html_url": "https://github.com/yuma-seno/atomaton/commit/6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton/commits/6e3c47c0d436fcc9e7bdd001cb5d6a6a2990c3f8/comments",
+    "author": {
+      "login": "yuma-seno",
+      "id": 118330057,
+      "node_id": "U_kgDOBw2SyQ",
+      "avatar_url": "https://avatars.githubusercontent.com/u/118330057?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/yuma-seno",
+      "html_url": "https://github.com/yuma-seno",
+      "followers_url": "https://api.github.com/users/yuma-seno/followers",
+      "following_url": "https://api.github.com/users/yuma-seno/following{/other_user}",
+      "gists_url": "https://api.github.com/users/yuma-seno/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/yuma-seno/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/yuma-seno/subscriptions",
+      "organizations_url": "https://api.github.com/users/yuma-seno/orgs",
+      "repos_url": "https://api.github.com/users/yuma-seno/repos",
+      "events_url": "https://api.github.com/users/yuma-seno/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/yuma-seno/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "committer": {
+      "login": "web-flow",
+      "id": 19864447,
+      "node_id": "MDQ6VXNlcjE5ODY0NDQ3",
+      "avatar_url": "https://avatars.githubusercontent.com/u/19864447?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/web-flow",
+      "html_url": "https://github.com/web-flow",
+      "followers_url": "https://api.github.com/users/web-flow/followers",
+      "following_url": "https://api.github.com/users/web-flow/following{/other_user}",
+      "gists_url": "https://api.github.com/users/web-flow/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/web-flow/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/web-flow/subscriptions",
+      "organizations_url": "https://api.github.com/users/web-flow/orgs",
+      "repos_url": "https://api.github.com/users/web-flow/repos",
+      "events_url": "https://api.github.com/users/web-flow/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/web-flow/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "parents": [
+      {
+        "sha": "11858aab89fc25532d1afd349e1520fefbb1c780",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/11858aab89fc25532d1afd349e1520fefbb1c780",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/11858aab89fc25532d1afd349e1520fefbb1c780"
+      },
+      {
+        "sha": "ed6a16bde3c9954f40189400959e9a8b165d2ff2",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton/commits/ed6a16bde3c9954f40189400959e9a8b165d2ff2",
+        "html_url": "https://github.com/yuma-seno/atomaton/commit/ed6a16bde3c9954f40189400959e9a8b165d2ff2"
+      }
+    ]
+  }
+]

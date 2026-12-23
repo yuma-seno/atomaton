@@ -34,7 +34,7 @@ index dceafae9b..5c4a95943 100755
  # A prerelease suffix is dropped by minor and major, and kept by patch, which moves
  # the last segment (`0.3.0-rc.1` -> `0.3.0-rc.2`).
 diff --git a/docs/reference/config.md b/docs/reference/config.md
-index 46ca6878e..29be33751 100644
+index b23abf11b..6837cb135 100644
 --- a/docs/reference/config.md
 +++ b/docs/reference/config.md
 @@ -39,8 +39,6 @@ This is the same check that runs as the required check on an agent's pull reques
@@ -46,9 +46,9 @@ index 46ca6878e..29be33751 100644
  | `agents.on_config_finding` | `engineer` | an agent name; required |
  | `agents.on_agent_issue` | `atomaton` | an agent name, or `off`; required |
  | `tools.secrets` | `[]` | list of secret names |
-@@ -217,24 +215,6 @@ The five state labels the machinery writes ([commands-and-labels.md](commands-an
+@@ -219,24 +217,6 @@ Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agen
  
- Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agent was asked for and started nothing, or a run ended and the next never began. `on` (default; also what an absent key means) lets it look; it dispatches again a few times, then tells a person. `off` reads the threads and starts nothing. It never touches a node a person is holding, a request from outside the repository, or a node whose run is queued or running.
+ `off` does not stop the patrol's `dashboard` job, which reads every issue again about once an hour to keep the [issue tree dashboard](../concepts/issue-tree.md#the-dashboard) right. It writes only the `atomaton-dashboard` branch.
  
 -## `release`
 -
@@ -72,7 +72,7 @@ index 46ca6878e..29be33751 100644
  
  ### `api_quota.defer_below`
 diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
-index b49792db8..3674cd6f5 100644
+index 474e87233..d5b2652c6 100644
 --- a/src/adapters/github/merge-execution.test.ts
 +++ b/src/adapters/github/merge-execution.test.ts
 @@ -91,9 +91,6 @@ const CHILD_VIEW = {
@@ -84,8 +84,8 @@ index b49792db8..3674cd6f5 100644
 -
  /** The provenance status on either head the child's merge is asked about. */
  const CHILD_STATUSES = ["abc123", "def456"].map((sha) => ({
-   match: [`commits/${sha}/status`],
-@@ -141,7 +138,7 @@ interface Answer {
+   match: [`commits/${sha}/statuses`],
+@@ -138,7 +135,7 @@ interface Answer {
  
  function run(
    rules: unknown[],
@@ -94,7 +94,7 @@ index b49792db8..3674cd6f5 100644
    env: Record<string, string>,
  ): Answer {
    const script = `
-@@ -154,7 +151,6 @@ function run(
+@@ -151,7 +148,6 @@ function run(
          number: 7,
          actor: request.actor,
          ...(request.token ? { token: request.token } : {}),
@@ -102,17 +102,17 @@ index b49792db8..3674cd6f5 100644
          throwOnFailure: (message) => { throw new Error(message); },
        });
        answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind) };
-@@ -301,8 +297,7 @@ describe("executeMerge", () => {
-       statuses: [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }],
-     }),
+@@ -293,8 +289,7 @@ describe("executeMerge", () => {
    };
+   const VOUCHED = { context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } };
+   const STATUS_OK = { match: ["commits/abc123/statuses"], stdout: JSON.stringify([VOUCHED]) };
 -  const RELEASE_ALLOWED = { releasePaths: ["package.json"] };
 -  const RELEASE_FILES = { match: ["pulls/7/files"], stdout: "[\"modified\",\"package.json\",\"\"]" };
 +  const RELEASE_FILES = { match: ["pulls/7/files"], stdout: "[\"modified\",\"src/anything.ts\",\"\"]" };
    const withoutFiles = READY_READS.filter((rule) => !rule.match.includes("pulls/7/files"));
  
    test("the machinery merges a marked release pull request the Actions bot vouched for", () => {
-@@ -317,7 +312,7 @@ describe("executeMerge", () => {
+@@ -309,7 +304,7 @@ describe("executeMerge", () => {
            { match: ["pr", "merge"], stdout: "" },
            { match: ["git/refs/heads/"], stdout: "" },
          ],
@@ -121,7 +121,7 @@ index b49792db8..3674cd6f5 100644
          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
        );
        expect(answer.ok, answer.error).toBe(true);
-@@ -351,7 +346,7 @@ describe("executeMerge", () => {
+@@ -343,7 +338,7 @@ describe("executeMerge", () => {
            { match: ["git/refs/heads/"], stdout: "" },
            { match: ["workflow"], stdout: "" },
          ],
@@ -130,7 +130,7 @@ index b49792db8..3674cd6f5 100644
          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
        );
        expect(answer.stage, answer.detail).toBe("merged");
-@@ -372,7 +367,7 @@ describe("executeMerge", () => {
+@@ -364,7 +359,7 @@ describe("executeMerge", () => {
            { match: ["pr", "merge"], stdout: "" },
            { match: ["workflow"], stdout: "" },
          ],
@@ -139,7 +139,7 @@ index b49792db8..3674cd6f5 100644
          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
        );
        expect(answer.stage, answer.detail).toBe("merged");
-@@ -394,7 +389,7 @@ describe("executeMerge", () => {
+@@ -386,7 +381,7 @@ describe("executeMerge", () => {
            STATUS_OK,
            { match: ["pr", "merge"], stdout: "" },
          ],
@@ -148,7 +148,7 @@ index b49792db8..3674cd6f5 100644
          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
        );
        expect(answer.ok, answer.error).toBe(true);
-@@ -417,7 +412,7 @@ describe("executeMerge", () => {
+@@ -409,7 +404,7 @@ describe("executeMerge", () => {
            STATUS_OK,
            { match: ["pr", "merge"], stdout: "" },
          ],
@@ -157,8 +157,8 @@ index b49792db8..3674cd6f5 100644
          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
        );
        expect(answer.stage).toBe("refused");
-@@ -439,7 +434,7 @@ describe("executeMerge", () => {
-           { match: ["commits/abc123/status"], code: 1, stdout: "" },
+@@ -431,7 +426,7 @@ describe("executeMerge", () => {
+           { match: ["commits/abc123/statuses"], code: 1, stdout: "" },
            { match: ["pr", "merge"], stdout: "" },
          ],
 -        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
@@ -166,7 +166,16 @@ index b49792db8..3674cd6f5 100644
          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
        );
        expect(answer.stage).toBe("refused");
-@@ -467,7 +462,7 @@ describe("executeMerge", () => {
+@@ -454,7 +449,7 @@ describe("executeMerge", () => {
+           { match: ["pr", "merge"], stdout: "" },
+           { match: ["git/refs/heads/"], stdout: "" },
+         ],
+-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
++        { actor: "machinery" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       return { ...answer, merged: merged(calls()) };
+@@ -506,7 +501,7 @@ describe("executeMerge", () => {
            ...CHILD_READS_WITHOUT_CHECK,
            { match: ["pr", "merge"], stdout: "" },
          ],
@@ -175,7 +184,7 @@ index b49792db8..3674cd6f5 100644
          { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
        );
        expect(answer.ok, answer.error).toBe(true);
-@@ -501,7 +496,7 @@ describe("executeMerge", () => {
+@@ -540,7 +535,7 @@ describe("executeMerge", () => {
        { match: ["pr", "merge"], stdout: "" },
      ];
      try {
@@ -184,7 +193,7 @@ index b49792db8..3674cd6f5 100644
          ATOMATON_MACHINERY_ROOT: configDir,
          FAKE_GH_LOG: log,
        });
-@@ -509,7 +504,7 @@ describe("executeMerge", () => {
+@@ -548,7 +543,7 @@ describe("executeMerge", () => {
        expect(first.blockers).toEqual(["checks-failing"]);
        expect(merged(calls())).toBe(false);
  
@@ -194,7 +203,7 @@ index b49792db8..3674cd6f5 100644
          FAKE_GH_LOG: log,
        });
 diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
-index 4bd806772..e7db58081 100644
+index f31cf6904..af3b05290 100644
 --- a/src/adapters/github/merge-execution.ts
 +++ b/src/adapters/github/merge-execution.ts
 @@ -46,7 +46,6 @@ import { dispatchCd } from "../actions/dispatch-targets.ts";
@@ -336,7 +345,7 @@ index 264d6287f..909375680 100644
  #
  # Almost every run is started by something that already knows who it wants: a
 diff --git a/src/domain/delivery/auto-merge.test.ts b/src/domain/delivery/auto-merge.test.ts
-index a3f1b8473..1d7188154 100644
+index 2c7b074c3..9ab9a0249 100644
 --- a/src/domain/delivery/auto-merge.test.ts
 +++ b/src/domain/delivery/auto-merge.test.ts
 @@ -4,7 +4,6 @@ import {
@@ -347,13 +356,13 @@ index a3f1b8473..1d7188154 100644
  } from "./auto-merge.ts";
  
  const SHA = "abc123";
-@@ -16,49 +15,28 @@ const vouched = (sha = SHA, creator = PROVENANCE_CREATOR) => ({
+@@ -17,55 +16,34 @@ const status = (state = "success", creator: string | undefined = PROVENANCE_CREA
  const release = (over: Partial<AutoMergeFacts> = {}): AutoMergeFacts => ({
    body: "<!-- atomaton:auto-merge=release -->",
    authoredByBot: true,
 -  changedPaths: ["package.json"],
    headSha: SHA,
-   statuses: vouched(),
+   statuses: [status()],
    ...over,
  });
 -const update = (over: Partial<AutoMergeFacts> = {}) =>
@@ -401,11 +410,18 @@ index a3f1b8473..1d7188154 100644
 -  test("a release whose files could not be read is refused", () =>
 -    refused(release({ changedPaths: undefined }), "could not be read"));
 -  test("a release with no release.bump.paths is refused", () => refused(release(), "not set", { releasePaths: [] }));
-   test("a missing status is refused", () => refused(release({ statuses: { sha: SHA, list: [] } }), "no successful"));
+   test("a missing status is refused", () => refused(release({ statuses: [] }), "no successful"));
    test("a status that is not success is refused", () =>
-     refused(release({ statuses: { sha: SHA, list: [{ context: PROVENANCE_CONTEXT, state: "pending", creator: PROVENANCE_CREATOR }] } }), "no successful"));
+     refused(release({ statuses: [status("pending")] }), "no successful"));
+   test("the newest status of the context decides", () => {
+     refused(release({ statuses: [status("failure"), status()] }), "no successful");
+-    expect(autoMergeEligibility(release({ statuses: [status(), status("failure")] }), params).ok).toBe(true);
++    expect(autoMergeEligibility(release({ statuses: [status(), status("failure")] })).ok).toBe(true);
+   });
+   test("a status created by another login is refused", () =>
+     refused(release({ statuses: [status("success", "engineer")] }), "written by `engineer`"));
 diff --git a/src/domain/delivery/auto-merge.ts b/src/domain/delivery/auto-merge.ts
-index 092f2fba2..7993ef43c 100644
+index 42ee72206..82cf207d6 100644
 --- a/src/domain/delivery/auto-merge.ts
 +++ b/src/domain/delivery/auto-merge.ts
 @@ -1,8 +1,8 @@
@@ -435,7 +451,7 @@ index 092f2fba2..7993ef43c 100644
  /** The commit status that says the release or update job wrote this head. */
  export const PROVENANCE_CONTEXT = "atomaton/auto-merge";
  
-@@ -40,20 +37,10 @@ export function autoMergeMarkerKind(body: string): string | undefined {
+@@ -37,20 +34,10 @@ export function autoMergeMarkerKind(body: string): string | undefined {
  /** Which credential the kind merges with: the workflow's own, or the update's personal token. */
  export type AutoMergeToken = "workflow" | "update";
  
@@ -454,10 +470,10 @@ index 092f2fba2..7993ef43c 100644
 -  /** Every changed path, or undefined when the list could not be read. */
 -  readonly changedPaths: readonly string[] | undefined;
    readonly headSha: string;
-   /** The head's commit statuses, or undefined when they could not be read. */
-   readonly statuses?: {
-@@ -63,30 +50,13 @@ export interface AutoMergeFacts {
-   };
+   /**
+    * `headSha`'s commit statuses, newest first, or undefined when they could not be read.
+@@ -59,30 +46,13 @@ export interface AutoMergeFacts {
+   readonly statuses?: readonly { context: string; state: string; creator: string | undefined }[];
  }
  
 -interface AutoMergeKind {
@@ -494,7 +510,7 @@ index 092f2fba2..7993ef43c 100644
  };
  
  export type AutoMergeEligibility =
-@@ -94,7 +64,7 @@ export type AutoMergeEligibility =
+@@ -90,7 +60,7 @@ export type AutoMergeEligibility =
    | { ok: false; detail: string };
  
  /** The refusing condition, in a sentence a person reads off the pull request. */
@@ -503,7 +519,7 @@ index 092f2fba2..7993ef43c 100644
    const refuse = (why: string): AutoMergeEligibility => ({
      ok: false,
      detail: `the machinery merges only a pull request marked for auto-merge and proven by its own job: ${why}`,
-@@ -102,8 +72,8 @@ export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergePar
+@@ -98,8 +68,8 @@ export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergePar
  
    const kindName = autoMergeMarkerKind(facts.body);
    if (kindName === undefined) return refuse("the body carries no `atomaton:auto-merge=<kind>` marker");
@@ -514,7 +530,7 @@ index 092f2fba2..7993ef43c 100644
  
    if (!facts.authoredByBot) return refuse("it was not opened by a bot");
  
-@@ -118,7 +88,5 @@ export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergePar
+@@ -115,7 +85,5 @@ export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergePar
      return refuse(`the \`${PROVENANCE_CONTEXT}\` status was written by \`${status.creator}\`, not \`${PROVENANCE_CREATOR}\``);
    }
  
@@ -622,7 +638,7 @@ index a60f5cea9..d89474b56 100644
    //
    // A label configured as "" is applied as "" and matched as "", so a filter on it
 diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
-index c1536b753..4d0201509 100644
+index f8cd06115..c34b525cc 100644
 --- a/src/entrypoints/machinery/auto-merge.test.ts
 +++ b/src/entrypoints/machinery/auto-merge.test.ts
 @@ -7,7 +7,7 @@ import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
@@ -634,7 +650,7 @@ index c1536b753..4d0201509 100644
   * `waiting-for-person` with the refusing condition in a comment, and is never merged.
   * Whether a pull request is eligible is `domain/delivery/auto-merge.test.ts`'s; these
   * pin what the job does with each answer.
-@@ -57,7 +57,7 @@ const reads = (files: string[]): unknown[] => [
+@@ -54,7 +54,7 @@ const reads = (files: string[]): unknown[] => [
  
  function runScript(view: unknown, files: string[], env: Record<string, string> = {}): string[] {
    const dir = mkdtempSync(join(tmpdir(), "atomaton-auto-merge-"));
@@ -643,7 +659,7 @@ index c1536b753..4d0201509 100644
    const log = join(dir, "gh.log");
    try {
      const proc = Bun.spawnSync({
-@@ -110,8 +110,8 @@ const labelled = (calls: string[]): boolean => calls.some((call) => call.include
+@@ -107,8 +107,8 @@ const labelled = (calls: string[]): boolean => calls.some((call) => call.include
  const commented = (calls: string[]): string | undefined => calls.find((call) => call.includes("issue comment 7"));
  
  describe("auto-merge", () => {
@@ -654,7 +670,7 @@ index c1536b753..4d0201509 100644
      expect(merged(calls)).toBe(true);
      expect(labelled(calls), "a merged pull request is not handed to anybody").toBe(false);
    });
-@@ -123,13 +123,6 @@ describe("auto-merge", () => {
+@@ -120,13 +120,6 @@ describe("auto-merge", () => {
      expect(commented(calls)).toContain("not opened by a bot");
    });
  
@@ -1151,6 +1167,18 @@ index 7ade8e59d..eee47170f 100644
      const granting = readdirSync(DIR)
        .filter((file) => file.endsWith(".yml"))
        .filter((file) => {
+diff --git a/tests/contract/gh-call-steps.test.ts b/tests/contract/gh-call-steps.test.ts
+index 68846ee70..150887b8d 100644
+--- a/tests/contract/gh-call-steps.test.ts
++++ b/tests/contract/gh-call-steps.test.ts
+@@ -136,7 +136,6 @@ describe("a tool server's gh calls", () => {
+  *
+  * - `atomaton-runner.yml:run` sets up the project's environment and runs its agent.
+  * - `atomaton-deploy.yml:deploy-w*` run the project's deploy commands.
+- * - `atomaton-release.yml:release` checks out without credentials.
+  * - every other job has `contents: read`; none is given more to push.
+  */
+ const PUSH_JOBS = [
 diff --git a/tests/contract/merge-sites.test.ts b/tests/contract/merge-sites.test.ts
 index 15c7e183f..3f92be4dc 100644
 --- a/tests/contract/merge-sites.test.ts
