@@ -101029,7 +101029,7 @@
     {
       "path": "sessions/issue-2123/engineer.json",
       "agent": "engineer",
-      "messages": 94,
+      "messages": 96,
       "calls": 41,
       "failed": 13,
       "refused": 0,
@@ -101123,6 +101123,17 @@
               "merge_base_into_branch": 2
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T02:24:09Z",
+          "ended": "2026-12-23T02:24:15Z",
+          "seconds": 6,
+          "ended_because": "completed",
+          "messages": 96,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
@@ -178283,6 +178294,81 @@
         "api repos/:repo/issues/:n": 1
       },
       "artifactId": 17618439129
+    },
+    {
+      "runId": "51225105645",
+      "attempt": "1",
+      "workflow": "Atomaton Manual Comment",
+      "job": "run",
+      "at": "2026-12-23T02:24:27.624Z",
+      "counts": {
+        "api rate_limit": 2,
+        "api repos/:repo/issues/:n": 17,
+        "api repos/:repo/git/matching-refs/heads/atomaton/issue-2062": 1,
+        "api graphql": 107,
+        "api repos/:repo/issues/:n/comments": 20,
+        "pr list": 1,
+        "api repos/:repo/issues/comments/:n": 2,
+        "api repos/:repo/collaborators": 1,
+        "label create": 2,
+        "api repos/:repo/issues/:n/labels": 2,
+        "api repos/:repo/actions/runs/:n": 1,
+        "run list": 12,
+        "api repos/:repo/issues/comments": 1,
+        "api repos/:repo/actions/artifacts": 1,
+        "api repos/:repo/actions/artifacts/:n/zip": 26,
+        "workflow run": 1
+      },
+      "coreUsed": {
+        "start": 565,
+        "end": 938
+      },
+      "artifactId": 17619540075
+    },
+    {
+      "runId": "51225935711",
+      "attempt": "1",
+      "workflow": "Atomaton Sub-Issue Closed",
+      "job": "dashboard",
+      "at": "2026-12-23T02:25:43.366Z",
+      "counts": {
+        "api graphql": 43
+      },
+      "artifactId": 17619077328
+    },
+    {
+      "runId": "51227021786",
+      "attempt": "1",
+      "workflow": "Atomaton Check",
+      "job": "plan-checks",
+      "at": "2026-12-23T02:24:22.985Z",
+      "counts": {},
+      "artifactId": 17619042128
+    },
+    {
+      "runId": "51225935711",
+      "attempt": "1",
+      "workflow": "Atomaton Sub-Issue Closed",
+      "job": "stop-run",
+      "at": "2026-12-23T02:25:13.276Z",
+      "counts": {
+        "api repos/:repo/issues/:n": 3,
+        "api repos/:repo/issues/:n/comments": 3,
+        "api graphql": 7,
+        "pr list": 2
+      },
+      "artifactId": 17618584003
+    },
+    {
+      "runId": "51225935711",
+      "attempt": "1",
+      "workflow": "Atomaton Sub-Issue Closed",
+      "job": "strip-turn-labels",
+      "at": "2026-12-23T02:25:33.565Z",
+      "counts": {
+        "api repos/:repo/issues/:n": 2
+      },
+      "artifactId": 17617653938
     }
   ],
   "ghCallsBacklog": false
