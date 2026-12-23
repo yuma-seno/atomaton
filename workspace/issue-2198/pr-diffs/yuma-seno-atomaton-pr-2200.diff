@@ -1,5 +1,5 @@
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 4cadff738..fbb2f1a33 100644
+index 4cadff738a..fbb2f1a33f 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -355,10 +355,15 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
@@ -60,7 +60,7 @@ index 4cadff738..fbb2f1a33 100644
  
  /**
 diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
-index d23c4a556..d0dd209d3 100644
+index d23c4a5560..d0dd209d34 100644
 --- a/src/adapters/actions/dispatch.ts
 +++ b/src/adapters/actions/dispatch.ts
 @@ -1601,9 +1601,7 @@ function refuseRejectedDispatch(
@@ -75,7 +75,7 @@ index d23c4a556..d0dd209d3 100644
  export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
    // An empty agent is refused here rather than sent to GitHub, which rejects it with
 diff --git a/src/domain/work/handoff.ts b/src/domain/work/handoff.ts
-index 5911ea85d..1aaf31ea4 100644
+index 5911ea85d6..1aaf31ea4f 100644
 --- a/src/domain/work/handoff.ts
 +++ b/src/domain/work/handoff.ts
 @@ -75,10 +75,9 @@ export interface PostMergeSignals {
@@ -93,7 +93,7 @@ index 5911ea85d..1aaf31ea4 100644
   */
  export function decidePostMergeHandoff(signals: PostMergeSignals): PostMergeHandoff {
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
-index d6e409444..94b87a0f0 100644
+index d6e4094445..94b87a0f09 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
 @@ -198,6 +198,43 @@ describe("dispatch-post-merge.ts", () => {
@@ -141,7 +141,7 @@ index d6e409444..94b87a0f0 100644
      const r = run("just a body with no tags", [
        ...unlinkedIssue(17),
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
-index 9fa0251b7..c2bdbd037 100644
+index 9fa0251b7c..c2bdbd0376 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.ts
 @@ -24,13 +24,11 @@
@@ -192,7 +192,7 @@ index 9fa0251b7..c2bdbd037 100644
        return;
      }
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
-index 53b6718b5..71ad7aa9e 100644
+index 53b6718b5e..71ad7aa9e8 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
 @@ -1045,7 +1045,7 @@ async function closeIssueAndDispatch(
@@ -205,7 +205,7 @@ index 53b6718b5..71ad7aa9e 100644
    parentIssue: number,
    /** `stackedMergeFields`' answer, carried through to the merge's own output. */
 diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
-index da9b1d0cc..2b42e71ed 100644
+index da9b1d0cc0..2b42e71ed9 100644
 --- a/src/entrypoints/tools/mcp/lib/github/merge.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
 @@ -126,31 +126,21 @@ export async function mergePr(): Promise<string> {
@@ -256,7 +256,7 @@ index da9b1d0cc..2b42e71ed 100644
      case "close-directly":
        return await closeParentAndReport(handoff.parentIssue, stackedMerge);
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index e6a0ea7a5..ac974f7f9 100644
+index e6a0ea7a51..ac974f7f99 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -5436,7 +5436,7 @@ describe("mcp/github.ts", () => {
@@ -298,7 +298,7 @@ index e6a0ea7a5..ac974f7f9 100644
       * `merge_pr`'s close-directly fallback closes the delivered issue itself when no
       * origin agent is tagged on the pull request — and it is one of the two IN-PROCESS
 diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
-index 7e79a248c..050878766 100644
+index 7e79a248cb..0508787668 100644
 --- a/src/workflows/atomaton-pr-closed.wac.ts
 +++ b/src/workflows/atomaton-pr-closed.wac.ts
 @@ -162,9 +162,9 @@ const NOTIFY_AND_AGGREGATE_NEEDS = [resolveParentJob, parseJob];
