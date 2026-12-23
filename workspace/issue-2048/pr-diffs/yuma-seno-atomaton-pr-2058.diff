@@ -1,20 +1,21 @@
 diff --git a/src/domain/delivery/declared-secrets.ts b/src/domain/delivery/declared-secrets.ts
-index cf70fc30c..e00308585 100644
+index cf70fc30c..779d9e02c 100644
 --- a/src/domain/delivery/declared-secrets.ts
 +++ b/src/domain/delivery/declared-secrets.ts
-@@ -234,6 +234,10 @@ export const AGENT_ENV_NAMES: readonly string[] = [
+@@ -234,6 +234,11 @@ export const AGENT_ENV_NAMES: readonly string[] = [
    "npm_config_cache",
    "PIP_CACHE_DIR",
    "CARGO_HOME",
-+  // How long a CLI provider waits for a tool call; a declared secret of either
-+  // name would bring back a limit shorter than the servers' own.
++  // How a CLI provider waits for a tool call; a declared secret of one of these
++  // names could bring back a limit shorter than the servers' own.
 +  "MCP_TIMEOUT",
 +  "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
++  "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS",
    // Appended only when set, by the loop after the array: an empty base URL is a
    // base URL to atoma, and an empty path names nothing, so passing `NAME=` would
    // defeat the check above it.
 diff --git a/src/entrypoints/machinery/lib/agent-env.test.ts b/src/entrypoints/machinery/lib/agent-env.test.ts
-index cb9337a2b..ed949d88f 100644
+index cb9337a2b..93616247f 100644
 --- a/src/entrypoints/machinery/lib/agent-env.test.ts
 +++ b/src/entrypoints/machinery/lib/agent-env.test.ts
 @@ -11,10 +11,11 @@
@@ -26,12 +27,12 @@ index cb9337a2b..ed949d88f 100644
  import { tmpdir } from "node:os";
  import { join } from "node:path";
 -import { agentBudget, buildAgentEnv, changedSoFar } from "./agent-env.ts";
-+import { agentBudget, buildAgentEnv, changedSoFar, MCP_TIMEOUT_MS } from "./agent-env.ts";
++import { agentBudget, buildAgentEnv, changedSoFar, TOOL_CALL_WAIT_MS } from "./agent-env.ts";
 +import { subRunEnv } from "../../tools/lib/sub-run-env.ts";
  import { removeTemp } from "../testing/harness.ts";
  
  function source(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
-@@ -163,3 +164,37 @@ describe("changedSoFar", () => {
+@@ -163,3 +164,38 @@ describe("changedSoFar", () => {
      return changedSoFar(join(tmpdir(), "atomaton-progress-missing", "atomaton_ops.log"));
    }
  });
@@ -50,14 +51,15 @@ index cb9337a2b..ed949d88f 100644
 +      }),
 +    );
 +
-+  test("both limits reach atoma, and the sub-run a delegate starts", () => {
++  test("the settings reach atoma, and the sub-run a delegate starts", () => {
 +    for (const env of [environment(), subRunEnv(environment())]) {
-+      expect(env.MCP_TIMEOUT).toBe(String(MCP_TIMEOUT_MS));
-+      expect(env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT).toBe("0");
++      expect(env.MCP_TIMEOUT).toBe(String(TOOL_CALL_WAIT_MS));
++      expect(env.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT).toBe(String(TOOL_CALL_WAIT_MS));
++      expect(env.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS).toBe("0");
 +    }
 +  });
 +
-+  test("MCP_TIMEOUT is longer than every shipped request_timeout_secs", () => {
++  test("the wait is longer than every shipped request_timeout_secs", () => {
 +    const declared = [
 +      "src/entrypoints/defaults.yaml",
 +      "src/content/config.yaml",
@@ -66,48 +68,52 @@ index cb9337a2b..ed949d88f 100644
 +      [...readFileSync(path, "utf8").matchAll(/^\s*request_timeout_secs:\s*(\d+)/gm)].map((found) => Number(found[1])),
 +    );
 +    expect(declared.length, "the files still declare timeouts to compare against").toBeGreaterThan(0);
-+    expect(MCP_TIMEOUT_MS).toBeGreaterThan(Math.max(...declared) * 1000);
++    expect(TOOL_CALL_WAIT_MS).toBeGreaterThan(Math.max(...declared) * 1000);
 +  });
 +});
 diff --git a/src/entrypoints/machinery/lib/agent-env.ts b/src/entrypoints/machinery/lib/agent-env.ts
-index f9ea5a8bb..157b28aa3 100644
+index f9ea5a8bb..0e984bd3c 100644
 --- a/src/entrypoints/machinery/lib/agent-env.ts
 +++ b/src/entrypoints/machinery/lib/agent-env.ts
-@@ -23,6 +23,16 @@
+@@ -23,6 +23,18 @@
   */
  import { readFileSync } from "node:fs";
  import { MACHINERY_ROOT_VAR } from "../../../domain/machinery/machinery-layout.ts";
 +
 +/**
-+ * How long Claude Code waits for an HTTP MCP server to start responding, in
-+ * milliseconds. Its default is 60 s, and atoma's bridge sends nothing until the
-+ * tool returns, so that default cut off every longer tool call (#2048). It only
-+ * has to stay above every `request_timeout_secs`, which is the limit meant to
-+ * apply; `agent-env.test.ts` holds that for the shipped ones.
++ * How long Claude Code waits on a tool call, in milliseconds: for the response to
++ * start (60 s by default, and atoma's bridge sends nothing until the tool returns,
++ * #2048) and with nothing arriving (5 min by default).
++ *
++ * Longer than the shell's longest command and atoma's `request_timeout_secs` above
++ * it, so those answer first; `agent-env.test.ts` holds that for the shipped ones.
++ * Not `0` or a day: it is what ends the wait if neither of them ever does.
 + */
-+export const MCP_TIMEOUT_MS = 24 * 60 * 60 * 1000;
++export const TOOL_CALL_WAIT_MS = 62 * 60 * 1000;
 +
  /** What a server sees, spelled as `NAME=VALUE` strings, in the order they are declared. */
  export function buildAgentEnv(
    source: Record<string, string | undefined>,
-@@ -72,6 +82,11 @@ export function buildAgentEnv(
+@@ -72,6 +84,13 @@ export function buildAgentEnv(
      ["npm_config_cache", `${paths.toolCache}/npm`],
      ["PIP_CACHE_DIR", `${paths.toolCache}/pip`],
      ["CARGO_HOME", `${paths.toolCache}/cargo`],
-+    // Claude Code's limits on a tool call, turned off so atoma's per-server
-+    // timeout is the only one (`0` means no idle limit). `MCP_TOOL_TIMEOUT` is
-+    // left unset: its default is already far longer than any run.
-+    ["MCP_TIMEOUT", String(MCP_TIMEOUT_MS)],
-+    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
++    // `MCP_TOOL_TIMEOUT`, the limit on a whole call, is left unset: its default is
++    // already far longer than any run.
++    ["MCP_TIMEOUT", String(TOOL_CALL_WAIT_MS)],
++    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", String(TOOL_CALL_WAIT_MS)],
++    // Here `0` turns a feature off rather than a limit: no call is moved to a
++    // background task, whose result a run that has ended would never read.
++    ["CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS", "0"],
    ];
  
    // Repository VARIABLES, not credentials: which host to reach, and where a
 diff --git a/src/entrypoints/tools/lib/sub-run-env.ts b/src/entrypoints/tools/lib/sub-run-env.ts
 new file mode 100644
-index 000000000..df49aca33
+index 000000000..4b9e9971d
 --- /dev/null
 +++ b/src/entrypoints/tools/lib/sub-run-env.ts
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,26 @@
 +import { RUN_CREDENTIALS } from "../../../domain/delivery/declared-secrets.ts";
 +
 +/**
@@ -121,6 +127,9 @@ index 000000000..df49aca33
 + *
 + * Which provider the sub-run uses is not in its environment: the definition it is given
 + * names one, chosen from `models.yaml` by the keys it holds.
++ *
++ * No setting is listed here: one meant for both runs goes in `buildAgentEnv`, and
++ * arrives by being copied, so there is no second list to fall behind.
 + */
 +export function subRunEnv(env: Record<string, string | undefined>): Record<string, string> {
 +  const out: Record<string, string> = {};
