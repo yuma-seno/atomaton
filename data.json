@@ -1,39 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:34:30.645Z",
-  "runNumber": "3692",
+  "generatedAt": "2026-12-23T08:35:02.559Z",
+  "runNumber": "1862",
   "truncated": [],
   "issues": [
-    {
-      "number": 2078,
-      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:21:20Z",
-      "prs": []
-    },
     {
       "number": 2071,
       "title": "ダッシュボードのバグを改善",
@@ -3701,6 +3672,34 @@
       ]
     },
     {
+      "number": 2078,
+      "title": "load_skill がツール一覧にあるのに「No such tool available」になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2078",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:34:53Z",
+      "prs": []
+    },
+    {
       "number": 2163,
       "title": "patrol の 1 回のパスが 5 分の時間切れで打ち切られ、古い PR まで巡回が届かない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2163",
@@ -3721,7 +3720,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T08:34:27Z",
+      "updatedAt": "2026-12-23T08:34:38Z",
       "prs": []
     },
     {
@@ -4331,7 +4330,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T08:34:25Z",
+      "updatedAt": "2026-12-23T08:34:31Z",
       "prs": []
     },
     {
