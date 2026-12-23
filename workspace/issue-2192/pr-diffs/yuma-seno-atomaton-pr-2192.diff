@@ -1,5 +1,5 @@
 diff --git a/src/adapters/github/node-body.ts b/src/adapters/github/node-body.ts
-index 160572840..2a746cec5 100644
+index 1605728405..2a746cec57 100644
 --- a/src/adapters/github/node-body.ts
 +++ b/src/adapters/github/node-body.ts
 @@ -11,7 +11,9 @@
@@ -65,8 +65,106 @@ index 160572840..2a746cec5 100644
  /** One issue's or pull request's body, by the number the payload names. */
  export function readIssueBody(number: number | string, repo?: string): NodeBody {
    return readBody(bodyPath("issues", number, repo));
+diff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts
+index a56503d036..f4d554a379 100644
+--- a/src/adapters/github/node-lock.ts
++++ b/src/adapters/github/node-lock.ts
+@@ -47,6 +47,7 @@ import type { RunLiveness } from "../../domain/work/thread-standing.ts";
+  * `liveRunForNode` from this module, and moving that file is not this issue's to do.
+  */
+ export { askingRunId, claimLivenessOn, liveRunForNode, runLivenessOn } from "./run-status.ts";
++import type { LiveRunListing } from "./run-status.ts";
+ 
+ /** What the guard asks: the lock it already read, and whether nobody is coming back for it. */
+ export function lockAbandoned(
+@@ -106,8 +107,10 @@ export function standingAskOn(
+    * excludes the same comment from its read, for the same reason.
+    */
+   excludeCommentId?: string | number,
++  /** The pass's run listing, handed to the read so a healed hold does not list the runs again. */
++  runListing?: LiveRunListing,
+ ): StandingAsk | undefined {
+-  const comments = readAskState(repo, number).comments;
++  const comments = readAskState(repo, number, undefined, runListing).comments;
+   // A machinery hold is the newest work on the node: a validation is running and its
+   // verdict decides what happens next (#965). It is a turn event (`isMachineryHold`) but
+   // not a `request` to `isRequest`, so the walk below would step past it to a request the
+@@ -154,8 +157,10 @@ export function standingAskVerdict(
+   /** The canonical fact about this node, made at the call — see `runLivenessOn` (#1146). */
+   liveness: RunLiveness,
+   excludeCommentId?: string | number,
++  /** The listing `liveness` was made from, when the caller read one — see `standingAskOn`. */
++  runListing?: LiveRunListing,
+ ): { readonly standing: StandingAsk | undefined; readonly verdict: LockVerdict } {
+-  const standing = standingAskOn(repo, number, liveness.node, excludeCommentId);
++  const standing = standingAskOn(repo, number, liveness.node, excludeCommentId, runListing);
+   return {
+     standing,
+     verdict: lockVerdict({
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index bf06232897..6c5860e1db 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -50,7 +50,7 @@ import {
+   TOOK_TAG,
+   withoutTags,
+ } from "./tags.ts";
+-import { runLivenessOn } from "./run-status.ts";
++import { runLivenessOn, type LiveRunListing } from "./run-status.ts";
+ import { openUnderOf } from "./issue-links.ts";
+ import { reopenedAfter } from "./reopened.ts";
+ import { awaitingChecksGraceMinutes } from "../runner/config.ts";
+@@ -1099,6 +1099,11 @@ export function readAskState(
+   repo: string,
+   number: string | number,
+   probeId?: string | number,
++  /**
++   * The run listing the caller already read for this pass, so a healed hold asks a dead
++   * lock's presence of it rather than listing the runs again; absent, the read lists them.
++   */
++  runListing?: LiveRunListing,
+ ): AskStateRead {
+   const comments = listComments(repo, number);
+   const probe = probeId === undefined ? undefined : String(probeId);
+@@ -1109,7 +1114,7 @@ export function readAskState(
+   }));
+   return {
+     probeVisible: probe === undefined ? undefined : comments.some((comment) => String(comment.id) === probe),
+-    comments: healedThread(repo, number, entries, shapedThread(entries, readers)).comments,
++    comments: healedThread(repo, number, entries, shapedThread(entries, readers), runListing).comments,
+   };
+ }
+ 
+@@ -1267,8 +1272,9 @@ function healedThread<T extends DatedEntry>(
+   number: string | number,
+   entries: T[],
+   shaped: ShapedThread<T>,
++  runListing?: LiveRunListing,
+ ): { hold: ThreadHold; released: boolean; comments: T[] } {
+-  const hold = holdHealed(repo, number, shaped);
++  const hold = holdHealed(repo, number, shaped, runListing);
+   const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
+   return { hold, released, comments: released ? entries : shaped.comments };
+ }
+@@ -1309,6 +1315,7 @@ function holdHealed(
+   repo: string,
+   number: string | number,
+   shaped: ShapedThread<DatedEntry>,
++  runListing?: LiveRunListing,
+ ): ThreadHold {
+   const hold = threadHold(shaped.events, shaped.openClaim);
+   if (hold.kind !== "in-flight" && hold.kind !== "parked") return hold;
+@@ -1331,7 +1338,7 @@ function holdHealed(
+       lock.park !== undefined && openUnder === 0 && reopenedAfter(repo, Number(number), lock.park.at),
+     // The claim this walk left open, asked about by the canonical fact's own read (#1146):
+     // the pointer is the thread's, the answer never is.
+-    liveness: runLivenessOn(repo, Number(number), lock.claim),
++    liveness: runLivenessOn(repo, Number(number), lock.claim, runListing),
+     nowMs: Date.now(),
+   });
+   // `undetermined` is not an answer, and the side that starts nothing stays.
 diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
-index fc30317c0..8ea5a7cf6 100644
+index fc30317c0a..8ea5a7cf64 100644
 --- a/src/domain/work/thread-standing.test.ts
 +++ b/src/domain/work/thread-standing.test.ts
 @@ -9,7 +9,14 @@
@@ -135,7 +233,7 @@ index fc30317c0..8ea5a7cf6 100644
 +  });
 +});
 diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
-index d13a70724..c4fd27bd9 100644
+index d13a70724d..c4fd27bd95 100644
 --- a/src/domain/work/thread-standing.ts
 +++ b/src/domain/work/thread-standing.ts
 @@ -492,6 +492,30 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
@@ -170,7 +268,7 @@ index d13a70724..c4fd27bd9 100644
  function foldThread(thread: readonly IdentifiedComment[], reads: ThreadStandingReads): ThreadFacts {
    const readers = reads.readers;
 diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
-index f8cd06115..6b0e46c7b 100644
+index f8cd061153..6b0e46c7bf 100644
 --- a/src/entrypoints/machinery/auto-merge.test.ts
 +++ b/src/entrypoints/machinery/auto-merge.test.ts
 @@ -73,9 +73,13 @@ function runScript(view: unknown, files: string[], env: Record<string, string> =
@@ -189,7 +287,7 @@ index f8cd06115..6b0e46c7b 100644
              stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [] }),
            },
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-index afc1bc182..9987bc641 100644
+index afc1bc182c..9987bc6413 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
 @@ -301,7 +301,7 @@ describe("guard-comment-during-run.ts", () => {
@@ -325,7 +423,7 @@ index afc1bc182..9987bc641 100644
            cwd: configDir,
            env: { GITHUB_REPOSITORY: "owner/repo" },
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.ts b/src/entrypoints/machinery/guard-comment-during-run.ts
-index 005e31e12..705cc3818 100644
+index 005e31e124..705cc38185 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.ts
 @@ -28,11 +28,15 @@
@@ -424,7 +522,7 @@ index 005e31e12..705cc3818 100644
      "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
    );
 diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
-index 3a1c9b05f..8e55b4965 100644
+index 3a1c9b05f3..8e55b4965b 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.ts
 +++ b/src/entrypoints/machinery/lib/thread-standing.ts
 @@ -48,12 +48,15 @@ import type { NodeType } from "../../../domain/work/node-type.ts";
@@ -489,7 +587,7 @@ index 3a1c9b05f..8e55b4965 100644
  function nodeIsClosed(repo: string, number: string): boolean {
    const state = readTargetState(number, repo);
 diff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts
-index eb2056ca2..e0e6ee9c2 100644
+index eb2056ca22..e0e6ee9c25 100644
 --- a/src/entrypoints/machinery/lib/turn-labels.ts
 +++ b/src/entrypoints/machinery/lib/turn-labels.ts
 @@ -226,8 +226,6 @@ export function applyTurnLabels(
@@ -522,7 +620,7 @@ index eb2056ca2..e0e6ee9c2 100644
    let why = "";
    for (let attempt = 0; ; attempt += 1) {
 diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
-index a396c77f8..f997d8afe 100644
+index a396c77f8a..f997d8afe4 100644
 --- a/src/entrypoints/machinery/manage-turn-labels.test.ts
 +++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
 @@ -584,6 +584,30 @@ describe("manage-turn-labels.ts", () => {
@@ -557,7 +655,7 @@ index a396c77f8..f997d8afe 100644
      const r = run(
        "with-person",
 diff --git a/src/entrypoints/machinery/parse-comment-command.test.ts b/src/entrypoints/machinery/parse-comment-command.test.ts
-index cb1d0fbe2..1fb55b973 100644
+index cb1d0fbe29..1fb55b973f 100644
 --- a/src/entrypoints/machinery/parse-comment-command.test.ts
 +++ b/src/entrypoints/machinery/parse-comment-command.test.ts
 @@ -26,15 +26,10 @@ import {
@@ -660,7 +758,7 @@ index cb1d0fbe2..1fb55b973 100644
  
    test("stops the step when the payload named no comment at all", () => {
 diff --git a/src/entrypoints/machinery/parse-comment-command.ts b/src/entrypoints/machinery/parse-comment-command.ts
-index 36a22035b..3bd3c2b70 100644
+index 36a22035b8..3bd3c2b70d 100644
 --- a/src/entrypoints/machinery/parse-comment-command.ts
 +++ b/src/entrypoints/machinery/parse-comment-command.ts
 @@ -12,7 +12,8 @@
@@ -746,8 +844,21 @@ index 36a22035b..3bd3c2b70 100644
  }
  
  if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index ad0f6973fa..27e6a2e163 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -1002,7 +1002,7 @@ function strandedAsk(
+   // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
+   // machinery hold leaves no standing ask at all, and a run listing that failed is
+   // `undetermined` rather than stale.
+-  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()));
++  const judgement = standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()), undefined, runs());
+   if (judgement.standing === undefined || judgement.verdict !== "release") return "skipped";
+   const ask = judgement.standing.ask;
+ 
 diff --git a/src/entrypoints/machinery/prune-atomaton-data.test.ts b/src/entrypoints/machinery/prune-atomaton-data.test.ts
-index 25f7186b3..d87d4c558 100644
+index 25f7186b30..d87d4c558d 100644
 --- a/src/entrypoints/machinery/prune-atomaton-data.test.ts
 +++ b/src/entrypoints/machinery/prune-atomaton-data.test.ts
 @@ -11,20 +11,25 @@ import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testi
@@ -874,7 +985,7 @@ index 25f7186b3..d87d4c558 100644
      expect(after).toBe(before);
    });
 diff --git a/src/entrypoints/machinery/prune-atomaton-data.ts b/src/entrypoints/machinery/prune-atomaton-data.ts
-index ca1ce8584..3694fdc6c 100644
+index ca1ce85849..3694fdc6c7 100644
 --- a/src/entrypoints/machinery/prune-atomaton-data.ts
 +++ b/src/entrypoints/machinery/prune-atomaton-data.ts
 @@ -29,7 +29,7 @@ import { parseArgs } from "node:util";
@@ -953,7 +1064,7 @@ index ca1ce8584..3694fdc6c 100644
    // the files alone, which is what `true` here means to `isOver`.
    const isRunning = (issue: number): boolean => {
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
-index 1f4b2bbb5..da1cebe54 100644
+index 1f4b2bbb50..da1cebe540 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
 +++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
 @@ -678,6 +678,56 @@ describe("reconcile-run-ending.ts", () => {
@@ -1027,7 +1138,7 @@ index 1f4b2bbb5..da1cebe54 100644
      expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
      expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
-index 0f5c8eaa3..905d44d66 100644
+index 0f5c8eaa38..905d44d660 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.ts
 +++ b/src/entrypoints/machinery/reconcile-run-ending.ts
 @@ -172,11 +172,11 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
@@ -1154,7 +1265,7 @@ index 0f5c8eaa3..905d44d66 100644
 +
  if (import.meta.main) main();
 diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
-index 46538ec67..ce7c05e9c 100644
+index 46538ec672..ce7c05e9cb 100644
 --- a/src/workflows/atomaton-manual-comment.wac.ts
 +++ b/src/workflows/atomaton-manual-comment.wac.ts
 @@ -44,7 +44,10 @@ const IS_HUMAN_COMMENT = JobCondition.isNot(COMMENT_USER_TYPE, "Bot");
