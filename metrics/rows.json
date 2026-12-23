@@ -99163,9 +99163,9 @@
     {
       "path": "sessions/issue-2079/engineer.json",
       "agent": "engineer",
-      "messages": 256,
-      "calls": 123,
-      "failed": 8,
+      "messages": 279,
+      "calls": 133,
+      "failed": 16,
       "refused": 0,
       "skills": [],
       "reported": true,
@@ -99178,12 +99178,17 @@
         "create_pr": 1,
         "read": 8,
         "get_issue": 1,
-        "get_issue_comments": 1,
+        "get_issue_comments": 2,
         "glob": 2,
         "grep": 4,
         "delegate": 1,
         "list_issues": 1,
-        "update_pr": 1
+        "update_pr": 1,
+        "merge_base_into_branch": 1,
+        "list_workflow_runs": 3,
+        "check_merge_readiness": 3,
+        "get_workflow_run": 1,
+        "get_job_log": 1
       },
       "acts": {
         "other": 46,
@@ -99281,6 +99286,26 @@
             },
             "shell": {
               "bash": 36
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-23T11:46:08Z",
+          "ended": "2026-12-23T12:07:37Z",
+          "seconds": 1289,
+          "ended_because": "completed",
+          "messages": 279,
+          "compactions": 0,
+          "iterations": 10,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 3,
+              "get_issue_comments": 1,
+              "get_job_log": 1,
+              "get_workflow_run": 1,
+              "list_workflow_runs": 3,
+              "merge_base_into_branch": 1
             }
           },
           "loop_recoveries": 0
