@@ -1,7 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T16:07:33.024Z",
+  "generatedAt": "2026-12-23T16:10:19.672Z",
+  "runNumber": "3915",
   "truncated": [],
   "issues": [
     {
@@ -773,17 +774,23 @@
               "title": "!stop を出した run を job の中で止める（開始前の !stop も拾う）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2201",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
-              "labels": [],
-              "updatedAt": "2026-12-23T15:54:46Z",
+              "labels": [
+                "atomaton/waiting-for-person"
+              ],
+              "updatedAt": "2026-12-23T16:10:00Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
-              "agent": "reviewer",
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
               "issues": [
                 2199
               ]
@@ -1890,21 +1897,16 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "FAILURE",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T16:05:03Z",
+          "updatedAt": "2026-12-23T16:08:14Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "issues": [
             2079
           ]
@@ -2284,7 +2286,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T16:05:52Z",
+          "updatedAt": "2026-12-23T16:08:44Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2570,7 +2572,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T14:36:10Z",
+          "updatedAt": "2026-12-23T16:08:57Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4125,6 +4127,53 @@
       "parent": null,
       "children": [
         {
+          "number": 2209,
+          "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られて効かないのを直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2209",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1886,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T16:08:43Z",
+          "prs": [
+            {
+              "number": 2212,
+              "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られないようにする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2212",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T16:10:14Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2209
+              ]
+            }
+          ]
+        },
+        {
           "number": 2208,
           "title": "reviewer の指示から「未読を残して /reviewer で続ける」動きをなくし、1 回の run で diff を読み切らせる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2208",
@@ -4160,62 +4209,15 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T16:05:09Z",
+              "updatedAt": "2026-12-23T16:09:40Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
+              "agent": "reviewer",
               "issues": [
                 2208
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2209,
-          "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られて効かないのを直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2209",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1886,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T15:45:37Z",
-          "prs": [
-            {
-              "number": 2212,
-              "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られないようにする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2212",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-23T16:04:57Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "issues": [
-                2209
               ]
             }
           ]
@@ -4392,6 +4394,33 @@
       "prs": []
     },
     {
+      "number": 2214,
+      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T16:09:59Z",
+      "prs": []
+    },
+    {
       "number": 2203,
       "title": "取り込みの PR の検証が取り消されると、チェックが緑でも後続の Issue（戻すファイルの一覧）が立たない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2203",
@@ -4443,28 +4472,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T15:53:06Z",
-      "prs": []
-    },
-    {
-      "number": 2214,
-      "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2214",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T15:52:51Z",
       "prs": []
     },
     {
