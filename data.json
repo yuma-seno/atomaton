@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:57:46.173Z",
-  "runNumber": "3767",
+  "generatedAt": "2026-12-23T11:00:32.507Z",
+  "runNumber": "1896",
   "truncated": [],
   "issues": [
     {
@@ -2482,12 +2482,7 @@
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "agent": "engineer",
           "parent": 1958,
           "children": [],
@@ -2495,7 +2490,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T16:36:20Z",
+          "updatedAt": "2026-12-23T10:59:24Z",
           "prs": [
             {
               "number": 2061,
@@ -2505,10 +2500,8 @@
               "turnState": "done",
               "draft": false,
               "checks": "FAILURE",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-23T10:57:45Z",
+              "labels": [],
+              "updatedAt": "2026-12-23T10:58:50Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4127,34 +4120,6 @@
       ]
     },
     {
-      "number": 2062,
-      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T10:50:05Z",
-      "prs": []
-    },
-    {
       "number": 2178,
       "title": "atoma v0.12.6 で予約名になった builtin を、atomaton の MCP サーバー名の検査が弾いていないおそれ",
       "url": "https://github.com/yuma-seno/atomaton/issues/2178",
@@ -4364,6 +4329,54 @@
         "total": 1
       },
       "updatedAt": "2026-12-21T13:27:28Z",
+      "prs": []
+    },
+    {
+      "number": 2062,
+      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T11:00:29Z",
+      "prs": []
+    },
+    {
+      "number": 2185,
+      "title": "shell の bash が一度タイムアウトすると、その run の後続コマンドがすべてタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2185",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T10:58:22Z",
       "prs": []
     },
     {
