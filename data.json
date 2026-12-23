@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:33:29.120Z",
-  "runNumber": "4014",
+  "generatedAt": "2026-12-23T20:34:29.701Z",
+  "runNumber": "4012",
   "truncated": [],
   "issues": [
     {
@@ -1427,7 +1427,7 @@
               "state": "OPEN",
               "turnState": "needs",
               "draft": false,
-              "checks": "NONE",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/waiting-for-person"
               ],
@@ -3297,11 +3297,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:31:08Z",
+          "updatedAt": "2026-12-23T20:33:53Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3345,13 +3345,13 @@
           "title": "create_root_issue refuses an issue about a delivered copy",
           "url": "https://github.com/yuma-seno/atomaton/pull/2063",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T20:32:24Z",
+          "updatedAt": "2026-12-23T20:34:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4424,12 +4424,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:31:18Z",
+          "updatedAt": "2026-12-23T20:33:52Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             1886
           ]
