@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:08:53.048Z",
-  "runNumber": "4109",
+  "generatedAt": "2026-12-23T23:09:21.639Z",
+  "runNumber": "2062",
   "truncated": [],
   "issues": [
     {
@@ -3604,11 +3604,13 @@
           "title": "「変化なし」の上限をなくし、同じ2者の往復を止める上限に置き換える",
           "url": "https://github.com/yuma-seno/atomaton/pull/2242",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-23T23:03:23Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T23:08:59Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
