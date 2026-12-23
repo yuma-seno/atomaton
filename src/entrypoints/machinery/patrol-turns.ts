@@ -171,6 +171,7 @@ import { getLabel, getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
+import { rotatedForRun, visitUntil } from "../../domain/work/patrol-sweep.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/stale-lock.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
@@ -1278,7 +1279,16 @@ function sameLabels(a: string[], b: string[]): boolean {
   return a.length === b.length && a.every((name) => b.includes(name));
 }
 
+/**
+ * How long one pass visits nodes before it stops itself, under the job's `timeout-minutes`:
+ * a killed job skips everything after the loop. The variable is the tests' way to run out.
+ */
+function budgetMs(): number {
+  return Number(process.env.ATOMATON_PATROL_BUDGET_MS ?? 15 * 60_000);
+}
+
 function main(): void {
+  const deadline = Date.now() + budgetMs();
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: { repo: { type: "string" } },
@@ -1314,7 +1324,8 @@ function main(): void {
     "waiting-on-children": 0,
     refused: 0,
   };
-  for (const node of nodes) {
+  const order = rotatedForRun(nodes, Number(process.env.GITHUB_RUN_NUMBER ?? 0));
+  const unreached = visitUntil(order, deadline, Date.now, (node) => {
     // A launch held for CI that nothing settled. Its own pass and its own records: the
     // turn state machine below never sees it, and it never writes a turn event.
     if (node.pull_request === undefined) {
@@ -1334,7 +1345,8 @@ function main(): void {
       console.error(`[patrol-turns] #${node.number}: ${(error as Error).message}`);
     }
     reconcileLabels(repo, node, runs);
-  }
+  });
+  if (unreached > 0) log(`out of time: ${unreached} open node(s) not reached, left for later runs.`);
   try {
     for (const node of closedNodesWearingTurnLabels(repo)) stripClosedNode(node, repo);
   } catch (error) {
