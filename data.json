@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T11:21:15.113Z",
-  "runNumber": "3779",
+  "generatedAt": "2026-12-23T11:22:01.660Z",
+  "runNumber": "3778",
   "truncated": [],
   "issues": [
     {
@@ -223,7 +223,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:21:10Z",
+          "updatedAt": "2026-12-23T11:21:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1474,13 +1474,13 @@
           "title": "patrol は検証の結果が届くまで起こし直し、3 回で手番を人に返す (#2140)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2164",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T11:14:08Z",
+          "updatedAt": "2026-12-23T11:21:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2145,7 +2145,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T11:14:10Z",
+          "updatedAt": "2026-12-23T11:21:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2684,7 +2684,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T11:16:39Z",
+          "updatedAt": "2026-12-23T11:21:45Z",
           "prs": [
             {
               "number": 2061,
@@ -2748,7 +2748,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T11:20:47Z",
+              "updatedAt": "2026-12-23T11:21:57Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4258,12 +4258,7 @@
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
+      "commenters": [],
       "agent": "atomaton",
       "parent": null,
       "children": [],
@@ -4271,7 +4266,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T11:20:14Z",
+      "updatedAt": "2026-12-23T11:21:53Z",
       "prs": []
     },
     {
@@ -4665,9 +4660,7 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/2185",
       "state": "done",
       "subtreeState": "done",
-      "labels": [
-        "atomaton/in-progress"
-      ],
+      "labels": [],
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4684,7 +4677,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T11:20:52Z",
+      "updatedAt": "2026-12-23T11:21:54Z",
       "prs": []
     },
     {
@@ -42246,7 +42239,7 @@
       "state": "CLOSED",
       "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-23T11:19:33Z",
       "author": {
