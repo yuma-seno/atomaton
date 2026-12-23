@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T00:24:17.652Z",
-  "runNumber": "3590",
+  "generatedAt": "2026-12-23T00:26:09.076Z",
+  "runNumber": "3594",
   "issues": [
     {
       "number": 2102,
@@ -120,7 +120,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:22:19Z"
+          "updatedAt": "2026-12-23T00:25:53Z"
         }
       ]
     },
@@ -288,7 +288,7 @@
           "state": "OPEN",
           "draft": false,
           "checks": "PENDING",
-          "updatedAt": "2026-12-23T00:24:15Z"
+          "updatedAt": "2026-12-23T00:25:27Z"
         }
       ]
     },
@@ -1892,6 +1892,20 @@
       ]
     },
     {
+      "number": 2123,
+      "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2123",
+      "state": "running",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T00:26:08Z",
+      "prs": []
+    },
+    {
       "number": 2125,
       "title": "PR の reviewer が書いた /engineer が起動されず、patrol が拾うまで約1時間かかる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2125",
@@ -1903,20 +1917,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T00:24:14Z",
-      "prs": []
-    },
-    {
-      "number": 2123,
-      "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2123",
-      "state": "running",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T00:23:34Z",
       "prs": []
     },
     {
