@@ -1,33 +1,10 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T08:13:31.566Z",
-  "runNumber": "3682",
+  "generatedAt": "2026-12-23T08:15:10.200Z",
+  "runNumber": "3679",
   "truncated": [],
   "issues": [
-    {
-      "number": 2149,
-      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2149",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T08:00:50Z",
-      "prs": []
-    },
     {
       "number": 2147,
       "title": "shell の bash ツールが一度タイムアウトした後、echo や true もタイムアウトし続ける",
@@ -41,14 +18,47 @@
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
-      "commenters": [],
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T03:25:55Z",
+      "updatedAt": "2026-12-23T08:14:59Z",
+      "prs": []
+    },
+    {
+      "number": 2149,
+      "title": "merge_base_into_branch が時間切れを返した後で、マージが完了することがある",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2149",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:14:53Z",
       "prs": []
     },
     {
@@ -456,13 +466,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:13:25Z",
+          "updatedAt": "2026-12-23T08:15:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2125
           ]
@@ -640,13 +650,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T08:11:54Z",
+          "updatedAt": "2026-12-23T08:15:10Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2123
           ]
@@ -4286,6 +4296,27 @@
       "prs": []
     },
     {
+      "number": 2161,
+      "title": "shell の bash ツールが、全テストの実行後は echo にも応答せずタイムアウトする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2161",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:15:10Z",
+      "prs": []
+    },
+    {
       "number": 2148,
       "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2148",
@@ -4611,6 +4642,32 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 2160,
+      "title": "merge_base_into_branch が「The operation timed out.」を返した後も、裏で merge と push を続ける",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2160",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T08:14:52Z",
       "prs": []
     },
     {
