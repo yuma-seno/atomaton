@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T16:21:11.938Z",
-  "runNumber": "3916",
+  "generatedAt": "2026-12-23T16:21:23.953Z",
+  "runNumber": "3910",
   "truncated": [],
   "issues": [
     {
@@ -4258,7 +4258,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-23T16:20:29Z",
+      "updatedAt": "2026-12-23T16:21:21Z",
       "prs": [
         {
           "number": 2215,
@@ -4277,6 +4277,55 @@
           "commenters": [],
           "issues": [
             2206
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2204,
+      "title": "取り込みの PR が、前の版と同じ仕組みのファイルを全部「利用先が書き換えた」と数える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2204",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T16:21:13Z",
+      "prs": [
+        {
+          "number": 2216,
+          "title": "取り込みの比較で、利用先の側をコミットの中身から読む",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2216",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-23T16:21:12Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2204
           ]
         }
       ]
@@ -4366,35 +4415,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T16:10:55Z",
-      "prs": []
-    },
-    {
-      "number": 2204,
-      "title": "取り込みの PR が、前の版と同じ仕組みのファイルを全部「利用先が書き換えた」と数える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2204",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T15:31:18Z",
       "prs": []
     },
     {
