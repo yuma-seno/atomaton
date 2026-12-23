@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { SWEEP_INTERVAL_MS, planIndexLoad, sweepDue, type IndexedIssue } from "./issue-index.ts";
+import {
+  INDEX_PATH,
+  INDEX_VERSION,
+  SWEEP_INTERVAL_MS,
+  indexFiles,
+  planIndexLoad,
+  readIndexFiles,
+  sweepDue,
+  withDerived,
+  type IndexedIssue,
+} from "./issue-index.ts";
 import { hermeticEnv } from "../../entrypoints/machinery/testing/harness.ts";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
 
@@ -227,5 +237,36 @@ describe("planIndexLoad", () => {
     const plan = planIndexLoad({ lastSweep: freshSweep }, now, () => (asked++, "low"));
     expect(plan).toEqual({ kind: "refresh", sweep: false });
     expect(asked).toBe(0);
+  });
+});
+
+describe("the stored index", () => {
+  const meta = { version: INDEX_VERSION, updatedThrough: "2026-09-06T00:00:00Z", lastSweep: "2026-09-05T00:00:00Z" };
+  const issues = [2000, 1001, 1000, 999, 1].map((number) => storedIssue(number, ["a comment"]));
+  const saved = () => indexFiles(withDerived({ ...meta, issues }));
+
+  test("is split every thousand numbers and reads back whole", () => {
+    const files = saved();
+    expect([...files.keys()].sort()).toEqual(["issue-index-0.json", "issue-index-1.json", "issue-index-2.json", INDEX_PATH]);
+    expect(readIndexFiles((path) => files.get(path))).toEqual({ ...meta, issues });
+  });
+
+  test("holds nothing that is derived from the issues", () => {
+    for (const [path, text] of saved()) {
+      const keys = Object.keys(JSON.parse(text));
+      expect(keys, path).not.toContain("bm25");
+      expect(keys, path).not.toContain("chunks");
+    }
+  });
+
+  test.each([
+    ["missing", undefined, "could not be read"],
+    ["cut short", '{"issues":[', "was not valid JSON"],
+    ["holding no issues", "{}", "holds no issue list"],
+  ])("is not used in part when one file is %s", (_, text, why) => {
+    const files = saved();
+    expect(readIndexFiles((path) => (path === "issue-index-1.json" ? text : files.get(path)))).toEqual({
+      unusable: `issue-index-1.json ${why}`,
+    });
   });
 });
