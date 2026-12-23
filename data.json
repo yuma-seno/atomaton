@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T20:04:29.924Z",
-  "runNumber": "3995",
+  "generatedAt": "2026-12-23T20:08:29.186Z",
+  "runNumber": "3998",
   "truncated": [],
   "issues": [
     {
@@ -611,7 +611,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [],
           "updatedAt": "2026-12-23T19:42:17Z",
           "author": {
@@ -1106,7 +1106,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -2291,12 +2291,17 @@
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T19:38:17Z",
+              "updatedAt": "2026-12-23T20:08:07Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
               "agent": "reviewer",
               "issues": [
                 2199
@@ -4408,11 +4413,13 @@
           "title": "fix: request_close_issue を github サーバーへ移す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2227",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:43:28Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T20:08:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4461,7 +4468,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T20:04:26Z",
+          "updatedAt": "2026-12-23T20:04:37Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
