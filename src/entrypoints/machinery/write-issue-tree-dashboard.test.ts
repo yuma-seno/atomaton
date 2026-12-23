@@ -25,6 +25,7 @@ import {
 import {
   assembleSnapshot,
   renderDashboardData,
+  type DashboardData,
   type Snapshot,
 } from "../../domain/record/issue-tree-dashboard-data.ts";
 import {
@@ -761,6 +762,7 @@ describe("writing the branch", () => {
       expect(write({ rebuildIfStale: true }, at(T0))).toBeUndefined();
       expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(true);
       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(T0);
+      expect((JSON.parse(show("data.json")) as DashboardData).fullReadAt).toBe(T0);
       const rootOf = () => (JSON.parse(show("data.json")).issues as { number: number; children: { number: number; title: string }[] }[]).find((i) => i.number === 1)!;
       expect(rootOf().children[0]!.number).toBe(2);
 

@@ -88,10 +88,18 @@ describe("get_issue_family", () => {
 
   test("what the data lacks is said to be missing from it", () => {
     publishTree();
-    expect(run(99)).toContain(`Issue #99 is not in the dashboard data (data as of ${AS_OF})`);
+    expect(run(99)).toContain(`Issue #99 is not in the dashboard data (data last written ${AS_OF}, not everything has been read yet (an item's age is unknown))`);
     expect(run(99, "pr")).toContain("The issue for PR #99 is not in the dashboard data");
     expect(run(6)).toContain("parent #5: not in the data");
     expect(run(6)).toContain("does not mean it does not exist");
+  });
+
+  test("shows when everything was last read beside when the data was written", () => {
+    publishTree();
+    expect(run(2)).toContain(`data last written ${AS_OF}, not everything has been read yet`);
+    const full = "2026-12-22T14:40:00.000Z";
+    publish(JSON.stringify({ schemaVersion: 2, repo: "o/r", generatedAt: AS_OF, fullReadAt: full, issues: tree }));
+    expect(run(2)).toContain(`data last written ${AS_OF}, everything last read ${full}`);
   });
 
   test("reads the newest commit on the branch, on every call", () => {

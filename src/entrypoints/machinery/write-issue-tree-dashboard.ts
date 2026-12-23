@@ -593,14 +593,14 @@ export function publishDashboard(
 }
 
 /** The page and `data.json` for `snapshot`, as of `now`. */
-function renderFiles(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number): { html: string; data: string } {
+function renderFiles(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number, fullReadAt: string | undefined): { html: string; data: string } {
   const meta: DashboardMeta = { repo, logoSvg: LOGO_SVG, generatedAtUtc: utcClock(now), runNumber };
   if (snapshot.truncated.length > 0) {
     console.log(`::warning::Issue tree dashboard is incomplete: the ${snapshot.truncated.join(" and ")} walk hit its page bound`);
   }
   return {
     html: renderDashboard(assembleSnapshot(snapshot).issues, meta, now),
-    data: `${JSON.stringify(renderDashboardData(snapshot, meta, new Date(now).toISOString()), null, 2)}\n`,
+    data: `${JSON.stringify(renderDashboardData(snapshot, meta, new Date(now).toISOString(), fullReadAt), null, 2)}\n`,
   };
 }
 
@@ -648,7 +648,7 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
       const next = applyReading(state ?? emptyState(repo), reading);
       const snapshot = snapshotOf(next);
       count = snapshot.issues.length;
-      const { html, data } = renderFiles(snapshot, repo, runNumber, Date.parse(reading.readAt));
+      const { html, data } = renderFiles(snapshot, repo, runNumber, Date.parse(reading.readAt), next.fullReadAt);
       // The commit says which run wrote the page, and a writer that is not a run says
       // only when — a close between two runs is the case that has no number.
       const message = runNumber === undefined
@@ -683,7 +683,8 @@ async function main(): Promise<void> {
   const runNumber = values["run-number"];
 
   if (values.stdout) {
-    const { html, data } = renderFiles(collectAll(repoCoordinates(repo)), repo, runNumber, Date.now());
+    const now = Date.now();
+    const { html, data } = renderFiles(collectAll(repoCoordinates(repo)), repo, runNumber, now, new Date(now).toISOString());
     console.log(values.json ? data : html);
     return;
   }

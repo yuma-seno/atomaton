@@ -61,7 +61,8 @@ Top level:
 | --- | --- | --- |
 | `schemaVersion` | integer | `2` for this schema. |
 | `repo` | string | `owner/name`. |
-| `generatedAt` | string | ISO 8601 UTC time collecting began. |
+| `generatedAt` | string | ISO 8601 UTC time collecting for this write began. |
+| `fullReadAt` | string, optional | ISO 8601 UTC time the last read of everything began; an item may be as old as this. Absent until there has been one. |
 | `runNumber` | string, optional | The run that wrote it; absent when no run did. |
 | `truncated` | array of string | Walks that hit their bound (`issues`, `pullRequests`); empty when nothing is missing. |
 | `issues` | array | The root issues, in the page's order. |
@@ -86,6 +87,6 @@ Each issue:
 
 Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLOSED`), `turnState` (`needs` \| `running` \| `open` \| `done`), `draft` (boolean), `checks` (`SUCCESS` \| `FAILURE` \| `PENDING` \| `NONE` when the head reported nothing), `labels`, `updatedAt`, `author`, `commenters`, `agent`, and `issues` (the issue numbers its branch or body names).
 
-**Reading it from a run.** The `get_issue_family` tool returns the parent, siblings and children of the run's own issue, with their pull requests, from this file. It fetches the branch with git and makes no API call. It is as old as `generatedAt`; `get_issue` and `get_pr` read an item live.
+**Reading it from a run.** The `get_issue_family` tool returns the parent, siblings and children of the run's own issue, with their pull requests, from this file. It fetches the branch with git and makes no API call. `generatedAt` is the last write, which re-read only part of the tree; an item may be as old as `fullReadAt`, and the tool prints both. `get_issue` and `get_pr` read an item live.
 
 **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.

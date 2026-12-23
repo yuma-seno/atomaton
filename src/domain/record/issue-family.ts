@@ -28,7 +28,10 @@ export function renderIssueFamily(data: DashboardData, node: { number: number; i
   };
   data.issues.forEach(collect);
 
-  const asOf = `data as of ${data.generatedAt}`;
+  // Both times: the last write re-reads only around one issue, so the newer one alone overstates how fresh a row is.
+  const asOf = data.fullReadAt
+    ? `data last written ${data.generatedAt}, everything last read ${data.fullReadAt} (an item may be as old as that)`
+    : `data last written ${data.generatedAt}, not everything has been read yet (an item's age is unknown)`;
   const self = node.isPr
     ? [...byNumber.values()].find((issue) => issue.prs.some((pr) => pr.number === node.number))
     : byNumber.get(node.number);

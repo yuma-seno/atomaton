@@ -143,8 +143,10 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
       "its children, each with whose turn it is and how many of its own children are done, and each pull request with " +
       "OPEN/MERGED/CLOSED, draft, CI and whose turn. Takes no arguments; on a pull request run it starts from the issue " +
       "that pull request delivers. Turn words: needs (a person's), running (an agent run holds it), open (neither), done. " +
-      "Makes no GitHub API call: it reads the dashboard's data.json over git, a snapshot written at the start and end of " +
-      "agent runs and when an issue closes, so it is not live and the answer says what time it is from. Something missing " +
+      "Makes no GitHub API call: it reads the dashboard's data.json over git, a snapshot, not live. The writes at the start and " +
+      "end of agent runs and when an issue closes re-read only around their own issue and the recently updated items; the " +
+      "patrol re-reads everything about once an hour. So an item, such as a sibling's CI result, can be older than the last " +
+      "write, and the answer gives both the last write and the last read of everything. Something missing " +
       "from the data is not proof that it does not exist. To read one of them in detail or live, open it with get_issue, " +
       "get_issue_comments, get_pr, get_pr_diff, get_pr_reviews or list_pr_review_comments. Does not mutate GitHub.",
     schema: z.object({}),
