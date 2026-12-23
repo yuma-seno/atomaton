@@ -1,10 +1,61 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T12:17:04.940Z",
-  "runNumber": "3801",
+  "generatedAt": "2026-12-23T12:17:47.229Z",
+  "runNumber": "3803",
   "truncated": [],
   "issues": [
+    {
+      "number": 2062,
+      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-23T12:17:13Z",
+      "prs": [
+        {
+          "number": 2187,
+          "title": "テストを先に出す PR を draft で開くのをやめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2187",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T12:13:38Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2062
+          ]
+        }
+      ]
+    },
     {
       "number": 2167,
       "title": "notifyCiWaiting の全体実行テストが、CI の verify で30秒の時間切れになることがある",
@@ -1316,13 +1367,13 @@
           "title": "子の run の開始時に、先祖のブランチへ main を取り込むのをやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2162",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T12:14:55Z",
+          "updatedAt": "2026-12-23T12:17:35Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2109,11 +2160,13 @@
           "title": "create_root_issue refuses an issue about a delivered copy",
           "url": "https://github.com/yuma-seno/atomaton/pull/2063",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T11:47:40Z",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-23T12:17:06Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -4173,55 +4226,6 @@
       },
       "updatedAt": "2026-12-23T12:13:15Z",
       "prs": []
-    },
-    {
-      "number": 2062,
-      "title": "テストを先に出す PR を draft で開くのをやめる（赤の CI でマージは止まる）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2062",
-      "state": "open",
-      "subtreeState": "running",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T11:46:52Z",
-      "prs": [
-        {
-          "number": 2187,
-          "title": "テストを先に出す PR を draft で開くのをやめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2187",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-23T12:13:38Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2062
-          ]
-        }
-      ]
     },
     {
       "number": 2055,
