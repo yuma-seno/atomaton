@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 1,725 | 0.8% | 36 | 4,724 | 6 | 7.0 |
-| Last 30 days | 4,189 | 3.1% | 91 | 5,108 | 9 | 10.0 |
-| Last year | 5,014 | 3.9% | 118 | 10,246 | 10 | 11.1 |
-| All time | 5,014 | 3.9% | 118 | 10,246 | 10 | 11.1 |
+| Last 7 days | 1,726 | 0.8% | 36 | 4,724 | 6 | 7.0 |
+| Last 30 days | 4,190 | 3.1% | 91 | 5,108 | 9 | 10.0 |
+| Last year | 5,015 | 3.9% | 118 | 10,246 | 10 | 11.1 |
+| All time | 5,015 | 3.9% | 118 | 10,246 | 10 | 11.1 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 4,816 |
+| `completed` | 4,817 |
 | `failed` | 147 |
 | `stopped` | 37 |
 | `context_limit` | 14 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 289,989 | 1,211,345 | 3,909,043 | 9,592,390 | 528,764,625 |
-| messages per session | 44 | 124 | 242 | 345 | 43,624 |
+| messages per session | 44 | 124 | 242 | 345 | 43,626 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -133,7 +133,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 579,363 | 3,131,825 | 9,765,436 | 35,882,108 | 2,747,477,699 |
-| messages per session | 78 | 222 | 340 | 598 | 186,785 |
+| messages per session | 78 | 222 | 340 | 598 | 186,787 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -238,7 +238,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 659,415 | 3,600,761 | 11,979,849 | 73,718,100 | 3,881,571,741 |
-| messages per session | 85 | 237 | 401 | 731 | 239,951 |
+| messages per session | 85 | 237 | 401 | 731 | 239,953 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -388,7 +388,7 @@ Neither figure covers 123 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 659,415 | 3,600,761 | 11,979,849 | 73,718,100 | 3,881,571,741 |
-| messages per session | 79 | 234 | 400 | 731 | 240,463 |
+| messages per session | 79 | 234 | 400 | 731 | 240,465 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -709,9 +709,9 @@ Skills never loaded:
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2147` | 1 |
 | Atomaton Manual Comment | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2149` | 1 |
 | Atomaton Manual Comment | `api repos/:repo/issues/:n/labels/atomaton%2Fin-progress` | 1 |
-| **Atomaton Sub-Issue Closed** | (all) | 170 |
+| **Atomaton Sub-Issue Closed** | (all) | 173 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/comments` | 63 |
-| Atomaton Sub-Issue Closed | `api graphql` | 50 |
+| Atomaton Sub-Issue Closed | `api graphql` | 53 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n` | 29 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/issues` | 10 |
 | Atomaton Sub-Issue Closed | `pr list` | 8 |
@@ -749,7 +749,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 1 |
 | Atomaton Deploy Entry | `workflow run` | 1 |
 
-Total: 5001 calls.
+Total: 5004 calls.
 
 ### By hour
 
@@ -759,7 +759,7 @@ Total: 5001 calls.
 | 2026-12-23 04:00 | 8 | 583 | Atomaton Deploy: 3, Atomaton Validate PR: 348, Atomaton Sub-Issue Closed: 13, Atomaton Runner: 196, Atomaton New Release: 2, Atomaton Run Watch: 16, Atomaton Manual Comment: 5 |
 | 2026-12-23 06:00 | 1 | 0 | Atomaton Deploy Entry: 0 |
 | 2026-12-23 07:00 | 1 | 0 | Atomaton Deploy Entry: 0 |
-| 2026-12-23 08:00 | 113 | 5001 | Atomaton PR Closed: 16, Atomaton Deploy: 7, Atomaton Deploy Entry: 1, Atomaton Manual Comment: 489, Atomaton Patrol: 156, Atomaton Run Watch: 544, Atomaton Validate PR: 573, Atomaton Sub-Issue Closed: 170, Atomaton Runner: 1689, Atomaton Check: 1354, Atomaton New Release: 2 |
+| 2026-12-23 08:00 | 113 | 5004 | Atomaton PR Closed: 16, Atomaton Deploy: 7, Atomaton Deploy Entry: 1, Atomaton Manual Comment: 489, Atomaton Patrol: 156, Atomaton Run Watch: 544, Atomaton Validate PR: 573, Atomaton Sub-Issue Closed: 173, Atomaton Runner: 1689, Atomaton Check: 1354, Atomaton New Release: 2 |
 
 ### By run (latest 20)
 
