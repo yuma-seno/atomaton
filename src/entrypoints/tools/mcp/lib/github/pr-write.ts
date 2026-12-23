@@ -18,7 +18,7 @@ import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
 import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
-import { resolveBranch, stackedPrBase } from "../../../../../adapters/github/branch-placement.ts";
+import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
 import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
@@ -29,7 +29,7 @@ import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-t
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
 import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
-import { log, REPO, mcpFail, CREATE_PR_SCHEMA, MARK_READY_FOR_REVIEW_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
+import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -296,15 +296,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // the roster could not be read (#823).
   const reviewerAgent = acceptedAddressee(resolution);
 
-  // Where this pull request aims is part of the tree, not a choice. A sub-issue's
-  // pull request targets its parent's branch, so the parent's work accumulates in
-  // one place and reaches the base as a single reviewed change; anything else
-  // targets the configured base branch — how an adopter says where day-to-day work
-  // lands, since a repo that develops on `develop` cannot have every agent PR aimed
-  // at the default branch. With none set, `gh` targets the default branch.
-  const base = stackedPrBase(REPO) ?? getBaseBranch();
   body = injectParentIssue(body, reviewer);
-  log(`createPr: title=${JSON.stringify(title)}, base=${JSON.stringify(base)}, REPO=${JSON.stringify(REPO)}`);
+  log(`createPr: title=${JSON.stringify(title)}, REPO=${JSON.stringify(REPO)}`);
 
   const branch = resolveBranch();
   log(`createPr: resolved branch=${JSON.stringify(branch)}`);
@@ -336,10 +329,18 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     );
   }
 
+  // Where this pull request aims is part of the tree, not a choice. A sub-issue's
+  // pull request targets its parent's branch, so the parent's work accumulates in
+  // one place and reaches the base as a single reviewed change; anything else
+  // targets the configured base branch — how an adopter says where day-to-day work
+  // lands, since a repo that develops on `develop` cannot have every agent PR aimed
+  // at the default branch. With none set, `gh` targets the default branch.
+  // Asked after every refusal above, because it can create the parent's branch.
+  const base = createPrBase(REPO) ?? getBaseBranch();
+  log(`createPr: base=${JSON.stringify(base)}`);
   const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
   if (body) cmd.push("--body", body);
   if (base) cmd.push("--base", base);
-  if (a.draft) cmd.push("--draft");
   log(`createPr: running gh ${cmd.join(" ")}`);
   const { code, stdout, stderr } = gh(...cmd);
   log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
@@ -575,7 +576,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   //
   // `base` is returned because it is resolved from the tree and the configured
   // base rather than chosen, and which one won decides whether merging this
-  // deploys. See `stackedPrBase`.
+  // deploys. See `createPrBase`.
   //
   // A hold or a notice the pull request does not carry is answered as a failure, not in
   // the log: the reason each one exists is somebody acting on it later, and a tool that
@@ -669,20 +670,6 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
   logOp("update_pr", { number });
   return JSON.stringify({ number, url: typeof current.url === "string" ? current.url : "" });
-}
-
-/**
- * Take a pull request out of draft. Nothing else changes: the merge gate already refuses a
- * draft (`draft` blocker), so this call is the whole of "the author now offers it for merging".
- * No validation is dispatched here -- the push that carried the work did that.
- */
-export function markReadyForReview(a: z.infer<typeof MARK_READY_FOR_REVIEW_SCHEMA>): string {
-  const number = a.pull_number;
-  const { code, stdout, stderr } = gh("pr", "ready", String(number), "--repo", REPO);
-  log(`markReadyForReview: gh pr ready rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
-  if (code) mcpFail(`gh pr ready failed (rc=${code}): ${stderr || stdout}`);
-  logOp("mark_ready_for_review", { number });
-  return JSON.stringify({ number, draft: false });
 }
 
 /**

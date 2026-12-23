@@ -5,18 +5,36 @@ import { join } from "node:path";
 import {
   agentOf,
   checksOf,
-  collectIssues,
+  collectAll,
   commentersOf,
   issueDataOf,
   issuesForPr,
   prDataOf,
+  boundedReader,
+  MAX_REQUESTS,
+  publishDashboard,
+  readAround,
+  readEverything,
   repoCoordinates,
+  writeDashboard,
   type CommentNode,
   type GraphqlReader,
   type IssueNode,
   type PrNode,
 } from "./write-issue-tree-dashboard.ts";
-import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import {
+  assembleSnapshot,
+  renderDashboardData,
+  type Snapshot,
+} from "../../domain/record/issue-tree-dashboard-data.ts";
+import {
+  applyReading,
+  emptyState,
+  FULL_READ_MAX_AGE_MS,
+  snapshotOf,
+  type DashboardState,
+} from "../../domain/record/issue-tree-dashboard-state.ts";
+import { hermeticEnv, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import { DISPATCH_TAG } from "../../adapters/github/tags.ts";
 import type { FakeGhRule } from "./testing/harness.ts";
 
@@ -46,24 +64,28 @@ function node(overrides: Partial<IssueNode> & { number: number }): IssueNode {
   };
 }
 
+const collectIssues = (coords: { owner: string; name: string }, read: GraphqlReader) =>
+  assembleSnapshot(collectAll(coords, read)).issues;
+
 function comment(login: string, body = "", avatarUrl = `https://avatars.example/${login}`): CommentNode {
   return { author: { login, avatarUrl }, body };
 }
 
 describe("checksOf", () => {
-  test("no commit reported yet is pending, not success", () => {
-    expect(checksOf(pr({ number: 1 }))).toBe("PENDING");
-  });
+  const rolled = (state: string) => checksOf(pr({ number: 1, commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] } }));
 
-  test("the head commit's rollup is the verdict, and no rollup is none", () => {
-    const rolled = (state: string | null) =>
-      checksOf(pr({ number: 1, commits: { nodes: [{ commit: { statusCheckRollup: state === null ? null : { state } } }] } }));
+  // Check runs that all passed, with no commit status at all, roll up to SUCCESS.
+  test("GitHub's combined verdict is the pull request's", () => {
     expect(rolled("SUCCESS")).toBe("SUCCESS");
     expect(rolled("FAILURE")).toBe("FAILURE");
     expect(rolled("ERROR")).toBe("FAILURE");
     expect(rolled("PENDING")).toBe("PENDING");
     expect(rolled("EXPECTED")).toBe("PENDING");
-    expect(rolled(null)).toBe("NONE");
+  });
+
+  test("a head with nothing reported is none", () => {
+    expect(checksOf(pr({ number: 1 }))).toBe("NONE");
+    expect(checksOf(pr({ number: 1, commits: { nodes: [{ commit: { statusCheckRollup: null } }] } }))).toBe("NONE");
   });
 });
 
@@ -407,7 +429,7 @@ describe("the page a close writes", () => {
     const result = page(["--stdout", "--json", "--run-number", "42"]);
     expect(result.status).toBe(0);
     const data = JSON.parse(result.stdout);
-    expect(data.schemaVersion).toBe(1);
+    expect(data.schemaVersion).toBe(2);
     expect(data.runNumber).toBe("42");
     const numbers: Record<number, string> = {};
     const walk = (nodes: { number: number; state: string; children: unknown[] }[]): void => {
@@ -419,4 +441,427 @@ describe("the page a close writes", () => {
     walk(data.issues);
     expect(numbers[7]).toBe("done");
   });
+});
+
+/**
+ * A repository the queries are answered from, paged and ordered as GitHub does it. Its lists
+ * are fields, so a test can change the repository between two writes. `longThreads` are issues
+ * whose history has more comment pages than any bound: reading their parent never ends.
+ */
+function repository(issues: IssueNode[], prs: PrNode[], parents: Record<number, number> = {}) {
+  const repo = { issues, prs, parents, longThreads: new Set<number>(), calls: [] as string[], read: undefined as unknown as GraphqlReader };
+  const newest = <T extends { updatedAt: string }>(nodes: T[]) =>
+    [...nodes].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  const paged = <T extends { updatedAt: string }>(nodes: T[], cursor: string | number | undefined) => {
+    const sorted = newest(nodes);
+    const from = Number(cursor || 0);
+    const more = from + 80 < sorted.length;
+    return { pageInfo: { hasNextPage: more, endCursor: more ? String(from + 80) : null }, nodes: sorted.slice(from, from + 80) };
+  };
+  const history = (n: number) => {
+    const shaped = historyOf(n, repo.parents[n] ? [addedUnder(repo.parents[n])] : []) as Record<string, unknown>;
+    if (repo.longThreads.has(n)) shaped.comments = { pageInfo: { hasNextPage: true, endCursor: "more" }, nodes: [] };
+    return shaped;
+  };
+  repo.read = (<T,>(query: string, variables: Record<string, string | number>): T => {
+    repo.calls.push(query);
+    if (query.includes("issues(first: 80")) return { repository: { issues: paged(repo.issues, variables.cursor) } } as T;
+    if (query.includes("pullRequests(first: 80")) return { repository: { pullRequests: paged(repo.prs, variables.cursor) } } as T;
+    if (query.includes("issues(first: 50")) {
+      return { repository: { issues: { nodes: newest(repo.issues).slice(0, 50) }, pullRequests: { nodes: newest(repo.prs).slice(0, 50) } } } as T;
+    }
+    if (query.includes("issue(number:$number)")) {
+      return { repository: { issue: { comments: { pageInfo: { hasNextPage: true, endCursor: "more" }, nodes: [] } } } } as T;
+    }
+    const byNumber = [...query.matchAll(/k(\d+): issueOrPullRequest/g)].map((m) => Number(m[1]));
+    if (byNumber.length > 0) {
+      return {
+        repository: Object.fromEntries(
+          byNumber.map((n) => {
+            const issue = repo.issues.find((i) => i.number === n);
+            const pull = repo.prs.find((p) => p.number === n);
+            return [`k${n}`, issue ? { __typename: "Issue", ...issue } : pull ? { __typename: "PullRequest", ...pull } : null];
+          }),
+        ),
+      } as T;
+    }
+    const aliases = [...query.matchAll(/n(\d+): issueOrPullRequest/g)].map((m) => Number(m[1]));
+    return { repository: Object.fromEntries(aliases.map((n) => [`n${n}`, history(n)])) } as T;
+  }) as GraphqlReader;
+  return repo;
+}
+
+const COORDS = { owner: "owner", name: "repo" };
+const old = "2026-01-01T00:00:00Z";
+const later = "2026-12-13T13:00:00Z";
+const latest = "2026-12-13T14:00:00Z";
+const green = { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] };
+
+const dataOf = (snapshot: Snapshot) =>
+  renderDashboardData(snapshot, { repo: "owner/repo" }, "2026-12-13T12:00:00.000Z");
+
+describe("collecting everything", () => {
+  test("more than 400 closed issues lose no parent, child or pull request", () => {
+    const closed = Array.from({ length: 450 }, (_, i) => node({ number: i + 10, state: "CLOSED" }));
+    const issues = [node({ number: 1, state: "CLOSED", updatedAt: old }), node({ number: 2, state: "CLOSED", updatedAt: old }), ...closed];
+    const { read } = repository(issues, [pr({ number: 900, state: "MERGED", headRefName: "atomaton/issue-1" })], { 2: 1 });
+    const data = dataOf(collectAll(COORDS, read));
+    const parent = data.issues.find((i) => i.number === 1)!;
+    expect(parent.children.map((c) => c.number)).toEqual([2]);
+    expect(parent.prs.map((p) => p.number)).toEqual([900]);
+    expect(data.truncated).toEqual([]);
+  });
+
+  test("a walk that hits its bound says so", () => {
+    const endless = (<T,>(query: string): T => {
+      const conn = { pageInfo: { hasNextPage: true, endCursor: "x" }, nodes: [] };
+      return { repository: query.includes("issues(first") ? { issues: conn } : { pullRequests: conn } } as T;
+    }) as GraphqlReader;
+    expect(collectAll(COORDS, endless).truncated).toEqual(["issues", "pullRequests"]);
+  });
+
+  test("a pull request naming no known issue is listed apart", () => {
+    const { read } = repository([node({ number: 1 })], [
+      pr({ number: 5, headRefName: "release/1.0" }),
+      pr({ number: 6, headRefName: "x", body: "Closes #404" }),
+      pr({ number: 7, headRefName: "atomaton/issue-1" }),
+    ]);
+    const data = dataOf(collectAll(COORDS, read));
+    expect(data.unlinkedPrs.map((p) => p.number)).toEqual([6, 5]);
+    expect(data.issues[0]!.prs.map((p) => p.number)).toEqual([7]);
+  });
+
+  test("a pull request that needs a person shows on its issue's and the parent's row", () => {
+    const { read } = repository(
+      [node({ number: 1 }), node({ number: 2 })],
+      [pr({ number: 5, headRefName: "atomaton/issue-2", labels: { nodes: [{ name: "atomaton/waiting-for-person" }] } })],
+      { 2: 1 },
+    );
+    const root = dataOf(collectAll(COORDS, read)).issues[0]!;
+    expect([root.state, root.subtreeState]).toEqual(["open", "needs"]);
+    expect([root.children[0]!.state, root.children[0]!.subtreeState]).toEqual(["open", "needs"]);
+  });
+});
+
+const T0 = "2026-12-13T12:00:00.000Z";
+const T1 = "2026-12-13T12:10:00.000Z";
+const T2 = "2026-12-13T12:20:00.000Z";
+
+/** Sixty issues updated after everything else, so the recent page is all theirs. */
+const NOISE = Array.from({ length: 60 }, (_, i) => node({ number: 1000 + i, state: "CLOSED", updatedAt: latest }));
+
+describe("a write around one node", () => {
+  /** #1 with #2 under it and #3, #4 under #2; #2's pull request #5; #8 elsewhere. */
+  const before = () => ({
+    issues: [
+      node({ number: 1, updatedAt: old }),
+      node({ number: 2, updatedAt: old }),
+      node({ number: 3, updatedAt: old }),
+      node({ number: 4, updatedAt: old }),
+      node({ number: 8, updatedAt: old }),
+      ...NOISE,
+    ],
+    prs: [pr({ number: 5, updatedAt: old, headRefName: "atomaton/issue-2" })],
+    parents: { 2: 1, 3: 2, 4: 2 } as Record<number, number>,
+  });
+  const baseState = () => {
+    const b = before();
+    return applyReading(emptyState("owner/repo"), readEverything(COORDS, T0, repository(b.issues, b.prs, b.parents).read));
+  };
+
+  test("reads the node, its pull requests, parent and children by number when the recent page does not bring them", () => {
+    const b = before();
+    // What changed around #2 without moving `updatedAt`: CI on its pull request, a label.
+    b.prs[0] = { ...b.prs[0]!, commits: green };
+    b.issues[1] = { ...b.issues[1]!, labels: { nodes: [{ name: "atomaton/in-progress" }] } };
+    const repo = repository(b.issues, b.prs, b.parents);
+    const state = applyReading(baseState(), readAround(COORDS, 2, baseState(), T1, repo.read));
+    expect(state.prs.find((p) => p.number === 5)!.checks).toBe("SUCCESS");
+    expect(state.issues.find((i) => i.number === 2)!.labels).toEqual(["atomaton/in-progress"]);
+    expect(state.issues.find((i) => i.number === 3)!.readAt).toBe(T1);
+    expect(state.issues.find((i) => i.number === 8)!.readAt).toBe(T0);
+    // The recent page, one read by number, and the histories: #2's, then its parent's.
+    expect(repo.calls).toHaveLength(4);
+  });
+
+  test("an issue the run just made comes with its parent", () => {
+    const b = before();
+    const repo = repository([...b.issues, node({ number: 70, updatedAt: "2026-12-14T00:00:00Z" })], b.prs, { ...b.parents, 70: 2 });
+    const state = applyReading(baseState(), readAround(COORDS, 2, baseState(), T1, repo.read));
+    expect(state.issues.find((i) => i.number === 70)!.parentNumber).toBe(2);
+  });
+
+  test("never sends more than MAX_REQUESTS, and a parent it could not read stays as it was", () => {
+    const b = before();
+    const children = Array.from({ length: 80 }, (_, i) => node({ number: 100 + i, updatedAt: old }));
+    const parents = { ...b.parents, ...Object.fromEntries(children.map((c) => [c.number, 2])) };
+    const seed = applyReading(emptyState("owner/repo"), readEverything(COORDS, T0, repository([...b.issues, ...children], b.prs, parents).read));
+    const repo = repository([...b.issues, ...children], b.prs, { ...parents, 2: 8 });
+    // #2's thread runs to more comment pages than the bound allows.
+    repo.longThreads.add(2);
+    const warned: string[] = [];
+    const log = console.log;
+    console.log = (line: string) => void warned.push(line);
+    let state: DashboardState;
+    try {
+      state = applyReading(seed, readAround(COORDS, 2, seed, T1, repo.read));
+    } finally {
+      console.log = log;
+    }
+    expect(repo.calls.length).toBeLessThanOrEqual(MAX_REQUESTS);
+    expect(state.issues.find((i) => i.number === 2)!.parentNumber).toBe(1);
+    expect(warned.join("\n")).toContain("the parents were not read");
+    // The facts were read all the same.
+    expect(state.issues.find((i) => i.number === 2)!.readAt).toBe(T1);
+  });
+
+  test("a reader past the bound refuses", () => {
+    const bounded = boundedReader((() => ({})) as GraphqlReader, 2);
+    bounded("q", {});
+    bounded("q", {});
+    expect(() => bounded("q", {})).toThrow("2 requests");
+  });
+});
+
+describe("a write around a node, and the patrol's read of everything", () => {
+  const before = {
+    issues: [
+      node({ number: 1, updatedAt: old }),
+      node({ number: 2, updatedAt: old }),
+      node({ number: 3, updatedAt: old }),
+      ...Array.from({ length: 100 }, (_, i) => node({ number: i + 100, state: "CLOSED", updatedAt: old })),
+    ],
+    prs: [
+      pr({ number: 5, updatedAt: old, headRefName: "atomaton/issue-2" }),
+      pr({ number: 6, updatedAt: old, headRefName: "release/1.0" }),
+      pr({ number: 7, updatedAt: old, headRefName: "atomaton/issue-3" }),
+      pr({ number: 8, updatedAt: old, headRefName: "feature", body: "Part of #50" }),
+    ],
+  };
+  /** A run on #2: it closed #1, opened #50 under it, merged #7; CI went green on #5 without moving `updatedAt`. */
+  const after = {
+    issues: [
+      ...before.issues.map((i) => (i.number === 1 ? node({ number: 1, state: "CLOSED", updatedAt: later }) : i)),
+      node({ number: 50, updatedAt: later }),
+    ],
+    prs: before.prs.map((p) => {
+      if (p.number === 5) return { ...p, commits: green };
+      if (p.number === 7) return { ...p, state: "MERGED" as const, updatedAt: later };
+      return p;
+    }),
+  };
+  const first = () =>
+    applyReading(emptyState("owner/repo"), readEverything(COORDS, T0, repository(before.issues, before.prs, { 2: 1 }).read));
+
+  test("a write around the node gives the data.json a read of everything gives", () => {
+    const incremental = applyReading(first(), readAround(COORDS, 2, first(), T1, repository(after.issues, after.prs, { 2: 1, 50: 1 }).read));
+    const full = collectAll(COORDS, repository(after.issues, after.prs, { 2: 1, 50: 1 }).read);
+    expect(dataOf(snapshotOf(incremental))).toEqual(dataOf(full));
+    // And a read of everything landed on it is a read of everything landed on nothing.
+    const fresh = readEverything(COORDS, T2, repository(after.issues, after.prs, { 2: 1, 50: 1 }).read);
+    expect(snapshotOf(applyReading(incremental, fresh))).toEqual(snapshotOf(applyReading(emptyState("owner/repo"), fresh)));
+  });
+
+  test("what no run looked at is put right by the patrol's read of everything", () => {
+    // A person, between runs: closed #3 among sixty newer changes, moved #2 under #3, deleted #100.
+    const issues = [
+      ...before.issues.filter((i) => i.number !== 100).map((i) => (i.number === 3 ? node({ number: 3, state: "CLOSED", updatedAt: later }) : i)),
+      ...NOISE,
+    ];
+    const parents = { 2: 3 };
+    const aroundOne = applyReading(first(), readAround(COORDS, 1, first(), T1, repository(issues, before.prs, parents).read));
+    const full = collectAll(COORDS, repository(issues, before.prs, parents).read);
+    expect(dataOf(snapshotOf(aroundOne))).not.toEqual(dataOf(full));
+    const repaired = applyReading(aroundOne, readEverything(COORDS, T2, repository(issues, before.prs, parents).read));
+    expect(dataOf(snapshotOf(repaired))).toEqual(dataOf(full));
+    expect(repaired.issues.some((i) => i.number === 100)).toBe(false);
+  });
+});
+
+/** A bare origin and two clones of it, in a temp dir, with no inherited `GIT_` variable. */
+/** These build real repositories and push between them: seconds each on a busy Windows machine. */
+const GIT_TIMEOUT = 30_000;
+
+function withRepos(body: (root: string, git: (dir: string, ...args: string[]) => string) => void): void {
+  const root = mkdtempSync(join(tmpdir(), "atomaton-publish-"));
+  const git = (dir: string, ...args: string[]) => {
+    const result = Bun.spawnSync(["git", "-C", dir, ...args], { env: hermeticEnv() });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    return result.stdout.toString();
+  };
+  // `publishDashboard` runs git in this process, where an inherited `GIT_DIR` would
+  // beat its `-C` and write the caller's repository.
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !(key in hermeticEnv())));
+  for (const key of Object.keys(inherited)) if (key.startsWith("GIT_")) delete process.env[key];
+  try {
+    git(root, "init", "--bare", "origin.git");
+    for (const name of ["ours", "theirs"]) {
+      git(root, "clone", "origin.git", name);
+      git(join(root, name), "config", "user.email", "t@example.com");
+      git(join(root, name), "config", "user.name", "t");
+    }
+    body(root, git);
+  } finally {
+    for (const [key, value] of Object.entries(inherited)) process.env[key] = value;
+    removeTemp(root);
+  }
+}
+
+const quiet = () => {};
+
+describe("publishing", () => {
+  test("a refused push is rebuilt on the new tip, never written over it", () => {
+    withRepos((root, git) => {
+      const write = (content: string) => ({ files: { "data.json": content }, message: content });
+      expect(publishDashboard(() => write("first"), join(root, "theirs"), quiet)).toBeUndefined();
+
+      const seen: (string | undefined)[] = [];
+      const why = publishDashboard((published) => {
+        seen.push(published("data.json"));
+        // Somebody else publishes while our first collection is under way.
+        if (seen.length === 1) publishDashboard(() => write("newer"), join(root, "theirs"), quiet);
+        return write(`ours on ${published("data.json")}`);
+      }, join(root, "ours"), quiet);
+
+      expect(why).toBeUndefined();
+      expect(seen).toEqual(["first", "newer"]);
+      expect(git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json")).toBe("ours on newer");
+    });
+  }, GIT_TIMEOUT);
+
+  test("a branch that cannot be asked about is not created", () => {
+    withRepos((root, git) => {
+      git(join(root, "ours"), "remote", "set-url", "origin", join(root, "nowhere.git"));
+      const why = publishDashboard(() => ({ files: { "data.json": "x" }, message: "x" }), join(root, "ours"), quiet);
+      expect(why).toContain("could not ask");
+    });
+  }, GIT_TIMEOUT);
+});
+
+describe("writing the branch", () => {
+  const at = (iso: string) => () => Date.parse(iso);
+  const issues = [node({ number: 1, updatedAt: old }), node({ number: 2, updatedAt: old }), node({ number: 3, updatedAt: old })];
+
+  test("a run never reads everything, even with no state.json; the patrol reads everything at once, then once in 45 minutes", () => {
+    withRepos((root, git) => {
+      const repo = repository(issues, [pr({ number: 5, headRefName: "atomaton/issue-2" })], { 2: 1 });
+      const ours = join(root, "ours");
+      const write = (options: { node?: number; rebuildIfStale?: boolean }, clock: () => number) =>
+        writeDashboard({ repo: "owner/repo", read: repo.read, repoDir: ours, clock, pause: quiet, ...options });
+      const show = (path: string) => git(join(root, "origin.git"), "show", `atomaton-dashboard:${path}`);
+
+      // No state.json yet: the run reads around its node, and the page holds what it read.
+      expect(write({ node: 2 }, at(T0))).toBeUndefined();
+      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(false);
+      expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBeUndefined();
+      expect(show("index.html")).toContain("<!doctype html>");
+
+      // No read of everything yet is as old as one can be: the patrol reads everything now.
+      repo.calls.length = 0;
+      expect(write({ rebuildIfStale: true }, at(T0))).toBeUndefined();
+      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(true);
+      expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(T0);
+      const rootOf = () => (JSON.parse(show("data.json")).issues as { number: number; children: { number: number; title: string }[] }[]).find((i) => i.number === 1)!;
+      expect(rootOf().children[0]!.number).toBe(2);
+
+      repo.calls.length = 0;
+      repo.issues = [...issues.filter((i) => i.number !== 2), node({ number: 2, title: "renamed", updatedAt: later })];
+      expect(write({ node: 2 }, at(T1))).toBeUndefined();
+      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(false);
+      expect(rootOf().children[0]!.title).toBe("renamed");
+
+      // Ten minutes after the last read of everything: the patrol reads nothing and writes nothing.
+      repo.calls.length = 0;
+      const tip = git(join(root, "origin.git"), "rev-parse", "atomaton-dashboard");
+      expect(write({ rebuildIfStale: true }, at(T1))).toBeUndefined();
+      expect(repo.calls).toEqual([]);
+      expect(git(join(root, "origin.git"), "rev-parse", "atomaton-dashboard")).toBe(tip);
+
+      // Forty-five minutes after it: everything again.
+      expect(write({ rebuildIfStale: true }, () => Date.parse(T0) + FULL_READ_MAX_AGE_MS)).toBeUndefined();
+      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(true);
+      expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(new Date(Date.parse(T0) + FULL_READ_MAX_AGE_MS).toISOString());
+    });
+  }, GIT_TIMEOUT);
+
+  test("a branch written before state.json is not read back: data.json is built from what the run read", () => {
+    withRepos((root, git) => {
+      const ours = join(root, "ours");
+      const gone = node({ number: 99, title: "only on the old page", updatedAt: old });
+      const published = `${JSON.stringify(dataOf(collectAll(COORDS, repository([...issues, gone], [], { 2: 1 }).read)))}\n`;
+      expect(publishDashboard(() => ({ files: { "data.json": published }, message: "old" }), ours, quiet)).toBeUndefined();
+      const repo = repository(issues, [], { 2: 1 });
+      expect(writeDashboard({ repo: "owner/repo", node: 3, read: repo.read, repoDir: ours, clock: at(T1), pause: quiet })).toBeUndefined();
+      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(false);
+      const data = git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json");
+      expect(data).not.toContain("only on the old page");
+      const state = JSON.parse(git(join(root, "origin.git"), "show", "atomaton-dashboard:state.json")) as DashboardState;
+      expect(state.issues.map((i) => i.number)).not.toContain(99);
+      expect(state.fullReadAt).toBeUndefined();
+    });
+  }, GIT_TIMEOUT);
+
+  test("a refused push lands the same reading on the new tip, without reading GitHub again", () => {
+    withRepos((root, git) => {
+      const seed = repository(issues, [], { 2: 1 });
+      expect(writeDashboard({ repo: "owner/repo", node: 1, read: seed.read, repoDir: join(root, "theirs"), clock: at(T0), pause: quiet })).toBeUndefined();
+
+      const ours = repository([...issues, node({ number: 20, updatedAt: later })], [], { 2: 1, 20: 1 });
+      const theirs = repository([...issues, node({ number: 30, updatedAt: later })], [], { 2: 1, 30: 2 });
+      let interrupted = false;
+      const read = (<T,>(query: string, variables: Record<string, string | number>): T => {
+        // Another run writes the branch while ours is reading.
+        if (!interrupted) {
+          interrupted = true;
+          expect(writeDashboard({ repo: "owner/repo", node: 2, read: theirs.read, repoDir: join(root, "theirs"), clock: at(T2), pause: quiet })).toBeUndefined();
+        }
+        return ours.read<T>(query, variables);
+      }) as GraphqlReader;
+      expect(writeDashboard({ repo: "owner/repo", node: 1, read, repoDir: join(root, "ours"), clock: at(T1), pause: quiet })).toBeUndefined();
+
+      // Read once, though built twice.
+      expect(ours.calls.filter((q) => q.includes("issues(first: 50"))).toHaveLength(1);
+      const state = JSON.parse(git(join(root, "origin.git"), "show", "atomaton-dashboard:state.json")) as DashboardState;
+      expect(state.issues.map((i) => i.number)).toEqual([1, 2, 3, 20, 30]);
+      expect(state.issues.find((i) => i.number === 30)!.parentNumber).toBe(2);
+      // #1 was read by both: theirs was read later and stays.
+      expect(state.issues.find((i) => i.number === 1)!.readAt).toBe(T2);
+      expect(git(join(root, "origin.git"), "log", "--format=%s", "atomaton-dashboard").trim().split("\n")).toHaveLength(4);
+    });
+  }, GIT_TIMEOUT);
+
+  test("ten writers at once all land, and the item read last wins", async () => {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-ten-writers-"));
+    const env = Object.fromEntries(Object.entries(hermeticEnv()).filter(([key]) => !key.startsWith("GIT_")));
+    const git = (dir: string, ...args: string[]) => {
+      const result = Bun.spawnSync(["git", "-C", dir, ...args], { env });
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      return result.stdout.toString();
+    };
+    try {
+      git(root, "init", "--bare", "origin.git");
+      const writers = Array.from({ length: 10 }, (_, i) => i);
+      for (const i of ["seed", ...writers]) git(root, "clone", "origin.git", `w${i}`);
+      const fixture = join(import.meta.dir, "testing", "dashboard-writer.ts");
+      const seeded = Bun.spawnSync(["bun", "run", fixture, join(root, "wseed"), "full", T0], { env });
+      expect(seeded.exitCode, seeded.stderr.toString()).toBe(0);
+      // Started in reverse of their read times, so the last to land is not the last read.
+      const runs = writers.map((i) =>
+        Bun.spawn(["bun", "run", fixture, join(root, `w${i}`), String(100 + i), new Date(Date.parse(T1) - i * 60_000).toISOString()], {
+          env,
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+      const codes = await Promise.all(runs.map((run) => run.exited));
+      const errors = await Promise.all(runs.map((run) => new Response(run.stdout).text()));
+      expect(codes, errors.join("\n")).toEqual(writers.map(() => 0));
+      const state = JSON.parse(git(join(root, "origin.git"), "show", "atomaton-dashboard:state.json")) as DashboardState;
+      expect(state.issues.map((i) => i.number)).toEqual([1, ...writers.map((i) => 100 + i)]);
+      // Writer 0 read #1 last (at T1), whichever order the pushes landed in.
+      expect(state.issues[0]!.title).toBe("read by 100");
+    } finally {
+      removeTemp(root);
+    }
+  }, 120_000);
 });

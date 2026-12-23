@@ -87,7 +87,7 @@ const LATER = "v0.44.0";
 const MACHINERY = {
   ".github/atomaton-runtime/scripts/aggregate-sub-issues.ts": "export const aggregate = 1;\n",
   ".github/atomaton-runtime/tools/mcp/github.ts": "export const github = 2;\n",
-  ".github/workflows/atomaton-validate-pr.yml": "name: Atomaton Validate PR\n",
+  ".github/workflows/atomaton-validate-pr.yml": "name: Atomaton Validate PR\njobs:\n  validate:\n    runs-on: ubuntu-latest\n",
 } as const;
 
 /**
@@ -104,7 +104,10 @@ const ALL_RELEASE_FILES = { ...MACHINERY, ...DATA };
 
 /** The machinery of `tag`, as its own release would ship it. */
 function machineryOf(tag: string): Record<string, string> {
-  return Object.fromEntries(Object.keys(MACHINERY).map((path) => [path, `// ${tag}\n${MACHINERY[path as keyof typeof MACHINERY]}`]));
+  // The comment is each language's own, so a workflow stays one GitHub would load.
+  return Object.fromEntries(
+    Object.entries(MACHINERY).map(([path, content]) => [path, `${path.endsWith(".yml") ? "#" : "//"} ${tag}\n${content}`]),
+  );
 }
 
 function manifest(version: string, files: readonly string[]): string {

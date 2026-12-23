@@ -15,7 +15,7 @@ function rows(role: string, issue: DashboardDataIssue): string[] {
   return [
     `${role} #${issue.number} [${issue.state}] children ${done}/${total} — ${title}`,
     ...issue.prs.map(
-      (pr) => `    PR #${pr.number} ${pr.state}${pr.draft ? " draft" : ""} CI ${pr.checks} turn ${pr.turn ?? "unknown"}`,
+      (pr) => `    PR #${pr.number} ${pr.state}${pr.draft ? " draft" : ""} CI ${pr.checks} turn ${pr.turnState}`,
     ),
   ];
 }

@@ -10,18 +10,18 @@ const AS_OF = "2026-12-22T15:36:00.000Z";
 
 function issue(number: number, parent: number | null, more: Partial<DashboardDataIssue> = {}): DashboardDataIssue {
   return {
-    number, parent, title: `Issue ${number}`, url: "", state: "open", children: [],
+    number, parent, title: `Issue ${number}`, url: "", state: "open", subtreeState: "open", labels: [], commenters: [], children: [],
     progress: { done: 0, total: 0 }, updatedAt: AS_OF, prs: [], ...more,
   };
 }
 
-const pr = { number: 20, title: "", url: "", state: "OPEN" as const, draft: true, checks: "FAILURE" as const, updatedAt: AS_OF };
+const pr = { number: 20, title: "", url: "", state: "OPEN" as const, draft: true, checks: "FAILURE" as const, updatedAt: AS_OF, turnState: "open" as const, labels: [], commenters: [], issues: [] };
 const tree = [
   issue(1, null, {
     state: "running",
     progress: { done: 1, total: 2 },
     children: [
-      issue(2, 1, { children: [issue(4, 2)], prs: [{ ...pr, turn: "needs" }] }),
+      issue(2, 1, { children: [issue(4, 2)], prs: [{ ...pr, turnState: "needs" }] }),
       issue(3, 1, { state: "done", prs: [{ ...pr, number: 30, state: "MERGED", draft: false, checks: "SUCCESS" }] }),
     ],
   }),
@@ -44,7 +44,7 @@ describe("get_issue_family", () => {
     git(origin, "add", "data.json");
     git(origin, "commit", "-m", "data");
   };
-  const publishTree = () => publish(JSON.stringify({ schemaVersion: 1, repo: "o/r", generatedAt: AS_OF, issues: tree }));
+  const publishTree = () => publish(JSON.stringify({ schemaVersion: 2, repo: "o/r", generatedAt: AS_OF, issues: tree }));
 
   const run = (number: number, type = "issue") => {
     process.env.NUMBER = String(number);
@@ -75,7 +75,7 @@ describe("get_issue_family", () => {
     expect(out).toContain(AS_OF);
     expect(out).toContain("parent #1 [running] children 1/2 — Issue 1");
     expect(out).toContain("sibling #3 [done]");
-    expect(out).toContain("PR #30 MERGED CI SUCCESS turn unknown");
+    expect(out).toContain("PR #30 MERGED CI SUCCESS turn open");
     expect(out).toContain("self #2 [open]");
     expect(out).toContain("PR #20 OPEN draft CI FAILURE turn needs");
     expect(out).toContain("child #4 [open]");
@@ -97,7 +97,7 @@ describe("get_issue_family", () => {
   test("reads the newest commit on the branch, on every call", () => {
     publishTree();
     run(2);
-    publish(JSON.stringify({ schemaVersion: 1, repo: "o/r", generatedAt: "2026-12-23T00:00:00.000Z", issues: tree }));
+    publish(JSON.stringify({ schemaVersion: 2, repo: "o/r", generatedAt: "2026-12-23T00:00:00.000Z", issues: tree }));
     expect(run(2)).toContain("2026-12-23T00:00:00.000Z");
   });
 
@@ -105,7 +105,7 @@ describe("get_issue_family", () => {
     expect(run(2)).toContain("Could not fetch data.json on the atomaton-dashboard branch");
     publish("not json");
     expect(run(2)).toContain("Could not parse");
-    publish(JSON.stringify({ schemaVersion: 2, generatedAt: AS_OF }));
-    expect(run(2)).toContain("schemaVersion 2");
+    publish(JSON.stringify({ schemaVersion: 99, generatedAt: AS_OF }));
+    expect(run(2)).toContain("schemaVersion 99");
   });
 });

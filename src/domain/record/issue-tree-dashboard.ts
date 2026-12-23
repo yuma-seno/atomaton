@@ -15,7 +15,8 @@
  *
  * Decisions carried over from #1307, still true: a summary row carries the strongest
  * state under it (needs you > running > open > done), so a folded subtree is still
- * answered by its parent's row, and the meter counts a row's DIRECT children.
+ * answered by its parent's row, and the meter counts a row's DIRECT children. A pull
+ * request counts for that only when it needs a person or a run is on it.
  *
  * Decisions made here:
  *   - Which agent holds a row is the label's word (`atomaton/in-progress`) for whether
@@ -208,14 +209,15 @@ export function buildForest(issues: readonly IssueData[]): TreeNode[] {
 
 function toNode(issue: IssueData): TreeNode {
   const state = classifyState(issue);
-  // `dominant` is fixed up after the children are attached; the initial value only
-  // matters for an issue that is the strongest thing in its own subtree, which
-  // `recomputeDominant` below always ends up writing anyway.
-  return { issue, state, dominant: state, children: [] };
+  // A pull request only raises its issue's row to `needs you` or `running`: a merely
+  // open one must not reopen the look of a closed issue. The children are added by
+  // `recomputeDominant`.
+  const turns = issue.prs.map(classifyPr).filter((s) => s === "needs" || s === "running");
+  return { issue, state, dominant: strongestState([state, ...turns]), children: [] };
 }
 
 function recomputeDominant(node: TreeNode): TreeState {
-  node.dominant = strongestState([node.state, ...node.children.map(recomputeDominant)]);
+  node.dominant = strongestState([node.dominant, ...node.children.map(recomputeDominant)]);
   return node.dominant;
 }
 
