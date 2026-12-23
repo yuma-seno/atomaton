@@ -431,6 +431,10 @@ export const LIST_WORKFLOW_RUNS_SCHEMA = z.object({
 });
 export const GET_WORKFLOW_RUN_SCHEMA = z.object({
   run_id: positiveInt("Workflow run id, as `list_workflow_runs` returns it as `id`."),
+  from: positiveInt(
+    "First job to return, counting from 1 in the order this tool lists them (failed jobs first). " +
+      "A cut result's `note` names the value that reads the rest.",
+  ).optional(),
 });
 export const GET_JOB_LOG_SCHEMA = z.object({
   job_id: positiveInt("Job id, as `get_workflow_run` returns it in `jobs[].id`."),

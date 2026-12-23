@@ -177,7 +177,8 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     name: "get_workflow_run",
     description:
       "Read one workflow run and its jobs. Returns the run's {id, name, status, conclusion, head_branch, head_sha, created_at, html_url} and `jobs`, each with {id, name, status, conclusion, failed_steps, steps}, " +
-      "where `steps` are {name, status, conclusion} (at most 40 per job; `failed_steps` always names the failing ones). A `note` says when jobs were not all shown. " +
+      "where `steps` are {name, status, conclusion} (at most 40 per job; `failed_steps` always names the failing ones). Failed and timed-out jobs come first, passed and skipped ones last. " +
+      "When the answer is too large, `steps` are dropped from jobs before any job is; if jobs are still left over, the `note` names the `from` that reads them. " +
       "Use get_job_log with a job's `id` for its log. Read-only.",
     schema: GET_WORKFLOW_RUN_SCHEMA,
     handler: getWorkflowRun,
