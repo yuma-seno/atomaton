@@ -887,7 +887,7 @@ index b998ecdf4..c4f275fa6 100644
  
  if (import.meta.main) main();
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 4bfc3c935..8a07ef528 100644
+index 5850aa514..439c6b3c7 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -99,7 +99,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
@@ -1127,7 +1127,7 @@ index 2b3e8bf33..92add25ba 100644
        }
        // The preferred handoff (re-invoking the origin agent) failed to
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-index 1082de652..e22dd0b33 100644
+index d569de319..8741f47f2 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 @@ -314,9 +314,10 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
@@ -1145,7 +1145,7 @@ index 1082de652..e22dd0b33 100644
  });
  
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index a09014db3..896eadbf8 100644
+index f69ac0202..01ab3300a 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -4225,7 +4225,7 @@ describe("mcp/github.ts", () => {
