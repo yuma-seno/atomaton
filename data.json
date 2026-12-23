@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T10:14:50.995Z",
-  "runNumber": "3751",
+  "generatedAt": "2026-12-23T10:15:14.141Z",
+  "runNumber": "3746",
   "truncated": [],
   "issues": [
     {
@@ -1024,13 +1024,13 @@
               "title": "!resume を木の形のまま再開し、下に作業が残るノードは子待ちに戻す",
               "url": "https://github.com/yuma-seno/atomaton/pull/2124",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "NONE",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-23T10:14:01Z",
+              "updatedAt": "2026-12-23T10:15:09Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1525,13 +1525,12 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-23T10:12:43Z",
+          "updatedAt": "2026-12-23T10:15:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
           "issues": [
             1957
           ]
