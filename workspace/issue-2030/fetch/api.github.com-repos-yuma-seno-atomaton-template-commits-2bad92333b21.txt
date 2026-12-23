@@ -1,0 +1,254 @@
+[
+  {
+    "sha": "5e1d708f9942f44064139fbdfbd261c2dc15f397",
+    "node_id": "C_kwDOV-S21NoAKDVlMWQ3MDhmOTk0MmY0NDA2NDEzOWZiZGZiZDI2MWMyZGMxNWYzOTc",
+    "commit": {
+      "author": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-22T03:50:15Z"
+      },
+      "committer": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-22T03:50:15Z"
+      },
+      "message": "Take Atomaton v0.45.22 onto this tree\n\nThe delivery tree, overwritten by the update machinery from v0.45.21: 135 path(s) written, 0 removed. The definitions are not touched.\n\nAtomaton-Overwrite: v0.45.22\nAtomaton-From: v0.45.21",
+      "tree": {
+        "sha": "034bd4bc09d6bcbe229a46711a9ebd07b3ca0f6c",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/trees/034bd4bc09d6bcbe229a46711a9ebd07b3ca0f6c"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/commits/5e1d708f9942f44064139fbdfbd261c2dc15f397",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/5e1d708f9942f44064139fbdfbd261c2dc15f397",
+    "html_url": "https://github.com/yuma-seno/atomaton-template/commit/5e1d708f9942f44064139fbdfbd261c2dc15f397",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/5e1d708f9942f44064139fbdfbd261c2dc15f397/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "bb3a8f2052ee2f4d49ac1b5686f95cb446f9f970",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/bb3a8f2052ee2f4d49ac1b5686f95cb446f9f970",
+        "html_url": "https://github.com/yuma-seno/atomaton-template/commit/bb3a8f2052ee2f4d49ac1b5686f95cb446f9f970"
+      }
+    ]
+  },
+  {
+    "sha": "d351149ee313da075c950f1ec0945cc1eb2d1f90",
+    "node_id": "C_kwDOV-S21NoAKGQzNTExNDllZTMxM2RhMDc1Yzk1MGYxZWMwOTQ1Y2MxZWIyZDFmOTA",
+    "commit": {
+      "author": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-22T03:12:36Z"
+      },
+      "committer": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-22T03:12:36Z"
+      },
+      "message": "Take Atomaton v0.45.21 onto this tree\n\nThe delivery tree, overwritten by the update machinery from v0.45.20: 135 path(s) written, 0 removed. The definitions are not touched.\n\nAtomaton-Overwrite: v0.45.21\nAtomaton-From: v0.45.20",
+      "tree": {
+        "sha": "66285e7265595ef7ab5522d1968279bdb6126c24",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/trees/66285e7265595ef7ab5522d1968279bdb6126c24"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/commits/d351149ee313da075c950f1ec0945cc1eb2d1f90",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/d351149ee313da075c950f1ec0945cc1eb2d1f90",
+    "html_url": "https://github.com/yuma-seno/atomaton-template/commit/d351149ee313da075c950f1ec0945cc1eb2d1f90",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/d351149ee313da075c950f1ec0945cc1eb2d1f90/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "9386adbfc7306b295ed555f1387d1180982f15c7",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/9386adbfc7306b295ed555f1387d1180982f15c7",
+        "html_url": "https://github.com/yuma-seno/atomaton-template/commit/9386adbfc7306b295ed555f1387d1180982f15c7"
+      }
+    ]
+  },
+  {
+    "sha": "2655fa398ab640e7c58ecd392bb1f32743323e6c",
+    "node_id": "C_kwDOV-S21NoAKDI2NTVmYTM5OGFiNjQwZTdjNThlY2QzOTJiYjFmMzI3NDMzMjNlNmM",
+    "commit": {
+      "author": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-21T08:16:48Z"
+      },
+      "committer": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-21T08:16:48Z"
+      },
+      "message": "Take Atomaton v0.45.17 onto this tree\n\nThe delivery tree, overwritten by the update machinery from v0.45.14: 134 path(s) written, 0 removed. The definitions are not touched.\n\nAtomaton-Overwrite: v0.45.17\nAtomaton-From: v0.45.14",
+      "tree": {
+        "sha": "3fe53c1af656c9c71b301dff59ff59b3afb60344",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/trees/3fe53c1af656c9c71b301dff59ff59b3afb60344"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/commits/2655fa398ab640e7c58ecd392bb1f32743323e6c",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/2655fa398ab640e7c58ecd392bb1f32743323e6c",
+    "html_url": "https://github.com/yuma-seno/atomaton-template/commit/2655fa398ab640e7c58ecd392bb1f32743323e6c",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/2655fa398ab640e7c58ecd392bb1f32743323e6c/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "683ce42e0a5915fe320739ff86b8ceeee3be60bd",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/683ce42e0a5915fe320739ff86b8ceeee3be60bd",
+        "html_url": "https://github.com/yuma-seno/atomaton-template/commit/683ce42e0a5915fe320739ff86b8ceeee3be60bd"
+      }
+    ]
+  },
+  {
+    "sha": "15e1801c353a5794f28f2e45b0c6785b3978d344",
+    "node_id": "C_kwDOV-S21NoAKDE1ZTE4MDFjMzUzYTU3OTRmMjhmMmU0NWIwYzY3ODViMzk3OGQzNDQ",
+    "commit": {
+      "author": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-19T06:14:36Z"
+      },
+      "committer": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-19T06:14:36Z"
+      },
+      "message": "Take Atomaton v0.45.8 onto this tree\n\nThe delivery tree, overwritten by the update machinery from v0.45.6: 128 path(s) written, 0 removed. The definitions are not touched.\n\nAtomaton-Overwrite: v0.45.8\nAtomaton-From: v0.45.6",
+      "tree": {
+        "sha": "62f4f6c00e4427ddfa606d8321742e26e5c9dcd5",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/trees/62f4f6c00e4427ddfa606d8321742e26e5c9dcd5"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/commits/15e1801c353a5794f28f2e45b0c6785b3978d344",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/15e1801c353a5794f28f2e45b0c6785b3978d344",
+    "html_url": "https://github.com/yuma-seno/atomaton-template/commit/15e1801c353a5794f28f2e45b0c6785b3978d344",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/15e1801c353a5794f28f2e45b0c6785b3978d344/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "4d8862e72886ea39b8b7bf5c9bb321301449b2a4",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/4d8862e72886ea39b8b7bf5c9bb321301449b2a4",
+        "html_url": "https://github.com/yuma-seno/atomaton-template/commit/4d8862e72886ea39b8b7bf5c9bb321301449b2a4"
+      }
+    ]
+  },
+  {
+    "sha": "1f8e85f7dd0b40215b15a52f79eb4fbec4b01b9f",
+    "node_id": "C_kwDOV-S21NoAKDFmOGU4NWY3ZGQwYjQwMjE1YjE1YTUyZjc5ZWI0ZmJlYzRiMDFiOWY",
+    "commit": {
+      "author": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-18T12:11:31Z"
+      },
+      "committer": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-18T12:11:31Z"
+      },
+      "message": "Take Atomaton v0.45.6 onto this tree\n\nThe delivery tree, overwritten by the update machinery from v0.45.5: 128 path(s) written, 0 removed. The definitions are not touched.\n\nAtomaton-Overwrite: v0.45.6\nAtomaton-From: v0.45.5",
+      "tree": {
+        "sha": "6181e2d432d146fca46dba35d84392badb201ca5",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/trees/6181e2d432d146fca46dba35d84392badb201ca5"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/commits/1f8e85f7dd0b40215b15a52f79eb4fbec4b01b9f",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/1f8e85f7dd0b40215b15a52f79eb4fbec4b01b9f",
+    "html_url": "https://github.com/yuma-seno/atomaton-template/commit/1f8e85f7dd0b40215b15a52f79eb4fbec4b01b9f",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/1f8e85f7dd0b40215b15a52f79eb4fbec4b01b9f/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "222b78ce1480c4105a91af0d8c6f0295166247c5",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/222b78ce1480c4105a91af0d8c6f0295166247c5",
+        "html_url": "https://github.com/yuma-seno/atomaton-template/commit/222b78ce1480c4105a91af0d8c6f0295166247c5"
+      }
+    ]
+  },
+  {
+    "sha": "eb377e70c72788a8880d1ece88a62c46565b8494",
+    "node_id": "C_kwDOV-S21NoAKGViMzc3ZTcwYzcyNzg4YTg4ODBkMWVjZTg4YTYyYzQ2NTY1Yjg0OTQ",
+    "commit": {
+      "author": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-17T01:11:20Z"
+      },
+      "committer": {
+        "name": "atomaton[bot]",
+        "email": "atomaton[bot]@users.noreply.github.com",
+        "date": "2026-12-17T01:11:20Z"
+      },
+      "message": "Take Atomaton v0.45.0 onto this tree\n\nThe delivery tree, overwritten by the update machinery from v0.44.1: 122 path(s) written, 0 removed. The definitions this release brings are not overwritten here: they are merged on the pull request stacked on this one.\n\nAtomaton-Overwrite: v0.45.0\nAtomaton-From: v0.44.1",
+      "tree": {
+        "sha": "37756341f5c6445cff0a4ad6ddf84d6581c454bc",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/trees/37756341f5c6445cff0a4ad6ddf84d6581c454bc"
+      },
+      "url": "https://api.github.com/repos/yuma-seno/atomaton-template/git/commits/eb377e70c72788a8880d1ece88a62c46565b8494",
+      "comment_count": 0,
+      "verification": {
+        "verified": false,
+        "reason": "unsigned",
+        "signature": null,
+        "payload": null,
+        "verified_at": null
+      }
+    },
+    "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/eb377e70c72788a8880d1ece88a62c46565b8494",
+    "html_url": "https://github.com/yuma-seno/atomaton-template/commit/eb377e70c72788a8880d1ece88a62c46565b8494",
+    "comments_url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/eb377e70c72788a8880d1ece88a62c46565b8494/comments",
+    "author": null,
+    "committer": null,
+    "parents": [
+      {
+        "sha": "7c44afa35f0f0c0204630c2b2c1de705ed63426a",
+        "url": "https://api.github.com/repos/yuma-seno/atomaton-template/commits/7c44afa35f0f0c0204630c2b2c1de705ed63426a",
+        "html_url": "https://github.com/yuma-seno/atomaton-template/commit/7c44afa35f0f0c0204630c2b2c1de705ed63426a"
+      }
+    ]
+  }
+]
