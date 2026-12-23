@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T19:59:25.836Z",
-  "runNumber": "3996",
+  "generatedAt": "2026-12-23T20:01:07.334Z",
+  "runNumber": "3989",
   "truncated": [],
   "issues": [
     {
@@ -85,8 +85,8 @@
           "number": 2043,
           "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2043",
-          "state": "running",
-          "subtreeState": "running",
+          "state": "done",
+          "subtreeState": "done",
           "labels": [
             "atomaton/in-progress",
             "atomaton/sub-issue",
@@ -104,7 +104,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-23T19:59:14Z",
+          "updatedAt": "2026-12-23T20:00:36Z",
           "prs": [
             {
               "number": 2045,
@@ -550,10 +550,10 @@
         }
       ],
       "progress": {
-        "done": 5,
+        "done": 6,
         "total": 7
       },
-      "updatedAt": "2026-12-23T19:57:43Z",
+      "updatedAt": "2026-12-23T20:00:38Z",
       "prs": [
         {
           "number": 2019,
@@ -659,11 +659,13 @@
           "title": "fix: チェックの結論を理由に答えを見送らず、赤のときの引き継ぎはすぐ渡す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2225",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T19:38:48Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-23T20:01:02Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1378,12 +1380,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T19:58:40Z",
+              "updatedAt": "2026-12-23T20:00:47Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
+              "agent": "engineer",
               "issues": [
                 2088
               ]
