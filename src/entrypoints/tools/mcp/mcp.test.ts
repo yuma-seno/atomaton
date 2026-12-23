@@ -3865,13 +3865,14 @@ describe("mcp/github.ts", () => {
    */
   describe("create_root_issue and a delivered copy", () => {
     const DELIVERED = ".github/atomaton-runtime/tools/mcp/shell.ts";
-    const run = async (path: string | null, env: Record<string, string> = {}, rules: object[] = []) => {
+    const run = async (given: string | null | ((root: string) => string), env: Record<string, string> = {}, rules: object[] = []) => {
       const root = makeConfigDir({ agents: { on_agent_issue: "off" } });
       writeFileSync(
         join(root, ".github/atomaton-release.json"),
         JSON.stringify({ version: "v9.9.9", files: [DELIVERED, ".github/workflows/atomaton-check.yml", ".github/atomaton/config.yaml"] }),
       );
       const log = join(root, "gh.log");
+      const path = typeof given === "function" ? given(root) : given;
       const repo = env.GITHUB_REPOSITORY ?? "owner/repo";
       try {
         const r = await sendRequest(
@@ -3911,6 +3912,18 @@ describe("mcp/github.ts", () => {
           expect(comment.join(" ")).toContain(part);
         }
         expect(calls.some((c) => c.includes("POST") && c.includes("labels[]=atomaton/waiting-for-person"))).toBe(true);
+      });
+    }
+
+    for (const [what, path] of [
+      ["under the machinery tree", (root: string) => join(root, DELIVERED)],
+      ["behind the machinery variable with a default", () => `\${ATOMATON_MACHINERY_ROOT:-.}/${DELIVERED}`],
+      ["behind the bare machinery variable", () => `$ATOMATON_MACHINERY_ROOT/${DELIVERED}:42`],
+    ] as const) {
+      test(`a copy named ${what} is refused`, async () => {
+        const { r, creates } = await run(path);
+        expect(r.result.content[0].text).toContain("Nothing was filed");
+        expect(creates).toEqual([]);
       });
     }
 

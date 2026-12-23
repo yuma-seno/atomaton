@@ -42,7 +42,7 @@ import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartN
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
-import { machineryPath } from "../../../../../adapters/runner/machinery.ts";
+import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
 import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
 import { RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
 import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
@@ -484,9 +484,15 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
  */
 function refuseDeliveredCopy(given: string, title: string, body: string): void {
   if (REPO === UPSTREAM_REPOSITORY) return;
-  // The spellings a run reads a path in: absolute under the checkout, `./`, or `file:line`.
-  const bare = given.replace(/(:\d+)+$/, "");
-  const path = posix.normalize(posix.isAbsolute(bare) ? posix.relative(process.cwd(), bare) : bare);
+  // The spellings a run reads a path in: absolute under the checkout or under the machinery
+  // tree the tools run from, that tree's variable left unexpanded, `./`, or `file:line`.
+  const bare = posix.normalize(
+    given.replace(/(:\d+)+$/, "").replace(/^\$(\{ATOMATON_MACHINERY_ROOT[^}]*\}|ATOMATON_MACHINERY_ROOT)\//, ""),
+  );
+  const root = machineryRoot();
+  const inMachinery = root === undefined ? "" : posix.relative(posix.resolve(root), posix.resolve(bare));
+  const base = inMachinery && !inMachinery.startsWith("../") ? posix.resolve(root!) : process.cwd();
+  const path = posix.isAbsolute(bare) ? posix.relative(base, bare) : bare;
   if (!isOverwrittenByUpdate(path)) return;
 
   let manifest: { version?: unknown; files?: unknown };
