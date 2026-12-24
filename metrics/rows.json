@@ -128504,24 +128504,27 @@
     {
       "path": "sessions/issue-2310/atomaton.json",
       "agent": "atomaton",
-      "messages": 21,
-      "calls": 7,
-      "failed": 2,
+      "messages": 31,
+      "calls": 11,
+      "failed": 1,
       "refused": 0,
       "skills": [
         "conventions",
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
-        "bash": 4,
+        "bash": 6,
         "get_issue": 1,
-        "load_skill": 2
+        "load_skill": 2,
+        "commit_and_push": 1,
+        "create_pr": 1
       },
       "acts": {
         "other": 1,
         "open": 2,
-        "edit": 1
+        "edit": 2,
+        "verify": 1
       },
       "runs": [
         {
@@ -128553,6 +128556,25 @@
           "server_calls": {
             "shell": {
               "bash": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T17:13:24Z",
+          "ended": "2026-12-24T17:14:07Z",
+          "seconds": 43,
+          "ended_because": "completed",
+          "messages": 31,
+          "compactions": 0,
+          "iterations": 5,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1
+            },
+            "shell": {
+              "bash": 2
             }
           },
           "loop_recoveries": 0
@@ -200532,6 +200554,54 @@
               "check_merge_readiness": 1,
               "get_job_log": 21,
               "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2308/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 75,
+      "calls": 27,
+      "failed": 0,
+      "refused": 1,
+      "skills": [
+        "conventions",
+        "testing"
+      ],
+      "reported": false,
+      "tools": {
+        "bash": 14,
+        "load_skill": 2,
+        "read": 9,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "other": 12,
+        "edit": 2
+      },
+      "runs": [
+        {
+          "started": "2026-12-24T16:29:34Z",
+          "ended": "2026-12-24T16:32:40Z",
+          "seconds": 186,
+          "ended_because": "completed",
+          "messages": 70,
+          "compactions": 0,
+          "iterations": 21,
+          "server_calls": {
+            "files": {
+              "read": 9
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1
+            },
+            "shell": {
+              "bash": 14
             }
           },
           "loop_recoveries": 0
