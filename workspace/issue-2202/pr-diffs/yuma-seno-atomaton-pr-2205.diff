@@ -1,5 +1,5 @@
 diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
-index 9a06b41bdd..3bd82237bd 100644
+index 479be02d5..792e37417 100644
 --- a/src/content/agent-definitions/engineer.md
 +++ b/src/content/agent-definitions/engineer.md
 @@ -38,6 +38,19 @@ mcp_servers:
@@ -22,7 +22,7 @@ index 9a06b41bdd..3bd82237bd 100644
  ## Leaf Guard
  
  Before editing, verify that the issue has one coherent responsibility, observable acceptance criteria, known interfaces, and no unresolved architecture or product decision.
-@@ -92,6 +105,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
+@@ -94,6 +107,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
  | Situation | Outcome |
  | --- | --- |
  | The work is implemented and validated | `commit_and_push`, then `create_pr` |
@@ -30,7 +30,7 @@ index 9a06b41bdd..3bd82237bd 100644
  | The deliverable is not code — an explanation, an answer, a report | write the answer as your comment, then end with `/atomaton` so the agent that started you is told the work is done |
  | The issue is not engineer-ready | begin the response with `/atomaton`, then name the unresolved concerns |
  | Validation fails for a reason in the issue's own premise | report the contradiction and what you tried, and end — do not implement around it |
-@@ -163,12 +177,6 @@ beside code it no longer matches.
+@@ -165,12 +179,6 @@ beside code it no longer matches.
  
  - If a review requests changes, inspect the current pull request and address only
    concrete findings, then validate, commit, and update the same pull request.
@@ -44,7 +44,7 @@ index 9a06b41bdd..3bd82237bd 100644
    push changes what it does -- findings fixed, a conflict resolved, the base brought
    in -- call `update_pr` with a body that describes the change as it now stands: the
 diff --git a/tests/contract/agent-definitions.test.ts b/tests/contract/agent-definitions.test.ts
-index a1b20f6cf8..7dbafd508c 100644
+index a1b20f6cf..7dbafd508 100644
 --- a/tests/contract/agent-definitions.test.ts
 +++ b/tests/contract/agent-definitions.test.ts
 @@ -368,8 +368,15 @@ describe("a run ending on a pull request names who goes next", () => {
