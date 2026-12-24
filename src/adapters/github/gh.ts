@@ -28,7 +28,7 @@ import {
   splitDebugStderr,
 } from "../../domain/delivery/api-usage.ts";
 import { GH_CALLS_FILE_ENV, ghCallLine, limitReadings } from "../../domain/record/gh-calls.ts";
-import { appendGhCallLine } from "./gh-call-file.ts";
+import { appendGhCallLine, currentTool } from "./gh-call-file.ts";
 import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
 import type { UpdateToken } from "./update-token.ts";
 
@@ -62,7 +62,7 @@ function countCall(args: readonly string[], requests = 1): void {
   }
   calls.record(args, requests);
   // The job-wide file is how an MCP process's calls reach its parent job's record.
-  appendGhCallLine(ghCallLine({ counts: { [endpointKey(args)]: requests } }));
+  appendGhCallLine(ghCallLine({ counts: { [endpointKey(args)]: requests }, tool: currentTool() }));
 }
 
 /**

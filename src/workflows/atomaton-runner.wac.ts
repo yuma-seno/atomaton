@@ -2,7 +2,7 @@ import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { GH_CALLS_FILE_ENV } from "../domain/record/gh-calls.ts";
+import { GH_CALLS_FILE_ENV, untrustedCallsFile } from "../domain/record/gh-calls.ts";
 import { ghCallSteps, ghEtagStoreCommand, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
 import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
@@ -750,6 +750,9 @@ sudo setfacl -R -d -m "u:$(id -un):rwX" "${RUN_DIR}"
 # this whole step exists to keep away from it. No default ACL either: the session
 # written after this point is not something the shell needs to read.
 sudo setfacl -R -m "u:${UNTRUSTED_USER}:rX" "${RUN_DIR}"
+# The one file there it may write: its servers record their tool calls in it.
+touch "${untrustedCallsFile(`${RUN_DIR}/gh-calls.jsonl`)}"
+sudo setfacl -m "u:${UNTRUSTED_USER}:rw" "${untrustedCallsFile(`${RUN_DIR}/gh-calls.jsonl`)}"
 
 # The agent's scratch workspace, on the same terms. The runner unpacks into it
 # before the agent starts and packs it up afterwards, and everything the agent does

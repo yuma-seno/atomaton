@@ -69,6 +69,14 @@ How a leaf is delivered depends on whether it changes behaviour.
   with a body that describes the whole change and no longer has that line, push
   with `commit_and_push`, and end with `/reviewer` on a line of its own. The
   reviewer is started once CI is green; on red the work comes back to you.
+
+  For new code that the tests import, commit its empty shape with them: the names
+  and types, with bodies that only return a placeholder. Do not throw from a
+  body: an exception, like a missing import, is not an assertion mismatch. Before
+  pushing, run the tests against the shape: every test you added must fail on an
+  assertion mismatch. One that passes (the placeholder happens to equal an
+  expected `null`, `false`, `0` or empty list) does not pin the behaviour; fix
+  the test.
 - **It does not change behaviour** (a refactor). Leave the tests as they are: the
   existing tests staying green is the evidence. Open an ordinary pull request.
 
