@@ -1,35 +1,35 @@
-[2m2026-12-23T23:53:56.858252Z[0m [32m INFO[0m [2matoma::infra::llm[0m[2m:[0m LLM provider: claude-code (acp) at claude
-[2m2026-12-23T23:53:56.858419Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Loaded agent: repro (model: sonnet)
-[2m2026-12-23T23:53:56.858433Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Session has 0 messages
-[2m2026-12-23T23:53:56.925302Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m MCP server 'files' connected: atomaton-files-mcp v1.0.0 (protocol: 2024-11-05)
-[2m2026-12-23T23:53:56.925802Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] this process is now unreadable to its peers
-[2m2026-12-23T23:53:56.925847Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] also removed 4 PATH entries this process cannot inspect
-[2m2026-12-23T23:53:56.925858Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] started --mode readonly: offering read, grep, glob, list
-[2m2026-12-23T23:53:56.928335Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Connected to 1 MCP server(s), discovered 4 tool(s)
-[2m2026-12-23T23:53:56.928711Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Read prompt from stdin (14 bytes)
-[2m2026-12-23T23:53:56.953287Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1-156/11434
-[2m2026-12-23T23:53:56.954479Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 136 characters dropped, 8000 shown
-[2m2026-12-23T23:53:56.958573Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 301-460/11434
-[2m2026-12-23T23:53:56.959218Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 176 characters dropped, 8000 shown
-[2m2026-12-23T23:53:57.003642Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 601-773/11434
-[2m2026-12-23T23:53:57.004183Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 142 characters dropped, 8000 shown
-[2m2026-12-23T23:53:57.050290Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 901-1051/11434
-[2m2026-12-23T23:53:57.052196Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 146 characters dropped, 8000 shown
-[2m2026-12-23T23:53:57.095801Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1201-1354/11434
-[2m2026-12-23T23:53:57.096401Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 122 characters dropped, 8000 shown
-[2m2026-12-23T23:53:57.140359Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1501-1653/11434
-[2m2026-12-23T23:53:57.140931Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 181 characters dropped, 8000 shown
-[2m2026-12-23T23:53:59.208317Z[0m [32m INFO[0m [2matoma::application::runner::execution[0m[2m:[0m ATOMA_COMPACTION: 9 of 15 messages replaced by a summary
-[2m2026-12-23T23:53:59.233108Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1-156/11434
-[2m2026-12-23T23:53:59.233856Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 136 characters dropped, 8000 shown
-[2m2026-12-23T23:53:59.236877Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 301-460/11434
-[2m2026-12-23T23:53:59.237497Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 176 characters dropped, 8000 shown
-[2m2026-12-23T23:53:59.281865Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 601-773/11434
-[2m2026-12-23T23:53:59.282494Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 142 characters dropped, 8000 shown
-[2m2026-12-23T23:53:59.325426Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 901-1051/11434
-[2m2026-12-23T23:53:59.325997Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 146 characters dropped, 8000 shown
-[2m2026-12-23T23:53:59.370634Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1201-1354/11434
-[2m2026-12-23T23:53:59.371290Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 122 characters dropped, 8000 shown
-[2m2026-12-23T23:53:59.415892Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1501-1653/11434
-[2m2026-12-23T23:53:59.418102Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 181 characters dropped, 8000 shown
-[2m2026-12-23T23:54:01.463225Z[0m [33m WARN[0m [2matoma::application::runner[0m[2m:[0m Session exceeded its context limit (16296 of 20000 tokens) and could not be compacted; the session on disk is intact and resumable
+[2m2026-12-24T06:20:05.892396Z[0m [32m INFO[0m [2matoma::infra::llm[0m[2m:[0m LLM provider: claude-code (acp) at claude
+[2m2026-12-24T06:20:05.892556Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Loaded agent: repro (model: sonnet)
+[2m2026-12-24T06:20:05.892572Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Session has 0 messages
+[2m2026-12-24T06:20:05.958900Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m MCP server 'files' connected: atomaton-files-mcp v1.0.0 (protocol: 2024-11-05)
+[2m2026-12-24T06:20:05.959110Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] this process is now unreadable to its peers
+[2m2026-12-24T06:20:05.959143Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] also removed 4 PATH entries this process cannot inspect
+[2m2026-12-24T06:20:05.959160Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] started --mode readonly: offering read, grep, glob, list
+[2m2026-12-24T06:20:05.961665Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Connected to 1 MCP server(s), discovered 4 tool(s)
+[2m2026-12-24T06:20:05.962027Z[0m [32m INFO[0m [2matoma::application::runner[0m[2m:[0m Read prompt from stdin (14 bytes)
+[2m2026-12-24T06:20:05.987571Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1-156/11434
+[2m2026-12-24T06:20:05.988879Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 136 characters dropped, 8000 shown
+[2m2026-12-24T06:20:05.992432Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 301-460/11434
+[2m2026-12-24T06:20:05.993100Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 176 characters dropped, 8000 shown
+[2m2026-12-24T06:20:06.036792Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 601-773/11434
+[2m2026-12-24T06:20:06.037491Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 142 characters dropped, 8000 shown
+[2m2026-12-24T06:20:06.082242Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 901-1051/11434
+[2m2026-12-24T06:20:06.083798Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 146 characters dropped, 8000 shown
+[2m2026-12-24T06:20:06.127004Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1201-1354/11434
+[2m2026-12-24T06:20:06.127589Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 122 characters dropped, 8000 shown
+[2m2026-12-24T06:20:06.170865Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1501-1652/11434
+[2m2026-12-24T06:20:06.171457Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 174 characters dropped, 8000 shown
+[2m2026-12-24T06:20:08.238716Z[0m [32m INFO[0m [2matoma::application::runner::execution[0m[2m:[0m ATOMA_COMPACTION: 9 of 15 messages replaced by a summary
+[2m2026-12-24T06:20:08.264313Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1-156/11434
+[2m2026-12-24T06:20:08.264991Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 136 characters dropped, 8000 shown
+[2m2026-12-24T06:20:08.268055Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 301-460/11434
+[2m2026-12-24T06:20:08.268722Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 176 characters dropped, 8000 shown
+[2m2026-12-24T06:20:08.312375Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 601-773/11434
+[2m2026-12-24T06:20:08.312986Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 142 characters dropped, 8000 shown
+[2m2026-12-24T06:20:08.355897Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 901-1051/11434
+[2m2026-12-24T06:20:08.356485Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 146 characters dropped, 8000 shown
+[2m2026-12-24T06:20:08.399781Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1201-1354/11434
+[2m2026-12-24T06:20:08.400430Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 122 characters dropped, 8000 shown
+[2m2026-12-24T06:20:08.442665Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files:stderr] [atomaton-files] read src/entrypoints/tools/mcp/mcp.test.ts 1501-1652/11434
+[2m2026-12-24T06:20:08.443229Z[0m [32m INFO[0m [2matoma::infra::mcp[0m[2m:[0m [MCP:files] capped 'read' result: 174 characters dropped, 8000 shown
+[2m2026-12-24T06:20:10.488463Z[0m [33m WARN[0m [2matoma::application::runner[0m[2m:[0m Session exceeded its context limit (16296 of 20000 tokens) and could not be compacted; the session on disk is intact and resumable
