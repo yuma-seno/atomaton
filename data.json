@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T05:31:35.407Z",
+  "generatedAt": "2026-12-24T05:32:19.728Z",
   "fullReadAt": "2026-12-24T04:40:48.226Z",
-  "runNumber": "4241",
+  "runNumber": "4242",
   "truncated": [],
   "issues": [
     {
@@ -2254,55 +2254,6 @@
       ]
     },
     {
-      "number": 2267,
-      "title": "非公開リポジトリで、親が子を起動する前の読み 2 か所が {owner}/{repo} を埋めずに渡し、404 で子が起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2267",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T05:29:38Z",
-      "prs": [
-        {
-          "number": 2272,
-          "title": "親が子を起動する前の読みで、リポジトリ名を埋めてから gh に渡す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2272",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-24T05:29:36Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2267
-          ]
-        }
-      ]
-    },
-    {
       "number": 2076,
       "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2076",
@@ -2512,8 +2463,57 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-24T05:28:50Z",
+      "updatedAt": "2026-12-24T05:31:56Z",
       "prs": []
+    },
+    {
+      "number": 2267,
+      "title": "非公開リポジトリで、親が子を起動する前の読み 2 か所が {owner}/{repo} を埋めずに渡し、404 で子が起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2267",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T05:29:38Z",
+      "prs": [
+        {
+          "number": 2272,
+          "title": "親が子を起動する前の読みで、リポジトリ名を埋めてから gh に渡す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2272",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [],
+          "updatedAt": "2026-12-24T05:29:36Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2267
+          ]
+        }
+      ]
     },
     {
       "number": 1872,
@@ -43708,7 +43708,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-24T05:12:16Z",
       "author": {
