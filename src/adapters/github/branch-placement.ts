@@ -41,11 +41,18 @@ import { branchNameFor, branchOfIssue, isIssueBranch } from "./branch-names.ts";
  * of a detached HEAD -- `(HEAD detached at pull/802/head)` -- to `git push -u
  * origin <that>`, which answered `fatal: invalid refspec`. An agent reading a raw
  * git failure concludes the tool is broken; what it needs to know is that this
- * checkout has no branch to push, so there is nothing for these tools to publish.
+ * checkout has no branch to push.
+ *
+ * What follows from that differs by run. An issue run has no branch only until its
+ * first commit makes one (`branchForCommit`), so telling it the work cannot be
+ * published would have it give the work up. No other run gets a branch made.
  */
-const NO_BRANCH_MESSAGE =
-  "This run is on a detached checkout with no local branch, so there is no branch to push: " +
-  "commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.";
+function noBranchMessage(): string {
+  const state = "This run is on a detached checkout with no local branch, so there is no branch to push";
+  return runIssueNumber() === undefined
+    ? `${state}: commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.`
+    : `${state} yet: commit_and_push creates one with its first commit. Call it first.`;
+}
 
 /**
  * The branch this run is checked out on, however it can be determined.
@@ -53,7 +60,7 @@ const NO_BRANCH_MESSAGE =
  * Every route answers only with a name that resolves as `refs/heads/<name>`, and
  * nothing resolves to the literal `HEAD`, an empty string, or git's description of
  * a detached HEAD. A route that cannot answer falls through to the next; when none
- * can, the run has no branch and says so (see `NO_BRANCH_MESSAGE`).
+ * can, the run has no branch and says so (see `noBranchMessage`).
  */
 export function resolveBranch(): string {
   const fromEnv = (process.env.BRANCH ?? "").trim();
@@ -88,7 +95,7 @@ export function resolveBranch(): string {
       }
     }
   }
-  throw new Error(NO_BRANCH_MESSAGE);
+  throw new Error(noBranchMessage());
 }
 
 
