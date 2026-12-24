@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T11:38:34.152Z",
+  "generatedAt": "2026-12-24T11:41:58.519Z",
   "fullReadAt": "2026-12-24T11:38:34.152Z",
+  "runNumber": "4339",
   "truncated": [],
   "issues": [
     {
@@ -2521,7 +2522,27 @@
         "total": 2
       },
       "updatedAt": "2026-12-24T11:23:49Z",
-      "prs": []
+      "prs": [
+        {
+          "number": 2297,
+          "title": "base より遅れただけの PR を、順番待ちの列で取り込んでマージする（#2183）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2297",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T11:41:58Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2183
+          ]
+        }
+      ]
     },
     {
       "number": 2055,
@@ -2648,7 +2669,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T11:35:57Z",
+          "updatedAt": "2026-12-24T11:41:20Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3322,13 +3343,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T11:33:03Z",
+          "updatedAt": "2026-12-24T11:41:31Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             1872
           ]
