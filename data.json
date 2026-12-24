@@ -1,64 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T09:31:12.940Z",
+  "generatedAt": "2026-12-24T09:32:58.386Z",
   "fullReadAt": "2026-12-24T08:39:39.977Z",
+  "runNumber": "2153",
   "truncated": [],
   "issues": [
-    {
-      "number": 2247,
-      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:29:25Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T09:29:25Z",
-      "prs": [
-        {
-          "number": 2278,
-          "title": "atoma の版を v0.12.8 に上げる（圧縮直後の context_limit 終了を直す）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2278",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T07:49:34Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2247
-          ]
-        }
-      ]
-    },
     {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
@@ -2586,6 +2533,60 @@
       ]
     },
     {
+      "number": 2247,
+      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T09:29:25Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T09:32:47Z",
+      "prs": [
+        {
+          "number": 2278,
+          "title": "atoma の版を v0.12.8 に上げる（圧縮直後の context_limit 終了を直す）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2278",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T07:49:34Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2247
+          ]
+        }
+      ]
+    },
+    {
       "number": 2285,
       "title": "!close_with_remove_branch が、閉じた子（札なし・run なし）を「動いている」と読んで断る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2285",
@@ -3246,7 +3247,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -3455,9 +3456,7 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
       "state": "done",
       "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
+      "labels": [],
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -3475,6 +3474,55 @@
       "agent": "engineer",
       "parent": null,
       "children": [
+        {
+          "number": 1995,
+          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-21T21:03:32Z"
+          },
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T09:32:02Z",
+          "prs": [
+            {
+              "number": 2000,
+              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-21T21:02:08Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "engineer",
+              "issues": [
+                1995
+              ]
+            }
+          ]
+        },
         {
           "number": 1999,
           "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
@@ -3567,57 +3615,6 @@
               "agent": "reviewer",
               "issues": [
                 2047
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1995,
-          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": null,
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:19:11Z",
-          "prs": [
-            {
-              "number": 2000,
-              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-21T21:02:08Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "engineer",
-              "issues": [
-                1995
               ]
             }
           ]
@@ -3820,7 +3817,7 @@
         "done": 7,
         "total": 7
       },
-      "updatedAt": "2026-12-24T09:30:30Z",
+      "updatedAt": "2026-12-24T09:31:29Z",
       "prs": [
         {
           "number": 2275,
