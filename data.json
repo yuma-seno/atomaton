@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T05:30:00.758Z",
+  "generatedAt": "2026-12-24T05:31:35.407Z",
   "fullReadAt": "2026-12-24T04:40:48.226Z",
-  "runNumber": "483",
+  "runNumber": "4241",
   "truncated": [],
   "issues": [
     {
@@ -735,12 +735,17 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T05:16:58Z",
+          "updatedAt": "2026-12-24T05:30:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "issues": [
             2079
           ]
@@ -3216,11 +3221,13 @@
           "title": "ダッシュボードの index.html にデータを埋め込み、ファイルを開くだけで見られるようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2268",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T05:09:39Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T05:31:21Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
