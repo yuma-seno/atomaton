@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T04:28:20.471Z",
+  "generatedAt": "2026-12-24T04:34:24.681Z",
   "fullReadAt": "2026-12-24T03:40:42.947Z",
-  "runNumber": "2111",
+  "runNumber": "4223",
   "truncated": [],
   "issues": [
     {
@@ -611,7 +611,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-24T04:28:17Z",
+      "updatedAt": "2026-12-24T04:34:17Z",
       "prs": []
     },
     {
@@ -2672,7 +2672,8 @@
           "state": "open",
           "subtreeState": "open",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -2685,7 +2686,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T04:22:09Z",
+          "updatedAt": "2026-12-24T04:32:07Z",
           "prs": []
         },
         {
@@ -2831,7 +2832,7 @@
         "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-24T04:22:28Z",
+      "updatedAt": "2026-12-24T04:32:08Z",
       "prs": []
     },
     {
@@ -2866,11 +2867,13 @@
           "title": "ログの文字から run の終わり方を推測する判定をやめる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2263",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T04:15:47Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T04:34:10Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3127,7 +3130,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
