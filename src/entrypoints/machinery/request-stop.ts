@@ -107,6 +107,8 @@ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, 
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+import type { Request } from "../../domain/work/request.ts";
+import { readRequest } from "../../adapters/github/request-thread.ts";
 import { standingAskOn } from "../../adapters/github/node-lock.ts";
 import { askingRunId, listLiveRuns, liveRunForNode, liveRunIdsFor, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
@@ -119,7 +121,7 @@ import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { runHoldingOn } from "./lib/run-holding.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
-import { preservedCommentBlock, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
+import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { doneBody, gateEntries } from "../../adapters/github/launch-gate-thread.ts";
 import { gateStanding, stoppedLaunchDone } from "../../domain/work/launch-gate.ts";
@@ -252,6 +254,19 @@ export function parkEndedNotice(park: { ask: number; run: number }, agent: strin
     ENDED_TAG.write({ verb: "stopped", answers: park.ask, run: 0 }),
     wording,
   ].join("\n");
+}
+
+/**
+ * The comment that withdraws the request the thread still holds waiting.
+ *
+ * `answers=` names the request's own comment (`requestOf`'s `ask`), which is not the claim's
+ * ask the park's ending answers: the park's `waiting` ending is itself the request, and only
+ * a comment pointing at it moves it to `withdrawn`. Afterwards `requestOf` returns no wait,
+ * so no reader — guard, dispatch, patrol — takes the node for one still waiting. Its own
+ * comment, like the other two, so a quotation in the receipt cannot carry it out of sight.
+ */
+export function withdrawalNotice(ask: number): string {
+  return [LLM_CONTEXT_TAG.write("exclude"), ENDED_TAG.write({ verb: "stopped", answers: ask, run: 0 })].join("\n");
 }
 
 /**
@@ -455,6 +470,7 @@ interface Waits {
   park: { ask: number; run: number } | undefined;
   parkedAgent: string;
   stranded: WrappedUpHandover | undefined;
+  waiting: Request | undefined;
 }
 
 function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing): Waits {
@@ -464,11 +480,26 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // failed read must not lose the rest of the stop. `parkExit` decides whether an ending
   // applies at all.
   let park: { ask: number; run: number } | undefined;
+  let claim: ReturnType<typeof openClaimOn> = undefined;
   try {
-    park = parkExit(openClaimOn(repo, number));
+    claim = openClaimOn(repo, number);
+    park = parkExit(claim);
   } catch (e) {
     console.error(`::warning::could not read the thread on #${number}, so a parked turn could not be ended by this stop: ${e}`);
     park = undefined;
+  }
+
+  // The request the stop withdraws, read with the park and before anything is written. Not
+  // while a run still holds the node: its claim is open, the stop reaches the run through the
+  // receipt, and the run's own ending is what answers the request then — one written under
+  // it would be the run's turn closed by somebody else. Best-effort like the park's read:
+  // the stop and its receipt stand either way.
+  let waiting: Request | undefined;
+  try {
+    const request = claim === undefined || park !== undefined ? readRequest(repo, number) : undefined;
+    waiting = request?.state === "waiting" ? request : undefined;
+  } catch (e) {
+    console.error(`::warning::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
   }
 
   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
@@ -493,30 +524,25 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
     }
   }
 
-  return { park, parkedAgent, stranded };
+  return { park, parkedAgent, stranded, waiting };
 }
 
 /**
  * Undo whatever the machinery is waiting on at one node a `!stop` reached, and hand the
- * node back to the person: a park, a request no run took up, the CI-wait hold and a launch
- * waiting for CI. One function for the named node and everything under it. `waits` must
- * have been read before this call, which deletes hold markers.
+ * node back to the person: a park, a request no run took up, a request still waiting and a
+ * launch waiting for CI. One function for the named node and everything under it. `waits`
+ * must have been read before this call writes anything.
  *
  * False when a write that had to land did not.
  */
 function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () => LiveRunListing): boolean {
-  const { park, parkedAgent, stranded } = waits;
+  const { park, parkedAgent, stranded, waiting } = waits;
   let ok = true;
 
-  // A person's stop outranks whatever the machinery is waiting on, alive run or not: the
-  // CI-wait hold and a launch waiting for CI are released here whatever the branches below
+  // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
+  // launch waiting for CI is released here whatever the branches below
   // find. Each is best-effort and named in the follow-up receipt only when it happened.
   const released: string[] = [];
-  try {
-    if (takeDownUnclaimedHoldMarkers({ repo, number }) > 0) released.push("the wait for CI (hold marker)");
-  } catch (e) {
-    console.error(`::warning::could not take down the hold markers on #${number}: ${e}`);
-  }
   try {
     const done = stoppedLaunchDone(gateStanding(gateEntries(listComments(repo, number))));
     if (done !== undefined) {
@@ -614,6 +640,18 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
       }
     } else {
       console.error(`#${number}'s stranded-ask handback stands down: ${verdict.why}`);
+    }
+  }
+
+  // The request, withdrawn last: the park's ending and the stranded record above are judged
+  // against the newest comment of the thread, and this one is newer than both.
+  if (waiting !== undefined) {
+    const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
+    if (withdrawn.code !== 0) {
+      console.error(
+        `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
+      );
+      ok = false;
     }
   }
 

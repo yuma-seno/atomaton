@@ -210,17 +210,15 @@ describe("handoffValidationNeeded", () => {
 
 /**
  * The promise the dispatch is made on: the validation this starts writes a check and
- * wakes nobody. The turn is with a person, so the verdict lands on a `with-person`
- * hold -- and that hold dispatches no agent, whatever the verdict is.
+ * wakes nobody. The turn is with a person, so no request waits for this commit's checks
+ * -- and with none, no agent is dispatched, whatever the verdict is.
  */
 describe("the validation started at a handoff", () => {
   test("dispatches nobody: the verdict lands with the person holding the turn", () => {
     for (const conclusion of ["success", "failure"]) {
       const outcome = decideValidationOutcome({
         conclusion,
-        reviewerRequest: { agent: addressed("reviewer"), claim: { kind: "comment", id: 1 } },
         engineerAgent: addressed("engineer"),
-        hold: { kind: "with-person" },
       });
       expect(outcome.next, conclusion).toBeUndefined();
     }

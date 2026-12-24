@@ -658,6 +658,7 @@ export function gatherMergeSignals(
 
   return {
     standing: {
+      headSha: sha,
       verdict: mergeVerdict(mergeStateStatus),
       isOpen: state.toUpperCase() === "OPEN",
       isDraft: view.isDraft ?? false,

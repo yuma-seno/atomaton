@@ -3,10 +3,8 @@ import {
   handoverFailureNotice,
   handoverOf,
   handoverOfRun,
-  holderOf,
   wrapUpHandover,
   type HandoverReaders,
-  type HandoverState,
 } from "./handover.ts";
 import type { RunStatusRead } from "./stale-lock.ts";
 
@@ -38,34 +36,6 @@ const record = (ask: number, run: number) => `<!-- atomaton:handover=wrapped-up 
 
 /** What the writer's own record reads back as, through the function that reads a thread. */
 const readBack = (r: { ask: number; run: number }) => handoverOf([record(r.ask, r.run)], readers, r.ask);
-
-/**
- * Three states, three holders, and no fourth answer.
- *
- * This is the invariant the issue is about, put where it cannot be forgotten: a
- * settlement always says whose the ball is, because `ThreadHolder` has no value
- * meaning "nobody" and every state maps to one of the three.
- */
-describe("holderOf", () => {
-  test("every state names a holder, and the holder is the state's own", () => {
-    const expected: Record<HandoverState, string> = {
-      unclaimed: "machine",
-      claimed: "agent",
-      "wrapped-up": "person",
-    };
-    for (const state of Object.keys(expected) as HandoverState[]) {
-      expect(holderOf(state)).toBe(expected[state] as never);
-    }
-  });
-
-  test("a handover nobody has taken is still somebody's — the machinery's", () => {
-    expect(holderOf("unclaimed")).toBe("machine");
-  });
-
-  test("a handover that failed is the person's, not nobody's", () => {
-    expect(holderOf("wrapped-up")).toBe("person");
-  });
-});
 
 /**
  * How one ask's handover stands, from the thread's own records.
@@ -135,7 +105,6 @@ describe("handoverOfRun", () => {
   test("a record that named no ask reads back by the run that posted it, with a person holding the ball", () => {
     const settled = handoverOfRun([record(0, 42)], readers, 42);
     expect(settled).toEqual({ state: "wrapped-up", ask: 0, run: 42 });
-    expect(holderOf(settled!.state)).toBe("person");
   });
 
   test("a record naming an ask is read the same way, by the same key", () => {
@@ -191,7 +160,6 @@ describe("wrapUpHandover", () => {
     if (!decision.write) return;
     const settled = readBack(decision.record);
     expect(settled.state).toBe("wrapped-up");
-    expect(holderOf(settled.state)).toBe("person");
   });
 
   /** A run started by the node's body: no ask to name, and none invented. */

@@ -24,9 +24,7 @@
  *     claimed nothing, and this is the record of that. The ball is `person`'s — back to
  *     whoever asked.
  *
- * `ThreadHolder` has no fourth value and `holderOf` is total over the three states, so
- * a settlement cannot say "nobody holds it". That is the invariant, put where it cannot
- * be forgotten instead of restated at each reader.
+ * `ThreadHolder` has no fourth value, so a settlement cannot say "nobody holds it".
  *
  * ## The unclaimed window is the machinery's turn (#965)
  *
@@ -34,8 +32,8 @@
  * that no run had claimed was read as an ordinary person's window, and a comment there
  * was kept. #965 corrected that — a run has been asked for and has not started, so the
  * turn is the machinery's and a comment races it. `shapedThread.holder` carries that
- * answer and `guard-comment-during-run.ts` acts on it; `whoseTurn` still folds the
- * machinery into the agent for the questions that ask "is a run working or coming".
+ * answer; `thread.ts`'s `runComing` answers the different question "is a run working or
+ * coming".
  *
  * ## Why a failed handover is not the turn's ending
  *
@@ -43,8 +41,7 @@
  * the turn's vocabulary anyway — `atomaton:ended=done` with no `answers` — which said a
  * turn had ended under a run that took none, and made two writers (the dying run from
  * inside, the run watch from outside) spell one fact two ways. The readers then agreed
- * by accident with a lie: `whoseTurn`, `requestOutstanding`, `shapedThread.holder` and
- * the label each read that ending as a turn somebody finished.
+ * by accident with a lie: the turn readers, `shapedThread.holder` and the label each read that ending as a turn somebody finished.
  *
  * So a handover that did not complete has its own record — `atomaton:handover=wrapped-up
  * ask=<n> run=<n>` — and the readers were taught what it means, one at a time:
@@ -95,10 +92,6 @@ export type HandoverState = "unclaimed" | "claimed" | "wrapped-up";
  * is the read #965 corrects.
  *
  * `person` is what a returned ending leaves, and the empty thread a person just opened.
- *
- * `thread.ts`'s `TurnHolder` is a different question and deliberately narrower: "is a
- * run working or coming" folds the machinery into the agent, and an answer to that is
- * not an answer about whose the ball is.
  */
 export type ThreadHolder = "agent" | "machine" | "person";
 
@@ -129,13 +122,6 @@ export interface HandoverSettlement {
  * and every reader here compares ids.
  */
 export type WrappedUpHandover = HandoverSettlement & { readonly state: "wrapped-up" };
-
-/** Who holds the ball in a state. Total over the three, which is the invariant. */
-export function holderOf(state: HandoverState): ThreadHolder {
-  if (state === "claimed") return "agent";
-  if (state === "wrapped-up") return "person";
-  return "machine";
-}
 
 /** How a body is read for this module's questions. */
 export interface HandoverReaders {
