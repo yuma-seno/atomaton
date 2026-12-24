@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T10:27:09.285Z",
+  "generatedAt": "2026-12-24T10:31:49.330Z",
   "fullReadAt": "2026-12-24T09:39:10.848Z",
-  "runNumber": "4315",
+  "runNumber": "4314",
   "truncated": [],
   "issues": [
     {
@@ -2404,7 +2404,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -3138,12 +3138,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-24T10:25:36Z",
+              "updatedAt": "2026-12-24T10:31:18Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
+              "agent": "reviewer",
               "issues": [
                 2190
               ]
@@ -3331,11 +3332,13 @@
               "title": "metrics: MCP の道具ごとの呼び出し回数と API 回数を出す",
               "url": "https://github.com/yuma-seno/atomaton/pull/2291",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-24T10:12:20Z",
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-24T10:31:47Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3539,7 +3542,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T09:32:02Z",
+          "updatedAt": "2026-12-24T10:28:08Z",
           "prs": [
             {
               "number": 2000,
@@ -46819,14 +46822,14 @@
   "unlinkedPrs": [
     {
       "number": 2292,
-      "title": "このリポジトリの architect・auditor・designer の定義を配布版 v0.45.36 にそろえる",
+      "title": "このリポジトリの定義の複製を配布版 v0.45.36 にそろえる（6 ファイル）",
       "url": "https://github.com/yuma-seno/atomaton/pull/2292",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
       "checks": "PENDING",
       "labels": [],
-      "updatedAt": "2026-12-24T10:24:07Z",
+      "updatedAt": "2026-12-24T10:30:22Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -46843,12 +46846,12 @@
       "number": 2290,
       "title": "Take Atomaton v0.45.36 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2290",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-24T10:09:46Z",
+      "updatedAt": "2026-12-24T10:27:52Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
