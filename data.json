@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T20:23:41.494Z",
+  "generatedAt": "2026-12-24T20:31:20.150Z",
   "fullReadAt": "2026-12-24T19:38:41.947Z",
-  "runNumber": "4429",
+  "runNumber": "4430",
   "truncated": [],
   "issues": [
     {
@@ -932,63 +932,6 @@
       },
       "updatedAt": "2026-12-24T17:16:01Z",
       "prs": []
-    },
-    {
-      "number": 2307,
-      "title": "files の grep が、/ を含まない glob の波かっこ（*.{ts,sql}）を展開せず No match になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2307",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T16:37:33Z",
-      "prs": [
-        {
-          "number": 2309,
-          "title": "files の grep で、名前の glob と exclude の波かっこを効かせる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2309",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-24T20:23:39Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-24T19:04:35Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2307
-          ]
-        }
-      ]
     },
     {
       "number": 1935,
@@ -2661,6 +2604,68 @@
           "agent": "reviewer",
           "issues": [
             1958
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2307,
+      "title": "files の grep が、/ を含まない glob の波かっこ（*.{ts,sql}）を展開せず No match になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2307",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T16:37:33Z",
+      "prs": [
+        {
+          "number": 2309,
+          "title": "files の grep で、名前の glob と exclude の波かっこを効かせる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2309",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T20:31:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T20:25:03Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2307
           ]
         }
       ]
