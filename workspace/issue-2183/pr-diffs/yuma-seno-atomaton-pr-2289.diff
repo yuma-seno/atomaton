@@ -1,5 +1,5 @@
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 318e76756..18c2da8b1 100644
+index 318e767561..18c2da8b1c 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
 @@ -991,8 +991,8 @@ export function dispatchReturnedPullRequest(repo: string, number: number, agent:
@@ -14,7 +14,7 @@ index 318e76756..18c2da8b1 100644
    });
  }
 diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
-index 6f708553f..dafda46ae 100644
+index 6f708553f1..dafda46ae7 100644
 --- a/src/adapters/github/merge-execution.test.ts
 +++ b/src/adapters/github/merge-execution.test.ts
 @@ -134,11 +134,12 @@ interface Answer {
@@ -85,7 +85,7 @@ index 6f708553f..dafda46ae 100644
     * #1149, as the property that matters: this path reads the thread, and a thread nobody
     * could read is a refusal rather than a merge. Before the judgment took the canonical
 diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
-index 85737925d..dcfa38069 100644
+index 85737925d3..dcfa380692 100644
 --- a/src/adapters/github/merge-execution.ts
 +++ b/src/adapters/github/merge-execution.ts
 @@ -54,6 +54,7 @@ import {
@@ -149,7 +149,7 @@ index 85737925d..dcfa38069 100644
    if (actor === "machinery") {
 diff --git a/src/adapters/github/merge-queue-thread.test.ts b/src/adapters/github/merge-queue-thread.test.ts
 new file mode 100644
-index 000000000..3ac7eca13
+index 0000000000..3ac7eca13e
 --- /dev/null
 +++ b/src/adapters/github/merge-queue-thread.test.ts
 @@ -0,0 +1,31 @@
@@ -186,7 +186,7 @@ index 000000000..3ac7eca13
 +});
 diff --git a/src/adapters/github/merge-queue-thread.ts b/src/adapters/github/merge-queue-thread.ts
 new file mode 100644
-index 000000000..90d49a466
+index 0000000000..90d49a4669
 --- /dev/null
 +++ b/src/adapters/github/merge-queue-thread.ts
 @@ -0,0 +1,104 @@
@@ -295,7 +295,7 @@ index 000000000..90d49a466
 +  return thread && approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt });
 +}
 diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
-index 2b3bcc622..3c172c803 100644
+index 2b3bcc6225..3c172c8030 100644
 --- a/src/adapters/github/tags.ts
 +++ b/src/adapters/github/tags.ts
 @@ -8,6 +8,7 @@
@@ -330,7 +330,7 @@ index 2b3bcc622..3c172c803 100644
   * A handover that never completed: the ask the machinery put down and the run that was
   * to claim it and did not (`domain/work/handover.ts`).
 diff --git a/src/content/agent-definitions/reviewer.md b/src/content/agent-definitions/reviewer.md
-index a4f24dd61..f2a1431f7 100644
+index a4f24dd61e..f2a1431f7e 100644
 --- a/src/content/agent-definitions/reviewer.md
 +++ b/src/content/agent-definitions/reviewer.md
 @@ -155,8 +155,16 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
@@ -367,7 +367,7 @@ index a4f24dd61..f2a1431f7 100644
  | `not-open`, `mergeability-unknown` | nothing to fix | report and end |
  | `merge-policy`, `human-authored`, `governance-change` | the merge is a person's, by policy, by authorship, or because it changes how agents themselves run | say it is ready for them to merge; do not retry |
 diff --git a/src/domain/delivery/merge-queue.test.ts b/src/domain/delivery/merge-queue.test.ts
-index 8f7b218f1..6e2f1f9cf 100644
+index 8f7b218f1e..6e2f1f9cf6 100644
 --- a/src/domain/delivery/merge-queue.test.ts
 +++ b/src/domain/delivery/merge-queue.test.ts
 @@ -1,63 +1,59 @@
@@ -548,7 +548,7 @@ index 8f7b218f1..6e2f1f9cf 100644
  
    test("the approval is dropped when the branch had moved", () => {
 diff --git a/src/domain/delivery/merge-queue.ts b/src/domain/delivery/merge-queue.ts
-index c2ba0c09c..922321f37 100644
+index c2ba0c09c5..922321f378 100644
 --- a/src/domain/delivery/merge-queue.ts
 +++ b/src/domain/delivery/merge-queue.ts
 @@ -1,88 +1,53 @@
@@ -751,7 +751,7 @@ index c2ba0c09c..922321f37 100644
 +  return { kind: "carry", approval: { ...approval, head: answer.sha } };
  }
 diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
-index 1f16436cc..8c3b8e8f8 100644
+index 1f16436cc6..8c3b8e8f8a 100644
 --- a/src/entrypoints/machinery/lib/merge-queue-ports.ts
 +++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
 @@ -1,59 +1,23 @@
@@ -885,7 +885,7 @@ index 1f16436cc..8c3b8e8f8 100644
 -  }
 -}
 diff --git a/src/entrypoints/machinery/merge-queue.test.ts b/src/entrypoints/machinery/merge-queue.test.ts
-index b9da8b7e9..6b468ea72 100644
+index b9da8b7e97..6b468ea72e 100644
 --- a/src/entrypoints/machinery/merge-queue.test.ts
 +++ b/src/entrypoints/machinery/merge-queue.test.ts
 @@ -1,5 +1,5 @@
@@ -1083,7 +1083,7 @@ index b9da8b7e9..6b468ea72 100644
    });
  });
 diff --git a/src/entrypoints/machinery/merge-queue.ts b/src/entrypoints/machinery/merge-queue.ts
-index ea16f1332..6a4ac7455 100644
+index ea16f1332b..6a4ac74555 100644
 --- a/src/entrypoints/machinery/merge-queue.ts
 +++ b/src/entrypoints/machinery/merge-queue.ts
 @@ -9,31 +9,22 @@
@@ -1243,7 +1243,7 @@ index ea16f1332..6a4ac7455 100644
  
  if (import.meta.main) await main();
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index cc29698a4..d61a01106 100644
+index cc29698a4e..d61a011069 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
 @@ -1,3 +1,5 @@
@@ -1301,7 +1301,7 @@ index cc29698a4..d61a01106 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index da6c1bb26..3b2a88fb2 100644
+index da6c1bb260..3b2a88fb25 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -162,11 +162,16 @@ import {
@@ -1382,7 +1382,7 @@ index da6c1bb26..3b2a88fb2 100644
      const released = patrolStrandedIssueHold(repo, node, standing, runs);
      if (released !== undefined) return released;
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index b1a4f5e84..d483270cd 100644
+index b1a4f5e847..d483270cd8 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
 @@ -1,3 +1,5 @@
@@ -1465,7 +1465,7 @@ index b1a4f5e84..d483270cd 100644
      expect(v.out.next_agent).toBe("reviewer");
      expect(startedQueue(v.ghCalls)).toBe(false);
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 32ea6dfa2..2c378e26f 100644
+index 32ea6dfa2b..2c378e26f2 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -152,7 +152,7 @@ import {
@@ -1507,7 +1507,7 @@ index 32ea6dfa2..2c378e26f 100644
        ? outcome.summary
        : failureBrief(
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 6d5b0ee88..4b9afae83 100644
+index 6d5b0ee88a..4b9afae83f 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
 @@ -221,8 +221,13 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
@@ -1527,7 +1527,7 @@ index 6d5b0ee88..4b9afae83 100644
    }),
  ]);
 diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
-index a6013da03..c84e607c8 100644
+index a6013da039..9ae1716150 100644
 --- a/src/entrypoints/tools/mcp/lib/github/merge.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
 @@ -9,16 +9,22 @@
@@ -1576,15 +1576,28 @@ index a6013da03..c84e607c8 100644
    const { declared } = execution;
    const readiness = execution.readiness;
    // On every answer, refusal and merge alike: a stacked merge skipped the three
-@@ -59,6 +76,7 @@ export async function mergePr(): Promise<string> {
+@@ -59,13 +76,17 @@ export async function mergePr(): Promise<string> {
          }
        : {}),
    };
 +  if (execution.stage === "held") return enqueue(num, execution.refs, args.report ?? "");
    if (execution.stage === "not-ready") {
-     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+-    log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
++    // Not the verdict's own list: `behind` hides a red check, and the caller has to hear
++    // of it to return the pull request rather than call again.
++    const blockers = execution.queueBlockers ?? readiness.blockers;
++    log(`mergePr: refusing PR #${num} — ${blockers.map((b) => b.kind).join(", ")}`);
      return JSON.stringify({
-@@ -77,3 +95,36 @@ export async function mergePr(): Promise<string> {
+       merged: false,
+-      blockers: readiness.blockers,
++      blockers,
+       ...stackedMerge,
+-      reason: `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
++      reason: `Not mergeable:\n${formatBlockers([...blockers])}`,
+     });
+   }
+   // Allowed, and it did not happen anyway — the API refused it. That is not a verdict
+@@ -77,3 +98,36 @@ export async function mergePr(): Promise<string> {
    const handoff = await handOffAfterMerge({ repo: REPO, number: num, ending: endingIdentity() });
    return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
  }
@@ -1622,10 +1635,10 @@ index a6013da03..c84e607c8 100644
 +  return { text: JSON.stringify({ merged: false, queued: true, base }), meta: { session_ends: true } };
 +}
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 50a8d022c..e4837f549 100644
+index 50a8d022c4..9494152ac5 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -5416,6 +5416,131 @@ describe("mcp/github.ts", () => {
+@@ -5416,6 +5416,147 @@ describe("mcp/github.ts", () => {
        }
      });
  
@@ -1638,7 +1651,7 @@ index 50a8d022c..e4837f549 100644
 +      const base = "atomaton/issue-299";
 +
 +      // The gate reads of the post-merge test above, with the branch behind its base.
-+      async function mergeBehind(options: { mergeState?: string; comment: FakeGhRule }) {
++      async function mergeBehind(options: { mergeState?: string; red?: boolean; comment: FakeGhRule }) {
 +        const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-queue-"));
 +        const ghLog = join(dir, "gh.log");
 +        const configDir = makeConfigDir({ merge: { policy: "auto" } });
@@ -1678,10 +1691,13 @@ index 50a8d022c..e4837f549 100644
 +                { match: ["compare/"], stdout: "2" },
 +                {
 +                  match: [`commits/${head}/check-runs`],
-+                  stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
++                  stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: options.red ? "failure" : "success" }] }),
 +                },
 +                { match: [`actions/runs?head_sha=${head}`], stdout: JSON.stringify({ workflow_runs: [] }) },
-+                { match: [`rules/branches/${base}`], stdout: "[]" },
++                {
++                  match: [`rules/branches/${base}`],
++                  stdout: JSON.stringify(options.red ? [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "atomaton-check" }] } }] : []),
++                },
 +                { match: ["pulls/802/files"], stdout: "" },
 +                { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
 +                ...parentChain(300, 299),
@@ -1740,6 +1756,19 @@ index 50a8d022c..e4837f549 100644
 +        expect(merges).toEqual([]);
 +      });
 +
++      test("merge_pr names a red check that `behind` hides, and does not queue it", async () => {
++        const { result, comments, dispatches, merges } = await mergeBehind({ mergeState: "BEHIND", red: true, comment: posted });
++        expect(result.isError, result.content?.[0]?.text).toBeFalsy();
++        const parsed = JSON.parse(result.content[0].text) as { merged: boolean; blockers: { kind: string }[]; reason: string };
++        expect(parsed.merged).toBe(false);
++        expect(parsed.blockers.map((b) => b.kind)).toEqual(["behind", "checks-failing"]);
++        expect(parsed.reason).toContain("atomaton-check");
++        expect(result._meta?.session_ends).toBeUndefined();
++        expect(comments).toEqual([]);
++        expect(dispatches).toEqual([]);
++        expect(merges).toEqual([]);
++      });
++
 +      test("merge_pr errors and starts no queue when the record cannot be posted", async () => {
 +        const { result, comments, dispatches, merges } = await mergeBehind({
 +          comment: { match: ["issue", "comment", "802", "--body"], code: 1, stderr: "gh: Server Error (HTTP 500)" },
@@ -1757,7 +1786,7 @@ index 50a8d022c..e4837f549 100644
      /**
       * The full route the reviewer takes on every agent merge: the gate passes, the
       * merge lands, the body's parent tag resolves, and `dispatchPostMergeAgent`
-@@ -6466,9 +6591,9 @@ describe("mcp/github.ts", () => {
+@@ -6466,9 +6607,9 @@ describe("mcp/github.ts", () => {
      expect(getIssue.required ?? []).not.toContain("issue_number");
  
      // `merge_pr` takes no number at all: what it merges is the node the run sits
@@ -1770,7 +1799,7 @@ index 50a8d022c..e4837f549 100644
  
      // `labels` stays an array in the contract even though a bare string parses.
 diff --git a/src/workflows/atomaton-merge-queue.wac.ts b/src/workflows/atomaton-merge-queue.wac.ts
-index 4ac1b2839..fe5d61e63 100644
+index 4ac1b2839d..fe5d61e639 100644
 --- a/src/workflows/atomaton-merge-queue.wac.ts
 +++ b/src/workflows/atomaton-merge-queue.wac.ts
 @@ -6,13 +6,11 @@ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
@@ -1799,7 +1828,7 @@ index 4ac1b2839..fe5d61e63 100644
 +  permissions: { contents: "write", issues: "write", "pull-requests": "write", checks: "read", actions: "write", statuses: "read" },
  }).addJobs([advance]);
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index df4937871..2884b4049 100644
+index df49378717..2884b40492 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -680,8 +680,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
