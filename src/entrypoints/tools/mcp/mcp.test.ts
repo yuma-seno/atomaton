@@ -10546,6 +10546,35 @@ describe("mcp/files.ts", () => {
     expect(prefixed).not.toContain("other/three.ts");
   });
 
+  // #2307: `--include` and `--exclude` do not expand braces, so `*.{ts,md}` named no
+  // file and answered No match, or left out nothing.
+  test("a name glob with braces searches every alternative and nothing else", async () => {
+    const root = fixture({
+      "one.ts": "wanted\n",
+      "deep/two.md": "wanted\n",
+      "three.js": "wanted\n",
+    });
+    const text = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "*.{ts,md}" })).result
+      .content[0].text;
+    expect(text).toContain("one.ts:1:");
+    expect(text).toContain("deep/two.md:1:");
+    expect(text).not.toContain("three.js");
+  });
+
+  test("an exclude with braces leaves out every alternative, files and directories alike", async () => {
+    const root = fixture({
+      "one.ts": "wanted\n",
+      "deep/two.md": "wanted\n",
+      "three.js": "wanted\n",
+      "dist/four.js": "wanted\n",
+      "build/five.js": "wanted\n",
+    });
+    const text = (await call(root, "grep", { pattern: "wanted", path: ".", exclude: ["*.{ts,md}", "{dist,build}"] }))
+      .result.content[0].text;
+    expect(text.startsWith("1 matching line(s) under")).toBe(true);
+    expect(text).toContain("three.js:1:");
+  });
+
   /**
    * #728: `dot: false` made every wildcard stop at hidden trees, and the miss was the
    * quiet kind -- a double-star glob for SKILL.md answered 9 where the tree held 20,
