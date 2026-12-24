@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T01:23:29.303Z",
+  "generatedAt": "2026-12-24T01:25:32.784Z",
   "fullReadAt": "2026-12-24T00:52:36.871Z",
   "runNumber": "4163",
   "truncated": [],
@@ -671,13 +671,13 @@
               "title": "承認済み PR の列を進めるワークフローを追加する（#2190 の2本目）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2251",
               "state": "OPEN",
-              "turnState": "running",
+              "turnState": "needs",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/in-progress"
+                "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-24T01:23:08Z",
+              "updatedAt": "2026-12-24T01:25:29Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -803,13 +803,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T01:16:45Z",
+          "updatedAt": "2026-12-24T01:25:30Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2195
           ]
@@ -2034,11 +2034,11 @@
               "state": "OPEN",
               "turnState": "needs",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-24T01:10:18Z",
+              "updatedAt": "2026-12-24T01:23:53Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
