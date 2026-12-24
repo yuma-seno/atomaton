@@ -139,6 +139,8 @@ export interface PostResultCommentArgs {
    */
   output: string;
   "logs-file": string;
+  /** The file `rescue-work-tree.ts` leaves its lines in. Absent or missing says nothing. */
+  "rescue-note"?: string;
   /**
    * Where a session-ending tool recorded the comment this run ended on, when one
    * did (`ending-comment.ts`).
@@ -248,6 +250,7 @@ async function main(): Promise<void> {
       session: { type: "string" },
       output: { type: "string" },
       "logs-file": { type: "string" },
+      "rescue-note": { type: "string" },
       "ending-comment": { type: "string" },
       "ending-invalid": { type: "string" },
       "ending-problem-file": { type: "string" },
@@ -358,6 +361,7 @@ async function main(): Promise<void> {
         runUrl: values["run-url"],
         tokenLine: tokenUsageLine(values["logs-file"] ?? ""),
         toolTrouble: toolTroubleLine(readSession(values.session), Number(values["messages-before"])),
+        rescueNote: readTrimmed(values["rescue-note"]),
       });
       // That comment IS the run's ending, so it is the one `comment_id` names. The
       // release step's label move anchors on it (#1242): with the output left empty
@@ -644,6 +648,7 @@ async function main(): Promise<void> {
     // under this one's comment.
     toolTrouble: toolTroubleLine(readSession(values.session), Number(values["messages-before"])),
     tokenLine: tokenUsageLine(values["logs-file"] ?? ""),
+    rescueNote: readTrimmed(values["rescue-note"]),
     // The tally a person needs to decide between retrying and re-scoping. The
     // separate limit notice used to be the only place it appeared; it belongs on
     // the comment that already tells them the run stopped, and this is that comment.

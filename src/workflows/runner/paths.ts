@@ -128,6 +128,14 @@ export const REPOSITORIES_DIR = `\${RUNNER_TEMP}/${REPOSITORIES_NAME}`;
 export const STOP_FILE = `${RUN_DIR}/stop-requested`;
 
 /**
+ * The private git directory, state and note of `rescue-work-tree.ts`. Its own directory
+ * and not under `RUN_DIR`, which the tool users write: what is here decides where a
+ * push goes, and only the runner may say that.
+ */
+export const RESCUE_DIR = "\${RUNNER_TEMP}/atomaton-rescue";
+export const RESCUE_NOTE = `${RESCUE_DIR}/note.md`;
+
+/**
  * The agent's scratch workspace: restored before the run, saved after it.
  *
  * A literal path rather than `RUNNER_TEMP`, and `domain/work/workspace.ts` explains why
