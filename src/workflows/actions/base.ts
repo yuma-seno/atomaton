@@ -24,7 +24,10 @@
  */
 import { NormalJob, ReusableWorkflowCallJob, Step } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
-import { GH_CALLS_FILE_ENV } from "../../domain/delivery/api-usage.ts";
+import { endpointKey } from "../../domain/delivery/api-usage.ts";
+import { GH_CALLS_FILE_ENV, ghCallLine } from "../../domain/record/gh-calls.ts";
+import { GH_ETAG_DIR_ENV } from "../../adapters/github/gh-conditional.ts";
+import { callsArtifactName } from "../../domain/record/metric-records.ts";
 import { ref as recordGhCallsRef } from "../../entrypoints/machinery/record-gh-calls.ts";
 import { scriptCommandWithArgs, WORKTREE_MACHINERY, type MachineryTree } from "./script-call.ts";
 
@@ -367,6 +370,20 @@ export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
    * machinery out of its work tree says `EXPORTED_MACHINERY` here.
    */
   machinery?: MachineryTree;
+  /**
+   * How the job's closing `gh`-call record is kept; see `ghCallSteps`. `"artifact"`
+   * unless said otherwise. `"data-branch"` is for a job that has `contents: write` and runs no
+   * project command, and `tests/contract/gh-call-steps.test.ts` names every such job.
+   */
+  ghCalls?: GhCallKeeping;
+  /**
+   * Whether the job gets a store of kept REST answers (`ATOMATON_GH_ETAG_DIR`, see
+   * `adapters/github/gh-conditional.ts`). True unless said otherwise. False for a job that
+   * runs code from the checkout as the runner's user -- a check entry's commands, a
+   * deployment -- because whoever can write the store chooses what a 304 hands back;
+   * `tests/contract/gh-etag-dir.test.ts` holds the list.
+   */
+  keptReads?: boolean;
 };
 
 /**
@@ -375,36 +392,82 @@ export type DefinedJobProps<TOutputsMap extends Record<string, string>> = Omit<
  * its `gh` call counts to. It is a step and not a job-level `env:` because GitHub does
  * not offer the `runner` context there, and a workflow that uses it is refused at load
  * time with zero jobs (v0.45.21).
+ *
+ * With `keptReads`, it also makes the job's store of kept REST answers, `0700` and this
+ * user's, and names it only when it made it: a directory already there was not made by
+ * this job, and is not used.
  */
-export function ghCallFileStep(): Step {
+export function ghCallFileStep(keptReads = true): Step {
+  const store = keptReads ? `${ghEtagStoreCommand()}\n` : "";
   return new TypedOutputsStep({
     name: "Name the file this job's gh calls are counted in",
     shell: "bash",
-    run: `echo "${GH_CALLS_FILE_ENV}=\${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"\n`,
+    run: `echo "${GH_CALLS_FILE_ENV}=\${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"\n${store}`,
   });
 }
 
 /**
- * The closing pair that leaves one `GhCallRecord` per job as the artifact
- * `gh-calls-<job>`: sum the job's file, then upload the result.
+ * The shell line that makes a job's store of kept REST answers and names it. Under
+ * `RUNNER_TEMP` and not a run directory a tool user may write: see `gh-conditional.ts`.
+ */
+export function ghEtagStoreCommand(): string {
+  return `if mkdir -m 700 "\${RUNNER_TEMP}/gh-etag"; then echo "${GH_ETAG_DIR_ENV}=\${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi`;
+}
+
+/**
+ * The bash line that counts one `gh` call in the job's file, for a step that calls `gh`
+ * from bash rather than through `adapters/github/gh.ts`, which counts its own. Put before
+ * the call: a call that failed was still a request. `argv` stands for the call -- `:sha`
+ * where the step has a variable -- and is keyed the way `gh.ts` keys a call. `|| true`, because
+ * a measurement must not fail the step it measures, and a step's bash runs with `-e`.
+ */
+export function countGhCallLine(argv: readonly string[]): string {
+  return `echo '${ghCallLine({ counts: { [endpointKey(argv)]: 1 } })}' >> "\${${GH_CALLS_FILE_ENV}:-/dev/null}" || true`;
+}
+
+/**
+ * Where a job's `gh`-call record goes: committed to `atomaton-data` by the job itself,
+ * or left as an artifact for patrol to collect.
+ */
+export type GhCallKeeping = "data-branch" | "artifact";
+
+/**
+ * The closing pair that keeps one `GhCallRecord` per job: sum the job's file and keep
+ * it, then upload whatever the first step left as the artifact `gh-calls-<key>`.
+ *
+ * `data-branch` makes the first step commit the record to `atomaton-data` instead. It writes
+ * the file before the push and removes it once the push lands, so a push the timeout below
+ * ends still leaves the file to upload; after a push that landed there is nothing, and the
+ * upload's `if-no-files-found: ignore` is what makes the second step a no-op then. Each artifact is one more thing patrol
+ * has to list and download, so every job that may push, does.
  *
  * Both steps are `if: always()` -- a failed job spent its calls too -- and both
  * `continue-on-error`, because a measurement must not fail the job it measures.
  * Uploaded with `actions/upload-artifact` directly rather than `UploadArtifactAction`:
  * that class lives in `third-party.ts`, which imports this module.
  *
- * `matrix` adds the entry's index to the name: one job id runs once per entry, and a
- * second upload of the same name is refused. The reader selects by the `gh-calls-`
- * prefix, so the suffix costs it nothing.
+ * The key is `<run id>-<attempt>-<job>`, and `matrix` adds the entry's index: one job
+ * id runs once per entry, and a second upload of the same name is refused. The pushed
+ * path and the artifact name carry the same key, so whichever way a record went it is
+ * one record. The collection reads artifacts by the `gh-calls-` prefix, so the longer name
+ * costs it nothing.
  */
-export function ghCallSteps(tree: MachineryTree, matrix = false): Step[] {
+export function ghCallSteps(tree: MachineryTree, options: { matrix?: boolean; keep?: GhCallKeeping } = {}): Step[] {
+  const index = options.matrix ? "${{ strategy.job-index }}" : undefined;
+  const key = `\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ github.job }}${index === undefined ? "" : `-${index}`}`;
   return [
     new TypedOutputsStep({
       name: "Total this job's gh calls",
       if: "always()",
       "continue-on-error": true,
+      // A push that hangs must not eat the job's own timeout; the artifact step still runs.
+      "timeout-minutes": 2,
       shell: "bash",
-      run: `${scriptCommandWithArgs(tree, recordGhCallsRef, { "out-dir": "\${RUNNER_TEMP}" })}\n`,
+      run: `${scriptCommandWithArgs(tree, recordGhCallsRef, {
+        "out-dir": "\${RUNNER_TEMP}",
+        index,
+        push: options.keep === "data-branch" ? "true" : undefined,
+      })}\n`,
     }),
     new TypedOutputsStep({
       name: "Keep this job's gh call record",
@@ -412,7 +475,7 @@ export function ghCallSteps(tree: MachineryTree, matrix = false): Step[] {
       "continue-on-error": true,
       uses: "actions/upload-artifact@v4",
       with: {
-        name: `gh-calls-\${{ github.job }}${matrix ? "-${{ strategy.job-index }}" : ""}`,
+        name: callsArtifactName(key),
         path: "${{ runner.temp }}/gh-calls-${{ github.job }}.json",
         "if-no-files-found": "ignore",
         overwrite: true,
@@ -438,10 +501,15 @@ export function ghCallSteps(tree: MachineryTree, matrix = false): Step[] {
  * answer. A job with a real budget — the agent run, a validation that polls CI —
  * names its own, next to the reason.
  *
+ * Ten rather than five because getting Bun onto the runner can itself be slow: a
+ * cache restore and then a download once used up five and the job was cancelled
+ * before its script started (#2123). The price is that a job that really hung is
+ * noticed up to five minutes later.
+ *
  * `tests/contract/job-timeouts.test.ts` refuses a generated job that declares
  * neither this nor `uses:`.
  */
-export const SCRIPT_JOB_TIMEOUT_MINUTES = 5;
+export const SCRIPT_JOB_TIMEOUT_MINUTES = 10;
 
 export class DefinedJob<TOutputsMap extends Record<string, string> = Record<never, string>> extends NormalJob {
   readonly outputs: Record<keyof TOutputsMap & string, string>;
@@ -470,7 +538,7 @@ export class DefinedJob<TOutputsMap extends Record<string, string> = Record<neve
     // `needs:` is taken out for the same reason in the other direction: the library
     // wants names, and this class takes the jobs themselves. `this.needs()` is what
     // turns them back into names, from the jobs' own `name`.
-    const { if: condition, needs: dependencies, machinery = WORKTREE_MACHINERY, ...rest } = jobProps;
+    const { if: condition, needs: dependencies, machinery = WORKTREE_MACHINERY, ghCalls = "artifact", keptReads = true, ...rest } = jobProps;
     super(name, {
       ...rest,
       ...(condition === undefined ? {} : { if: condition.toString() }),
@@ -478,7 +546,7 @@ export class DefinedJob<TOutputsMap extends Record<string, string> = Record<neve
     if (dependencies && dependencies.length > 0) this.needs(dependencies);
     // Every job ends by recording its `gh` calls, so a job added later is counted
     // without anyone remembering to; `gh-call-steps.test.ts` holds the exceptions.
-    if (steps.length > 0) this.addSteps([ghCallFileStep(), ...steps, ...ghCallSteps(machinery, rest.strategy !== undefined)]);
+    if (steps.length > 0) this.addSteps([ghCallFileStep(keptReads), ...steps, ...ghCallSteps(machinery, { matrix: rest.strategy !== undefined, keep: ghCalls })]);
 
     this.outputs = {} as Record<keyof TOutputsMap & string, string>;
     this.rawOutputs = {} as Record<keyof TOutputsMap & string, JobOutputRef>;

@@ -8,7 +8,6 @@ import { tmpdir } from "os";
 import { join as join2 } from "path";
 
 // src/domain/machinery/effective-tools.ts
-var CORE_TOOL_PREFIX = "atoma_builtin__";
 var CORE_TOOLS = ["load_skill"];
 var EXACT_TOOL_SETS = [
   {
@@ -18,12 +17,12 @@ var EXACT_TOOL_SETS = [
   },
   {
     server: "atomaton_env",
-    tools: ["reload_environment", "request_close_issue"],
-    promise: "atomaton_env is the atomaton server with `launch_sub_agent` withheld, so an engineer can rebuild " + "its environment, conclude its own issue, and cannot dispatch another agent."
+    tools: ["reload_environment"],
+    promise: "atomaton_env is the atomaton server with `launch_sub_agent` withheld, so an engineer can rebuild " + "its environment and cannot dispatch another agent."
   }
 ];
 function serverContributed(advertised) {
-  return advertised.filter((name) => !name.startsWith(CORE_TOOL_PREFIX) && !CORE_TOOLS.includes(name));
+  return advertised.filter((name) => !CORE_TOOLS.includes(name));
 }
 function compareToolSet(expected, advertised) {
   const seen = new Set(serverContributed(advertised));

@@ -2,8 +2,8 @@ import { runsOn } from "./actions/runs-on.ts";
 import { Workflow, NormalJob } from "@github-actions-workflow-ts/lib";
 import type { GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { GH_CALLS_FILE_ENV } from "../domain/delivery/api-usage.ts";
-import { ghCallSteps, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
+import { GH_CALLS_FILE_ENV } from "../domain/record/gh-calls.ts";
+import { ghCallSteps, ghEtagStoreCommand, JobCondition, TypedOutputsStep, type DefinedJob } from "./actions/base.ts";
 import { ATOMA_DEFAULT_VERSION, ATOMA_VERSION_DESC, checkoutAtomaSourceStep } from "./actions/atoma-cli.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import {
@@ -33,7 +33,7 @@ import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr
 import { ref as cloneDeclaredRepositoriesRef } from "../entrypoints/machinery/clone-declared-repositories.ts";
 import { NODE_TYPES } from "../domain/work/node-type.ts";
 import { SESSION_MODES } from "../domain/work/comment-command.ts";
-import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep, syncAncestorBranchesStep, wakeHeldChildrenStep } from "./runner/branch.ts";
+import { resolveIssueBranchStep, resolvePrBranchStep, restoreWorkspaceStep } from "./runner/branch.ts";
 import {
   buildContextStep,
   injectCalleesStep,
@@ -94,10 +94,12 @@ import {
   reaskStep,
   recordRunMetadataStep,
   reportCancelledStep,
+  failUnsettledClaimStep,
   saveSessionStep,
   tokenUsageStep,
 } from "./runner/report.ts";
 import { runAgentStep, startStopWatcherStep } from "./runner/run-agent.ts";
+import { finishRescueStep, restoreRescueStep, startRescueWatcherStep } from "./runner/rescue.ts";
 
 // The shared reusable workflow every entry-point workflow (atomaton-entry,
 // atoma-auto-trigger, atomaton-manual-comment, atoma-pr-review) hands off to via
@@ -200,6 +202,9 @@ echo "this run's files: ${RUN_DIR}"
 # Under the run directory because that is what the tool users may write: the agent's
 # MCP servers inherit this variable and append their \`gh\` counts to the same file.
 echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
+# Not under the run directory, for the same reason the other way round: what a tool user
+# could write there, a 304 would hand to a decision. Only this user's steps keep answers.
+${ghEtagStoreCommand()}
 `,
   }),
   new ActionsCheckoutV4({
@@ -237,7 +242,6 @@ echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
   // Deciding by what a run does rather than by which agent it is: agents are the
   // adopter's to rename, edit and add to, so nothing may key off an agent's name.
   resolveIssueBranchStep,
-  syncAncestorBranchesStep,
   new TypedOutputsStep({
     name: "Check out the branch this run starts from",
     if: "inputs.type == 'issue'",
@@ -363,8 +367,9 @@ echo "${GH_CALLS_FILE_ENV}=${RUN_DIR}/gh-calls.jsonl" >> "$GITHUB_ENV"
     name: "Write the issue tree dashboard (run start)",
     if: `${hasTurn} && ${claimTurnStep.rawOutputs.claimed} == 'true'`,
     shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}", NUMBER: "${{ inputs.number }}" },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      node: "\${NUMBER}",
       "run-number": "${{ github.run_number }}",
     })}\n`,
   }),
@@ -642,6 +647,13 @@ sudo useradd -M -U -s /usr/sbin/nologin "${UNTRUSTED_USER}" 2>/dev/null || true
 id "${UNTRUSTED_USER}"
 sudo install -d -o "${UNTRUSTED_USER}" -g "${UNTRUSTED_USER}" -m 0700 "/run/user/$(id -u ${UNTRUSTED_USER})"
 
+# The tool users have no systemd user session, so podman's default systemd cgroup
+# manager fails a build's RUN step with "sd-bus call: Access denied" -- it warns
+# that it falls back to cgroupfs, and does not for that call. A drop-in rather
+# than containers.conf, which the image may already own.
+sudo install -d /etc/containers/containers.conf.d
+printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf >/dev/null
+
 # The one privilege the tool user has: run a command as the untrusted user.
 #
 # Downward only. It names the target user rather than ALL, so there is no rule
@@ -832,6 +844,8 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // lookups in that step's own `env:`.
   toolSecretsStep,
   writeCredentialsStep,
+  restoreRescueStep,
+  startRescueWatcherStep,
   startStopWatcherStep,
   runAgentStep,
   // Immediately after it, and before the turn it is about: the second turn is asked
@@ -842,6 +856,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   decideReaskStep,
   reaskStep,
   finishStep,
+  finishRescueStep,
   tokenUsageStep,
   postResultCommentStep,
   reportCancelledStep,
@@ -860,17 +875,6 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
       agent: "${{ inputs.agent }}",
       "restored-tree": restoreWorkspaceStep.outputs.restored_tree,
     })}\n`,
-  }),
-  // After the session is saved, so this run counts itself. `always()`: a run that
-  // failed is one of the more interesting rows in the report, and the failure is
-  // already reported elsewhere. The script never fails the job either way -- see its
-  // module comment for why a report must not become the thing that breaks the work.
-  new TypedOutputsStep({
-    name: "Write the metrics report",
-    if: "always()",
-    shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
-    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
   }),
   // Both dashboard steps never fail the job: the script turns every failure of its
   // own into a `::warning::`, because a dashboard that breaks the run it reports on
@@ -955,13 +959,13 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     name: "Write the issue tree dashboard (run end)",
     if: "always()",
     shell: "bash",
-    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}" },
+    env: { GH_TOKEN: "${{ github.token }}", GITHUB_REPOSITORY: "${{ github.repository }}", NUMBER: "${{ inputs.number }}" },
     run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, writeIssueTreeDashboardRef, {
+      node: "\${NUMBER}",
       "run-number": "${{ github.run_number }}",
     })}\n`,
   }),
   dispatchNextAgentStep,
-  wakeHeldChildrenStep,
   armChecksWaitStep,
   expireChecksWaitStep,
   loopLimitCommentStep,
@@ -972,6 +976,21 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
   // see `diedBeforeClaim` — so nothing a run that DID take the turn owns is touched here.
   preClaimFailureCommentStep,
   preClaimFailureLabelStep,
+  // After the session is saved, so this run counts itself. `always()`: a run that
+  // failed is one of the more interesting rows in the report, and the failure is
+  // already reported elsewhere. The script never fails the job either way -- see its
+  // module comment for why a report must not become the thing that breaks the work.
+  // And after every step that starts somebody, so the time it takes over every stored
+  // session never delays the hand-off (#2125).
+  new TypedOutputsStep({
+    name: "Write the metrics report",
+    if: "always()",
+    shell: "bash",
+    run: `${scriptCommand(EXPORTED_MACHINERY, writeMetricsReportRef)}\n`,
+  }),
+  // After every other step of the run's own, so a red here changes the colour and skips
+  // nothing (see the step's comment).
+  failUnsettledClaimStep,
   new TypedOutputsStep({
     name: "Log the API quota (end of job)",
     if: "always()",

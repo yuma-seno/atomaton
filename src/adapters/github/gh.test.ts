@@ -17,7 +17,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gh, ghAs, ghRead, mustSucceed } from "./gh.ts";
+import { gh, ghAs, ghRead, lookupsResult, mustSucceed } from "./gh.ts";
 import { updateTokenFromEnv } from "./update-token.ts";
 
 /**
@@ -97,6 +97,44 @@ describe("dispatchWorkflow", () => {
   });
 });
 
+describe("a call that does not return", () => {
+  /**
+   * The real `gh` wrapper over a fake that never finishes. The bound is minutes long, so the
+   * child process shortens whatever `spawnSync` was asked for and reports what that was.
+   */
+  test("it is stopped and comes back as a failure that says it timed out", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gh-hang-"));
+    const impl = join(dir, "fake-gh.ts");
+    writeFileSync(impl, "setTimeout(() => {}, 20_000);\n");
+    try {
+      const script = `
+        const spawn = Bun.spawnSync;
+        let asked;
+        Bun.spawnSync = (options) => {
+          asked = options.timeout;
+          return spawn({ ...options, timeout: asked === undefined ? undefined : 200 });
+        };
+        const { gh } = await import(${JSON.stringify(GH)});
+        const result = gh("api", "user");
+        process.stdout.write(JSON.stringify({ asked, result }));
+      `;
+      const proc = Bun.spawnSync({
+        cmd: [process.execPath, "-e", script],
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, ATOMATON_FAKE_GH: impl },
+      });
+      if (proc.exitCode !== 0) throw new Error(proc.stderr.toString());
+      const { asked, result } = JSON.parse(proc.stdout.toString()) as { asked: number; result: { code: number; stderr: string } };
+      expect(asked).toBe(600_000);
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toContain("timed out after 600s");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("mustSucceed", () => {
   /** stderr is the failure; stdout is where a command that worked puts its answer. */
   test("a failure throws with its stderr rather than its stdout", () => {
@@ -166,5 +204,33 @@ describe("a dispatch written outside dispatchWorkflow", () => {
     // The fake does not exist, so the spawn fails — a `code` rather than a throw, which
     // is the whole assertion: the argv was allowed to reach the process.
     expect(result.code).not.toBe(0);
+  });
+});
+
+describe("lookupsResult", () => {
+  // What `gh api graphql` printed for a number that is not in the repository (2026-12-23).
+  const notFound = (alias: string) => ({
+    type: "NOT_FOUND",
+    path: ["repository", alias],
+    message: `Could not resolve to an issue or pull request with the number of ${alias.slice(1)}.`,
+  });
+  const failed = (body: object) => ({ code: 1, stdout: JSON.stringify(body), stderr: "gh: Could not resolve" });
+
+  test("a number that resolves to nothing is null, and the other lookups are the answer", () => {
+    const body = { data: { repository: { k1: { __typename: "Issue" }, k999999: null } }, errors: [notFound("k999999")] };
+    expect(lookupsResult<unknown>(failed(body))).toEqual(body.data);
+  });
+
+  test("any other error, or no data, still throws", () => {
+    const forbidden = { type: "FORBIDDEN", path: ["repository"], message: "no" };
+    expect(() => lookupsResult(failed({ data: { repository: { k1: null } }, errors: [notFound("k1"), forbidden] }))).toThrow();
+    expect(() => lookupsResult(failed({ data: null, errors: [notFound("k1")] }))).toThrow();
+    expect(() => lookupsResult({ code: 1, stdout: "", stderr: "HTTP 502" })).toThrow();
+  });
+
+  test("an answer with no errors is the answer", () => {
+    expect(lookupsResult<unknown>({ code: 0, stdout: JSON.stringify({ data: { repository: { k1: null } } }), stderr: "" })).toEqual({
+      repository: { k1: null },
+    });
   });
 });

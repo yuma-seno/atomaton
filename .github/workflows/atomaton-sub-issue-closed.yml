@@ -34,7 +34,7 @@ permissions:
 jobs:
   check:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       is_sub_issue: ${{ steps.check.outputs.is_sub_issue }}
       parent_number: ${{ steps.check.outputs.parent_number }}
@@ -46,6 +46,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -60,21 +61,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Check sub-issue closure (native parent link)
         id: check
         shell: bash
@@ -87,22 +97,23 @@ jobs:
           bun run "./.github/atomaton-runtime/scripts/check-sub-issue-closure.ts"
       - name: Total this job's gh calls
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash
         run: |
-          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}"
+          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --push "true"
         if: always()
       - name: Keep this job's gh call record
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: gh-calls-${{ github.job }}
+          name: gh-calls-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: ${{ runner.temp }}/gh-calls-${{ github.job }}.json
           if-no-files-found: ignore
           overwrite: true
         if: always()
   aggregate:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     if: needs.check.outputs.is_sub_issue == 'true'
     needs:
       - check
@@ -111,6 +122,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -125,21 +137,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Check siblings and re-trigger atomaton
         shell: bash
         env:
@@ -152,22 +173,23 @@ jobs:
           bun run "./.github/atomaton-runtime/scripts/dispatch-if-siblings-done.ts" --repo "${OWNER}/${REPO}" --parent "${PARENT}" --closed-num "${CLOSED_NUM}"
       - name: Total this job's gh calls
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash
         run: |
-          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}"
+          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --push "true"
         if: always()
       - name: Keep this job's gh call record
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: gh-calls-${{ github.job }}
+          name: gh-calls-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: ${{ runner.temp }}/gh-calls-${{ github.job }}.json
           if-no-files-found: ignore
           overwrite: true
         if: always()
   branch-guard:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       reopened: ${{ steps.guard.outputs.reopened }}
     steps:
@@ -175,6 +197,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -189,21 +212,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Reopen the issue if its branch is still on the remote
         id: guard
         shell: bash
@@ -216,22 +248,23 @@ jobs:
         if: '!(github.event_name == ''workflow_dispatch'')'
       - name: Total this job's gh calls
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash
         run: |
-          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}"
+          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --push "true"
         if: always()
       - name: Keep this job's gh call record
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: gh-calls-${{ github.job }}
+          name: gh-calls-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: ${{ runner.temp }}/gh-calls-${{ github.job }}.json
           if-no-files-found: ignore
           overwrite: true
         if: always()
   stop-run:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     if: ((github.event.sender.type != 'Bot') || (github.event_name == 'workflow_dispatch')) && (needs.branch-guard.outputs.reopened != 'true')
     needs:
       - branch-guard
@@ -240,6 +273,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -254,21 +288,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Stop the run this close did not stop
         shell: bash
         env:
@@ -281,22 +324,23 @@ jobs:
           bun run "./.github/atomaton-runtime/scripts/stop-on-close.ts" --number "${NUMBER}" --closer "${CLOSER}" --closer-type "${CLOSER_TYPE}"
       - name: Total this job's gh calls
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash
         run: |
-          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}"
+          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --push "true"
         if: always()
       - name: Keep this job's gh call record
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: gh-calls-${{ github.job }}
+          name: gh-calls-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: ${{ runner.temp }}/gh-calls-${{ github.job }}.json
           if-no-files-found: ignore
           overwrite: true
         if: always()
   strip-turn-labels:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     if: needs.branch-guard.outputs.reopened != 'true'
     needs:
       - branch-guard
@@ -305,6 +349,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -319,21 +364,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Take the turn labels off the closed issue
         shell: bash
         env:
@@ -343,22 +397,23 @@ jobs:
           bun run "./.github/atomaton-runtime/scripts/manage-turn-labels.ts" --act "closing" --number "${NUMBER}"
       - name: Total this job's gh calls
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash
         run: |
-          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}"
+          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --push "true"
         if: always()
       - name: Keep this job's gh call record
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: gh-calls-${{ github.job }}
+          name: gh-calls-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: ${{ runner.temp }}/gh-calls-${{ github.job }}.json
           if-no-files-found: ignore
           overwrite: true
         if: always()
   resume-waiting:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     if: needs.branch-guard.outputs.reopened != 'true'
     needs:
       - branch-guard
@@ -367,6 +422,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -381,21 +437,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Resume the issue waiting for this one
         shell: bash
         env:
@@ -406,22 +471,23 @@ jobs:
           bun run "./.github/atomaton-runtime/scripts/resume-waiting-issue.ts" --number "${NUMBER}"
       - name: Total this job's gh calls
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash
         run: |
-          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}"
+          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --push "true"
         if: always()
       - name: Keep this job's gh call record
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: gh-calls-${{ github.job }}
+          name: gh-calls-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: ${{ runner.temp }}/gh-calls-${{ github.job }}.json
           if-no-files-found: ignore
           overwrite: true
         if: always()
   prune:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     if: needs.branch-guard.outputs.reopened != 'true'
     needs:
       - branch-guard
@@ -430,6 +496,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -444,21 +511,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Prune stored data for issues that are over
         shell: bash
         env:
@@ -468,22 +544,23 @@ jobs:
           bun run "./.github/atomaton-runtime/scripts/prune-atomaton-data.ts"
       - name: Total this job's gh calls
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash
         run: |
-          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}"
+          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --push "true"
         if: always()
       - name: Keep this job's gh call record
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: gh-calls-${{ github.job }}
+          name: gh-calls-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: ${{ runner.temp }}/gh-calls-${{ github.job }}.json
           if-no-files-found: ignore
           overwrite: true
         if: always()
   dashboard:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     if: needs.branch-guard.outputs.reopened != 'true'
     needs:
       - branch-guard
@@ -492,6 +569,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -506,39 +584,50 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Write the issue tree dashboard (an issue closed)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number || github.event.inputs.number }}
         run: |
-          bun run "./.github/atomaton-runtime/scripts/write-issue-tree-dashboard.ts"
+          bun run "./.github/atomaton-runtime/scripts/write-issue-tree-dashboard.ts" --node "${NUMBER}"
       - name: Total this job's gh calls
         continue-on-error: true
+        timeout-minutes: 2
         shell: bash
         run: |
-          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}"
+          bun run "./.github/atomaton-runtime/scripts/record-gh-calls.ts" --out-dir "${RUNNER_TEMP}" --push "true"
         if: always()
       - name: Keep this job's gh call record
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: gh-calls-${{ github.job }}
+          name: gh-calls-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           path: ${{ runner.temp }}/gh-calls-${{ github.job }}.json
           if-no-files-found: ignore
           overwrite: true

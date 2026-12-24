@@ -361,9 +361,9 @@ export function buildCommentBody(args: {
    * Whether this run pushed a commit, opened a pull request or merged one.
    *
    * Written into the comment because that is where the next run can read it.
-   * `domain/work/progress.ts` counts consecutive runs that changed nothing, and it
-   * counts them from the thread rather than from a counter -- so the thread has to
-   * carry the fact.
+   * The hand-off limits (`domain/work/progress.ts`) read it: a run that pushed is not
+   * counted as handing the node on for nothing. They count from the thread rather than
+   * from a counter -- so the thread has to carry the fact.
    */
   changed?: boolean;
   /**
@@ -378,6 +378,8 @@ export function buildCommentBody(args: {
    *
    * Absent when there was none, which is the ordinary run.
    */
+  /** See `buildFooter`. */
+  rescueNote?: string;
   toolTrouble?: string;
   /**
    * What the run spent its budget on, for a run that stopped itself at a limit.
@@ -532,6 +534,7 @@ export function buildCommentBody(args: {
     repo: args.repo,
     tokenLine: args.tokenLine,
     toolTrouble: args.toolTrouble,
+    rescueNote: args.rescueNote,
     endedBecause: args.endedBecause,
     target: args.target,
     spentOn: args.spentOn,

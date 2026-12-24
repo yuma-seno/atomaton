@@ -1,7 +1,7 @@
 import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
+import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import {
   COMMANDS_VAR,
   matrixJob,
@@ -10,9 +10,7 @@ import {
 } from "./actions/declared-job.ts";
 import {
   DEFAULT_DEPLOY_TIMEOUT_MINUTES,
-  DEFAULT_DEPLOY_WAIT_MINUTES,
   WAVE_SLOTS,
-  waitAttempts,
   waveOutput,
 } from "../domain/delivery/wave-plan.ts";
 import { waveFallbackRun } from "./actions/wave-fallback.ts";
@@ -90,9 +88,8 @@ import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
 // The two halves land together. The entry workflow and these inputs are one release,
 // applied by one update pull request, so a repository is never left with this workflow
 // stopped and no entry file to start it: before the update the old file still listens
-// for a push, and after it the entry does. `dispatchCd` covers the one caller that runs
-// a source tree newer than the tree the default branch has applied -- `release.yml`, in
-// the minutes between its own merge and the update (see `deployDispatch`).
+// for a push, and after it the entry does. `dispatchCd` asks which inputs the default
+// branch's copy declares before naming them (see `deployDispatch`).
 //
 // Schedules are absent on purpose: a cron expression can only be written in `on:`,
 // so it cannot come from configuration, and a fixed daily cron that checks the time
@@ -127,14 +124,6 @@ const PLAN_STEP_ID = "plan";
  * `fail-fast: true`, and a wave job is concurrent with `fail-fast: false` — see
  * `actions/wave-fallback.ts` for what that costs, and for why this is repacked rather
  * than degraded. Why the step asks its own output file is there too.
- *
- * `wait_minutes` is `DEFAULT_DEPLOY_WAIT_MINUTES` because that is the wait the previous
- * release wrote into its own tag-dispatch job — it had the number in the file rather than
- * deriving it from the entries, so a flat plan waits exactly as long as it used to.
- * `wait_attempts` is that wait as the poll budget the tag dispatch spends, which a
- * wave-capable planner derives because a workflow expression cannot multiply; a pre-wave
- * one has no such output, and the dispatch job's `fromJSON` of the empty string would
- * fail the update run this exists to keep green.
  */
 function deployWaveFallback(): string {
   return waveFallbackRun({
@@ -146,10 +135,6 @@ function deployWaveFallback(): string {
           ? `map(. + {timeout_minutes: (.timeout_minutes // ${DEFAULT_DEPLOY_TIMEOUT_MINUTES})})`
           : undefined,
     })),
-    fixed: {
-      wait_minutes: String(DEFAULT_DEPLOY_WAIT_MINUTES),
-      wait_attempts: String(waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)),
-    },
     repacked:
       "The planner on the default branch predates the wave outputs; its one list was repacked as wave 1, so these deployments run at the same time in an order GitHub picks rather than one at a time as the previous release ran them, and one failing does not stop the others. This clears once the upgrade reaches the default branch.",
     unrepackable:
@@ -171,11 +156,11 @@ function deployWaveFallback(): string {
  * deployed supplies only what the commands operate on. It is the same split
  * `plan-checks` makes, for the same reason.
  */
-const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_minutes" | "wait_attempts", string>>(
+const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before", string>>(
   PLAN_JOB,
   {
     "runs-on": runsOn("default"),
-    "timeout-minutes": 5,
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     permissions: { contents: "read" },
     outputs: {
       // One matrix per wave slot, so each wave is a job of its own and the waves run in
@@ -190,15 +175,6 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
       // The tags that existed before anything deployed. Empty when there is nothing
       // to watch for, which is what skips the job below.
       tags_before: `\${{ steps.${PLAN_STEP_ID}.outputs.tags_before }}`,
-      // How long a job waiting on a deployment run must allow, derived from the
-      // timeouts the entries declared rather than written here — a project that raises
-      // one would otherwise have the wait give up while the deployment is still running.
-      // Read by the tag dispatch below, for both its own ceiling and its poll budget.
-      wait_minutes: `\${{ steps.${PLAN_STEP_ID}.outputs.wait_minutes }}`,
-      // The poll budget the tag dispatch spends, already multiplied out: a GitHub
-      // expression has no arithmetic, so `wait_minutes * 6` in the workflow file would
-      // fail the whole file to parse (#1330). Derived where `wait_minutes` is.
-      wait_attempts: `\${{ steps.${PLAN_STEP_ID}.outputs.wait_attempts }}`,
     },
   },
   [
@@ -219,10 +195,6 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
         ATOMATON_DEPLOY_TARGET_INPUT: "${{ inputs.target }}",
         ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}",
         ATOMATON_REPO: "${{ github.repository }}",
-        // No poll budget here: this step is what WRITES `wait_minutes`, and a job with no
-        // `needs` has no `needs.plan-deploy` to read — the expression would resolve to
-        // the empty string and `fromJSON` would fail before the planner ever ran. The
-        // budget belongs to the step that waits, below.
         // The two ends of what a push delivered. A tag can become deployable without
         // any event naming it -- tag a commit on a branch, merge the branch, and the
         // tag now points inside the protected branch -- and `before...after` is
@@ -254,11 +226,6 @@ const planJob = new DefinedJob<Record<DeployWaveOutput | "tags_before" | "wait_m
         'if [ ! -f "$PLANNER" ]; then',
         '  echo "::warning::$PLANNER is not on the default branch yet, so nothing could be planned and nothing was deployed. This is expected once, on the upgrade that adds it."',
         ...WAVE_SLOTS.map((slot) => `  echo "${deployOutput(slot)}=[]" >> "\$GITHUB_OUTPUT"`),
-        // Read by the tag dispatch's `timeout-minutes` even when that job is skipped, so it
-        // cannot be left out. A default project's wait: nothing was planned, so there is
-        // nothing to derive it from, and nothing to wait for either.
-        `  echo "wait_minutes=${DEFAULT_DEPLOY_WAIT_MINUTES}" >> "\$GITHUB_OUTPUT"`,
-        `  echo "wait_attempts=${waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES)}" >> "\$GITHUB_OUTPUT"`,
         "  exit 0",
         "fi",
         scriptCommandWithArgs(WORKTREE_MACHINERY, planDeployRef, {
@@ -397,7 +364,7 @@ function deployWavesSucceeded(): JobCondition {
 }
 
 /**
- * Start a deploy run for each tag the deployments above created, and wait for it.
+ * Start a deploy run for each tag the deployments above created.
  *
  * A deployment that cuts a release creates its tag with GITHUB_TOKEN, and GitHub
  * starts no workflow run for its own token's events — so `on_tag` never fired for a
@@ -407,16 +374,7 @@ function deployWavesSucceeded(): JobCondition {
  * `actions: write`, and the job that runs a project's deployment commands must not
  * have it.
  *
- * It also waits for the dispatched run to finish, because a dispatch is not a
- * deployment. Without the wait this job went green as soon as GitHub accepted the
- * request, and the release it was supposed to publish did not exist yet; whatever
- * ran next failed looking for it.
- *
- * So both numbers come from the planning job: `wait_minutes` is derived from the
- * timeouts the deployment entries declared (see `domain/delivery/wave-plan.ts`), and it
- * bounds the job and the poll budget the script spends. Written here instead, either one
- * would be a number that a project could outgrow by raising a `timeout_minutes`, and the
- * wait would then report a still-running deployment as a failed one.
+ * It does not wait for the runs it starts: see the script.
  *
  * Skipped when `tags_before` is empty, which is how the planning job says there is
  * nothing to watch for — no `on_tag` entry, nothing deploying, or a run that was
@@ -433,10 +391,8 @@ const dispatchNewTagsJob = new DefinedJob(
     needs: [planJob, ...deployWaveJobs],
     if: deployWavesSucceeded(),
     "runs-on": runsOn("default"),
-    // Exactly what the deployment the wait is for may last. This job only polls, so it
-    // needs nothing beyond that — but a wait shorter than the thing it waits for reports
-    // a timeout as a publish failure.
-    "timeout-minutes": `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_minutes) }}` as unknown as number,
+    // A tag listing and one dispatch per new tag.
+    "timeout-minutes": 10,
     // The one job here that may start a workflow, and it runs nothing a project
     // wrote. `contents: read` is for the checkout that brings the script.
     permissions: { contents: "read", actions: "write" },
@@ -450,11 +406,6 @@ const dispatchNewTagsJob = new DefinedJob(
       env: {
         GH_TOKEN: "${{ github.token }}",
         ATOMATON_REPO: "${{ github.repository }}",
-        // The script's own poll budget, from the same number the job's ceiling is: a
-        // budget written here would stop asking while the deployment was still running,
-        // and `adapters/github/workflow-runs.ts` would report a wait that gave up as an
-        // unreadable run. One read every ten seconds.
-        ATOMATON_RUN_WAIT_ATTEMPTS: `\${{ fromJSON(needs.${PLAN_JOB}.outputs.wait_attempts) }}`,
         // Read from here rather than passed as an argument: it is a list, and a
         // repository with five hundred tags would otherwise be a five-hundred
         // element argv. See the script.
@@ -468,9 +419,8 @@ const dispatchNewTagsJob = new DefinedJob(
 export const atomatonDeploy = new Workflow("atomaton-deploy", {
   name: "Atomaton Deploy",
   // Which ref this run is about, in the run's own name. That is how a dispatch is
-  // found again: every run of this workflow records the default branch as its head,
-  // so `dispatchTagDeploy` -- which waits for the deployment it started -- has the
-  // name to match on and nothing else. The ref is last, and matches from the end.
+  // told apart: every run of this workflow records the default branch as its head,
+  // whatever ref it deploys.
   "run-name": "Atomaton Deploy ${{ inputs.trigger }} ${{ inputs.ref || github.ref }}",
   on: {
     workflow_dispatch: {

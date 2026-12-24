@@ -228,8 +228,9 @@ export interface ValidationInput {
    */
   deliverableProblems?: readonly string[];
   /**
-   * The machinery paths an update pull request carries that are not the release it
-   * overwrote from's, from `verify-update-overwrite.ts`. Absent is the normal case.
+   * Why `verify-update-overwrite.ts` refused an update pull request's machinery: the paths
+   * that are not the release it overwrote from's, or the release's workflows GitHub would
+   * not load (`REFUSED_WORKFLOW`). Absent is the normal case.
    *
    * Its own field rather than more `deliverableProblems`, because the headline this
    * domain renders for those is `.github/atomaton/ is not internally consistent` — and a
@@ -362,6 +363,13 @@ export interface ValidationNext extends NextTurn {
 function handTo(request: ResolvedRequest | undefined): { next?: ValidationNext } {
   return request === undefined ? {} : { next: { agent: request.agent, claim: request.claim } };
 }
+
+/**
+ * What a refusal line for a release's workflow says after the tag. The update check's report
+ * carries lines only, and the verdict tells these from byte differences by it: no edit to the
+ * take pull request can fix them.
+ */
+export const REFUSED_WORKFLOW = "'s release ships a workflow GitHub would refuse: ";
 
 /**
  * The sentence fragment that says who can be asked for the fix, when a name exists.
@@ -511,7 +519,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   if (cannotCheck) {
     return {
       verdict: "deliverable-unchecked",
-      summary: `The deliverable could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
+      summary: `This pull request could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
     };
   }
 
@@ -537,19 +545,25 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // rescue, for a mistake an agent makes in the ordinary course of editing its own
   // tool surface.
   // The update pull request's machinery, before the definitions below: where a tree's
-  // code is not the release's, nothing about its definitions is worth saying, and CI was
+  // code is refused, nothing about its definitions is worth saying, and CI was
   // not run for either. Its own verdict and its own sentence, because "not internally
   // consistent" is a claim about `.github/atomaton/` and this one is about the code.
   const machineryProblems = input.machineryProblems ?? [];
   if (machineryProblems.length > 0) {
-    const count = `${machineryProblems.length} difference${machineryProblems.length === 1 ? "" : "s"}`;
-    const headline =
-      `the machinery this pull request would deploy is not the release it overwrote from's ` +
-      `(${count}), so CI was not run.`;
+    // Refused workflows are reported only for a tree that matches its release, so "differs"
+    // would be false, and asking for an edit would create the difference.
+    const unloadable = machineryProblems.every((problem) => problem.includes(REFUSED_WORKFLOW));
+    const count = `${machineryProblems.length} ${unloadable ? "problem" : "difference"}${machineryProblems.length === 1 ? "" : "s"}`;
+    const headline = unloadable
+      ? `the release this pull request takes ships workflows GitHub would not load (${count}), so CI was not run. ` +
+        `Editing this pull request cannot fix that: it needs a fixed release.`
+      : `the machinery this pull request would deploy is not the release it overwrote from's ` +
+        `(${count}), so CI was not run.`;
+    const ask = unloadable ? "" : askFor(engineerAgent);
     return {
       verdict: "machinery-mismatch",
       ...redNext,
-      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${askFor(engineerAgent)}`,
+      summary: redHandedOn ? headline : `${headline}${repeatClause && ` ${repeatClause}`}${ask}`,
     };
   }
 

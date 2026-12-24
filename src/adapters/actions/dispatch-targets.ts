@@ -24,7 +24,6 @@
  * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
- * | `dispatchAgentOnOwnerReport` | `issue_comment.created`, which GitHub does not deliver for the report `report_to_owner` posts on the owner's thread with the run's own token |
  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
@@ -57,17 +56,15 @@ import { dispatchWorkflow, dispatchWorkflowRetrying, ghRead } from "../../adapte
 import { logOp } from "../../adapters/runner/ops-log.ts";
 import { askingRunId, judgeRun, liveValidationRun, runHasJobs, startedValidationRun } from "../../adapters/github/run-status.ts";
 import { listComments, type Comment } from "../../adapters/github/thread.ts";
-import { runWaitOptions, waitForDispatchRunNamed, type WorkflowRun } from "../../adapters/github/workflow-runs.ts";
 import {
   DISPATCH_TAG,
   DISPATCHES_TAG,
   HOLD_TAG,
   RESUMED_BY_TAG,
-  VALIDATION_REFUSED_TAG,
   withLLMContext,
-  withoutTags,
 } from "../../adapters/github/tags.ts";
 import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
+import { validationRefusalLines } from "../github/validation-refusal.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
 import { notifyWorkflowChanges } from "./workflow-change-notice.ts";
@@ -128,6 +125,8 @@ export function dispatchPrValidation(
     askedByPerson?: boolean;
     /** What started this validation — the person's command, the push comment, the parked ending. Not the dispatched run's claim (#1230). */
     ask?: string | number;
+    /** The CI run that resumes a validation waiting on it (`ci-wait.ts`). */
+    ciRun?: number;
     /**
      * The head commit this validation is for, when the caller knows it (#1318).
      *
@@ -183,6 +182,7 @@ export function dispatchPrValidation(
     // person's command to settle, and its request is the thread's: a comment, or the
     // body's `/<agent>` line until the first dispatch that serves it spends it (#1402).
     "-f", `ask=${options.ask ?? ""}`,
+    ...(options.ciRun === undefined ? [] : ["-f", `ci_run=${options.ciRun}`]),
   ];
   const startRun = () =>
     dispatchWorkflowRetrying(context, PR_VALIDATION_WORKFLOW, dispatchArgs, {
@@ -219,16 +219,12 @@ export function dispatchPrValidation(
   // one comment per attempt).
   const body = withLLMContext(
     "exclude",
-    [
-      ...(options.head === undefined ? [] : [VALIDATION_REFUSED_TAG.write(options.head)]),
-      "",
+    validationRefusalLines(
+      options.head,
       `Atomaton: GitHub refused to start CI for this pull request (${result.rejection}, ${result.attempts} attempt(s)). ` +
         `Started by: ${context}.`,
-      "",
-      "```text",
-      result.cause.replaceAll("```", "'''"),
-      "```",
-    ].join("\n"),
+      result.cause,
+    ).join("\n"),
   );
   if (!commentOn(repo, prNumber, body)) {
     log(`${context}: WARN the refusal could not be recorded on the pull request`);
@@ -352,9 +348,15 @@ export function holdAnnouncing(repo: string, prNumber: number, head: string): st
  * sub-issue, instead of silently closing that sub-issue here.
  *
  * The agent is named by the `atomaton:origin-agent` tag the pull request body
- * carries. The caller falls back to closing the issue directly when the dispatch was not
- * sent -- except on `refused-busy`: work under the issue is still running, so nothing has
- * been judged and the issue stays open (#2083).
+ * carries. Any answer but `dispatched` means nothing has judged the merge, so the caller
+ * neither closes the issue nor aggregates it (#2083, #2106, #2198). Who says so on the
+ * thread:
+ *
+ * - `failed` and `refused-outstanding`: said here. The second is also the answer when the
+ *   thread could not be read, and then the request comment is gone and nothing else was
+ *   written.
+ * - `refused-busy`, `refused-unreadable`, `unconfirmed`: the dispatch itself.
+ * - `refused-closed`: nobody. The issue, or one above it, is closed or stopped.
  *
  * ## The comment asks for a judgement, not for a closure
  *
@@ -376,12 +378,13 @@ export function dispatchPostMergeAgent(
   agent: string,
   notify?: string,
 ): DispatchOutcome {
-  return dispatchDirective(repo, subIssueNum, agent, {
+  // The tag the merged pull request carries, when it carried one: that is the person
+  // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
+  // is what this always used and what a pull request opened without the tag still gets.
+  const recipient = notify ?? resolveNotify(repo, subIssueNum);
+  const outcome = dispatchDirective(repo, subIssueNum, agent, {
     context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
-    // The tag the merged pull request carries, when it carried one: that is the person
-    // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
-    // is what this always used and what a pull request opened without the tag still gets.
-    notify: notify ?? resolveNotify(repo, subIssueNum),
+    notify: recipient,
     directive:
       "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
       "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
@@ -393,6 +396,17 @@ export function dispatchPostMergeAgent(
     // `RunnerDispatch.continuesChain`.
     continuesChain: true,
   });
+  if (outcome === "failed" || outcome === "refused-outstanding") {
+    // Worded to hold when another request really is standing here, too. "Within an hour":
+    // a request comment still on the thread holds the turn until the patrol takes it up,
+    // so an earlier `/<agent>` would be removed.
+    const notice =
+      `${mentionPrefix(recipient)}Atomaton: the pull request for this issue merged, but \`${agent}\` was not ` +
+      "started to judge it, so the issue was left open. If no run starts here within an hour, comment " +
+      `\`/${agent}\` to start it.`;
+    if (!commentOn(repo, subIssueNum, withLLMContext("exclude", notice))) log(`could not post on #${subIssueNum} that ${agent} was not started`);
+  }
+  return outcome;
 }
 
 /**
@@ -540,7 +554,7 @@ function defaultBranchInputDeclaration(
  *
  * It registers NO required context: only the check run `validate-pull-request.ts` writes
  * through the Checks API counts toward a ruleset, and a job's own check run from a
- * `workflow_dispatch` run does not (`release.yml` carries the measurement). So anything
+ * `workflow_dispatch` run does not (measured on #573). So anything
  * recovering a missing context starts `dispatchPrValidation`, not this -- and the only
  * caller left is `dispatch-ci.ts`.
  *
@@ -643,38 +657,22 @@ export function dispatchCd(baseRef: string): boolean {
 }
 
 /**
- * Deploy a tag one of this run's deployments just created, and return the run that
- * was started.
+ * Deploy a tag one of this run's deployments just created.
  *
  * The same hole as `dispatchCd`, one event along: a deployment that cuts a release
  * creates its tag with GITHUB_TOKEN, so no `push` arrives for it and `on_tag` never
  * fires. See `scripts/dispatch-new-tags.ts` for how a run knows which tags are new,
  * and why the dispatching is a job of its own.
  *
- * The run is returned rather than a boolean because the caller has to WAIT for it.
- * A dispatch that GitHub accepted is not a deployment that happened: `Deploy` on the
- * merge went green before the release it was supposed to publish existed, and the
- * release application that followed it failed looking for a release not yet created.
- * The caller waits for this run and fails its job if it did not succeed, so green means
- * published.
- *
  * `repo` is required rather than optional: the only caller runs in a job checked out
  * for the scripts, not for the repository being deployed.
  */
-export function dispatchTagDeploy(repo: string, tag: string): WorkflowRun | null {
+export function dispatchTagDeploy(repo: string, tag: string): boolean {
   const ref = `refs/tags/${tag}`;
   // `inputs`: this runs inside the deployment run, on the release the default branch has
   // applied, so the workflow that receives it is the one that declares them.
   const { workflow, args } = deployDispatch("tag", ref, { repo, form: "inputs" });
-  if (!dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log)) return null;
-  // The run appearing and the run finishing are different waits. A dispatch that
-  // has not shown up in ten minutes is a wrong workflow name or a broken API, not
-  // a slow build, so that wait is capped well below the publish's.
-  const wait = runWaitOptions();
-  // By NAME, not by the branch it runs on: the run is started at the default branch
-  // and the tag is an input, so `--branch` would find any dispatch of this workflow
-  // -- including the merge deployment that may have started a second earlier.
-  return waitForDispatchRunNamed(repo, workflow, ref, { ...wait, attempts: Math.min(wait.attempts, 60) });
+  return dispatchWorkflow(`dispatchTagDeploy: ${tag}`, workflow, args, log);
 }
 
 /**
@@ -739,11 +737,9 @@ function dispatchDeploy(context: string, trigger: DeployTrigger, ref: string, re
  * that receives a push, and `dispatch-new-tags` inside a deployment run, both come from
  * the release that declares them.
  *
- * `probe` for `dispatchCd`, and only for it, because its two callers run on different
- * trees: `merge.ts` runs from the machinery the default branch deployed, and
- * `release.yml` runs `dispatch-cd.ts` out of the SOURCE tree -- which is one release
- * ahead of `.github/` until the update pull request lands, minutes later in the same
- * release run. That is the window the probe exists for.
+ * `probe` for `dispatchCd`, and only for it: a merge's caller proves nothing about
+ * which release the default branch's deployment workflow comes from, so it is asked
+ * before an input it may not declare is named.
  *
  * The same read as `ciDispatchArgs`'s, answered the other way round on purpose: a
  * deployment the probe cannot confirm keeps the old form, and that is safe HERE because
@@ -869,38 +865,6 @@ export function dispatchAgentOnFiledIssue(
 }
 
 /**
- * Put a defect an agent found inside a work tree on the thread of the issue that owns the
- * tree, and ask the agent that was on it to take it up.
- *
- * The alternative is a root issue, which belongs to no tree: nobody who owns the code
- * decides about it, and a tree's shape changes only by its owner's hand. The owner's own
- * agent gets the report and decides whether to fix it or split it into a child, so no run
- * is started that the owner did not choose. `body` is the reporting agent's text and is
- * written by the caller already checked; it is untagged here for the reason
- * `linkToExisting` gives.
- */
-export function dispatchAgentOnOwnerReport(
-  repo: string,
-  owner: number,
-  agent: string,
-  options: { body: string; notify?: string; report?: ReportingRun },
-): DispatchOutcome {
-  const notify = (options.notify ?? "").trim();
-  const from = reportedFromLine(options.report ?? {});
-  return dispatchDirective(repo, owner, agent, {
-    context: `a defect found in the work tree of #${owner} was reported to it, so ${agent} was asked to take it up`,
-    notify,
-    directive:
-      `${mentionPrefix(notify)}\`${agent}\` is asked to take up this report.\n\n` +
-      "An agent working inside this issue's tree found a defect in the tree's code. No issue was " +
-      "opened for it: whether to fix it here or to split it into a child is this issue's decision.\n" +
-      (from === "" ? "" : `${from}\n`) +
-      "\n---\n\n" +
-      withoutTags(options.body),
-  });
-}
-
-/**
  * What to tell the caller when the run on a just-filed issue did not start.
  *
  * The outcome alone is not enough for the agent that filed the issue: three of these
@@ -915,10 +879,14 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
     case "refused-outstanding":
     case "refused-peer":
       return "A run on this issue had already been asked for, so nobody was started twice.";
+    case "refused-working-children":
+      return "Sub-issues are still working under that issue, so nobody was started on it. The agent that takes it up when they finish reads its thread.";
     case "refused-busy":
       return "Work under the issue is running, so nothing was started on it.";
     case "refused-closed":
       return "The issue is closed, so nothing was started on it and nothing will be.";
+    case "refused-unreadable":
+      return `The issue's state could not be read, so nothing was started on it: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "unconfirmed":
       return `The start could not be confirmed, so nothing may be running: a person can start it by commenting \`/${agent}\` on the issue.`;
     case "superseded":

@@ -1,11 +1,12 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
-import { renderDashboardData, type DashboardDataIssue } from "./issue-tree-dashboard-data.ts";
-import { buildForest, renderDashboard, type IssueData, type TreeNode } from "./issue-tree-dashboard.ts";
+import { renderDashboardData, type DashboardDataIssue, type Snapshot } from "./issue-tree-dashboard-data.ts";
+import { buildForest, IN_PROGRESS_LABEL, STATE_ORDER, type IssueData, type TreeNode } from "./issue-tree-dashboard.ts";
+import { dashboardView } from "./issue-tree-dashboard-view.ts";
 
 const NOW = Date.parse("2026-12-13T12:00:00Z");
+const view = dashboardView({ stateOrder: STATE_ORDER, inProgressLabel: IN_PROGRESS_LABEL });
 const GENERATED_AT = "2026-12-13T12:00:00.000Z";
-const META = { logoSvg: readFileSync("assets/logo.svg", "utf8"), repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
+const META = { repo: "owner/repo", runNumber: "42" };
 
 function issue(overrides: Partial<IssueData> & { number: number }): IssueData {
   return {
@@ -34,23 +35,33 @@ const ISSUES: IssueData[] = [
   issue({ number: 4, parentNumber: 999 }),
 ];
 
+const SNAPSHOT: Snapshot = {
+  issues: ISSUES.map(({ prs: _prs, ...record }) => record),
+  prs: ISSUES.flatMap((i) => i.prs.map((p) => ({ ...p, issues: [i.number] }))),
+  truncated: [],
+};
+
 describe("renderDashboardData", () => {
   test("fixes the keys and the schema version", () => {
-    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
-    expect(Object.keys(data)).toEqual(["schemaVersion", "repo", "generatedAt", "runNumber", "issues"]);
-    expect(data.schemaVersion).toBe(1);
+    const data = renderDashboardData(SNAPSHOT, META, GENERATED_AT);
+    expect(Object.keys(data)).toEqual([
+      "schemaVersion", "repo", "generatedAt", "runNumber", "truncated", "issues", "unlinkedPrs",
+    ]);
+    expect(data.schemaVersion).toBe(2);
     expect(data.generatedAt).toBe("2026-12-13T12:00:00.000Z");
     const root = data.issues.find((i) => i.number === 1)!;
     expect(Object.keys(root)).toEqual([
-      "number", "title", "url", "state", "parent", "children", "progress", "updatedAt", "prs",
+      "number", "title", "url", "state", "subtreeState", "labels", "author", "commenters", "agent",
+      "parent", "children", "progress", "updatedAt", "prs",
     ]);
     expect(Object.keys(root.children[0]!.prs[0] ?? root.children[1]!.prs[0]!)).toEqual([
-      "number", "title", "url", "state", "draft", "checks", "updatedAt",
+      "number", "title", "url", "state", "turnState", "draft", "checks", "labels", "updatedAt",
+      "author", "commenters", "agent", "issues",
     ]);
   });
 
   test("leaves runNumber out when no run wrote it", () => {
-    const data = renderDashboardData(ISSUES, { repo: "owner/repo" }, GENERATED_AT);
+    const data = renderDashboardData(SNAPSHOT, { repo: "owner/repo" }, GENERATED_AT);
     expect("runNumber" in data).toBe(false);
   });
 
@@ -67,16 +78,16 @@ describe("renderDashboardData", () => {
       expect(json.children).toHaveLength(node.children.length);
       json.children.forEach((c, i) => check(c, node.children[i]!));
     };
-    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
+    const data = renderDashboardData(SNAPSHOT, META, GENERATED_AT);
     expect(data.issues).toHaveLength(forest.length);
     data.issues.forEach((j, i) => check(j, forest[i]!));
-    // Every issue number in the JSON is a row in the HTML.
-    const html = renderDashboard(ISSUES, META, NOW);
+    // Every issue number in the JSON is a row on the page.
+    const html = view.board(data, NOW);
     for (const n of [1, 2, 3, 4]) expect(html).toContain(`#${n}`);
   });
 
   test("an orphan stands as a root and keeps its parent number", () => {
-    const data = renderDashboardData(ISSUES, META, GENERATED_AT);
+    const data = renderDashboardData(SNAPSHOT, META, GENERATED_AT);
     const orphan = data.issues.find((i) => i.number === 4)!;
     expect(orphan.parent).toBe(999);
     const root = data.issues.find((i) => i.number === 1)!;

@@ -29,6 +29,10 @@ Most projects do not need this: it opts out of the commands pipeline ([set-up-ci
 
 Set `deploy.your_workflow` even if your deployment is already chained off CI or a push to the base branch. An agent merges with `GITHUB_TOKEN`, and GitHub raises no event for its own token, so nothing downstream of that merge would fire by itself.
 
+## Atomaton waits for your check workflow
+
+With `checks.your_workflow`, the validation job stays running until your workflow finishes, and reads its state every 60 seconds. The shipped `atomaton-check.yml` is not waited for: its last job starts the validation again. That job cannot be added to a workflow of your own, so the wait holds a runner and makes repeated API calls here.
+
 ## Check which tree a dispatched check runs
 
 Atomaton reads the default branch's copy of your check workflow to see whether it declares a `pr_head` input. With it, the run starts from the default branch and is handed the pull request's head commit as `pr_head`, so the workflow and every script it names are the merged ones. Check out `${{ inputs.pr_head }}` rather than `${{ github.ref }}`. Without it, the run is started at the pull request's branch. If the default branch's copy cannot be read, nothing is dispatched.

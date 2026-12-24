@@ -14,6 +14,7 @@ import {
   configDeclaration,
   configProblems,
   knownConfigKeys,
+  configWarnings,
 } from "./deliverable-integrity.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
 
@@ -43,26 +44,6 @@ const facts = (config: unknown, declaration?: ConfigDeclaration) => ({
 });
 
 const problemsFor = (config: unknown, declaration?: ConfigDeclaration) => configProblems(facts(config, declaration));
-
-describe("release.bump", () => {
-  const withBump = (bump: unknown) => problemsFor({ ...SOUND, release: { bump } });
-
-  test("unset, or well-formed, reports nothing", () => {
-    expect(problemsFor(SOUND)).toEqual([]);
-    expect(withBump({ command: "./bump.sh", paths: ["package.json"] })).toEqual([]);
-  });
-
-  test("an empty command, or paths that are not a non-empty list, name the key", () => {
-    expect(withBump({ command: "", paths: ["package.json"] })).toEqual(["`release.bump.command` must be a non-empty command."]);
-    expect(withBump({ command: "x", paths: "package.json" })).toEqual(["`release.bump.paths` must be a non-empty list of file paths."]);
-    expect(withBump({ command: "x", paths: [] })).toHaveLength(1);
-    expect(withBump("x")).toEqual(["`release.bump` must be a mapping with `command` and `paths`."]);
-  });
-
-  test("a misspelled key is reported as unknown", () => {
-    expect(withBump({ command: "x", paths: ["a"], path: ["b"] }).length).toBeGreaterThan(0);
-  });
-});
 
 describe("a sound deliverable", () => {
   test("reports nothing", () => {
@@ -331,5 +312,28 @@ describe("names that have to resolve to a file", () => {
     expect(problemsFor({ ...SOUND, update: { detection_scope: "marked" } })).toEqual([]);
     expect(problemsFor({ ...SOUND, update: { detection_scope: "all" } })).toEqual([]);
     expect(problemsFor({ ...SOUND, update: {} })).toEqual([]);
+  });
+});
+
+describe("a removed setting", () => {
+  const config = { chain: { after_runs_without_change: 2 } };
+  const unknown = (declaration: ConfigDeclaration) =>
+    configProblems({ config, agentNames: [], workflowFiles: [], declaration }).filter((p) =>
+      p.includes("after_runs_without_change"),
+    );
+
+  test("is a warning and not a problem", () => {
+    expect(unknown(DEPLOYED_CONFIG_DECLARATION)).toEqual([]);
+    expect(configWarnings(config)).toEqual([
+      "`chain.after_runs_without_change` in config.yaml is a setting Atomaton no longer reads. The line can be deleted.",
+    ]);
+    expect(configWarnings({ chain: {} })).toEqual([]);
+    expect(knownConfigKeys()).not.toContain("chain.after_runs_without_change");
+  });
+
+  // The previous release's validator has only the published key tree to go by.
+  test("stays in the published declaration", () => {
+    const published = readConfigDeclaration(JSON.parse(JSON.stringify(configDeclaration("v1.0.0"))));
+    expect(published?.schema.children?.chain?.children).toHaveProperty("after_runs_without_change");
   });
 });

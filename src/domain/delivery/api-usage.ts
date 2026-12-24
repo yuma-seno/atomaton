@@ -2,7 +2,8 @@
  * api-usage.ts — what one process asked GitHub for, and what the token has left.
  *
  * Pure: counting and formatting only. `adapters/github/gh.ts` feeds it every `gh`
- * argv and prints the line at process exit; `log-rate-limit.ts` prints the quota.
+ * argv and prints the line at process exit; `log-rate-limit.ts` prints the quota; a refused
+ * call prints which bucket refused it.
  * Both lines carry a fixed prefix so a run's log can be searched for them.
  */
 
@@ -39,10 +40,18 @@ export function endpointKey(args: readonly string[]): string {
 /** A tally of calls by `endpointKey`. */
 export class CallCounter {
   private readonly counts = new Map<string, number>();
+  /** Of the calls recorded, how many GitHub answered 304: still calls, not spent from the quota. */
+  notModified = 0;
 
-  record(args: readonly string[]): void {
+  /** `requests` is how many HTTP requests the argv made: more than one for `--paginate`. */
+  record(args: readonly string[], requests = 1): void {
     const key = endpointKey(args);
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + requests);
+  }
+
+  /** One of the recorded calls came back 304 (`adapters/github/gh-conditional.ts`). */
+  recordNotModified(): void {
+    this.notModified++;
   }
 
   /** The tally as a plain object, for the JSONL line a process leaves behind. */
@@ -60,7 +69,8 @@ export class CallCounter {
   summary(): string {
     if (this.total === 0) return "";
     const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
+    const free = this.notModified > 0 ? ` not-modified=${this.notModified}` : "";
+    return `[gh-calls] total=${this.total}${free} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
   }
 }
 
@@ -74,19 +84,31 @@ export interface CoreRateLimit {
 
 /** The `core` bucket out of the `rate_limit` response, or null when it is not there. */
 export function parseCoreRateLimit(response: unknown): CoreRateLimit | null {
-  const core = (response as { resources?: { core?: Partial<CoreRateLimit> } } | null)?.resources?.core;
-  if (core === undefined) return null;
-  const { limit, used, remaining, reset } = core;
+  return parseBucket(response, "core");
+}
+
+/** The `graphql` bucket, which GraphQL queries spend by points, apart from `core`. */
+export function parseGraphqlRateLimit(response: unknown): CoreRateLimit | null {
+  return parseBucket(response, "graphql");
+}
+
+function parseBucket(response: unknown, name: string): CoreRateLimit | null {
+  const bucket = (response as { resources?: Record<string, Partial<CoreRateLimit> | undefined> } | null)?.resources?.[name];
+  if (bucket === undefined || bucket === null) return null;
+  const { limit, used, remaining, reset } = bucket;
   if ([limit, used, remaining, reset].some((v) => typeof v !== "number")) return null;
   return { limit: limit!, used: used!, remaining: remaining!, reset: reset! };
 }
 
 /**
- * One line for a job's `phase` ("start" or "end"). `resetAt` is `core.reset` (epoch seconds)
- * as ISO text, formatted by the caller because `domain/` may not read a clock or a Date.
+ * One line for a job's `phase` ("start" or "end"). `resetAt` formats an epoch second as ISO
+ * text, by the caller because `domain/` may not read a clock or a Date. `graphql` is added
+ * when the response has it, as GraphQL is refused on its own bucket.
  */
-export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: string): string {
-  return `[rate-limit] ${phase} core.limit=${core.limit} core.used=${core.used} core.remaining=${core.remaining} core.reset=${resetAt}`;
+export function rateLimitLine(phase: string, core: CoreRateLimit, resetAt: (epochSeconds: number) => string, graphql: CoreRateLimit | null = null): string {
+  const part = (name: string, b: CoreRateLimit) =>
+    `${name}.limit=${b.limit} ${name}.used=${b.used} ${name}.remaining=${b.remaining} ${name}.reset=${resetAt(b.reset)}`;
+  return `[rate-limit] ${phase} ${part("core", core)}${graphql === null ? "" : ` ${part("graphql", graphql)}`}`;
 }
 
 /** Whether deferrable work should wait: `remaining` is under `threshold`. A threshold of 0 never defers. */
@@ -95,80 +117,70 @@ export function quotaLow(core: CoreRateLimit, threshold: number): boolean {
 }
 
 /**
- * One job's calls, as the records a reader aggregates over. Shared with the metrics
- * breakdown, so a change to this shape is written on the thread that owns it.
+ * The lines `GH_DEBUG=1` adds to `gh`'s stderr: an `at`/`to`/`took` triple per HTTP request,
+ * and the `git` commands it runs to resolve `{owner}/{repo}`.
  */
-export interface GhCallRecord {
-  runId: string; // GITHUB_RUN_ID
-  attempt: string; // GITHUB_RUN_ATTEMPT
-  workflow: string; // GITHUB_WORKFLOW
-  job: string; // GITHUB_JOB
-  /** ISO time of the record, passed in because `domain/` does not read a clock. */
-  at: string;
-  /** `endpointKey` -> number of calls. */
-  counts: Record<string, number>;
-  /** `core.used` at the start and end of the job, to check the counts against. */
-  coreUsed?: { start?: number; end?: number };
-}
+const DEBUG_LINE = /^(?:\* Request (?:at|to|took) |\[git(?:\.exe)? .*\]$)/;
+const REQUEST_LINE = /^\* Request to /;
 
 /**
- * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` at exit and
- * `log-rate-limit.ts` writes `coreUsed`; either may be absent.
+ * How many HTTP requests a `GH_DEBUG=1` run of `gh` made, and its stderr without the debug lines.
+ *
+ * For `--paginate`, which is one argv and one process but one request -- one call against
+ * the quota -- per page. The debug lines are the only place `gh` says how many pages it
+ * read; they are taken out so a caller that shows or matches stderr sees what it saw before.
  */
-export interface GhCallLine {
-  counts?: Record<string, number>;
-  coreUsed?: { start?: number; end?: number };
-}
-
-/** The env name of the file every process in a job appends its `GhCallLine` to. */
-export const GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
-
-/** One JSONL line. */
-export function ghCallLine(line: GhCallLine): string {
-  return JSON.stringify(line);
-}
-
-/**
- * Sum a job's JSONL lines into one record. A line that is not JSON is skipped: an
- * MCP process killed mid-write must not lose the rest of the job's counts. When
- * several lines carry the same `coreUsed` side, the last one wins.
- */
-export function buildGhCallRecord(
-  lines: readonly string[],
-  env: Readonly<Record<string, string | undefined>>,
-  at: string,
-): GhCallRecord {
-  const counts: Record<string, number> = {};
-  const coreUsed: { start?: number; end?: number } = {};
-  for (const text of lines) {
-    if (text.trim() === "") continue;
-    let line: GhCallLine;
-    try {
-      line = JSON.parse(text) as GhCallLine;
-    } catch {
-      continue;
-    }
-    for (const [key, n] of Object.entries(line.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
-    if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
-    if (line.coreUsed?.end !== undefined) coreUsed.end = line.coreUsed.end;
+export function splitDebugStderr(stderr: string): { requests: number; stderr: string } {
+  let requests = 0;
+  const kept: string[] = [];
+  for (const line of stderr.split(/\r?\n/)) {
+    if (REQUEST_LINE.test(line)) requests++;
+    if (!DEBUG_LINE.test(line)) kept.push(line);
   }
-  return {
-    runId: env.GITHUB_RUN_ID ?? "",
-    attempt: env.GITHUB_RUN_ATTEMPT ?? "",
-    workflow: env.GITHUB_WORKFLOW ?? "",
-    job: env.GITHUB_JOB ?? "",
-    at,
-    counts,
-    ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
-  };
+  return { requests, stderr: kept.join("\n").trim() };
 }
 
-/** Total calls in a record. */
-export function ghCallTotal(record: GhCallRecord): number {
-  return Object.values(record.counts).reduce((a, b) => a + b, 0);
+/** Whether `gh` failed because a quota refused it, rather than because of the call itself. */
+export function looksRateLimited(text: string): boolean {
+  return /rate limit|HTTP 429/i.test(text);
 }
 
-/** The job's line for the log: `[gh-calls] workflow=… job=… total=…`. */
-export function ghCallRecordLine(record: GhCallRecord): string {
-  return `[gh-calls] workflow=${record.workflow} job=${record.job} total=${ghCallTotal(record)}`;
+/** One bucket of `gh api rate_limit`: `core`, `graphql`, `search` and the rest. */
+export interface RateBucket {
+  name: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  reset: number;
+}
+
+/** Every bucket of the `rate_limit` response, in its order; a bucket missing a number is left out. */
+export function parseRateBuckets(response: unknown): RateBucket[] {
+  const resources = (response as { resources?: unknown } | null)?.resources;
+  if (resources === null || typeof resources !== "object") return [];
+  const buckets: RateBucket[] = [];
+  for (const [name, value] of Object.entries(resources as Record<string, Partial<RateBucket> | null>)) {
+    const { limit, used, remaining, reset } = value ?? {};
+    if ([limit, used, remaining, reset].some((v) => typeof v !== "number")) continue;
+    buckets.push({ name, limit: limit!, used: used!, remaining: remaining!, reset: reset! });
+  }
+  return buckets;
+}
+
+/**
+ * The line that names the bucket a refused call hit.
+ *
+ * The empty buckets are the answer. When none is empty the refusal was a secondary limit,
+ * which `rate_limit` does not report, and the line says so. Either way it shows `core` and
+ * `graphql`, the two buckets a job spends, so a refusal of one shows how much the other had
+ * left. `resetAt` formats an epoch second, because `domain/` may not make a Date.
+ */
+export function refusalLine(error: string, buckets: readonly RateBucket[], resetAt: (epochSeconds: number) => string): string {
+  const said = error.split(/\r?\n/).find((line) => line.trim() !== "")?.trim() ?? "";
+  if (buckets.length === 0) return `[rate-limit] refused: ${said} -- buckets unknown`;
+  const empty = buckets.filter((b) => b.remaining === 0);
+  const which = empty.length > 0 ? `empty: ${empty.map((b) => b.name).join(", ")}` : "no bucket empty, so a secondary limit";
+  const shown = buckets.filter((b) => b.name === "core" || b.name === "graphql" || b.remaining === 0);
+  const rows = shown.map((b) => `${b.name} used=${b.used}/${b.limit} reset=${resetAt(b.reset)}`);
+  return `[rate-limit] refused: ${said} -- ${which} -- ${rows.join(", ")}`;
 }

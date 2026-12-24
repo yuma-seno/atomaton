@@ -14,11 +14,12 @@
  * failure from failing the machinery: the boundary flag stays unwritten, and
  * "Post result comment" reads the difference.
  */
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { AGENT_DEFINITIONS_DIR } from "../../domain/machinery/machinery-layout.ts";
 import { machineryRoot } from "../../adapters/runner/machinery.ts";
 import { agentBudget, buildAgentEnv } from "./lib/agent-env.ts";
-import { launchAtoma } from "./lib/atoma-launch.ts";
+import { launchAtoma, STOP_WATCH_LOG } from "./lib/atoma-launch.ts";
 import { requireFlags } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -86,6 +87,7 @@ async function main(): Promise<void> {
     toolsFile: values["tools-file"]!,
     credentialsFile: values["credentials-file"]!,
     stopFile: values["stop-file"]!,
+    stopWatchLog: join(values["run-dir"]!, STOP_WATCH_LOG),
     session: `${values["run-dir"]}/session.json`,
     outFile: values.out!,
     logsFile: values.logs!,

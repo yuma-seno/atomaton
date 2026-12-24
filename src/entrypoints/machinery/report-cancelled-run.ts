@@ -46,6 +46,18 @@
  * the read-heal this module's doc names is what remains, and writing a handover
  * nobody could verify against the thread is the harm the judgment exists to prevent.
  *
+ * That one stand-down is not silent, though: it writes `unsettled=true` to
+ * `$GITHUB_OUTPUT`, and the runner's last step turns the job red on it. The run watch
+ * skips a run that concluded `success` (`atomaton-run-watch.wac.ts`), on the strength
+ * of this step having closed every claim a green run took — and "could not tell" is not
+ * closed. Red puts the run back in front of the watch (for a run it is triggered by)
+ * and of the patrol, and they read the thread again later. A run whose result comment
+ * posted is not failed: that comment is its ending.
+ * The red is the job's LAST step rather than this one's exit code, because a failed
+ * step here would skip every step after it that is not `always()` — the turn's ending
+ * decision and the dispatch of the next agent among them — and stall a chain whose run
+ * may well have written its ending.
+ *
  * The comment's id is written to `$GITHUB_OUTPUT` when it lands. The runner's release
  * step (#998's label move) names its anchor as "the ending THIS run wrote" — the
  * result step's on the ordinary endings, this one on a cancellation — and a comment
@@ -55,6 +67,7 @@
  *
  * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID [--cancelled true]
  */
+import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { postCommentVerified } from "./lib/posted-comment.ts";
@@ -76,6 +89,8 @@ export interface ReportCancelledRunArgs {
   "run-id"?: string;
   /** `true` when the run was cancelled; any other value is a run that ended without reporting. */
   cancelled?: string;
+  /** The file `rescue-work-tree.ts` leaves its lines in: the save happened before this report. */
+  "rescue-note"?: string;
 }
 
 export const ref = defineScript<ReportCancelledRunArgs>(import.meta.url);
@@ -99,6 +114,7 @@ async function main(): Promise<void> {
       ask: { type: "string" },
       "run-id": { type: "string" },
       cancelled: { type: "string" },
+      "rescue-note": { type: "string" },
     },
   });
 
@@ -118,10 +134,20 @@ async function main(): Promise<void> {
   const repo = process.env.GITHUB_REPOSITORY ?? "";
   if (askId > 0) {
     const standing = threadStandingOn({ repo, number: values.number });
+    if (!standing.readable) {
+      // Nothing is written (see "The judgment before the ending posts"), and the run is
+      // marked for the job's last step to turn red, so the run watch reads it later.
+      console.error(
+        `::warning::could not tell whether run ${runId} left its ending on #${values.number}; ` +
+          "nothing is posted, and the job is failed at its end so the run watch takes this run",
+      );
+      writeStepOutput({ unsettled: true });
+      return;
+    }
     // The step runs for every claimed run, so most of the time this run has already
     // spoken: its result comment, or a hand-off record, carries its run id. That is
     // `endingLeftBy`'s question, asked of the same read the judgment below uses.
-    if (standing.readable && runId > 0 && endingLeftBy(standing.comments, runId, endingWalkReaders)) {
+    if (runId > 0 && endingLeftBy(standing.comments, runId, endingWalkReaders)) {
       console.log(`info: run ${runId} already left its ending on #${values.number}. Nothing to do.`);
       return;
     }
@@ -147,7 +173,9 @@ async function main(): Promise<void> {
   // A run that ended any other way without reporting — setup failed after the claim, so
   // "Run agent" was skipped — gets the missing-ending notice the outside watch writes
   // for a vanished runner: one wording for the one fact, `answers=<ask> run=<run>` on it.
-  const body =
+  const notePath = values["rescue-note"] ?? "";
+  const rescueNote = existsSync(notePath) ? readFileSync(notePath, "utf8").trim() : "";
+  const ending =
     values.cancelled === "true"
       ? turnCommentBody({
           ended: "stopped",
@@ -163,6 +191,7 @@ async function main(): Promise<void> {
           notifyOn(repo, Number(values.number)),
           parkedParentOf(repo, Number(values.number)),
         );
+  const body = rescueNote === "" ? ending : `${ending}\n\n${rescueNote}`;
 
   // The header carries `llm-context=exclude` already: this is addressed to the person
   // who stopped the run, and the next run can do nothing with it but carry it.

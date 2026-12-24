@@ -9,7 +9,6 @@ import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
 import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as resolveRerankerRef } from "../../entrypoints/machinery/resolve-reranker.ts";
 import { runCredentialEnv, secretNamesStep, secretSlotEnv } from "../actions/secret-slots.ts";
-import { syncAncestorBranchesStep } from "./branch.ts";
 import { ref as claimTurnRef } from "../../entrypoints/machinery/claim-turn.ts";
 import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
 import { buildContextStep } from "./context.ts";
@@ -79,10 +78,11 @@ export const deadlineStep = new TypedOutputsStep(
     shell: "bash",
     run: `DEADLINE=$(( $(date +%s) + ${JOB_TIMEOUT_MINUTES * 60 - RESERVED_FOR_WHAT_FOLLOWS_SECS} ))
 echo "at=\${DEADLINE}" >> "$GITHUB_OUTPUT"
+echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 echo "the agent must be finished by $(date -u -d @\${DEADLINE} +%H:%M:%SZ)"
 `,
   },
-  ["at"] as const,
+  ["at", "started"] as const,
 );
 
 /**
@@ -148,8 +148,7 @@ export const claimTurnStep = new TypedOutputsStep(
   {
     name: "Claim the turn",
     id: "claim",
-    // A run held on an ancestor branch takes no turn: its hold is already on the thread.
-    if: `${hasTurn} && ${syncAncestorBranchesStep.rawOutputs.held} != 'true'`,
+    if: hasTurn,
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",

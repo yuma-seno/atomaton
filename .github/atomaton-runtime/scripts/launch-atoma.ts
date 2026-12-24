@@ -2,6 +2,7 @@
 // @bun
 
 // src/entrypoints/machinery/launch-atoma.ts
+import { join as join2 } from "path";
 import { parseArgs } from "util";
 
 // src/domain/machinery/machinery-layout.ts
@@ -32,6 +33,9 @@ function machineryRoot() {
   return process.env[MACHINERY_ROOT_VAR]?.trim() || undefined;
 }
 
+// src/domain/record/gh-calls.ts
+var GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+
 // src/entrypoints/machinery/lib/agent-env.ts
 function buildAgentEnv(source, paths) {
   const entries = [
@@ -50,8 +54,11 @@ function buildAgentEnv(source, paths) {
     ["ATOMATON_ASK_ID", source.ATOMATON_ASK_ID ?? ""],
     ["GITHUB_RUN_ID", source.GITHUB_RUN_ID ?? ""],
     ["ATOMATON_OPS_LOG", source.ATOMATON_OPS_LOG ?? ""],
+    [GH_CALLS_FILE_ENV, source[GH_CALLS_FILE_ENV] ?? ""],
     ["ATOMATON_RUN_DIR", paths.runDir],
     ["ATOMATON_RUN_URL", `${source.GITHUB_SERVER_URL ?? ""}/${source.GITHUB_REPOSITORY ?? ""}/actions/runs/${source.GITHUB_RUN_ID ?? ""}`],
+    ["MCP_TOOL_TIMEOUT", "3720000"],
+    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
     ["XDG_CACHE_HOME", paths.toolCache],
     ["XDG_CONFIG_HOME", `${paths.toolCache}/config`],
     ["XDG_DATA_HOME", `${paths.toolCache}/data`],
@@ -84,7 +91,7 @@ function agentBudget(deadlineAt, now, minBudgetSecs) {
 
 // src/entrypoints/machinery/lib/atoma-launch.ts
 import { spawn, spawnSync } from "child_process";
-import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from "fs";
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from "fs";
 import { join } from "path";
 
 // src/domain/work/session.ts
@@ -126,6 +133,10 @@ function lastTurnText(session, from, previous) {
 // src/entrypoints/machinery/lib/atoma-launch.ts
 var LAUNCH_HEADROOM_SECS = 180;
 var TIMED_OUT = 124;
+var STOP_GRACE_SECS = 180;
+var STOPPED = 130;
+var STOP_WATCH_LOG = "stop-watch.log";
+var STOP_POLL_SECS = 1;
 var KILL_GRACE_SECS = 10;
 function launchCeilingSecs(budgetSecs) {
   return budgetSecs + LAUNCH_HEADROOM_SECS;
@@ -188,7 +199,13 @@ async function launchAtoma(opts) {
     mirror: (chunk) => {
       process.stderr.write(chunk);
     },
-    stop: stopProcess
+    stop: stopProcess,
+    stopRequest: {
+      file: opts.stopFile,
+      watchLog: opts.stopWatchLog,
+      graceSecs: STOP_GRACE_SECS,
+      pollSecs: STOP_POLL_SECS
+    }
   });
   let text = "";
   try {
@@ -222,7 +239,10 @@ function watchChild(argv, bounds, outFd, logsFd) {
   return new Promise((resolve) => {
     const timers = [];
     let settled = false;
-    let timedOut = false;
+    let ending;
+    let stopSeen = false;
+    let relayed = 0;
+    let poll;
     let spawnError;
     const note = (line) => {
       const chunk = Buffer.from(`${line}
@@ -230,12 +250,24 @@ function watchChild(argv, bounds, outFd, logsFd) {
       writeSync(logsFd, chunk);
       bounds.mirror(chunk);
     };
+    const relayWatchLog = () => {
+      const path = bounds.stopRequest?.watchLog;
+      if (path === undefined || !existsSync(path))
+        return;
+      const fresh = readFileSync(path).subarray(relayed);
+      if (fresh.length === 0)
+        return;
+      relayed += fresh.length;
+      bounds.mirror(fresh);
+    };
     const settle = (status) => {
       if (settled)
         return;
       settled = true;
       for (const timer of timers)
         clearTimeout(timer);
+      clearInterval(poll);
+      relayWatchLog();
       resolve(status);
     };
     child.on("error", (error) => {
@@ -244,8 +276,8 @@ function watchChild(argv, bounds, outFd, logsFd) {
       settle(execFailureStatus(spawnError));
     });
     child.on("close", (code, signal) => {
-      if (timedOut)
-        return settle(TIMED_OUT);
+      if (ending !== undefined)
+        return settle(ending);
       if (spawnError)
         return settle(execFailureStatus(spawnError));
       if (code === null && signal === "SIGTERM") {
@@ -253,9 +285,11 @@ function watchChild(argv, bounds, outFd, logsFd) {
       }
       settle(code ?? 1);
     });
-    timers.push(setTimeout(() => {
-      timedOut = true;
-      note(`atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` + `budget; stopping it here so the step ends with what it wrote rather than with nothing`);
+    const end = (status, why) => {
+      if (ending !== undefined || settled)
+        return;
+      ending = status;
+      why();
       bounds.stop(child, "SIGTERM");
       timers.push(setTimeout(() => {
         bounds.stop(child, "SIGKILL");
@@ -264,10 +298,28 @@ function watchChild(argv, bounds, outFd, logsFd) {
           child.stdout?.destroy();
           child.stderr?.destroy();
           child.unref();
-          settle(TIMED_OUT);
+          settle(status);
         }, 5000));
       }, bounds.killGraceSecs * 1000));
+    };
+    timers.push(setTimeout(() => {
+      end(stopSeen ? STOPPED : TIMED_OUT, () => note(`atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` + `budget; stopping it here so the step ends with what it wrote rather than with nothing`));
     }, bounds.ceilingSecs * 1000));
+    const stopRequest = bounds.stopRequest;
+    if (stopRequest === undefined)
+      return;
+    const say = (line) => bounds.mirror(Buffer.from(`${line}
+`));
+    poll = setInterval(() => {
+      relayWatchLog();
+      if (stopSeen || !existsSync(stopRequest.file))
+        return;
+      stopSeen = true;
+      say(`atoma-launch: stop request received; waiting up to ${stopRequest.graceSecs}s for atoma to end`);
+      timers.push(setTimeout(() => {
+        end(STOPPED, () => say("atoma-launch: atoma did not end after the stop request; stopping it here"));
+      }, stopRequest.graceSecs * 1000));
+    }, stopRequest.pollSecs * 1000);
   });
 }
 function execFailureStatus(error) {
@@ -347,6 +399,7 @@ async function main() {
     toolsFile: values["tools-file"],
     credentialsFile: values["credentials-file"],
     stopFile: values["stop-file"],
+    stopWatchLog: join2(values["run-dir"], STOP_WATCH_LOG),
     session: `${values["run-dir"]}/session.json`,
     outFile: values.out,
     logsFile: values.logs,

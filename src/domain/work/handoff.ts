@@ -75,10 +75,9 @@ export interface PostMergeSignals {
  *      adapters/aggregation.ts's idempotency marker against an independent
  *      event-driven aggregation path for the exact same completion.
  *   3. an origin agent is tagged -> prefer re-invoking THEM to confirm and
- *      close (they get a chance to give a final summary). The caller is
- *      still responsible for falling back to closing directly if that
- *      dispatch attempt itself fails -- this decision only expresses the
- *      PREFERRED handoff, not the outcome of attempting it.
+ *      close (they get a chance to give a final summary). If that dispatch
+ *      does not start the agent, the caller leaves the parent open: nothing
+ *      has judged the merge.
  *   4. no origin agent tagged -> close the parent directly ourselves.
  */
 export function decidePostMergeHandoff(signals: PostMergeSignals): PostMergeHandoff {
