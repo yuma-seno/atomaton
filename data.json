@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T13:16:46.390Z",
+  "generatedAt": "2026-12-24T13:19:32.564Z",
   "fullReadAt": "2026-12-24T12:40:46.542Z",
-  "runNumber": "2176",
+  "runNumber": "4355",
   "truncated": [],
   "issues": [
     {
@@ -272,7 +272,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -1527,6 +1527,470 @@
       ]
     },
     {
+      "number": 1935,
+      "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1935",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T13:03:46Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 1937,
+          "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1937",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T12:51:29Z"
+          },
+          "parent": 1935,
+          "children": [
+            {
+              "number": 1943,
+              "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1943",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-24T12:53:39Z",
+              "prs": [
+                {
+                  "number": 1952,
+                  "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1952",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-21T15:41:24Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "agent": "reviewer",
+                  "issues": [
+                    1943
+                  ]
+                }
+              ]
+            },
+            {
+              "number": 1947,
+              "title": "promote-release.sh と publish の --prerelease、canary entry、docs",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1947",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-24T08:27:48Z"
+              },
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-24T08:28:22Z",
+              "prs": []
+            },
+            {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-24T08:26:47Z"
+              },
+              "parent": 1937,
+              "children": [
+                {
+                  "number": 1961,
+                  "title": "deploy.on_tag に apply-self wave を足す（publish → canary → apply-self）",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/1961",
+                  "state": "done",
+                  "subtreeState": "done",
+                  "labels": [
+                    "atomaton/sub-issue"
+                  ],
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [
+                    {
+                      "login": "yuma-seno",
+                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                    }
+                  ],
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-24T08:28:50Z"
+                  },
+                  "parent": 1946,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-24T08:29:16Z",
+                  "prs": []
+                }
+              ],
+              "progress": {
+                "done": 1,
+                "total": 1
+              },
+              "updatedAt": "2026-12-24T08:28:10Z",
+              "prs": [
+                {
+                  "number": 1965,
+                  "title": "release: release.yml から apply-to-self を外す（#1946）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1965",
+                  "state": "CLOSED",
+                  "turnState": "done",
+                  "draft": true,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-24T08:26:37Z",
+                  "author": {
+                    "login": "yuma-seno",
+                    "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                  },
+                  "commenters": [
+                    {
+                      "login": "github-actions",
+                      "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                    }
+                  ],
+                  "issues": [
+                    1946
+                  ]
+                }
+              ]
+            },
+            {
+              "number": 1944,
+              "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1944",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T19:02:58Z"
+              },
+              "agent": "atomaton",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T19:10:35Z",
+              "prs": [
+                {
+                  "number": 1951,
+                  "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts の --tag へ渡す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1951",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "FAILURE",
+                  "labels": [],
+                  "updatedAt": "2026-12-21T17:02:47Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "agent": "reviewer",
+                  "issues": [
+                    1944
+                  ]
+                }
+              ]
+            },
+            {
+              "number": 1945,
+              "title": "releaseNotes() から prerelease を除く",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1945",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "atomaton",
+              "parent": 1937,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T16:00:50Z",
+              "prs": [
+                {
+                  "number": 1949,
+                  "title": "releaseNotes() から prerelease を除く",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1949",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-21T15:58:29Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "agent": "reviewer",
+                  "issues": [
+                    1945
+                  ]
+                }
+              ]
+            }
+          ],
+          "progress": {
+            "done": 5,
+            "total": 5
+          },
+          "updatedAt": "2026-12-24T12:52:45Z",
+          "prs": []
+        },
+        {
+          "number": 1938,
+          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:10:49Z",
+          "prs": [
+            {
+              "number": 1942,
+              "title": "取り込み PR のマージ判断に head の全 workflow run を加える",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1942",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-21T13:03:51Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "agent": "reviewer",
+              "issues": [
+                1938
+              ]
+            }
+          ]
+        },
+        {
+          "number": 1936,
+          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1935,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T13:10:18Z",
+          "prs": [
+            {
+              "number": 1940,
+              "title": "CI: lint generated workflows with actionlint after synth",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1940",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-21T13:03:42Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "agent": "reviewer",
+              "issues": [
+                1936
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 3
+      },
+      "updatedAt": "2026-12-24T13:19:25Z",
+      "prs": [
+        {
+          "number": 2302,
+          "title": "CI: 生成したワークフローを actionlint で検査し、v0.45.15 の形の誤りを落とす (#1935)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2302",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T13:19:21Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            1935
+          ]
+        }
+      ]
+    },
+    {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1958",
@@ -1553,37 +2017,13 @@
       "parent": null,
       "children": [
         {
-          "number": 2300,
-          "title": "metrics に、上限ごと（トークン×REST/GraphQL/search）の GitHub が返す上限と残りを出す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2300",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T13:16:14Z",
-          "prs": []
-        },
-        {
           "number": 2299,
           "title": "上限で落ちた「親の起こし直し」を patrol が拾って起こし直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/2299",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -1599,7 +2039,33 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T13:16:03Z",
+          "updatedAt": "2026-12-24T13:19:30Z",
+          "prs": []
+        },
+        {
+          "number": 2300,
+          "title": "metrics に、上限ごと（トークン×REST/GraphQL/search）の GitHub が返す上限と残りを出す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2300",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T13:19:14Z",
           "prs": []
         },
         {
@@ -2186,450 +2652,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 1935,
-      "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1935",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T13:03:46Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1937,
-          "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1937",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-24T12:51:29Z"
-          },
-          "parent": 1935,
-          "children": [
-            {
-              "number": 1943,
-              "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数とテスト",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1943",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-24T12:53:39Z",
-              "prs": [
-                {
-                  "number": 1952,
-                  "title": "canary-verdict.ts: canary の事実から promote/hold を決める純粋関数",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1952",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-21T15:41:24Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "agent": "reviewer",
-                  "issues": [
-                    1943
-                  ]
-                }
-              ]
-            },
-            {
-              "number": 1947,
-              "title": "promote-release.sh と publish の --prerelease、canary entry、docs",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1947",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-24T08:27:48Z"
-              },
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-24T08:28:22Z",
-              "prs": []
-            },
-            {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-24T08:26:47Z"
-              },
-              "parent": 1937,
-              "children": [
-                {
-                  "number": 1961,
-                  "title": "deploy.on_tag に apply-self wave を足す（publish → canary → apply-self）",
-                  "url": "https://github.com/yuma-seno/atomaton/issues/1961",
-                  "state": "done",
-                  "subtreeState": "done",
-                  "labels": [
-                    "atomaton/sub-issue"
-                  ],
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [
-                    {
-                      "login": "yuma-seno",
-                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                    }
-                  ],
-                  "lastHumanComment": {
-                    "login": "yuma-seno",
-                    "at": "2026-12-24T08:28:50Z"
-                  },
-                  "parent": 1946,
-                  "children": [],
-                  "progress": {
-                    "done": 0,
-                    "total": 0
-                  },
-                  "updatedAt": "2026-12-24T08:29:16Z",
-                  "prs": []
-                }
-              ],
-              "progress": {
-                "done": 1,
-                "total": 1
-              },
-              "updatedAt": "2026-12-24T08:28:10Z",
-              "prs": [
-                {
-                  "number": 1965,
-                  "title": "release: release.yml から apply-to-self を外す（#1946）",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1965",
-                  "state": "CLOSED",
-                  "turnState": "done",
-                  "draft": true,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-24T08:26:37Z",
-                  "author": {
-                    "login": "yuma-seno",
-                    "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                  },
-                  "commenters": [
-                    {
-                      "login": "github-actions",
-                      "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                    }
-                  ],
-                  "issues": [
-                    1946
-                  ]
-                }
-              ]
-            },
-            {
-              "number": 1944,
-              "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts まで渡す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1944",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-21T19:02:58Z"
-              },
-              "agent": "atomaton",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T19:10:35Z",
-              "prs": [
-                {
-                  "number": 1951,
-                  "title": "atomaton-update.yml に tag 入力を足し update-atomaton.ts の --tag へ渡す",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1951",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "FAILURE",
-                  "labels": [],
-                  "updatedAt": "2026-12-21T17:02:47Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "agent": "reviewer",
-                  "issues": [
-                    1944
-                  ]
-                }
-              ]
-            },
-            {
-              "number": 1945,
-              "title": "releaseNotes() から prerelease を除く",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1945",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "atomaton",
-              "parent": 1937,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T16:00:50Z",
-              "prs": [
-                {
-                  "number": 1949,
-                  "title": "releaseNotes() から prerelease を除く",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1949",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-21T15:58:29Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "agent": "reviewer",
-                  "issues": [
-                    1945
-                  ]
-                }
-              ]
-            }
-          ],
-          "progress": {
-            "done": 5,
-            "total": 5
-          },
-          "updatedAt": "2026-12-24T12:52:45Z",
-          "prs": []
-        },
-        {
-          "number": 1938,
-          "title": "マージ判断: 取り込み PR は atomaton-check だけでなく head の全 run を見て、落ちた run があればマージしない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1938",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1935,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:10:49Z",
-          "prs": [
-            {
-              "number": 1942,
-              "title": "取り込み PR のマージ判断に head の全 workflow run を加える",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1942",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-21T13:03:51Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "agent": "reviewer",
-              "issues": [
-                1938
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1936,
-          "title": "CI: 生成した配布ワークフローを actionlint で検査し、落ちたら PR を通さない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1936",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1935,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T13:10:18Z",
-          "prs": [
-            {
-              "number": 1940,
-              "title": "CI: lint generated workflows with actionlint after synth",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1940",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-21T13:03:42Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "agent": "reviewer",
-              "issues": [
-                1936
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 3
-      },
-      "updatedAt": "2026-12-24T13:07:27Z",
-      "prs": []
     },
     {
       "number": 2055,
