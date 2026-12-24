@@ -120,6 +120,8 @@ export interface MergeExecution {
   declared: MergeDeclaration;
   refs: PullRequestRefs;
   readiness: MergeReadiness;
+  /** With a `not-ready` refusal: the blockers as the merge queue has to judge them. */
+  queueBlockers?: readonly Blocker[];
   stage: "not-ready" | "refused" | "merged" | "held";
   /** Set on a refusal because the head is not `expectedHead`. */
   headMoved?: true;
@@ -170,13 +172,20 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   }
   const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
   const validationInFlight = signals?.validationInFlight === true;
-  if (request.hold?.({ blockers: readiness.blockers, refs, validationInFlight })) {
+  // A `behind` verdict stops the gate before it names the failing checks, and the queue has to
+  // know: a red head goes back to its author rather than having the base merged into it (#2190).
+  const red = signals?.requiredChecks.find((name) => signals.checks.some((c) => c.name === name && c.standing === "failing"));
+  const queueBlockers: Blocker[] = [...readiness.blockers];
+  if (red !== undefined && !queueBlockers.some((b) => b.kind === "checks-failing")) {
+    queueBlockers.push({ kind: "checks-failing", detail: `required check "${red}" is failing on the head` });
+  }
+  if (request.hold?.({ blockers: queueBlockers, refs, validationInFlight })) {
     log(`holding #${number} for the merge queue`);
     return { standing, declared, refs, readiness, stage: "held", detail: formatBlockers(readiness.blockers) };
   }
   if (!readiness.ready) {
     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    return { standing, declared, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
+    return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
   }
 
   if (actor === "machinery") {

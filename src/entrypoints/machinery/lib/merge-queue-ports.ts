@@ -57,7 +57,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
       return {
         kind: "not-ready",
-        blockers: execution.readiness.blockers,
+        blockers: execution.queueBlockers ?? execution.readiness.blockers,
         validationInFlight: signals?.validationInFlight === true,
       };
     },
