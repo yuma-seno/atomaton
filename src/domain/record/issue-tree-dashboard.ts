@@ -53,11 +53,13 @@ export interface PrData {
   author?: Person;
   /** Who joined the pull request's thread, most recent first. */
   commenters: readonly Person[];
+  /** As `IssueData.lastHumanComment`, over the conversation only: reviews are not counted. */
+  lastHumanComment?: HumanComment | null;
   /** The agent the last run on it named in its footer. */
   agent?: string;
 }
 
-/** The newest comment a person wrote on an issue; `at` is when it was posted, ISO 8601. */
+/** The newest comment a person wrote on an issue or pull request; `at` is when it was posted, ISO 8601. */
 export interface HumanComment {
   login: string;
   at: string;
