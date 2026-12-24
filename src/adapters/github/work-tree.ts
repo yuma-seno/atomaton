@@ -43,7 +43,7 @@ import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
 import { listComments, runInFlight, shapeComment } from "./thread.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
-import { ENDED_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
+import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
 import { requesterLookup } from "./notify.ts";
 import { receiptRepeatsRunReport, sameLogin } from "../../domain/work/stop-receipt.ts";
 import {
@@ -323,7 +323,12 @@ export type LastEnding =
   | { readonly readable: false; readonly problem: string };
 
 /**
- * How the last run on `number` ended, from the most recent result comment that says.
+ * How the last run on `number` ended, from the most recent comment that says.
+ *
+ * A stop that arrived before the run began leaves no ending: `!stop` records the ask as a
+ * wrapped-up handover (`request-stop.ts`). That record answers `stopped` too, when a stop
+ * request lies between the ask and it. The same record without one is a start that failed
+ * for another reason, and no stop held it.
  *
  * Read newest first, and `ending: undefined` when the thread was read and nothing says.
  * `/resume` treats that as "nothing interrupted here", which is the answer that starts no
@@ -344,9 +349,9 @@ export type LastEnding =
  * it as itself: that policy is this function's, the I/O is the reader's.
  */
 export function lastEnding(repo: string, number: number): LastEnding {
-  let entries: ReturnType<typeof shapeComment>[];
+  let entries: (ReturnType<typeof shapeComment> & { id: number })[];
   try {
-    entries = listComments(repo, number).map(shapeComment);
+    entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
   } catch (e) {
     return { readable: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
   }
@@ -357,6 +362,14 @@ export function lastEnding(repo: string, number: number): LastEnding {
     // about endings, not ending anything (#304).
     const ended = ENDED_TAG.readProse(entry.body);
     if (ended) return { readable: true, ending: ended.verb };
+    const ask = HANDOVER_TAG.readProse(entry.body)?.ask;
+    if (!ask) continue;
+    const asked = entries.findIndex((e) => e.id === ask);
+    // Quotations are not skipped here: the receipt for a `!stop` can quote the removed
+    // comment, and its own stop tag is still the machinery's.
+    if (asked >= 0 && entries.slice(asked + 1, i).some((e) => STOP_TAG.hasProse(e.body))) {
+      return { readable: true, ending: "stopped" };
+    }
   }
   return { readable: true, ending: undefined };
 }

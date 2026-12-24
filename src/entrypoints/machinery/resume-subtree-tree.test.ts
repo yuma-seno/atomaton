@@ -9,6 +9,7 @@ import { commentWrites, linkHistoryRule, makeConfigDir, parseGithubOutput, runWi
 import { addedLabels } from "./testing/label-writes.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import { STOP_TAG } from "../../adapters/github/tags.ts";
+import { strandedAskNotice } from "./request-stop.ts";
 import { readers } from "../../adapters/github/thread.ts";
 
 const bot = (id: number, body: string, createdAt = "2026-01-01T00:00:00Z") => ({ id, body, created_at: createdAt, user: { type: "Bot" } });
@@ -25,6 +26,13 @@ const stoppedThread = [
 
 /** A stop on a node with no run: the request stands, and nothing has taken the turn since. */
 const standingStopThread = [bot(10, "<!-- atomaton:stop=requested -->", "2026-01-02T00:00:00Z")];
+
+/** A node an agent launched, where the stop arrived before the run did: what `!stop` leaves. */
+const stoppedBeforeStart = [
+  bot(555, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->"),
+  bot(558, "<!-- atomaton:stop=requested -->"),
+  bot(559, strandedAskNotice({ state: "wrapped-up", ask: 555, run: 0 })),
+];
 
 /** The question a start asks of an ancestor's thread. */
 function standsStopped(thread: ReturnType<typeof bot>[]): boolean {
@@ -158,5 +166,32 @@ describe("resume-subtree.ts over a stopped tree", () => {
     expect(r.hold).toBe("false");
     expect(r.parked).toEqual([]);
     expect(r.dispatched).toEqual([]);
+  });
+
+  test("a child stopped before its run began is started", () => {
+    const r = resume({ threads: { 900: stoppedThread, 901: stoppedBeforeStart }, children: { 900: [901] } });
+
+    expect(r.dispatched).toEqual([901]);
+    expect(r.hold).toBe("true");
+  });
+
+  test("a child stopped before its run began is started even after an earlier run finished there", () => {
+    const earlier = [bot(100, "<!-- atomaton:ended=done answers=0 run=1 -->"), ...stoppedBeforeStart];
+    const r = resume({ threads: { 900: stoppedThread, 901: earlier }, children: { 900: [901] } });
+
+    expect(r.dispatched).toEqual([901]);
+  });
+
+  test("a child that was never dispatched is not started", () => {
+    const r = resume({ threads: { 900: stoppedThread, 901: [] }, children: { 900: [901] } });
+
+    expect(r.dispatched).toEqual([]);
+  });
+
+  test("a node stopped before its run began, with unfinished work under it, waits instead", () => {
+    const r = resume({ threads: { 900: stoppedThread, 901: stoppedBeforeStart, 902: stoppedBeforeStart }, children: { 900: [901], 901: [902] } });
+
+    expect(r.dispatched).toEqual([902]);
+    expect(r.parked.map((write) => Number(write.number))).toEqual([900, 901]);
   });
 });
