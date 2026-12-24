@@ -31,6 +31,7 @@
  *   - `siblings` — `issueLinks`, for the children and pull requests under the node and
  *     whether each is open.
  */
+import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
 import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
@@ -198,6 +199,7 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
   return {
     source: "issue-tree",
     read: true,
+    awaited: awaitedOpenOn(repo, parent),
     children: links.children.map((child) => ({ number: child.number, state: child.state })),
     // The pull requests attached under the node, which a turn parks on just as it parks
     // on a child (`create_pr` waits on what it opened, #1145 review).

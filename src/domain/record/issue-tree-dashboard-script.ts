@@ -2,8 +2,8 @@
  * issue-tree-dashboard-script.ts — the dashboard page's own behaviour, as one string.
  *
  * Embedded inline by `issue-tree-dashboard-page.ts`, after the `view` that draws the rows
- * (`issue-tree-dashboard-view.ts`): this file loads `data.json`, puts what `view` draws
- * into the page, and does the whole of Show / Sort / search / fold / theme / refresh.
+ * (`issue-tree-dashboard-view.ts`): this file reads the data in the page, puts what
+ * `view` draws into the page, follows `data.json` when served over HTTP, and does the whole of Show / Sort / search / fold / theme / refresh.
  *
  * Written as `String.raw` because it is JavaScript — the backslashes belong to the
  * page's own regexes and any other template would eat them — and it therefore uses no
@@ -48,7 +48,7 @@ export const DASHBOARD_SCRIPT = String.raw`
   const SHOWS = ["needs", "running", "open", "done", "all"];
   const STATES = ["done", "open", "running", "needs"];
   const SORT_WORD = { needs: "Needs you first", newest: "Newest first", oldest: "Oldest first", title: "Title A-Z" };
-  // the schema of data.json this page draws
+  // the schema of the data this page draws
   const SCHEMA = 2;
 
   // localStorage throws on a file:// page and can hold junk left by anything. Both are
@@ -382,8 +382,8 @@ export const DASHBOARD_SCRIPT = String.raw`
 
   drawControls();
 
-  /* ---------- the data: load it, and keep it current without a reload ----------
-     Every 10s, and the moment the tab comes back, fetch data.json. When it was
+  /* ---------- the data: draw what the page carries, then keep it current ----------
+     Over HTTP, every 10s and the moment the tab comes back, fetch data.json. When it was
      generated anew, redraw and run the pass above over the new rows, so the search,
      the sort and the folds the person chose survive the new data. */
   (function keepCurrent() {
@@ -391,21 +391,14 @@ export const DASHBOARD_SCRIPT = String.raw`
     const MAX = 300000;
     let timer;
     let fails = 0;
+    // written with the page, so it is there before any request and without one
+    const embedded = JSON.parse(document.getElementById("data").textContent);
     let drawn = "";
 
     function problem(text) {
       const box = document.getElementById("problem");
       box.textContent = text;
       box.hidden = !text;
-    }
-
-    function why(error) {
-      if (location.protocol === "file:") {
-        return "A browser does not let a page opened from a file read data.json. " +
-          "Serve the folder over HTTP (for example: python3 -m http.server) or open it on GitHub Pages.";
-      }
-      return "Could not read data.json: " + error.message + ". The page needs it beside index.html, " +
-        "on the same server (GitHub Pages serving the atomaton-dashboard branch).";
     }
 
     function draw(data) {
@@ -424,18 +417,18 @@ export const DASHBOARD_SCRIPT = String.raw`
 
     async function tick() {
       clearTimeout(timer);
-      // The first load happens in a hidden tab too; only the polling waits.
-      if (!document.hidden || !drawn) {
+      if (!document.hidden) {
         try {
           // 'no-cache' revalidates rather than trusting the cache: unchanged data
           // answers 304 and costs a few hundred bytes.
           const response = await fetch("data.json", { cache: "no-cache" });
           if (!response.ok) throw new Error("HTTP " + response.status);
           const data = await response.json();
-          if (data.generatedAt !== drawn) {
+          // A cache can answer with a data.json older than the page itself.
+          if (data.generatedAt !== drawn && data.generatedAt >= embedded.generatedAt) {
             draw(data);
             const dot = document.getElementById("live-dot");
-            if (drawn && dot) {
+            if (dot) {
               dot.classList.add("swap");
               setTimeout(() => dot.classList.remove("swap"), 900);
             }
@@ -445,13 +438,21 @@ export const DASHBOARD_SCRIPT = String.raw`
           problem("");
         } catch (error) {
           fails += 1;
-          problem(why(error));
-          if (!drawn) board().innerHTML = "";
+          problem("Could not read data.json: " + error.message + ". The page shows the data it was written with.");
         }
       }
       timer = setTimeout(tick, Math.min(POLL * Math.pow(2, fails), MAX));
     }
 
+    draw(embedded);
+    drawn = embedded.generatedAt;
+    // A browser does not let a page opened from a file read data.json: what is drawn
+    // stays, and the header says when it was generated.
+    if (location.protocol === "file:") {
+      const live = document.getElementById("live");
+      if (live) live.remove();
+      return;
+    }
     document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
     tick();
   })();
