@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T03:40:42.947Z",
+  "generatedAt": "2026-12-24T03:43:32.912Z",
   "fullReadAt": "2026-12-24T03:40:42.947Z",
+  "runNumber": "4199",
   "truncated": [],
   "issues": [
     {
@@ -110,53 +111,6 @@
           "agent": "engineer",
           "issues": [
             2202
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2255,
-      "title": "sync_branch が detached の run に「commit_and_push も公開できない」と事実と違う返答をする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2255",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T03:37:57Z",
-      "prs": [
-        {
-          "number": 2257,
-          "title": "detached の issue run に「公開できない」と返さないようにする (#2255)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2257",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-24T03:37:31Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "atomaton",
-          "issues": [
-            2255
           ]
         }
       ]
@@ -1969,6 +1923,53 @@
       },
       "updatedAt": "2026-12-24T03:38:59Z",
       "prs": []
+    },
+    {
+      "number": 2255,
+      "title": "sync_branch が detached の run に「commit_and_push も公開できない」と事実と違う返答をする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2255",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T03:37:57Z",
+      "prs": [
+        {
+          "number": 2257,
+          "title": "detached の issue run に「公開できない」と返さないようにする (#2255)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2257",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T03:43:14Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "atomaton",
+          "issues": [
+            2255
+          ]
+        }
+      ]
     },
     {
       "number": 1991,
