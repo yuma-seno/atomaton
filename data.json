@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T16:23:50.716Z",
+  "generatedAt": "2026-12-24T16:25:08.918Z",
   "fullReadAt": "2026-12-24T15:38:33.857Z",
-  "runNumber": "2180",
+  "runNumber": "487",
   "truncated": [],
   "issues": [
     {
@@ -2586,6 +2586,35 @@
       ]
     },
     {
+      "number": 2307,
+      "title": "files の grep が、/ を含まない glob の波かっこ（*.{ts,sql}）を展開せず No match になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2307",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T16:24:57Z",
+      "prs": []
+    },
+    {
       "number": 1935,
       "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1935",
@@ -3026,7 +3055,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-24T16:23:26Z",
+      "updatedAt": "2026-12-24T16:24:10Z",
       "prs": [
         {
           "number": 2302,
@@ -3130,28 +3159,6 @@
         "total": 1
       },
       "updatedAt": "2026-12-24T11:13:05Z",
-      "prs": []
-    },
-    {
-      "number": 2307,
-      "title": "files の grep が、/ を含まない glob の波かっこ（*.{ts,sql}）を展開せず No match になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2307",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T16:21:36Z",
       "prs": []
     },
     {
