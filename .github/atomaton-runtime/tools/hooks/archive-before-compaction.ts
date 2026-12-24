@@ -64,9 +64,13 @@ function endpointKey(args) {
 
 class CallCounter {
   counts = new Map;
-  record(args) {
+  notModified = 0;
+  record(args, requests = 1) {
     const key = endpointKey(args);
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + requests);
+  }
+  recordNotModified() {
+    this.notModified++;
   }
   snapshot() {
     return Object.fromEntries(this.counts);
@@ -81,24 +85,32 @@ class CallCounter {
     if (this.total === 0)
       return "";
     const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
+    const free = this.notModified > 0 ? ` not-modified=${this.notModified}` : "";
+    return `[gh-calls] total=${this.total}${free} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
   }
 }
 
+// src/adapters/github/gh-conditional.ts
+var VALUE_FLAGS2 = new Set(["--jq", "-q", "-H", "--header"]);
+
 // src/adapters/github/gh.ts
 var calls = new CallCounter;
+var RUN_TIMEOUT_MS = 10 * 60000;
 function run(cmd, env) {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: RUN_TIMEOUT_MS,
     ...env === undefined ? {} : { env }
   });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : ""
-  };
+  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
+  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
+  if (!proc.exitedDueToTimeout)
+    return { code: proc.exitCode ?? 1, stdout, stderr };
+  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
+  return { code: 1, stdout, stderr: stderr ? `${stderr}
+${reason}` : reason };
 }
 function gitRun(...args) {
   return run(["git", ...args]);

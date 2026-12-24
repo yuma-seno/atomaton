@@ -89,6 +89,31 @@ const BODY = [
 ].join("\n");
 
 describe("dispatch-post-merge.ts", () => {
+  // #2073: held, so neither the agent is started nor the aggregate job runs in its place.
+  test("a parent with a working sub-issue is left alone", () => {
+    const links = (number: number, children: number[]) => ({
+      match: ["graphql", `number=${number}`],
+      stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
+        __typename: "Issue", subIssues: { nodes: children.map((n) => ({ number: n })) }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },
+      } } } }),
+    });
+    const launched = { id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" };
+    const r = run(BODY, [
+      links(17, [18]),
+      linkHistoryRule(18, 17),
+      linkHistoryRule(17, null),
+      links(18, []),
+      { match: ["api", "issues/18/comments"], stdout: JSON.stringify([launched]) },
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]) },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(false);
+  });
+
   test("re-invokes the origin agent when the parent is open", () => {
     const r = run(BODY, [
       ...unlinkedIssue(17),
@@ -100,6 +125,8 @@ describe("dispatch-post-merge.ts", () => {
       // The specific comment rules come BEFORE the state rule: the fake takes the
       // first match, and the state rule's `["api", "issues/"]` is a substring of every
       // comment path here.
+      linkHistoryRule(17, null),
+      { match: ["graphql", "number=17"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
       { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]) },
       { match: ["issue", "comment"] },
@@ -179,6 +206,61 @@ describe("dispatch-post-merge.ts", () => {
     expect(body).toContain("!stop");
     expect(body).not.toContain("atomaton:dispatch=");
   });
+
+  // #2106: an unread state is not a finished issue.
+  test("with the issue's state unreadable, says so on the thread and keeps the aggregate job down", () => {
+    const r = run(BODY, [
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/comments/555", "--method", "PATCH"] },
+      { match: ["workflow", "run"] },
+      { match: ["api", "issues/"], code: 1, stdout: "HTTP 403: API rate limit exceeded" },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+    const rewrite = r.ghCalls.find((c) => c.includes("PATCH")) ?? [];
+    const body = rewrite[rewrite.indexOf("-f") + 1] ?? "";
+    expect(body).toContain("could not be read");
+    expect(body).toContain("comment `/engineer`");
+    expect(body).not.toContain("atomaton:dispatch=");
+  }, 30_000);
+
+  // #2198: aggregating would report upward an issue nothing judged. The red step is the
+  // trace that survives when the notice cannot be written either.
+  test("when the request comment cannot be posted, fails and keeps the aggregate job down", () => {
+    const r = run(BODY, [
+      ...unlinkedIssue(17),
+      { match: ["api", "issues/17/comments", "POST"], code: 1, stdout: "HTTP 403: API rate limit exceeded" },
+      { match: ["issue", "comment"] },
+      open,
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("reinvoked=true");
+    const notice = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("comment `/engineer`");
+  }, 30_000);
+
+  // The request lands and the ordering check's read (the third of this thread) fails: the
+  // dispatch takes the comment back and answers `refused-outstanding`, so the notice is all
+  // that is left.
+  test("when the thread cannot be read after the request, says so there and fails", () => {
+    const r = run(BODY, [
+      ...unlinkedIssue(17),
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/17/comments", "--paginate"], attempt: 3, code: 1, stderr: "HTTP 422: no" },
+      { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "x", user: { type: "Bot" } }]) },
+      { match: ["api", "issues/comments/555", "--method", "DELETE"] },
+      { match: ["issue", "comment"] },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+    expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
+    const notice = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment") ?? [];
+    expect(notice.join(" ")).toContain("comment `/engineer`");
+  }, 30_000);
 
   test("re-invokes the agent a tag on the thread names, when the body names none", () => {
     const r = run("just a body with no tags", [

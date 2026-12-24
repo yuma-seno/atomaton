@@ -46,6 +46,7 @@ const PARSES_YAML: Readonly<Record<string, string>> = {
   "entrypoints/tools/mcp/delegate.ts": "the generated tools file",
   "domain/delivery/workflow-expressions.ts":
     "the generated workflows, checked for an `if:` that mixes `${{ }}` with text",
+  "domain/delivery/workflow-load.ts": "a release's workflow files, checked for what GitHub would refuse",
 };
 
 function sources(dir: string, out: string[] = []): string[] {

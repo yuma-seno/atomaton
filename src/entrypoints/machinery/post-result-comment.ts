@@ -82,7 +82,6 @@ import { escapeUnknownMentions } from "../../domain/work/mention.ts";
 import { calledHumans } from "../../domain/work/ending-calls.ts";
 import { redact } from "../../shared/redaction.ts";
 import { readCalleesFile } from "./lib/callees.ts";
-import { pushedShaOf } from "./lib/agent-env.ts";
 import { directiveOf } from "./lib/directive.ts";
 import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -118,8 +117,6 @@ export interface PostResultCommentArgs {
   "messages-before"?: string | number;
   /** "true" when this run pushed a commit, opened a pull request, or merged one. */
   changed?: string;
-  /** The run's ops log: where the commit it pushed was recorded (`pushedShaOf`). */
-  "ops-log"?: string;
   /**
    * The session, read only to salvage something when the run ran out of iterations.
    *
@@ -142,6 +139,8 @@ export interface PostResultCommentArgs {
    */
   output: string;
   "logs-file": string;
+  /** The file `rescue-work-tree.ts` leaves its lines in. Absent or missing says nothing. */
+  "rescue-note"?: string;
   /**
    * Where a session-ending tool recorded the comment this run ended on, when one
    * did (`ending-comment.ts`).
@@ -248,10 +247,10 @@ async function main(): Promise<void> {
       "messages-before": { type: "string" },
       "run-url": { type: "string" },
       changed: { type: "string" },
-      "ops-log": { type: "string" },
       session: { type: "string" },
       output: { type: "string" },
       "logs-file": { type: "string" },
+      "rescue-note": { type: "string" },
       "ending-comment": { type: "string" },
       "ending-invalid": { type: "string" },
       "ending-problem-file": { type: "string" },
@@ -362,6 +361,7 @@ async function main(): Promise<void> {
         runUrl: values["run-url"],
         tokenLine: tokenUsageLine(values["logs-file"] ?? ""),
         toolTrouble: toolTroubleLine(readSession(values.session), Number(values["messages-before"])),
+        rescueNote: readTrimmed(values["rescue-note"]),
       });
       // That comment IS the run's ending, so it is the one `comment_id` names. The
       // release step's label move anchors on it (#1242): with the output left empty
@@ -470,7 +470,6 @@ async function main(): Promise<void> {
   // Nothing that was not a call names anybody: a salvaged fragment, a run cut short, and
   // a message the one-call rule refused all carry their calls as text (see `notACall`).
   const directive = notACall ? undefined : directiveOf(output);
-  const pushedSha = pushedShaOf(values["ops-log"]);
 
   // ## The forum this comment is written in, read once (#1122)
   //
@@ -488,7 +487,6 @@ async function main(): Promise<void> {
   const standing = threadStandingOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number,
-    checks: isPullRequest,
     // A run this turn started is still on its way — the fact the guard and the mention
     // both read. Read for every node: a park and a hand-off are the same question here.
     runLiveness: true,
@@ -505,7 +503,6 @@ async function main(): Promise<void> {
     loopLimitReached: false,
     reported: isTrue(values.reported),
     directive,
-    ...(pushedSha === undefined ? {} : { pushedSha }),
     isPullRequest,
   };
   const standingEnding = endingFromStanding(standing, word);
@@ -545,7 +542,8 @@ async function main(): Promise<void> {
   // yours"), and an `awaiting-checks` park holds it for the verdict flow the runner
   // arms behind it (`loop.ts`'s `Arm the wait`). Both were decided on reads that are
   // seconds old by the time the comment posts — the same window #961 closed on the
-  // expiry — and a newer claim, dispatch or check conclusion makes the sentence false.
+  // expiry — and a newer claim or dispatch makes the sentence false. A check conclusion
+  // does not: see `checksScope` below.
   // So both pass the shared handover judgment first (`domain/work/handback.ts`), and a
   // stand-down posts nothing: `comment_id` stays empty, which is what keeps `Record
   // run metadata` from building on a comment that was not written, and keeps `Arm the
@@ -573,12 +571,14 @@ async function main(): Promise<void> {
   const personWard = makesCompletionMention(standing, mentionSignals) || ending.ended === "awaiting-checks";
   if (personWard && askId > 0) {
     // The standing above IS the read this judgment is passed on (#1066, #1122): the
-    // thread, the node's closure and the head's checks, asked once for the ending and the
-    // judgment together — so the tag this comment is about to write cannot describe a
-    // different thread from the one the judgment saw. The checks are this handover's own
-    // wait only on the park — the `concluded` scope: the verdict that wrote them owns the
-    // hand-off whichever way it went. Every other ending has nothing machinery-side
-    // standing behind them.
+    // thread and the node's closure, asked once for the ending and the judgment together —
+    // so the tag this comment is about to write cannot describe a different thread from the
+    // one the judgment saw.
+    //
+    // No check conclusion stands a result comment down, the park's included: the verdict
+    // reads this run's claim as `in-flight` and starts nobody, so yielding to it loses the
+    // answer (#2211). A verdict that did start somebody left a dispatch marker or a claim,
+    // which the judgment sees.
     //
     // The anchor's word: the run's claim on the thread — or the hold its own tool armed
     // on the way to this park. A hold (`atomaton:hold=validation`) is a turn event this
@@ -598,7 +598,7 @@ async function main(): Promise<void> {
     const hold = ending.ended === "awaiting-checks" ? ownHold(standing, askId, runId) : undefined;
     const verdict = handbackStands({
       standing,
-      checksScope: ending.ended === "awaiting-checks" ? "concluded" : "none",
+      checksScope: "none",
       anchor: { newest: hold ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
@@ -643,12 +643,12 @@ async function main(): Promise<void> {
     escapedMentions: checked.escaped,
     escapedMentionsReason: notACall ? "not-a-call" : "unknown",
     changed: isTrue(values.changed),
-    ...(pushedSha === undefined ? {} : { pushedSha }),
     // The same boundary the salvage uses, for the same reason: a session accumulates
     // across runs, and a count taken from the top would put an earlier run's trouble
     // under this one's comment.
     toolTrouble: toolTroubleLine(readSession(values.session), Number(values["messages-before"])),
     tokenLine: tokenUsageLine(values["logs-file"] ?? ""),
+    rescueNote: readTrimmed(values["rescue-note"]),
     // The tally a person needs to decide between retrying and re-scoping. The
     // separate limit notice used to be the only place it appeared; it belongs on
     // the comment that already tells them the run stopped, and this is that comment.
@@ -664,7 +664,9 @@ async function main(): Promise<void> {
     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word
     // would suppress this on exactly the runs it is for. `decide-reask.ts` restores the
     // session when its second turn died, so the entry read here is the aborted run's.
-    loopAbort: loopAbortFromSession(readSession(values.session)),
+    // A stopped run may not have saved its session, so its last entry can be an
+    // earlier run's abort.
+    loopAbort: endedBecause === "stopped" ? undefined : loopAbortFromSession(readSession(values.session)),
   });
 
   // Written, then read back before this step says a word about it. The comment IS the

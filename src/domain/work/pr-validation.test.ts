@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
-import { contextsPassed, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson, type ValidationRequest } from "./pr-validation.ts";
+import { contextsPassed, REFUSED_WORKFLOW, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson, type ValidationRequest } from "./pr-validation.ts";
 import { addressed } from "./testing/addressee.ts";
 
 /**
- * The request waiting for this commit's checks, named once: green hands it to the agent it
- * names (the reviewer), red gives it back to the agent that made it (the engineer, who
- * pushed the commit that failed).
+ * The request waiting for this commit's checks, named once: it starts the agent it names
+ * (the reviewer), whether CI answered green, red or nothing.
  *
  * The claim rides with the destination (#1230) -- the ask's comment id. These cases are
  * about WHO runs, so the carrier is one fixed comment.
@@ -15,7 +14,6 @@ const request: ValidationRequest = {
   ask: 1,
   to: "agent",
   addressee: addressed("reviewer"),
-  sender: addressed("engineer"),
 };
 const agents = { request, engineerAgent: addressed("engineer") };
 
@@ -44,32 +42,14 @@ describe("decideValidationOutcome", () => {
     }
   });
 
-  // Red gives the request back to the agent that made it, who pushed the commit that failed.
-  test("a failing run gives the fix back to the agent that made the request", () => {
+  // The reviewer reads why it is red and decides where it goes next.
+  test("a failing run starts the agent the request names", () => {
     const outcome = decide("failure");
     expect(outcome.verdict).toBe("failed");
     expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     expect(outcome.next?.claim).toEqual({ kind: "comment", id: 1 });
     expect(outcome.summary).toContain("failure");
-  });
-
-  // The sender is the thread's, not a role default: whoever made the request gets it back.
-  test("a red verdict starts the sender the request names, not the opener", () => {
-    const outcome = decideValidationOutcome({
-      conclusion: "failure",
-      request: { ...request, sender: addressed("atomaton") },
-      engineerAgent: addressed("engineer"),
-    });
-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("atomaton");
-  });
-
-  // A draft opened with the failing tests alone is red on purpose and is meant for the
-  // reviewer. Red never starts the addressee: the reviewer was promised a green head.
-  test("a red verdict does not start the addressee", () => {
-    const outcome = decide("failure");
-    expect(outcome.verdict).toBe("failed");
-    expect(outcome.next && addresseeName(outcome.next.agent)).not.toBe("reviewer");
   });
 
   // The dispatch context is the brief the run starts with, so a line addressed to
@@ -91,19 +71,22 @@ describe("decideValidationOutcome", () => {
   });
 
   // No conclusion means the run never reported -- it timed out here, or could not
-  // be found. There is no defect for an engineer to fix, and dispatching one
-  // spends a model run to discover that. Block the merge and stop: not even a
-  // waiting request changes this, because there is nothing to hand it.
-  test("no conclusion writes a failing check but dispatches nobody", () => {
-    for (const asked of [request, undefined, { ask: 1, to: "person" } as ValidationRequest]) {
-      const outcome = decide("", asked);
-      expect(outcome.verdict).toBe("no-conclusion");
-      expect(contextsPassed(outcome.verdict)).toBe(false);
-      expect(outcome.next).toBeUndefined();
+  // be found. It writes a failing check, and a named agent is started all the same.
+  test("no conclusion writes a failing check and starts the agent the request names", () => {
+    const outcome = decide("");
+    expect(outcome.verdict).toBe("no-conclusion");
+    expect(contextsPassed(outcome.verdict)).toBe(false);
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
+    expect(outcome.next?.claim).toEqual({ kind: "comment", id: 1 });
+  });
+
+  test("no conclusion with nobody to start says so to a person", () => {
+    for (const asked of [undefined, { ask: 1, to: "person" } as ValidationRequest]) {
+      expect(decide("", asked).next).toBeUndefined();
     }
     // What the brief owes a person (#1158): what happened, that the machinery is what
     // closed the check, that no agent was started, and what to do about it.
-    const { summary } = decide("");
+    const { summary } = decide("", undefined);
     expect(summary).toContain("could not be found");
     expect(summary).toContain("recorded a failing check on this commit");
     expect(summary).toContain("No agent was started");
@@ -189,7 +172,7 @@ describe("a request waiting for the checks decides who is started", () => {
   });
 
   test("a request to a person hands green to the person", () => {
-    const toPerson: ValidationRequest = { ask: 4, to: "person", sender: addressed("engineer") };
+    const toPerson: ValidationRequest = { ask: 4, to: "person" };
     const outcome = decide("success", toPerson);
     expect(outcome.verdict).toBe("passed");
     expect(outcome.next).toBeUndefined();
@@ -199,7 +182,7 @@ describe("a request waiting for the checks decides who is started", () => {
   });
 
   test("a request to the subtree starts nobody and is not owed to a person", () => {
-    const toSubtree: ValidationRequest = { ask: 4, to: "subtree", sender: addressed("engineer") };
+    const toSubtree: ValidationRequest = { ask: 4, to: "subtree" };
     const outcome = decide("success", toSubtree);
     expect(outcome.next).toBeUndefined();
     expect(handsToPerson(outcome, toSubtree)).toBe(false);
@@ -207,23 +190,23 @@ describe("a request waiting for the checks decides who is started", () => {
   });
 
   test("a request that names no agent starts nobody on green, and the brief says so", () => {
-    const outcome = decide("success", { ask: 1, to: "agent", sender: addressed("engineer") });
+    const outcome = decide("success", { ask: 1, to: "agent" });
     expect(outcome.next).toBeUndefined();
     expect(outcome.summary).toContain("the request waiting for this commit's checks names nobody who can be started");
   });
 
-  test("a request without a sender starts nobody on red", () => {
-    const outcome = decide("failure", { ask: 1, to: "agent", addressee: addressed("reviewer") });
+  test("a request that names no agent starts nobody on red, and the brief names who a person can ask", () => {
+    const outcome = decide("failure", { ask: 1, to: "agent" });
     expect(outcome.verdict).toBe("failed");
     expect(outcome.next).toBeUndefined();
     expect(outcome.summary).toContain("names nobody who can be started");
     expect(outcome.summary).toContain("/engineer");
   });
 
-  test("every red verdict gives the request back to its sender, never the addressee", () => {
+  test("every red verdict starts the agent the request names", () => {
     for (const extra of [{ deliverableProblems: ["x"] }, { machineryProblems: ["x"] }, {}]) {
       const outcome = decideValidationOutcome({ conclusion: "failure", ...agents, ...extra });
-      expect(outcome.next && addresseeName(outcome.next.agent), outcome.verdict).toBe("engineer");
+      expect(outcome.next && addresseeName(outcome.next.agent), outcome.verdict).toBe("reviewer");
       expect(outcome.next?.claim, outcome.verdict).toEqual({ kind: "comment", id: 1 });
     }
   });
@@ -261,7 +244,7 @@ describe("machinery that is not the release it overwrote from's", () => {
     const outcome = decideWith(differences);
     expect(outcome.verdict).toBe("machinery-mismatch");
     expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
   });
 
   test("says which code it is about, and counts the paths", () => {
@@ -270,6 +253,21 @@ describe("machinery that is not the release it overwrote from's", () => {
     expect(outcome.summary).toContain("machinery");
     expect(outcome.summary).not.toContain(".github/atomaton/ is not internally consistent");
     expect(outcome.summary).not.toContain("\n");
+  });
+
+  test("a release with refused workflows is not called different, and no edit is asked for", () => {
+    const refused = [`v0.45.21${REFUSED_WORKFLOW}.github/workflows/atomaton-patrol.yml: \`env\` reads \`runner\``];
+    const nobodyNamed = decideValidationOutcome({
+      conclusion: "",
+      engineerAgent: agents.engineerAgent,
+      request: undefined,
+      machineryProblems: refused,
+    });
+    expect(nobodyNamed.summary).toBe(
+      "the release this pull request takes ships workflows GitHub would not load (1 problem), so CI was not run. " +
+        "Editing this pull request cannot fix that: it needs a fixed release.",
+    );
+    expect(contextsPassed(nobodyNamed.verdict)).toBe(false);
   });
 
   test("one difference is not pluralised", () => {
@@ -340,11 +338,11 @@ describe("a deliverable that cannot start a run", () => {
       deliverableProblems,
     });
 
-  test("blocks the merge, and gives the fix back to the sender like any other red", () => {
+  test("blocks the merge, and starts the named agent like any other red", () => {
     const outcome = decideWith(problems);
     expect(outcome.verdict).toBe("deliverable-invalid");
     expect(contextsPassed(outcome.verdict)).toBe(false);
-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
     // The dispatched run's brief carries the count and no instruction to a person;
     // the problems themselves are the failure comment's.
     expect(outcome.summary).not.toContain("Comment /");
@@ -520,7 +518,7 @@ describe("a role with nobody in it", () => {
   test("a name nothing could resolve is not one either", () => {
     const outcome = decideValidationOutcome({
       conclusion: "failure",
-      request: { ...request, sender: undefined },
+      request: { ...request, addressee: undefined },
       engineerAgent: undefined,
     });
     expect(outcome.verdict).toBe("failed");
@@ -544,7 +542,7 @@ describe("a role with nobody in it", () => {
  * labels record a turn some other actor took, which this validation must not overwrite.
  */
 describe("a verdict that hands the pull request to a person", () => {
-  const toPerson: ValidationRequest = { ask: 1, to: "person", sender: addressed("engineer") };
+  const toPerson: ValidationRequest = { ask: 1, to: "person" };
   const toPersonVerdict = (conclusion: string, extra: object = {}) =>
     decideValidationOutcome({ conclusion, request: toPerson, engineerAgent: addressed("engineer"), ...extra });
 
@@ -583,22 +581,14 @@ describe("a verdict that hands the pull request to a person", () => {
  * about. Wider than `handsToPerson` because it only mentions, which starts nothing.
  */
 describe("a verdict that owes a person a mention", () => {
-  // No sender either, so a red verdict has nobody to give the request back to.
   const toPerson: ValidationRequest = { ask: 1, to: "person" };
 
   test("a request to a person, whatever CI concluded", () => {
-    for (const conclusion of ["success", ""]) {
+    for (const conclusion of ["success", "failure", ""]) {
       const outcome = decide(conclusion, toPerson);
       expect(outcome.next, conclusion || "no conclusion").toBeUndefined();
       expect(owedToPerson(outcome, toPerson), conclusion || "no conclusion").toBe(true);
     }
-  });
-
-  test("a red verdict on a request to a person gives it back to the sender, so nobody is owed", () => {
-    const withSender: ValidationRequest = { ...toPerson, sender: addressed("engineer") };
-    const outcome = decide("failure", withSender);
-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
-    expect(owedToPerson(outcome, withSender)).toBe(false);
   });
 
   test("no request waiting for the checks is owed nothing", () => {
@@ -624,7 +614,7 @@ describe("an update pull request whose CI is red", () => {
     expect(outcome.handOver).toBeUndefined();
   });
 
-  test("starts the repair agent where the request names a person or the subtree and has no sender", () => {
+  test("starts the repair agent where the request names a person or the subtree", () => {
     for (const to of ["person", "subtree"] as const) {
       expect(red({ request: { ask: 1, to } }).repair, to).toBeDefined();
     }
@@ -651,7 +641,7 @@ describe("an update pull request whose CI is red", () => {
   test("leaves a request the thread already carries to be the one that runs", () => {
     const outcome = red({ request });
     expect(outcome.repair).toBeUndefined();
-    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("engineer");
+    expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
   });
 
   test("never starts it for a machinery mismatch, no conclusion, or an unchecked deliverable", () => {

@@ -73,16 +73,30 @@ const waitingOn = (to: Request["to"], state: Request["state"] = "waiting"): Requ
   ask: 900,
 });
 
+type Child = { state: "open" | "done" };
+const open: Child = { state: "open" };
+const closed: Child = { state: "done" };
+
 /** A standing over a fixed thread, with the run's liveness read or left out. */
 const standing = (
   thread: readonly IdentifiedComment[] | undefined,
-  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; request?: Request } = {},
+  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; request?: Request; children?: readonly Child[]; pullRequests?: readonly Child[] } = {},
 ): ThreadStanding =>
   readThreadStanding({
     readers,
     thread: () => thread,
     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
     request: () => over.request,
+    ...(over.children === undefined && over.pullRequests === undefined
+      ? {}
+      : {
+          siblings: () => ({
+            source: "issue-tree" as const,
+            read: true as const,
+            children: (over.children ?? []).map((c, i) => ({ number: 100 + i, ...c })),
+            pullRequests: (over.pullRequests ?? []).map((c, i) => ({ number: 200 + i, ...c })),
+          }),
+        }),
     ...(over.liveness === "not-asked"
       ? {}
       : {
@@ -311,6 +325,44 @@ describe("projectTurnLabels", () => {
           phase: "with-person",
         });
       }
+    });
+  });
+
+  /** #1850, #2060: a parent with open work under it is not waiting on a person. */
+  describe("a parent with work under it", () => {
+    const finishedRun = { finished: true } as const;
+    const under = [
+      ["sub-issue", "children"],
+      ["pull request", "pullRequests"],
+    ] as const;
+
+    for (const [kind, key] of under) {
+      test(`an open ${kind} keeps the turn running, at the run's end and at the patrol's pass`, () => {
+        const work = { [key]: [open, closed] };
+        expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "running" });
+        expect(projectTurnLabels(standing([ask, claim], { ...finishedRun, ...work }), "reconciling")).toMatchObject({ phase: "running" });
+        expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "running" });
+      });
+
+      test(`a closed ${kind} hands the turn to a person`, () => {
+        const work = { [key]: [closed] };
+        expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "with-person" });
+        expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "with-person" });
+      });
+    }
+  });
+
+  describe("an open request and open work together", () => {
+    const work = { children: [open] };
+
+    test("a waiting request for a person is a person's turn even with an open child", () => {
+      const move = projectTurnLabels(standing([ask, claim, done], { ...work, request: waitingOn("person") }), "reconciling");
+      expect(move).toMatchObject({ phase: "with-person" });
+    });
+
+    test("an open child keeps the turn running when giving back", () => {
+      const move = projectTurnLabels(standing([ask, claim], { ...work, request: waitingOn("subtree") }), "giving-back");
+      expect(move).toMatchObject({ phase: "running" });
     });
   });
 });

@@ -23,6 +23,7 @@
  */
 import { readFileSync } from "node:fs";
 import { MACHINERY_ROOT_VAR } from "../../../domain/machinery/machinery-layout.ts";
+import { GH_CALLS_FILE_ENV } from "../../../domain/record/gh-calls.ts";
 /** What a server sees, spelled as `NAME=VALUE` strings, in the order they are declared. */
 export function buildAgentEnv(
   source: Record<string, string | undefined>,
@@ -56,6 +57,10 @@ export function buildAgentEnv(
     // (#285), and the pair is what the watch compares.
     ["GITHUB_RUN_ID", source.GITHUB_RUN_ID ?? ""],
     ["ATOMATON_OPS_LOG", source.ATOMATON_OPS_LOG ?? ""],
+    // The file the tools append their `gh` counts to. atoma starts under `sudo env`,
+    // which passes nothing it is not given, so without this line the tools' calls are
+    // never counted and the record reads as if the agent made none.
+    [GH_CALLS_FILE_ENV, source[GH_CALLS_FILE_ENV] ?? ""],
     // This run's own directory, and the URL for the run itself. The tools use the
     // first to record which comment ended the run's turn, and the second to link
     // the artifacts they leave back to the run that made them.
@@ -139,8 +144,8 @@ export function agentBudget(
  * the route — so a run that did only that has moved its OWN work nowhere, and counting it
  * as progress would let a chain of amendments run unbounded while the issue it was
  * started for stood still. The cost of leaving it out is that a run which did only that
- * is recorded as having changed nothing, and `manage-dispatch-loop.ts` counts it towards
- * the no-progress limit.
+ * is recorded as having changed nothing, and `manage-dispatch-loop.ts` counts its
+ * hand-off towards the chain's limits.
  */
 export function changedSoFar(opsLogPath: string | undefined): boolean {
   if (!opsLogPath) return false;
@@ -154,40 +159,4 @@ export function changedSoFar(opsLogPath: string | undefined): boolean {
     (line) =>
       /"op":"(commit_and_push|create_pr|merge_pr)"/.test(line) || /"op":"merge_base_into_branch".*"status":"merged"/.test(line),
   );
-}
-
-/**
- * The commit this run last pushed, from the structured ops log: `commit_and_push`'s `sha`,
- * or `merge_base_into_branch`'s `commit` when the merge was clean (it pushes too).
- *
- * The log is the carrier because the push already records itself there and the ending is
- * written by a later step of the same run; the alternative, the local HEAD, is the same
- * commit but would be a second source for a fact the push has already written down.
- * Undefined when the run pushed nothing, or the log cannot be read.
- */
-export function pushedShaOf(opsLogPath: string | undefined): string | undefined {
-  if (!opsLogPath) return undefined;
-  let content: string;
-  try {
-    content = readFileSync(opsLogPath, "utf8");
-  } catch {
-    return undefined;
-  }
-  let sha: string | undefined;
-  for (const line of content.split("\n")) {
-    let entry: { op?: string; sha?: unknown; commit?: unknown; status?: unknown };
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    const found =
-      entry.op === "commit_and_push"
-        ? entry.sha
-        : entry.op === "merge_base_into_branch" && entry.status === "merged"
-          ? entry.commit
-          : undefined;
-    if (typeof found === "string" && /^[0-9a-f]{7,64}$/.test(found)) sha = found;
-  }
-  return sha;
 }

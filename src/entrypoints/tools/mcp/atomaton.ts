@@ -7,16 +7,15 @@
  * Tools:
  *   - launch_sub_agent: Launch Atomaton agents on sub-issues and end the
  *     atomaton session.
- *   - request_close_issue: Conclude work on the current issue.
  *   - reload_environment: Re-run the project's setup as a workflow step and start
  *     a new run, for the things an agent cannot do to its own environment.
  *
- * Both tool responses include `_meta.session_ends: true` so the Atoma core
+ * Both tools' responses include `_meta.session_ends: true` so the Atoma core
  * can detect that the session should terminate.
  *
  * IMPORTANT: this process's `process.stdout` IS the JSON-RPC transport --
  * never `console.log()` anywhere in this file or in anything it calls
- * in-process (dispatchSubAgent/concludeIssue and whatever they import);
+ * in-process (dispatchSubAgent and whatever it imports);
  * always `console.error()` (stderr) for logging.
  */
 import { gh } from "../../../adapters/github/gh.ts";
@@ -37,9 +36,7 @@ import { LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
 import { turnCommentBody, turnHeader } from "../../../adapters/github/turn-comment.ts";
 import { endingIdentity, runAgent } from "../lib/turn-identity.ts";
 import { postTurnComment, recordEndingComment } from "../../../adapters/github/ending-comment.ts";
-import { concludeIssue, type ConcludeIssueResult } from "../lib/conclude-issue.ts";
 import { launchRefusal } from "../lib/launch-readiness.ts";
-import { describeGateResult, needsAttention } from "../../../adapters/aggregation.ts";
 import { buildMcpTools, defineMcpTool, positiveInt, serveMcpServer, z, type McpToolResult } from "../../../adapters/mcp/mcp-tool.ts";
 import { hardenCredentialHolder } from "../lib/harden.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
@@ -84,26 +81,6 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
     )
     .min(1, "tasks must be a non-empty list of {issue, agent} objects")
     .describe("List of {issue, agent} pairs to dispatch."),
-});
-
-const REQUEST_CLOSE_ISSUE_SCHEMA = z.object({
-  summary: z
-    .string()
-    .min(1)
-    .describe(
-      "The body of the comment this call posts: what you concluded, and why the issue's work is " +
-        "complete. The parent's aggregation reads this too, so it is the one place the conclusion " +
-        "is written.",
-    ),
-  force: z
-    .boolean()
-    .optional()
-    .describe(
-      "Set it only when the branch still holds work you know is unwanted or has landed another way. " +
-        "The tool checks the issue's branch and refuses the close while a merged pull request has " +
-        "not landed its tip; force does not close either — it warns a person on the issue and asks " +
-        "them to decide.",
-    ),
 });
 
 function mcpFail(message: string): never {
@@ -427,118 +404,6 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
   };
 }
 
-async function handleRequestCloseIssue(args: z.infer<typeof REQUEST_CLOSE_ISSUE_SCHEMA>): Promise<McpToolResult> {
-  // A pull request run has no issue to conclude, and this is the first thing the
-  // call checks — before its arguments, because the refusal is about the node the
-  // run sits on, not about what the caller passed.
-  if (isPrRun()) {
-    refusePrRun(
-      "request_close_issue",
-      "A pull request has no issue to conclude: its outcomes are the review it posts, a fix pushed with " +
-        "commit_and_push, and merge_pr — and the issue it delivers is concluded by a run on that issue, " +
-        "which merge_pr's post-merge dispatch starts.",
-    );
-  }
-
-  const summary = args.summary.trim();
-
-  if (!summary) mcpFail("summary must be a non-empty string");
-
-  const issueNumber = nodeNumber();
-  if (issueNumber === undefined) {
-    mcpFail("request_close_issue could not read this run's own issue number (the environment's NUMBER is unset or not a positive integer)");
-  }
-
-  log(`Concluding issue #${issueNumber}`);
-
-  // The module's own type, not a copy of its shape. The copy had already fallen
-  // behind: `concludeIssue` gained the aggregation outcome and this annotation
-  // hid it.
-  let result: ConcludeIssueResult;
-  try {
-    result = await concludeIssue(issueNumber, summary, args.force === true);
-  } catch (e) {
-    const message = (e as Error).message ?? String(e);
-    log(`concludeIssue failed for #${issueNumber}: ${message}`);
-    mcpFail(`Failed to conclude issue #${issueNumber}: ${message}`);
-  }
-
-  // The branch gate's refusal, returned to the agent rather than thrown. It is a
-  // refusal to act on — deliver the branch, then ask again — not a failure to
-  // conclude, so it carries none of the "Failed to conclude" wrapping a thrown
-  // error gets. The session stays open: the agent is the one caller that can
-  // open the delivery pull request.
-  if (result.outcome === "blocked") {
-    mcpFail(result.message ?? "the close was blocked, and no reason was written down");
-  }
-
-  // One sentence for both outcomes, because the difference between them is not
-  // the agent's to act on or to relay. The human-authored branch used to answer
-  // "it has NOT been closed automatically", and the agent — handed that as the
-  // last thing it heard before ending — wrote it into its report, so a person
-  // asking for work got a paragraph about which tool declined to do what (#933).
-  // Who may close the issue is decided here; what the reader sees is the comment.
-  const concluded = `Issue #${issueNumber} is concluded: your conclusion is on the issue.`;
-
-  if (result.outcome !== "closed") {
-    // The close request is the comment this run ends on: the session ends here
-    // whatever the person decides, so the machinery's footer goes onto it.
-    recordEndingComment(result.commentId, String(issueNumber));
-    return { text: `${concluded} Nothing else is yours to do here.`, meta: { session_ends: true } };
-  }
-
-  // What the aggregation gate actually did, not merely that it ran. The old
-  // wording -- "Phase-gating/aggregation for its parent has been checked" -- was
-  // true of every outcome, including the ones where nothing was dispatched and
-  // nothing will retry.
-  const aggregation = result.aggregation;
-  const stalled = aggregation !== undefined && needsAttention(aggregation);
-  // The one answer, used twice: whether this call ends the session. Recorded from
-  // here rather than inside `concludeIssue`, because a stalled gate keeps the
-  // session open — the run goes on, and a comment recorded as its ending would put
-  // the footer on a comment that is not the ending.
-  const ends = !stalled;
-  // Recorded on exactly the paths whose meta carries `session_ends` below: the
-  // comment `concludeIssue` posted is this run's ending one only when the session
-  // ends here, and the footer plus the metrics token line go on it only then.
-  if (ends) recordEndingComment(result.commentId, String(issueNumber));
-
-  return {
-    text: [
-      concluded,
-      aggregation ? describeGateResult(aggregation, issueNumber) : "",
-      stalled
-        ? "The parent was not re-invoked, and that is not yours to fix from here: what you found is " +
-          "already on the parent's thread as a report, and this issue's own report is posted. The reason " +
-          "is in the run log. End your turn without repeating it."
-        : "Nothing else is yours to do here.",
-    ]
-      .filter(Boolean)
-      .join(" "),
-    // Ends only when something is going to happen next, matching create_pr and
-    // launch_sub_agent.
-    //
-    // ## Why `stalled` keeps the session open, and what it does NOT do
-    //
-    // Keeping it open gives the model one more turn, and that is the whole of what it
-    // does. The turn used to be justified as "you are the last thing able to act on
-    // that: report it on the parent issue" -- and there is no such tool.
-    // `request_close_issue` acts on the issue the run is already on; nothing in this
-    // server comments on an arbitrary one. The instruction asked for something the
-    // tool set cannot do, and
-    // the run that closed #109 did the only thing left to it: posted a second comment
-    // on its own thread saying the parent was out of reach (#143).
-    //
-    // So the message says what is true instead. `session_ends: true` on every outcome
-    // would also be defensible -- nothing is waiting on this node, and the human-facing
-    // sentence is already in the tool result for whoever reads the log -- but that is a
-    // control-flow change rather than a wording one, and the failing path is now the
-    // one thing #143 removed: the marker write cannot report `undetermined` on a
-    // transient failure without also failing its own take-back.
-    meta: ends ? { session_ends: true } : {},
-  };
-}
-
 const RELOAD_ENVIRONMENT_SCHEMA = z.object({
   reason: z
     .string()
@@ -644,7 +509,11 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
         "so nothing was rebuilt. Report what you found rather than retrying.",
     );
   }
+  let unreadable = "";
   const outcome = dispatchRunner({
+    onUnreadable: (why) => {
+      unreadable = why;
+    },
     context: `${agent} was to be restarted on #${number} after an environment rebuild`,
     agent,
     type: nodeType() ?? "issue",
@@ -668,6 +537,13 @@ function handleReloadEnvironment(args: z.infer<typeof RELOAD_ENVIRONMENT_SCHEMA>
     mcpFail(
       `#${number} is no longer open, so the environment was not rebuilt and nothing was restarted. ` +
         "Report what you found rather than retrying.",
+    );
+  }
+  if (outcome === "refused-unreadable") {
+    takeBackReloadHandOff(endingCommentId, number);
+    mcpFail(
+      `The state of #${number} could not be read (${unreadable}), so the environment was not rebuilt and nothing was restarted. ` +
+        "This does not mean it is closed. No reload was used up: call reload_environment again after a while.",
     );
   }
   if (outcome !== "dispatched") {
@@ -716,38 +592,6 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
         ? "`summary` is no longer an argument of launch_sub_agent: this call carries the dispatch " +
           "and nothing else, and the comment it posts on this issue is the record. Call it again " +
           "without `summary`; put anything the next run needs in the sub-issues' bodies."
-        : undefined,
-  }),
-  defineMcpTool({
-    name: "request_close_issue",
-    // Scoped to the issue whose work has been delivered, not to every issue a run
-    // ends on (#209). It used to claim this was the ONLY way to finish a run, which
-    // is exactly the reading a run asked for an opinion or an investigation acted on:
-    // with the report having no exit of its own, the close was the only one left. The
-    // exit it must not crowd out is the plain one the machinery already posts -- the
-    // closing message becomes the comment -- so the description names it rather than
-    // warning against silence.
-    description:
-      "Conclude work on YOUR CURRENT issue and end your session. Use it for an issue whose " +
-      "work has been delivered -- a merged pull request, a published document, a child's " +
-      "report on its way back to its parent. Not for a question a person asked or an " +
-      "investigation they are waiting on: end those by posting the report as your closing " +
-      "message, leaving the issue open for them. Your summary is posted " +
-      "as the comment this call ends on; a sub-issue's close fires its parent's " +
-      "phase-gating. The branch is checked first: a close is refused while work is " +
-      "undelivered, and a refusal keeps the turn. A conclusion -- closed or author asked -- " +
-      "ends the session when the call returns. Refused on a pull request run, whose " +
-      "outcome is merge_pr and the post-merge dispatch.",
-    schema: REQUEST_CLOSE_ISSUE_SCHEMA,
-    handler: handleRequestCloseIssue,
-    // `reason` was retired (#15): it was the same judgement `summary` carries, printed
-    // one line above it. A run restored from an older session still holds the call, so
-    // the refusal says where that sentence belongs rather than only that the key is
-    // unknown.
-    guidance: (args) =>
-      "reason" in args
-        ? "`reason` is no longer an argument of request_close_issue. Put that sentence at the top " +
-          "of `summary` — the comment this call posts — and call it again."
         : undefined,
   }),
   defineMcpTool({

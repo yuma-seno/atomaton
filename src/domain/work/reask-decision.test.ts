@@ -146,6 +146,11 @@ describe("decideReask", () => {
       expect(decideReask({ standing: standingOf(claim(RUN)), record })).toBe("");
     });
 
+    test("a run ended after a person's stop is not asked on an earlier run's loop verdict", () => {
+      const record = brokenEnding({ session: LOOP_SESSION, closingMessage: "", exitCode: "130" });
+      expect(decideReask({ standing: standingOf(claim(RUN)), record })).toBe("");
+    });
+
     test("a loop abort with no verdict has nothing to tell the run", () => {
       const record = brokenEnding({
         session: JSON.stringify({ messages: [{ role: "assistant", content: "Nothing here." }], atoma_runs: [{ ended_because: "failed" }] }),

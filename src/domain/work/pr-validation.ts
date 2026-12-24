@@ -11,9 +11,8 @@
  * ## The one rule the table serves
  *
  * Machinery starts an agent only for a request that waits for this commit's checks
- * (`waitingForChecks`): green hands it to the agent it names, red gives it back to the
- * agent that made it, who pushed the commit that failed. With no such request -- none at
- * all, one for another commit, or one already handed over or given back -- nothing is
+ * (`waitingForChecks`): whatever CI answered — green, red or nothing — it starts the agent
+ * the request names. With no such request -- none at all, one for another commit, or one already handed over or given back -- nothing is
  * dispatched, and nothing is posted on the verdict either.
  *
  * What tells a person what failed is the failure comment this domain's caller posts; what
@@ -182,8 +181,9 @@ export interface ValidationInput {
    */
   deliverableProblems?: readonly string[];
   /**
-   * The machinery paths an update pull request carries that are not the release it
-   * overwrote from's, from `verify-update-overwrite.ts`. Absent is the normal case.
+   * Why `verify-update-overwrite.ts` refused an update pull request's machinery: the paths
+   * that are not the release it overwrote from's, or the release's workflows GitHub would
+   * not load (`REFUSED_WORKFLOW`). Absent is the normal case.
    *
    * Its own field rather than more `deliverableProblems`, because the headline this
    * domain renders for those is `.github/atomaton/ is not internally consistent` — and a
@@ -270,16 +270,14 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
 
 /**
  * A request waiting for the checks of the commit being validated (`waitingForChecks`),
- * as the verdict needs it: whose it is and who the two outcomes start.
+ * as the verdict needs it: whose it is and who the verdict starts.
  */
 export interface ValidationRequest {
   /** The ending comment that made the request: what the dispatch claims. */
   readonly ask: number;
   readonly to: RequestTarget;
-  /** Started by a green verdict: the agent the request names, when it names one that exists. */
+  /** Started by the verdict: the agent the request names, when it names one that exists. */
   readonly addressee?: Addressee;
-  /** Started by a red verdict: the agent that made the request, when it exists. */
-  readonly sender?: Addressee;
 }
 
 /**
@@ -297,6 +295,13 @@ export interface ValidationNext extends NextTurn {
 function handTo(request: ValidationRequest | undefined, agent: Addressee | undefined): { next?: ValidationNext } {
   return request === undefined || agent === undefined ? {} : { next: { agent, claim: { kind: "comment", id: request.ask } } };
 }
+
+/**
+ * What a refusal line for a release's workflow says after the tag. The update check's report
+ * carries lines only, and the verdict tells these from byte differences by it: no edit to the
+ * take pull request can fix them.
+ */
+export const REFUSED_WORKFLOW = "'s release ships a workflow GitHub would refuse: ";
 
 /**
  * The sentence fragment that says who can be asked for the fix, when a name exists.
@@ -390,24 +395,20 @@ function notStartedBecause(request: ValidationRequest | undefined): string {
  * thread is holding.
  *
  * An empty `conclusion` — the run timed out, was cancelled, or could not be
- * found — is deliberately NOT treated as a failure to hand to the engineer:
- * there is no defect to fix, and dispatching one would spend a model run
- * discovering that. It writes a failing check, which blocks the merge, and
- * stops — `contextsPassed` is what makes that check a failing one. A human reads
- * the pull request and decides.
+ * found — is not a failure: there is no defect to repair, so it asks for no repair.
+ * It writes a failing check, which blocks the merge — `contextsPassed` is what makes
+ * that check a failing one. It starts the agent a waiting request names; with none, a
+ * human reads the pull request and decides.
  */
 export function decideValidationOutcome(input: ValidationInput): ValidationOutcome {
   const { conclusion, request, engineerAgent } = input;
 
-  // The request this validation advances is the only thing it may start anybody for. A
-  // green verdict hands it to the agent it names; a red one gives it back to the agent
-  // that made it, who pushed the commit that failed.
+  // The request this validation advances is the only thing it may start anybody for, and
+  // it starts the agent it names whether CI is green or red (#2211).
   const next = handTo(request, request?.to === "agent" ? request.addressee : undefined);
-  const redNext = handTo(request, request?.sender);
   // Whether the work was actually handed on. A request that names nobody starts nothing
   // either, and then the failure comment is the only thing that can carry a name.
   const handedOn = next.next !== undefined;
-  const redHandedOn = redNext.next !== undefined;
   // An update pull request nobody is waiting on is the one red that starts an agent
   // unasked, and once: the engineer is the only one placed to fix what a release's
   // definitions broke. Everything else here is unchanged.
@@ -424,7 +425,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   if (cannotCheck) {
     return {
       verdict: "deliverable-unchecked",
-      summary: `The deliverable could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
+      summary: `This pull request could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
     };
   }
 
@@ -450,19 +451,25 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // rescue, for a mistake an agent makes in the ordinary course of editing its own
   // tool surface.
   // The update pull request's machinery, before the definitions below: where a tree's
-  // code is not the release's, nothing about its definitions is worth saying, and CI was
+  // code is refused, nothing about its definitions is worth saying, and CI was
   // not run for either. Its own verdict and its own sentence, because "not internally
   // consistent" is a claim about `.github/atomaton/` and this one is about the code.
   const machineryProblems = input.machineryProblems ?? [];
   if (machineryProblems.length > 0) {
-    const count = `${machineryProblems.length} difference${machineryProblems.length === 1 ? "" : "s"}`;
-    const headline =
-      `the machinery this pull request would deploy is not the release it overwrote from's ` +
-      `(${count}), so CI was not run.`;
+    // Refused workflows are reported only for a tree that matches its release, so "differs"
+    // would be false, and asking for an edit would create the difference.
+    const unloadable = machineryProblems.every((problem) => problem.includes(REFUSED_WORKFLOW));
+    const count = `${machineryProblems.length} ${unloadable ? "problem" : "difference"}${machineryProblems.length === 1 ? "" : "s"}`;
+    const headline = unloadable
+      ? `the release this pull request takes ships workflows GitHub would not load (${count}), so CI was not run. ` +
+        `Editing this pull request cannot fix that: it needs a fixed release.`
+      : `the machinery this pull request would deploy is not the release it overwrote from's ` +
+        `(${count}), so CI was not run.`;
+    const ask = unloadable ? "" : askFor(engineerAgent);
     return {
       verdict: "machinery-mismatch",
-      ...redNext,
-      summary: redHandedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+      ...next,
+      summary: handedOn ? headline : `${headline}${ask}`,
     };
   }
 
@@ -475,8 +482,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     }
     return {
       verdict: "deliverable-invalid",
-      ...redNext,
-      summary: redHandedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+      ...next,
+      summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
     };
   }
 
@@ -502,6 +509,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
 
   if (!normalised) {
     const lead = noConclusionLead(input.ciRunStatus ?? "");
+    // A named agent is started whatever CI answered, and reads it for itself (#1872).
+    if (handedOn) return { verdict: "no-conclusion", ...next, summary: lead };
     const clause = "No agent was started. Comment `/<agent>` here to have this commit checked again.";
     return {
       verdict: "no-conclusion",
@@ -514,8 +523,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // posts, so a dispatched run gets the one line and reads the comment for the rest.
   // The automatic retry this replaced started the opener without a call, on a verdict
   // nobody had asked it to act on.
-  if (redHandedOn) {
-    return { verdict: "failed", ...redNext, summary: `CI concluded ${normalised}.` };
+  if (handedOn) {
+    return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
   }
   const lead = `CI concluded ${normalised}.`;
   if (repair !== undefined) {

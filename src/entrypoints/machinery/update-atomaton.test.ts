@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { crc32 } from "node:zlib";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
@@ -102,6 +102,40 @@ describe("a run that is already settled", () => {
     expect(r.status).toBe(0);
     // The one read it makes is the latest release's tag; no write follows.
     expect(r.ghCalls.filter((call) => call[0] === "pr" || call[0] === "issue")).toEqual([]);
+  });
+});
+
+describe("what this repository has is read from its commit, not from its disk", () => {
+  const KEPT = ".github/workflows/atomaton-kept.yml";
+  const base: Tree = { ...BASE_FILES, [KEPT]: "kept: one\n" };
+  const target: Tree = { ...TARGET_FILES, [KEPT]: "kept: one\n" };
+  /** Check the tree out again as a Windows clone does: CRLF on disk, LF in git. */
+  const asCrlf = (dir: string): void => {
+    gitIn(dir, ["config", "core.autocrlf", "true"]);
+    for (const path of [CHECK, GONE, KEPT, RELEASE_MANIFEST]) rmSync(join(dir, path));
+    gitIn(dir, ["checkout", "--", "."]);
+    expect(readFileSync(join(dir, KEPT), "utf8")).toBe("kept: one\r\n");
+  };
+
+  test("a CRLF checkout nobody edited differs from its release nowhere", () => {
+    const { dir } = fixtureRepo(base, "v0.1.0");
+    asCrlf(dir);
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base, target });
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("applied:");
+    expect(r.stderr).not.toContain("replacing content");
+    // The unedited leftover is still recognised as the release's own copy.
+    expect(existsSync(join(dir, GONE))).toBe(false);
+  });
+
+  test("one committed edit is the one difference", () => {
+    const { dir } = fixtureRepo({ ...base, [KEPT]: "kept: by the adopter\n" }, "v0.1.0");
+    const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { base, target });
+    expect(r.status).toBe(0);
+    expect(r.stderr).toContain("1 of them replacing content");
+    const create = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
+    const body = create[create.indexOf("--body") + 1] ?? "";
+    expect(body).toContain(KEPT);
   });
 });
 
@@ -375,8 +409,7 @@ describe("a version whose pull request a person closed", () => {
 });
 
 describe("a clean update continued", () => {
-  // The release that cannot be started by an event, and the reason `apply-to-self`
-  // does not get to report success over an unmergeable pull request. `pull_request_target`
+  // The release that cannot be started by an event. `pull_request_target`
   // runs the default branch's copy of its workflow, so the release that adds that
   // workflow cannot be handed over by it -- and the same pull request removes the
   // `pull_request` trigger that used to do the job. Nothing fires, the required check

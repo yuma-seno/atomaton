@@ -8,7 +8,7 @@
  * A request is made by an ending comment (`ended=handoff` / `ended=waiting`, or any
  * ending carrying `to=`). Its state then moves only on later comments that point at that
  * ending's comment id with `answers=`: a dispatch marker or a claim hands it over, a
- * `refused` ending or a red verdict gives it back, a `stopped` ending withdraws it.
+ * `refused` ending gives it back, a `stopped` ending withdraws it.
  */
 
 /** Who the request is for. */
@@ -26,11 +26,7 @@ export interface Request {
   readonly addressee?: string;
   readonly when: RequestCondition;
   readonly state: RequestState;
-  /**
-   * The agent that wrote the ending comment. A red check starts this agent again, so the
-   * sender is read from the request rather than written into a tag. Absent when the
-   * comment carries no agent tag.
-   */
+  /** The agent that wrote the ending comment, when it carries an agent tag. */
   readonly sender?: string;
   /** The id of the ending comment that made the request: what later comments answer. */
   readonly ask: number;
@@ -53,8 +49,6 @@ export interface RequestEntry {
   readonly dispatchedFor?: number;
   /** The ask an `atomaton:took` claim took up. */
   readonly tookAsk?: number;
-  /** The ask a red check verdict answers. */
-  readonly redAnswers?: number;
 }
 
 /**
@@ -111,7 +105,6 @@ function legacyTarget(verb: string): RequestTarget {
 /** The state a comment moves the request `ask` to, or undefined when it does not answer it. */
 function stateAfter(entry: RequestEntry, ask: number): RequestState | undefined {
   if (entry.dispatchedFor === ask || entry.tookAsk === ask) return "handed-over";
-  if (entry.redAnswers === ask) return "returned";
   if (entry.ended?.answers === ask) {
     if (entry.ended.verb === "refused") return "returned";
     if (entry.ended.verb === "stopped") return "withdrawn";

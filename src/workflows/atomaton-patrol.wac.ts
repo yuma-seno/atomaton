@@ -1,6 +1,7 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import { DefinedJob, JobCondition, startJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
+import { ref as pruneRescueRef } from "../entrypoints/machinery/prune-rescue-branches.ts";
 import { ref as logRateLimitRef } from "../entrypoints/machinery/log-rate-limit.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
 import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
@@ -71,7 +72,7 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
     workflow_dispatch: {},
   },
   // Narrower than ATOMATON_WORKFLOW_PERMISSIONS -- no `contents: write` -- because the
-  // pass reads a tree and writes nothing to it (`dashboard` and `collect` declare their own). The five keys are what it reaches:
+  // pass reads a tree and writes nothing to it (`dashboard`, `collect` and `prune-rescue` declare their own). The five keys are what it reaches:
   // `contents: read` for the checkout it runs from; `issues: write` for the comments and
   // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
   // for the same two labels on a pull request -- a pull request's labels are not
@@ -94,11 +95,10 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
     "patrol",
     {
       "runs-on": runsOn("watch"),
-      // The shared script budget. A pass is one listing plus one thread read per open
-      // node, and a dispatch for the few that need one — minutes, not the shape of a
-      // job that waits for anything. A killed pass is safe by construction: every node
-      // it acted on carries the record of what it did.
-      "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+      // A pass reads every open node, so it outgrows the one-script budget. It stops
+      // visiting at its own earlier deadline (`patrol-turns.ts`); this leaves room for what
+      // follows, and stays under the half hour to the next pass.
+      "timeout-minutes": 20,
     },
     [
       defaultBranchCheckout("Checkout the default branch, the tree the patrol reads"),
@@ -226,4 +226,24 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
       }),
     ],
   ).jobs(),
+  // A job of its own, so that deleting branches does not give the pass above `contents: write`.
+  new DefinedJob(
+    "prune-rescue",
+    {
+      "runs-on": runsOn("watch"),
+      "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+      permissions: { contents: "write", issues: "read", "pull-requests": "read" },
+      ghCalls: "data-branch",
+    },
+    [
+      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+      ...setupBunSteps(),
+      new TypedOutputsStep({
+        name: "Delete the rescue branches of closed issues",
+        shell: "bash",
+        env: { GH_TOKEN: "${{ github.token }}" },
+        run: `${scriptCommand(WORKTREE_MACHINERY, pruneRescueRef)}\n`,
+      }),
+    ],
+  ),
 ]);

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { waitingForChecks } from "../../domain/work/request.ts";
 import { requestOf } from "../../domain/work/request.ts";
 import { requestEntryOf } from "./request-thread.ts";
-import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG, RED_VERDICT_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, HOLD_TAG, NEXT_TAG } from "./tags.ts";
 import type { Comment } from "./thread.ts";
 
 const SHA = "abc1234";
@@ -34,14 +34,8 @@ describe("a request as the thread's comments say it", () => {
     expect(waitingForChecks(requestOf(entries(ask, dispatched)), SHA)).toBeUndefined();
   });
 
-  test("a red verdict gives the request back, so it is not advanced again", () => {
-    const red = bot(11, RED_VERDICT_TAG.write({ answers: 10 }));
-    expect(requestOf(entries(ask, red))?.state).toBe("returned");
-    expect(waitingForChecks(requestOf(entries(ask, red)), SHA)).toBeUndefined();
-  });
-
-  test("a person's comment carrying the tags is not a request, a hand-over or a verdict", () => {
-    const forged = person(11, RED_VERDICT_TAG.write({ answers: 10 }));
+  test("a person's comment carrying the tags is not a request, or a hand-over", () => {
+    const forged = person(11, DISPATCHES_TAG.write({ kind: "comment", id: 10 }));
     expect(waitingForChecks(requestOf(entries(ask, forged)), SHA)?.ask).toBe(10);
     expect(requestOf(entries(person(12, ask.body!)))).toBeUndefined();
   });

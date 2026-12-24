@@ -19,7 +19,6 @@ import {
   openChildren,
   openPullRequests,
   standingOf,
-  unlaunchedChildren,
 } from "./lib/post-result/testing/standing.ts";
 import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
@@ -137,26 +136,21 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(handedOff).not.toContain("when=");
   });
 
-  /**
-   * A hand-off after a push is conditioned on the pushed commit's checks, written from the
-   * sha the push recorded — never from the head's checks at this moment, which can still
-   * show the commit before the push.
-   */
+  /** A hand-off is never held: whatever the checks read, the comment carries no condition. */
   test.each([
     ["checks not landed", CHECKS_NOT_LANDED],
     ["checks landed", CHECKS_LANDED],
-  ])("a hand-off after a push is written with when=checks@<sha> (%s)", (_name, mergeSignals) => {
-    const held = buildCommentBody({
+  ])("a hand-off is written with to=agent and no condition (%s)", (_name, mergeSignals) => {
+    const body = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
       standing: standingOf({ mergeSignals }),
       directive: addressed("reviewer"),
-      pushedSha: "abc1234def",
       runUrl: "http://example.com/run/1",
       output: "Ready.\n\n/reviewer",
     });
-    expect(held).toContain("<!-- atomaton:ended=handoff answers=0 run=0 to=agent when=checks@abc1234def -->");
-    expect(held).toContain("\n/reviewer");
+    expect(body).toContain("<!-- atomaton:ended=handoff answers=0 run=0 to=agent -->");
+    expect(body).toContain("\n/reviewer");
   });
 
   test("a park and a checks wait write to=subtree; a plain finish writes no request", () => {
@@ -246,26 +240,6 @@ describe("post-result-comment.ts buildCommentBody", () => {
    * park — `thread.ts`'s `newestWaiting` reads only the newest event — and released the
    * node while a reviewer worked.
    */
-  /**
-   * #1277/#1278: a park is work already UNDER WAY. A child nobody started collects nothing
-   * — no run is coming for it and no aggregation re-invocation fires — so the parent used to
-   * wait in silence for a turn that could never come. It ends ordinarily now, and the
-   * mention is what reaches a person who can start that phase by hand.
-   */
-  test("a parent left with only unlaunched children ends, and mentions a person", () => {
-    const args = {
-      agent: "atomaton",
-      notify: "octocat",
-      standing: standingOf({ siblings: unlaunchedChildren(1) }),
-      runUrl: "http://example.com/run/1",
-      output: "Split the work into two phases. The second waits for the first.",
-    };
-    const body = buildCommentBody(args);
-    expect(body).toContain("<!-- atomaton:ended=done");
-    expect(body).toContain("@octocat");
-    expect(makesCompletionMention(args)).toBe(true);
-  });
-
   test("an open pull request under the node writes `waiting` too, with no child at all", () => {
     const body = buildCommentBody({
       agent: "engineer",
@@ -3181,9 +3155,9 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   });
 
   // The park (#937): the run waiting on its own required checks holds the turn for
-  // the verdict flow the runner arms. The judgment's `concluded` scope is what the
-  // checks read answers, and the run's own hold (`atomaton:hold=validation`, written
-  // by its `check_merge_readiness` after the ask) is the newest event it may expect.
+  // the verdict flow the runner arms. The run's own hold (`atomaton:hold=validation`,
+  // written by its `check_merge_readiness` after the ask) is the newest event it may
+  // expect.
   const PARK_ARGS = [
     "--number", "710", "--type", "pr", "--agent", "reviewer", "--ask", "810", "--run-id", "42",
   ];
@@ -3224,11 +3198,12 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 to=subtree -->");
   });
 
-  test("the park stands down when the checks have their conclusion — the verdict owns the hand-off", () => {
+  /** The verdict yields to a claimed run, so a conclusion cannot make this one yield back (#2211). */
+  test("the answer is posted when the checks have their conclusion", () => {
     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("completed", "success"), post]);
-    expect(r.status).toBe(0);
-    expect(r.post).toHaveLength(0);
-    expect(r.stderr).toContain("stands down");
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post).toHaveLength(1);
+    expect(r.stderr).not.toContain("stands down");
   });
 
   /**

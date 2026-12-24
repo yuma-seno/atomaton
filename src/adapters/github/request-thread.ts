@@ -8,9 +8,7 @@
  */
 import { requestOf, type Request, type RequestEntry } from "../../domain/work/request.ts";
 import { actorOfUserType } from "./actor.ts";
-import { commentOn } from "./comments.ts";
 import { requestFieldsOf } from "./request-fields.ts";
-import { RED_VERDICT_TAG } from "./tags.ts";
 import { listComments, type Comment } from "./thread.ts";
 
 /** One comment as a `RequestEntry`; a person's comment carries no tag, only its id. */
@@ -27,13 +25,4 @@ export function requestEntryOfBody(id: number, body: string, isHuman: boolean): 
 /** The newest request on the node's thread. Throws when the thread cannot be read. */
 export function readRequest(repo: string, number: number | string): Request | undefined {
   return requestOf(listComments(repo, number).map(requestEntryOf));
-}
-
-/** Say that a red validation gave the request back. Whether it landed is the answer. */
-export function postRedVerdict(repo: string, number: number | string, ask: number): boolean {
-  return commentOn(
-    repo,
-    number,
-    `${RED_VERDICT_TAG.write({ answers: ask })}\nCI failed on the commit this request was waiting for, so it goes back to the agent that made it.`,
-  );
 }

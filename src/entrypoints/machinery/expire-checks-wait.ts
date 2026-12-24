@@ -670,7 +670,7 @@ function main(): void {
   // rule 3: a `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
   // machinery-side stands behind whatever CI wrote) — and the node's run liveness, which
   // the thread cannot carry (#1270).
-  const standing = threadStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true });
+  const standing = threadStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
 
   // The run the validation was waiting on, read HERE rather than carried from the verdict:
   // the verdict's read is seconds old by now, and this write is the one that says what the

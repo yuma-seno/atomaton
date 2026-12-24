@@ -174,17 +174,6 @@ describe("the ending itself (#937)", () => {
       expect(shouldReleaseGuard(ending), label).toBe(ending.ended !== "handed-off");
     }
   });
-
-  test("a directive written after a push is held for that commit's checks, keeping its name", () => {
-    const ending = endingFromStanding(SUITE_STANDING, { ...word, directive: REVIEWER, pushedSha: "abc1234" }).ending;
-    expect(ending.ended).toBe("handed-off");
-    expect(ending.checksSha).toBe("abc1234");
-    expect(ending.next).toEqual({ agent: REVIEWER });
-    // No push: nothing to wait for, whatever the head's checks read.
-    const unconditioned = endingOn2(SUITE_STANDING, REVIEWER);
-    expect(unconditioned.ended).toBe("handed-off");
-    expect(unconditioned.checksSha).toBeUndefined();
-  });
 });
 
 /** The same fold, with the run's own word overridden — the directive is the run's. */
@@ -204,7 +193,7 @@ describe("the wire word the comment carries (#937)", () => {
    *
    *   - `isResultComment`: the tallies walk result comments, and a `waiting` body used
    *     to be excluded because only a park wrote one. Excluded, a turn that ends
-   *     `awaiting-checks` is one no hand-off count and no no-progress count ever sees,
+   *     `awaiting-checks` is one no hand-off count ever sees,
    *     and a wait that never ends would never reach the chain's limits.
    *   - `verdictHold`: `parked` is the hold a green verdict may dispatch in. Read as
    *     `with-person` — which is what `finished` writes — the verdict that lands has
@@ -343,14 +332,14 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   });
 
   /** Red and no-conclusion are the paths they already were. */
-  test("red gives the request back to the agent that made it, and a missing conclusion still stops", () => {
+  test("red and a missing conclusion start the agent the request names", () => {
     const red = decideValidationOutcome({
       conclusion: "failure",
       request: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
     });
     expect(red.verdict).toBe("failed");
-    expect(red.next && addresseeName(red.next.agent)).toBe("engineer");
+    expect(red.next && addresseeName(red.next.agent)).toBe("reviewer");
 
     const silent = decideValidationOutcome({
       conclusion: "",
@@ -358,7 +347,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
       engineerAgent: ENGINEER,
     });
     expect(silent.verdict).toBe("no-conclusion");
-    expect(silent.next).toBeUndefined();
+    expect(silent.next && addresseeName(silent.next.agent)).toBe("reviewer");
   });
 
   /** Criterion 5, the run watch: this run reported, so nothing is settled beside it. */

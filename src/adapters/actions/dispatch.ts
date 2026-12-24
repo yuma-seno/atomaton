@@ -31,7 +31,8 @@ import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
-import { startBlocker, type StartBlock } from "../../domain/work/start-blocker.ts";
+import { workingChildren } from "../github/sibling-check.ts";
+import { startBlocker, type ChainNode, type StartBlock } from "../../domain/work/start-blocker.ts";
 import { busyDescendants, type Descendants } from "../github/busy-descendants.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import {
@@ -43,7 +44,6 @@ import {
   shapeComment,
   readRunWatchThread,
   readThreadRequest,
-  type Comment,
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
 import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
@@ -52,7 +52,6 @@ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT
 import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import { mentionPrefix } from "../../domain/work/mention.ts";
 import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { RequestClaim } from "../../domain/work/thread.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
@@ -234,6 +233,12 @@ export interface RunnerDispatch {
    */
   restart?: { ask: number; attempt: number; limit: number };
   /**
+   * A person's comment started this dispatch, though no comment it names says so:
+   * `/resume` restarting the nodes below the one it was typed on. Such a start is the
+   * person's own, so the working-children refusal does not apply to it.
+   */
+  resumedByPerson?: boolean;
+  /**
    * Recognise a standing request as a PEER of this dispatch's own marker (#1196).
    *
    * Two callers can write a marker for the same node within the same second without
@@ -255,7 +260,7 @@ export interface RunnerDispatch {
    * coming for would make this refuse every later dispatch silently, over a claim nothing
    * holds — the stand-down the tie-break exists to remove, delivered one crash later.
    * Answering "not a peer" is safe: the marker falls through to the standing-ask
-   * judgement below, which settles a dead ask on the thread.
+   * judgement below, which dispatches past a dead ask.
    *
    * Omitted by every caller whose marker is nothing another caller could duplicate.
    */
@@ -356,6 +361,8 @@ export interface RunnerDispatch {
    * error line can carry the cause instead of only saying that it failed.
    */
   onStartFailed?: (cause: string) => void;
+  /** Told why the target's state could not be read, when the answer is `refused-unreadable`. */
+  onUnreadable?: (why: string) => void;
   /**
    * Opts the dispatch into `deferred`, and is told what GitHub printed when it happens.
    *
@@ -417,8 +424,19 @@ function refusalEndingLines(d: RunnerDispatch): string[] {
 export type DispatchOutcome =
   /** GitHub accepted it and the ops-log entry is written. */
   | "dispatched"
-  /** The target is closed, or its state could not be read. Nobody was dispatched, and the escalation is posted. */
+  /** The target, or an issue above it, is closed or stopped. Nobody was dispatched. */
   | "refused-closed"
+  /**
+   * Sub-issues are still working below the target, and no person asked for this run
+   * (#2073). Nobody was dispatched, and a marker the caller or this module posted is
+   * removed.
+   */
+  | "refused-working-children"
+  /**
+   * The target's own state could not be read, so nobody was dispatched. Not
+   * `refused-closed`: the target may well be open, and a later call can find that out.
+   */
+  | "refused-unreadable"
   /**
    * Work under the target is running or asked for, or that could not be read (#2083).
    * Nobody was dispatched. A person who asked is told; a start the machinery began says
@@ -511,19 +529,39 @@ function refuseClosedTarget(
   state: TargetState,
   blocker: Extract<StartBlock, { kind: "blocked" }> | undefined,
   commandedByPerson: boolean,
-): "refused-closed" {
+): "refused-closed" | "refused-unreadable" {
+  if (!state.known) d.onUnreadable?.(state.why);
+  const outcome = state.known ? "refused-closed" : "refused-unreadable";
+  const what = state.known ? "not open" : "state not readable";
   const log = d.log ?? ((message: string) => console.error(message));
   // A start the machinery began says nothing on the thread: nobody is waiting for it, and
   // a notice about a parent or a stop is noise a person did not ask for. A hand-off's
   // ending rides in the notice, so one that names an ending still posts (#194). What
   // stays is the log and the take-down below, which keeps the patrol from re-asking.
+  // A directive dispatch wrote the request itself, and an unread target is probably open:
+  // left as written it reads as a run still coming, and nobody is told how to start one.
+  // Rewritten in place, as `refuseBusyTarget` does.
+  if (!state.known && d.directive !== undefined && d.markerCommentId !== undefined) {
+    const notice = dispatchRefusedNotice({
+      agent: d.agent,
+      number: Number(d.number),
+      context: d.context,
+      state,
+      notify: d.notify ?? "",
+    });
+    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
+    log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)})`);
+    return outcome;
+  }
   if (!commandedByPerson && d.refusalEnding === undefined) {
     log(`${d.context}: refused to dispatch onto #${d.number} (${describeBlock(blocker, state)}); no notice posted`);
     closeAskOf(d, {
       kind: "never-run",
-      reason: "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run.",
+      reason: state.known
+        ? "Nothing is started while the issue, or an issue above it, is closed or stopped, so this command was never going to run."
+        : "The state of the issue could not be read, so this command was not run. Ask again to run it.",
     });
-    return "refused-closed";
+    return outcome;
   }
   // A pull request that is closed gets no comment at all (#1688): a merged one cannot
   // be resumed, so the notice gives a person nothing to do, and an unmerged one was
@@ -551,9 +589,9 @@ function refuseClosedTarget(
     // its own way of reporting. What is lost is the person being told, which is worth a
     // line in the log that says so rather than an exception that hides the refusal.
     if (code !== 0) {
-      log(`${d.context}: refused to dispatch onto #${d.number} (not open), and could not post the notice: ${stderr || stdout}`);
+      log(`${d.context}: refused to dispatch onto #${d.number} (${what}), and could not post the notice: ${stderr || stdout}`);
     } else {
-      log(`${d.context}: refused to dispatch onto #${d.number} (not open); notice posted`);
+      log(`${d.context}: refused to dispatch onto #${d.number} (${what}); notice posted`);
     }
   }
   // And the request itself comes down (#822). Nothing will be dispatched onto a closed
@@ -563,14 +601,25 @@ function refuseClosedTarget(
   // refusal notice, so the notice explaining the refusal is the one above it.
   closeAskOf(d, {
     kind: "never-run",
-    reason: "Nothing is started on a closed issue or pull request, so this command was never going to run.",
+    reason: state.known
+      ? "Nothing is started on a closed issue or pull request, so this command was never going to run."
+      : "The state of the issue or pull request could not be read, so this command was not run. Ask again to run it.",
   });
-  return "refused-closed";
+  return outcome;
 }
 
 function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undefined, state: TargetState): string {
   if (blocker !== undefined) return `#${blocker.node} is ${blocker.reason}`;
   return state.known ? "not open" : `state not readable: ${state.why}`;
+}
+
+/** Turn a directive's marker into the notice of its refusal, keeping what was asked. */
+function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, directive: string, notice: string): void {
+  const log = d.log ?? ((message: string) => console.error(message));
+  const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(directive)}`);
+  const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`;
+  const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+  if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
 }
 
 /**
@@ -598,10 +647,7 @@ function refuseBusyTarget(
   if (d.directive !== undefined && d.markerCommentId !== undefined) {
     // Left as written, the comment is a request for a run that nothing will start, and it
     // reads as work asked for to every check above this node.
-    const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(d.directive)}`);
-    const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`;
-    const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
-    if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
+    rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
   } else if (commandedByPerson || d.refusalEnding !== undefined) {
     const body = [...refusalEndingLines(d), notice].join("\n");
     const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
@@ -771,33 +817,25 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
 }
 
 /**
- * Take a request nothing is coming for off the thread (#986).
+ * Take a person's command nothing is coming for off the thread (#986).
  *
- * The dispatch has established that the ask it was refused by has no run behind it, and
- * the thread has to say so, or the next reader sees the same live-looking request and the
- * node stays stuck: the guard keeps removing the person's way in, and every dispatch is
- * refused against it. Two shapes, one cleanup:
+ * The dispatch has established that the ask it was refused by has no run behind it, so the
+ * command comes down through the take-down every "no run will ever answer this" goes
+ * through (#822), with the reason this caller establishes and the thread does not carry.
  *
- *   - a PERSON's command comes down through the take-down every "no run will ever answer
- *     this" goes through (#822), with the reason this caller establishes and the thread
- *     does not carry. `kept` is that function's own answer for a comment that is not a
- *     person's command — it is the test, not a failure — so the branch below is exactly
- *     the machinery's asks.
- *   - the MACHINERY's ask — a dispatch marker, a hand-off's result comment — is a
- *     handover that never completed, so it is settled through `wrapUpHandover`, the one
- *     writer of the `wrapped-up` state, and posted with `handoverRecordBody`. The record
- *     names no run (`run=0`), because there is no run that took this ask up.
+ * The MACHINERY's ask — a dispatch marker, a hand-off's result comment — is `kept` by that
+ * function and nothing is written for it (#2095). The marker this dispatch has just posted
+ * is newer, so the old ask no longer stands; a record saying no run is coming would be
+ * newer still, and the thread would read as a person's turn on a node with a run starting.
  *
- * Best-effort: a thread that will not read leaves the ask as it is and the dispatch goes
- * on anyway. The dead ask is a residue, and refusing the dispatch over a cleanup that
- * could not be made would hand the node back to the very state this exists to end.
+ * Best-effort: a command that could not be taken down is a residue, and the dispatch goes
+ * on anyway.
  *
  * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see
  * `refuseOutstandingRequest`.
  */
-function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
-  const log = d.log ?? ((message: string) => console.error(message));
-  const closed = closeAsk({
+function takeDownDeadCommand(d: RunnerDispatch, ask: StandingAsk): void {
+  closeAsk({
     ...(d.repo === undefined ? {} : { repo: d.repo }),
     number: d.number,
     askId: ask.ask,
@@ -805,59 +843,8 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
       kind: "never-run",
       reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
     },
-    log,
+    log: d.log ?? ((message: string) => console.error(message)),
   });
-  if (closed !== "kept") return;
-
-  let comments: Comment[];
-  try {
-    comments = listComments(d.repo ?? "{owner}/{repo}", d.number);
-  } catch (e) {
-    log(`${d.context}: could not read the thread on #${d.number}, so the dead request #${ask.ask} was left as it is: ${e}`);
-    return;
-  }
-  const decision = wrapUpHandover({
-    // Shaped, because `endingWalkReaders` reads the machinery's records: a `took` or an
-    // `ended` line a person typed is prose, and taken for a record it settles nothing --
-    // their claim makes the ask look live and their ending makes it look answered, and
-    // the dead request then stays on the thread as if somebody were coming for it
-    // (#1192).
-    bodies: comments.map((comment) => shapeComment(comment).body),
-    readers: endingWalkReaders,
-    ask: ask.ask,
-    // `0`, because no run took this ask up: `wrapped-up`'s `run` is the run that did not
-    // (`HandoverSettlement`). A hand-off's result comment carries the ending of the run
-    // that handed OFF, which answered the ask before this one — recording that id here
-    // would name a run that ended normally, and `handoverOfRun` reads a record by run id,
-    // so `endingLeftBy` would answer "settled" about it (#991's review).
-    run: 0,
-    // Nothing took this ask up, and the presence read that released it said no run of the
-    // node is queued or running — so there is no taker that may still claim it. The same
-    // fact `domain/work/handover.ts` reads from a dying run, reached from the outside.
-    taker: { read: true, finished: true },
-  });
-  if (!decision.write) {
-    log(`${d.context}: the dead request #${ask.ask} on #${d.number} was not settled (${decision.why})`);
-    return;
-  }
-  const posted = gh(
-    "issue",
-    "comment",
-    String(d.number),
-    ...(d.repo ? ["--repo", d.repo] : []),
-    "--body",
-    handoverRecordBody(
-      decision.record,
-      [
-        `${mentionPrefix(d.notify ?? "")}Atomaton: the request that was holding this node was never taken up, and no run is coming for it.`,
-        "",
-        `#${d.number} is free again. Nothing that request asked for ran, and nothing of it was decided.`,
-      ].join("\n"),
-    ),
-  );
-  if (posted.code !== 0) {
-    log(`${d.context}: could not settle the dead request #${ask.ask} on #${d.number}: ${posted.stderr || posted.stdout}`);
-  }
 }
 
 /**
@@ -880,8 +867,8 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
  * leaves that word standing forever, and every later dispatch was refused against a
  * request that would never be taken up (#984). So the ask the check found is judged by
  * `#985`'s standing-ask read and `domain/work/stale-lock.ts`'s verdict — the same
- * judgement the guard makes — and a dead one is settled (`settleDeadAsk`) and the
- * dispatch goes ahead. A live, recent, or unreadable ask keeps the refusal: the
+ * judgement the guard makes — and past a dead one the dispatch goes ahead, taking down a
+ * person's command (`takeDownDeadCommand`). A live, recent, or unreadable ask keeps the refusal: the
  * asymmetry this module applies to every read it cannot make.
  *
  * `markerId` is excluded from that read as well. The marker this dispatch has just
@@ -892,11 +879,10 @@ function settleDeadAsk(d: RunnerDispatch, ask: StandingAsk): void {
  *
  * An ask is not dead when this dispatch is the run it asked for: the patrol re-dispatches
  * the agent of a person's stranded command, so the run it starts IS that command's
- * execution. Settling it told the person their command would never be run in the same
+ * execution. Taking it down told the person their command would never be run in the same
  * second the run for it started, and deleted their comment as the evidence. So a person's
  * ask naming this dispatch's own agent is left alone and the dispatch goes ahead; an ask for
- * a different agent is settled as before, because the dispatch is then not its execution.
- * #986's machinery markers still settle — see the branch below for why.
+ * a different agent is taken down, because the dispatch is then not its execution.
  *
  * ## Why the marker is confirmed before the check is trusted
  *
@@ -1080,9 +1066,7 @@ function refuseOutstandingRequest(
     // the marker above is the newer request — but that is the ORDERING read, not the
     // general one: `latestRequest` still sees the command until something records having
     // served it. The caller dispatching FOR that command therefore passes its id as
-    // `fulfils` (#1299), which writes `atomaton:dispatches=<ask>` on the marker. A
-    // MACHINERY marker for the same agent settles as before — the run claims the NEW
-    // marker, so the old one really was never taken up.
+    // `fulfils` (#1299), which writes `atomaton:dispatches=<ask>` on the marker.
     if (read.standing.human && read.standing.agent === d.agent) {
       log(
         `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
@@ -1090,10 +1074,10 @@ function refuseOutstandingRequest(
       );
       return undefined;
     }
-    settleDeadAsk(d, read.standing);
+    takeDownDeadCommand(d, read.standing);
     log(
       `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +
-        `so it was settled and ${d.agent} was started`,
+        `so it does not hold the node and ${d.agent} was started`,
     );
     return undefined;
   }
@@ -1446,7 +1430,8 @@ function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | unde
   const log = d.log ?? ((message: string) => console.error(message));
   try {
     return wrapUpHandover({
-      // Shaped, for the reason `settleDeadAsk` gives: these are the machinery's records
+      // Shaped, because `endingWalkReaders` reads the machinery's records: a `took` or an
+      // `ended` line a person typed is prose, and taken for a record it settles nothing
       // (#1192).
       bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => shapeComment(comment).body),
       readers: endingWalkReaders,
@@ -1565,12 +1550,57 @@ function refuseRejectedDispatch(
 }
 
 /**
+ * No run is started on an issue, or on the pull request that delivers it, while its
+ * sub-issues are working (#2073). Held here because every start an agent run can cause
+ * comes through `dispatchRunner`, so a new caller cannot forget it.
+ *
+ * Two starts are not "waking" anyone: a person's own request, and an issue run going on
+ * as itself (a hand-off or a reload on its own number). A pull request's own number is
+ * not such an exemption: the validation job carries the pull request's number while
+ * being started by whatever run moved its branch, a child's among them.
+ */
+function refuseWhileChildrenWork(
+  d: RunnerDispatch,
+  chain: readonly ChainNode[],
+  commandedByPerson: boolean,
+): DispatchOutcome | undefined {
+  if (commandedByPerson || d.resumedByPerson === true) return undefined;
+  const target = Number(d.number);
+  if (d.type === "issue" && target === nodeNumber()) return undefined;
+
+  // A pull request's sub-issues are those of the issue it delivers, one step up.
+  const above = d.type === "issue" ? target : chain[1]?.number;
+  if (above === undefined) return undefined;
+
+  let working: number[];
+  try {
+    if (above === 0) throw new Error(`the issue #${target} delivers could not be read`);
+    const repo = d.repo ?? resolveRepoSlug();
+    if (repo === undefined) throw new Error("no repository is named, so the sub-issues could not be read");
+    working = workingChildren(repo, above);
+  } catch (error) {
+    const why = (error as Error).message;
+    if (defers(d, why)) return deferDispatch(d, why);
+    return refuseClosedTarget(d, { known: false, why }, undefined, false);
+  }
+  if (working.length === 0) return undefined;
+
+  const log = d.log ?? ((message: string) => console.error(message));
+  log(
+    `${d.context}: ${working.map((n) => `#${n}`).join(", ")} still working under #${above}, ` +
+      `so ${d.agent} was not started on #${target}`,
+  );
+  if (d.markerCommentId !== undefined && String(d.markerCommentId).trim() !== "") {
+    gh("api", "--method", "DELETE", `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`);
+  }
+  return "refused-working-children";
+}
+
+/**
  * Dispatch the runner, unless the target is not open, already has a turn, or — for a
  * dispatch that answers a request — the wait it answers has already resolved.
  *
- * Callers that have a fallback (closing an issue directly rather than asking an agent
- * to) branch on the outcome; callers that do not should at least not treat anything
- * but `"dispatched"` as success.
+ * No caller should treat anything but `"dispatched"` as success.
  */
 export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
   // An empty agent is refused here rather than sent to GitHub, which rejects it with
@@ -1606,6 +1636,8 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     return refuseClosedTarget(d, state, verdict, commandedByPerson);
   }
 
+  const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson);
+  if (refusedForChildren !== undefined) return refusedForChildren;
   // A pull request is a leaf, so only an issue has anything under it.
   if (d.type === "issue") {
     const under = busyDescendants(d.repo ?? "{owner}/{repo}", target);

@@ -632,6 +632,56 @@ describe("reconcile-run-ending.ts", () => {
   });
 
   /**
+   * What the watch spends on a comment run — one of these follows every comment on the
+   * repository. The labels are judged over the read the watch already made: the thread is
+   * not read twice, the run listing is made only for a turn an agent claimed, the children
+   * only for a hand-back, and a node already wearing what the thread asks for is not
+   * written to or read back.
+   */
+  describe("the reads a comment run's watch makes", () => {
+    const COMMENT_RUN = { "display-title": `#${NUMBER} [manual-comment]`, conclusion: "success" };
+    const joined = (r: ReturnType<typeof run>) => r.ghCalls.map((call) => call.join(" "));
+    const threadReads = (r: ReturnType<typeof run>) =>
+      joined(r).filter((call) => call.includes(`issues/${NUMBER}/comments`) && call.includes("--paginate"));
+    const nodeReads = (r: ReturnType<typeof run>) =>
+      joined(r).filter((call) => call.includes(`repos/${REPO}/issues/${NUMBER}`) && !call.includes("/comments") && !call.includes("/labels"));
+    const runListings = (r: ReturnType<typeof run>) => r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
+    const linkReads = (r: ReturnType<typeof run>) => joined(r).filter((call) => call.includes("graphql"));
+    const labelWrites = (r: ReturnType<typeof run>) =>
+      joined(r).filter((call) => call.includes("--method POST") || call.includes("--method DELETE") || call.startsWith("label "));
+
+    test("a node nothing ever started on: one thread read, no listing, no link reads, no write", () => {
+      const r = run(argv(COMMENT_RUN), rulesFor({ comments: [command("a remark, not a command", 60)], wearing: [] }));
+      expect(r.status).toBe(0);
+      expect(threadReads(r)).toHaveLength(1);
+      expect(runListings(r)).toEqual([]);
+      expect(linkReads(r)).toEqual([]);
+      expect(labelWrites(r)).toEqual([]);
+      // The closure the judgment reads and the state the label step reads at its write.
+      expect(nodeReads(r)).toHaveLength(2);
+    });
+
+    test("a node handed back to a person: the children are read for the hand-back, the runs are not", () => {
+      const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT)), command("thanks", 70)];
+      const r = run(argv(COMMENT_RUN), rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }));
+      expect(r.status).toBe(0);
+      expect(threadReads(r)).toHaveLength(1);
+      expect(runListings(r)).toEqual([]);
+      expect(linkReads(r)).not.toEqual([]);
+      expect(labelWrites(r)).toEqual([]);
+      expect(nodeReads(r)).toHaveLength(2);
+    });
+
+    test("a node wearing the wrong label is still moved, and the move read back", () => {
+      const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT)), command("thanks", 70)];
+      const r = run(argv(COMMENT_RUN), rulesFor({ comments, wearing: ["atomaton/in-progress"] }));
+      expect(r.status).toBe(0);
+      expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+      expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+    });
+  });
+
+  /**
    * The same record, on a node whose parent is parked on it — the shape #621 is about:
    * the dead run is the one that would have carried this node to the close the parent's
    * park waits for, and nothing on the parent's thread will ever say so.
@@ -926,6 +976,12 @@ describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
     const r = watch([marker, took]);
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeUndefined();
+    // The restart is judged twice — whether to stay silent, and which label — and the run
+    // listing behind both, and behind the claimed run's life, is read once: no workflow is
+    // listed twice.
+    const listed = r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list").map((call) => call[call.indexOf("--workflow") + 1]);
+    expect(listed.length).toBeGreaterThan(0);
+    expect(new Set(listed).size).toBe(listed.length);
     expect(r.stderr).toContain("the patrol restarts it, so no notice");
     expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-retry"]);
     expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);

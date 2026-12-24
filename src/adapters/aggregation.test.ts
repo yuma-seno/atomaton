@@ -385,6 +385,21 @@ describe("aggregation.ts dispatch gate", () => {
    * is why the answer has to be its own kind rather than `dispatch-failed`. Nothing
    * malfunctioned, and work is still left undone.
    */
+  // #2106: not knowing is not closed. The marker comes back, so a later close aggregates.
+  test("a parent whose state cannot be read is not reported closed, and the marker comes back", () => {
+    const { kind, ghCalls } = runGate([
+      ...NO_SIBLINGS,
+      PARENT_AGENT,
+      NO_MARKER,
+      AGGREGATION_MARKER_POST,
+      DISPATCH_WORKS,
+      { match: ["api", "issues"], code: 1, stdout: "HTTP 403: API rate limit exceeded" },
+    ]);
+    expect(kind).toBe("undetermined");
+    expect(dispatched(ghCalls)).toBe(false);
+    expect(ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes(`comments/${MARKER_ID}`))).toBe(true);
+  }, 30_000);
+
   test("a closed parent is not dispatched onto, and says so as its own answer", () => {
     const { kind, ghCalls } = runGate([
       ...NO_SIBLINGS,
@@ -991,8 +1006,7 @@ describe("the aggregation scenes of #1196", () => {
    * a peer forever, every later close on this parent would stand down as "the normal
    * race" — not woken, nothing on the thread, which is the scene this issue was filed
    * about. So "peer" means "young enough to still be carrying its dispatch", and a marker
-   * past that window falls to the standing-ask judgement, which settles it where a person
-   * can see it and then dispatches.
+   * past that window falls to the standing-ask judgement, which passes it and dispatches.
    */
   test("a peer marker no run ever came for does not stand the parent down", () => {
     const hoursAgo = new Date(Date.now() - 120 * 60_000).toISOString();

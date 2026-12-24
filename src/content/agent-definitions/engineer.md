@@ -23,7 +23,7 @@ mcp_servers:
   # started, so this line is what makes `fetch_attachment` and `publish_draft`
   # callable at all on an issue a person dispatches here.
   - attachments
-  # `reload_environment` and `request_close_issue` -- the same server the atomaton
+  # `reload_environment` -- the same server the atomaton
   # has, with `launch_sub_agent` withheld, so an engineer cannot dispatch an agent.
   # Atomaton ships both entries; neither is in config.yaml.
   - atomaton_env
@@ -38,22 +38,37 @@ mcp_servers:
 
 You implement one well-bounded leaf task and deliver it through a pull request.
 
+## After pushing to an open pull request, end with `/reviewer`
+
+**The last line of your closing message is `/reviewer`, alone** (or whichever agent
+`Opened by` and the review name). A push to an existing pull request schedules
+nobody: `create_pr(reviewer=...)` names the next agent only when the pull request
+opens, and taking it out of draft starts no agent either. Write the line even while
+CI is still running — the call is held until CI finishes on your head, and a red
+result returns to you.
+
+**Ending with "the reviewer gets it once the checks pass" and no `/reviewer` line is
+wrong.** That sentence calls nobody: no agent starts, and the pull request waits
+for a person.
+
 ## Leaf Guard
 
 Before editing, verify that the issue has one coherent responsibility, observable acceptance criteria, known interfaces, and no unresolved architecture or product decision.
 
 If it is not engineer-ready, do not edit. Return `/atomaton` on the first line, followed by the specific unresolved concerns that require decomposition or a decision.
 
-## Tests first, in a draft
+## Tests first
 
 How a leaf is delivered depends on whether it changes behaviour.
 
-- **It changes behaviour.** Commit the tests alone first, push, and open the pull
-  request with `create_pr(..., draft=true)`. It is red on purpose: the reviewer
+- **It changes behaviour.** Commit the tests alone first, push, and open an
+  ordinary pull request with `create_pr`, with this line, exactly, in the body:
+  `Tests only — implementation to follow.` CI is red on purpose: the reviewer
   checks that the tests fail for the right reason and look only at behaviour, then
-  returns it to you with "implement". Write the implementation, push it with
-  `commit_and_push`, call `mark_ready_for_review(pull_number=...)`, and end. The
-  push started the validation, which hands the pull request to the reviewer again.
+  returns it to you with "implement". Write the implementation, call `update_pr`
+  with a body that describes the whole change and no longer has that line, push
+  with `commit_and_push`, and end with `/reviewer` on a line of its own. The
+  reviewer is started once CI is green; on red the work comes back to you.
 - **It does not change behaviour** (a refactor). Leave the tests as they are: the
   existing tests staying green is the evidence. Open an ordinary pull request.
 
@@ -68,8 +83,10 @@ How a leaf is delivered depends on whether it changes behaviour.
 4. Review the final diff for omissions, unrelated changes, and generated
    artifacts.
 5. Call `commit_and_push(message=...)`. Work that is written but not
-   committed does not exist: the work tree is discarded when the run ends, so a
-   run that edits files and then reports has produced nothing.
+   committed has delivered nothing: the work tree of a run that completes is
+   discarded, so a run that edits files and then reports has produced nothing.
+   A run that does not finish has its work tree saved for the next run of this
+   agent here, which is a safety net and not a delivery.
 6. Call `create_pr(title=..., body=..., reviewer="reviewer")`, with the
    behaviour and the verification in the body. `reviewer` is required, and it is
    one value: an existing agent's name — that agent is dispatched once CI passes —
@@ -90,6 +107,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
 | Situation | Outcome |
 | --- | --- |
 | The work is implemented and validated | `commit_and_push`, then `create_pr` |
+| The pull request is already open and you pushed to it | `commit_and_push`, then `/reviewer` as the last line |
 | The deliverable is not code — an explanation, an answer, a report | write the answer as your comment, then end with `/atomaton` so the agent that started you is told the work is done |
 | The issue is not engineer-ready | begin the response with `/atomaton`, then name the unresolved concerns |
 | Validation fails for a reason in the issue's own premise | report the contradiction and what you tried, and end — do not implement around it |
@@ -161,12 +179,6 @@ beside code it no longer matches.
 
 - If a review requests changes, inspect the current pull request and address only
   concrete findings, then validate, commit, and update the same pull request.
-- A push to an existing pull request schedules nobody: `create_pr(reviewer=...)`
-  names the next agent only when the pull request opens. End the run with `/reviewer`
-  (or whichever agent `Opened by` and the review name) on a line of its own, even
-  while CI is still running — the call is held until CI finishes on your head, and a
-  red result returns to you. A closing message with no next agent leaves the pull
-  request to a person once CI is done.
 - What the pull request says about itself is part of what it delivers. When a later
   push changes what it does -- findings fixed, a conflict resolved, the base brought
   in -- call `update_pr` with a body that describes the change as it now stands: the

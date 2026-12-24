@@ -982,7 +982,7 @@ console.log(outcome);
 
   test("a rate limit is not deferred by a dispatch that holds no ask for the patrol to collect", () => {
     const { outcome } = runHandoff({ target: 400, state: "open", stateFails: RATE_LIMITED });
-    expect(outcome).toBe("refused-closed");
+    expect(outcome).toBe("refused-unreadable");
   });
 
   test("a 404 on the state read still ends the turn as refused", () => {
@@ -992,7 +992,7 @@ console.log(outcome);
       withIdentity: true,
       stateFails: "gh: Not Found (HTTP 404)",
     });
-    expect(outcome).toBe("refused-closed");
+    expect(outcome).toBe("refused-unreadable");
     const notice = (ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? []).join(" ");
     expect(notice).toContain("atomaton:ended=refused answers=900 run=42");
   });
@@ -1160,13 +1160,6 @@ console.log(outcome);
 
   /** The dispatch's own run: in progress, and titled with the node it sits on. */
   const OWN_RUN = listing({ id: 900, title: "reviewer on #400", status: "in_progress" });
-
-  /** The wrapped-up record a settling dispatch writes; `""` when it wrote none. */
-  const settleRecordOf = (ghCalls: string[][]): string => {
-    const record = ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
-    const body = record[record.indexOf("--body") + 1] ?? "";
-    return body.includes("atomaton:handover=wrapped-up") ? body : "";
-  };
 
   // A dispatch is held only by a request `requestOf` returns as waiting, and a person's
   // command is not one: it goes ahead and leaves the command for the claim to sweep.
@@ -1367,7 +1360,8 @@ console.log(outcome);
     });
     expect(outcome).toBe("dispatched");
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
-    expect(settleRecordOf(ghCalls)).toBe("");
+    // Nothing is written for it (#2095): the marker just posted is the node's request.
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 
   /**
@@ -1408,7 +1402,7 @@ console.log(outcome);
       beforeDispatch: [...listings({ runner: OWN_RUN }), askRead(300, dead.body, "Bot")],
     });
     expect(outcome).toBe("dispatched");
-    expect(settleRecordOf(ghCalls)).toBe("");
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 
   test("a command with a run for the node queued no longer refuses the dispatch", () => {
@@ -1437,8 +1431,8 @@ console.log(outcome);
    *
    * The repository is therefore resolved before the judgement, from `GITHUB_REPOSITORY`
    * (which GitHub sets for every step) or the checkout's origin. The ask here is a dispatch
-   * marker, the shape a failed dispatch leaves behind and the one #986 settles; the thread
-   * is read at the placeholder path by the cleanup, and the judgement's listing is read
+   * marker, the shape a failed dispatch leaves behind and the one #986 passes; the thread
+   * is read at the placeholder path by the check, and the judgement's listing is read
    * against a slug `gh` can answer.
    */
   test("a dispatch with no --repo goes ahead without reading the node's runs", () => {
@@ -1457,7 +1451,7 @@ console.log(outcome);
       env: { GITHUB_RUN_ID: "901", GITHUB_REPOSITORY: "owner/repo" },
       beforeDispatch: [
         // The calls still written as `gh` paths, in the order `gh` sees them: the marker
-        // POST, the thread the check and the cleanup read, and the target's state. The
+        // POST, the thread the check reads, and the target's state. The
         // comments path contains the state path, so it is listed first.
         { match: ["api", "repos/{owner}/{repo}/issues/400/comments", "POST"], stdout: "555" },
         { match: ["api", "repos/{owner}/{repo}/issues/400/comments"], stdout: JSON.stringify(threadWithMarker) },
@@ -1474,7 +1468,8 @@ console.log(outcome);
     expect(ghCalls.some((call) => call[0] === "workflow")).toBe(true);
     // No request waits, so the standing-ask judgement and its run listing are never reached.
     expect(ghCalls.some((call) => call[0] === "run" && call[1] === "list")).toBe(false);
-    expect(settleRecordOf(ghCalls)).toBe("");
+    // Nothing is written for it (#2095): the marker just posted is the node's request.
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 
   /**
@@ -1515,7 +1510,7 @@ console.log(outcome);
       ],
     });
     expect(outcome).toBe("dispatched");
-    expect(settleRecordOf(ghCalls)).toBe("");
+    expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 });
 

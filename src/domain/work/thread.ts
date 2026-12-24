@@ -947,9 +947,8 @@ export function latestRequest(
     if (agent === "") continue;
     // A COMMENT request is spent by the ending that answers it, or by a later marker that
     // records having dispatched it (#1299). A dispatch marker is a request like any other
-    // here, and that second record is what spends it: a dead claim is settled with a
-    // `wrapped-up` record and never with `answers`, so only the link can say the patrol's
-    // pass served it (#986/#1207) — without it the old marker stood again once that
+    // here, and that second record is what spends it: a dead request never gets an
+    // `answers`, so only the link can say the patrol's pass served it (#986/#1207) — without it the old marker stood again once that
     // pass's run ended, and a parked verdict started its agent a second time for one ask.
     if (answered.has(entry.id) || dispatched.comments.has(entry.id)) continue;
     return { agent, claim: { kind: "comment", id: entry.id } };

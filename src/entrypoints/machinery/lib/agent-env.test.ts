@@ -14,7 +14,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentBudget, buildAgentEnv, changedSoFar, pushedShaOf } from "./agent-env.ts";
+import { agentBudget, buildAgentEnv, changedSoFar } from "./agent-env.ts";
 import { removeTemp } from "../testing/harness.ts";
 
 function source(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {
@@ -48,6 +48,11 @@ describe("buildAgentEnv", () => {
     expect(entries).toContain("BRANCH=atomaton/issue-1");
     expect(entries).toContain("ATOMATON_RUN_DIR=/run");
     expect(entries).toContain("ATOMATON_RUN_URL=https://github.com/o/r/actions/runs/42");
+  });
+
+  test("the tools are told where to append their gh counts, since sudo env passes nothing else", () => {
+    const entries = buildAgentEnv(source({ ATOMATON_GH_CALLS_FILE: "/run/gh-calls.jsonl" }), { toolCache: "/tmp/cache", runDir: "/run" });
+    expect(entries).toContain("ATOMATON_GH_CALLS_FILE=/run/gh-calls.jsonl");
   });
 
   test("the claude CLI is told to wait for a tool past its own 60-second and idle limits", () => {
@@ -130,44 +135,6 @@ describe("agentBudget", () => {
   test("a floor when the job is at its end, so the run can still act", () => {
     expect(agentBudget(1030, 1000, 60)).toEqual({ budget: 60, floored: true });
     expect(agentBudget(900, 1000, 60)).toEqual({ budget: 60, floored: true });
-  });
-});
-
-describe("pushedShaOf", () => {
-  const logWith = (...lines: string[]) => {
-    const dir = mkdtempSync(join(tmpdir(), "atomaton-pushed-sha-"));
-    const path = join(dir, "atomaton_ops.log");
-    writeFileSync(path, lines.join("\n") + "\n");
-    return { path, dir };
-  };
-
-  test("is the sha of the last push the log records, and undefined when there was none", () => {
-    const { path, dir } = logWith(
-      '{"op":"commit_and_push","committed":true,"sha":"aaaaaaa1"}',
-      '{"op":"create_pr","number":3}',
-      '{"op":"commit_and_push","committed":true,"sha":"bbbbbbb2"}',
-    );
-    try {
-      expect(pushedShaOf(path)).toBe("bbbbbbb2");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-    const none = logWith('{"op":"create_pr","number":3}', '{"op":"commit_and_push","committed":false}');
-    try {
-      expect(pushedShaOf(none.path)).toBeUndefined();
-    } finally {
-      rmSync(none.dir, { recursive: true, force: true });
-    }
-    expect(pushedShaOf(undefined)).toBeUndefined();
-  });
-
-  test("a clean base merge pushes too, and counts", () => {
-    const { path, dir } = logWith('{"op":"merge_base_into_branch","status":"merged","commit":"ccccccc3"}');
-    try {
-      expect(pushedShaOf(path)).toBe("ccccccc3");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 

@@ -11,7 +11,10 @@ import {
   issuesForPr,
   prDataOf,
   boundedReader,
+  ISSUES_PAGE,
   MAX_REQUESTS,
+  PRS_PAGE,
+  RECENT,
   publishDashboard,
   readAround,
   readEverything,
@@ -25,6 +28,7 @@ import {
 import {
   assembleSnapshot,
   renderDashboardData,
+  type DashboardData,
   type Snapshot,
 } from "../../domain/record/issue-tree-dashboard-data.ts";
 import {
@@ -366,7 +370,7 @@ describe("the page a close writes", () => {
   const PAGE_INFO = { hasNextPage: false, endCursor: null };
   const RULES: FakeGhRule[] = [
     {
-      match: ["graphql", "issues(first: 80"],
+      match: ["graphql", `issues(first: ${ISSUES_PAGE}, after`],
       stdout: JSON.stringify({
         data: { repository: { issues: { pageInfo: PAGE_INFO, nodes: [OPEN_PARENT, CLOSED_AND_LABELLED] } } },
       }),
@@ -384,7 +388,7 @@ describe("the page a close writes", () => {
       }),
     },
     {
-      match: ["graphql", "pullRequests(first: 80"],
+      match: ["graphql", `pullRequests(first: ${PRS_PAGE}, after`],
       stdout: JSON.stringify({ data: { repository: { pullRequests: { pageInfo: PAGE_INFO, nodes: [] } } } }),
     },
   ];
@@ -402,27 +406,21 @@ describe("the page a close writes", () => {
     }
   }
 
-  test("with no --run-number the page is written and names no run", () => {
+  test("with no --run-number the data names no run", () => {
     // The runner's own environment always carries a run number; borrowing it would put
     // the workflow's number where a reader expects the run of the issue.
-    const result = page(["--stdout"], { GITHUB_RUN_NUMBER: "9999" });
+    const result = page(["--stdout", "--json"], { GITHUB_RUN_NUMBER: "9999" });
     expect(result.stderr).not.toContain("::warning::");
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("<!doctype html>");
-    expect(result.stdout).toContain("Updated ");
-    expect(result.stdout).not.toContain("run #");
+    expect(JSON.parse(result.stdout).runNumber).toBeUndefined();
     expect(result.stdout).not.toContain("9999");
   });
 
-  test("the closed node reads done even while its label still says needs you", () => {
+  test("--stdout prints the page, which holds no data", () => {
     const result = page(["--stdout"]);
-    expect(result.stdout).toContain('data-num="7" data-state="done"');
-    expect(result.stdout).not.toContain('<span class="state needs">');
-  });
-
-  test("--run-number is still what a run's own step puts on the page", () => {
-    const result = page(["--stdout", "--run-number", "42"]);
-    expect(result.stdout).toContain("run #42");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("<!doctype html>");
+    expect(result.stdout).not.toContain("closed between two runs");
   });
 
   test("--stdout --json prints data.json, with the closed node done", () => {
@@ -452,11 +450,11 @@ function repository(issues: IssueNode[], prs: PrNode[], parents: Record<number, 
   const repo = { issues, prs, parents, longThreads: new Set<number>(), calls: [] as string[], read: undefined as unknown as GraphqlReader };
   const newest = <T extends { updatedAt: string }>(nodes: T[]) =>
     [...nodes].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  const paged = <T extends { updatedAt: string }>(nodes: T[], cursor: string | number | undefined) => {
+  const paged = <T extends { updatedAt: string }>(nodes: T[], cursor: string | number | undefined, size: number) => {
     const sorted = newest(nodes);
     const from = Number(cursor || 0);
-    const more = from + 80 < sorted.length;
-    return { pageInfo: { hasNextPage: more, endCursor: more ? String(from + 80) : null }, nodes: sorted.slice(from, from + 80) };
+    const more = from + size < sorted.length;
+    return { pageInfo: { hasNextPage: more, endCursor: more ? String(from + size) : null }, nodes: sorted.slice(from, from + size) };
   };
   const history = (n: number) => {
     const shaped = historyOf(n, repo.parents[n] ? [addedUnder(repo.parents[n])] : []) as Record<string, unknown>;
@@ -465,10 +463,10 @@ function repository(issues: IssueNode[], prs: PrNode[], parents: Record<number, 
   };
   repo.read = (<T,>(query: string, variables: Record<string, string | number>): T => {
     repo.calls.push(query);
-    if (query.includes("issues(first: 80")) return { repository: { issues: paged(repo.issues, variables.cursor) } } as T;
-    if (query.includes("pullRequests(first: 80")) return { repository: { pullRequests: paged(repo.prs, variables.cursor) } } as T;
-    if (query.includes("issues(first: 50")) {
-      return { repository: { issues: { nodes: newest(repo.issues).slice(0, 50) }, pullRequests: { nodes: newest(repo.prs).slice(0, 50) } } } as T;
+    if (query.includes(`issues(first: ${ISSUES_PAGE}, after`)) return { repository: { issues: paged(repo.issues, variables.cursor, ISSUES_PAGE) } } as T;
+    if (query.includes(`pullRequests(first: ${PRS_PAGE}, after`)) return { repository: { pullRequests: paged(repo.prs, variables.cursor, PRS_PAGE) } } as T;
+    if (query.includes(`issues(first: ${RECENT}, orderBy`)) {
+      return { repository: { issues: { nodes: newest(repo.issues).slice(0, RECENT) }, pullRequests: { nodes: newest(repo.prs).slice(0, RECENT) } } } as T;
     }
     if (query.includes("issue(number:$number)")) {
       return { repository: { issue: { comments: { pageInfo: { hasNextPage: true, endCursor: "more" }, nodes: [] } } } } as T;
@@ -501,6 +499,19 @@ const dataOf = (snapshot: Snapshot) =>
   renderDashboardData(snapshot, { repo: "owner/repo" }, "2026-12-13T12:00:00.000Z");
 
 describe("collecting everything", () => {
+  test("each page asks for no more than costs one point, and the recent page two", () => {
+    // Measured with `rateLimit(dryRun: true)` on these fields: 74 issues and 49 pull
+    // requests a page cost 1 point (76 and 50 cost 2); the recent page costs 2 at 49 each
+    // (3 at 50). The literals are the point: raising a constant must fail here.
+    const b = { issues: [node({ number: 1 })], prs: [pr({ number: 5 })] };
+    const repo = repository(b.issues, b.prs);
+    readEverything(COORDS, T0, repo.read);
+    readAround(COORDS, 1, emptyState("owner/repo"), T1, repo.read);
+    expect(repo.calls.some((q) => q.includes("issues(first: 74, after"))).toBe(true);
+    expect(repo.calls.some((q) => q.includes("pullRequests(first: 49, after"))).toBe(true);
+    expect(repo.calls.some((q) => q.includes("issues(first: 49, orderBy") && q.includes("pullRequests(first: 49, orderBy"))).toBe(true);
+  });
+
   test("more than 400 closed issues lose no parent, child or pull request", () => {
     const closed = Array.from({ length: 450 }, (_, i) => node({ number: i + 10, state: "CLOSED" }));
     const issues = [node({ number: 1, state: "CLOSED", updatedAt: old }), node({ number: 2, state: "CLOSED", updatedAt: old }), ...closed];
@@ -752,22 +763,23 @@ describe("writing the branch", () => {
 
       // No state.json yet: the run reads around its node, and the page holds what it read.
       expect(write({ node: 2 }, at(T0))).toBeUndefined();
-      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(false);
+      expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(false);
       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBeUndefined();
       expect(show("index.html")).toContain("<!doctype html>");
 
       // No read of everything yet is as old as one can be: the patrol reads everything now.
       repo.calls.length = 0;
       expect(write({ rebuildIfStale: true }, at(T0))).toBeUndefined();
-      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(true);
+      expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(true);
       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(T0);
+      expect((JSON.parse(show("data.json")) as DashboardData).fullReadAt).toBe(T0);
       const rootOf = () => (JSON.parse(show("data.json")).issues as { number: number; children: { number: number; title: string }[] }[]).find((i) => i.number === 1)!;
       expect(rootOf().children[0]!.number).toBe(2);
 
       repo.calls.length = 0;
       repo.issues = [...issues.filter((i) => i.number !== 2), node({ number: 2, title: "renamed", updatedAt: later })];
       expect(write({ node: 2 }, at(T1))).toBeUndefined();
-      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(false);
+      expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(false);
       expect(rootOf().children[0]!.title).toBe("renamed");
 
       // Ten minutes after the last read of everything: the patrol reads nothing and writes nothing.
@@ -779,7 +791,7 @@ describe("writing the branch", () => {
 
       // Forty-five minutes after it: everything again.
       expect(write({ rebuildIfStale: true }, () => Date.parse(T0) + FULL_READ_MAX_AGE_MS)).toBeUndefined();
-      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(true);
+      expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(true);
       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(new Date(Date.parse(T0) + FULL_READ_MAX_AGE_MS).toISOString());
     });
   }, GIT_TIMEOUT);
@@ -792,7 +804,7 @@ describe("writing the branch", () => {
       expect(publishDashboard(() => ({ files: { "data.json": published }, message: "old" }), ours, quiet)).toBeUndefined();
       const repo = repository(issues, [], { 2: 1 });
       expect(writeDashboard({ repo: "owner/repo", node: 3, read: repo.read, repoDir: ours, clock: at(T1), pause: quiet })).toBeUndefined();
-      expect(repo.calls.some((q) => q.includes("issues(first: 80"))).toBe(false);
+      expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(false);
       const data = git(join(root, "origin.git"), "show", "atomaton-dashboard:data.json");
       expect(data).not.toContain("only on the old page");
       const state = JSON.parse(git(join(root, "origin.git"), "show", "atomaton-dashboard:state.json")) as DashboardState;
@@ -820,7 +832,7 @@ describe("writing the branch", () => {
       expect(writeDashboard({ repo: "owner/repo", node: 1, read, repoDir: join(root, "ours"), clock: at(T1), pause: quiet })).toBeUndefined();
 
       // Read once, though built twice.
-      expect(ours.calls.filter((q) => q.includes("issues(first: 50"))).toHaveLength(1);
+      expect(ours.calls.filter((q) => q.includes(`issues(first: ${RECENT}, orderBy`))).toHaveLength(1);
       const state = JSON.parse(git(join(root, "origin.git"), "show", "atomaton-dashboard:state.json")) as DashboardState;
       expect(state.issues.map((i) => i.number)).toEqual([1, 2, 3, 20, 30]);
       expect(state.issues.find((i) => i.number === 30)!.parentNumber).toBe(2);

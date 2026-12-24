@@ -73,7 +73,7 @@ const created: Rule = { match: ["issue", "create"], stdout: "https://github.com/
 describe("opening the follow-up issue", () => {
   test("opens one when the search finds nothing, and reports the number it got", () => {
     const { answer } = run([list([]), created]);
-    expect(answer).toEqual({ number: 1502, opened: true, why: "" });
+    expect(answer).toEqual({ done: true, number: 1502, opened: true });
   });
 
   test("opens nothing when this update's issue is already open", () => {
@@ -81,7 +81,7 @@ describe("opening the follow-up issue", () => {
       list([{ number: 1500, state: "OPEN", body: `${MARKER}\nolder body\n` }]),
       created,
     ]);
-    expect(answer).toEqual({ number: 1500, opened: false, why: "" });
+    expect(answer).toEqual({ done: true, number: 1500, opened: false });
   });
 
   /**
@@ -94,8 +94,7 @@ describe("opening the follow-up issue", () => {
       list([{ number: 1499, state: "OPEN", body: "the same words in a different issue\n" }]),
       created,
     ]);
-    expect(answer.opened).toBe(true);
-    expect(answer.number).toBe(1502);
+    expect(answer).toEqual({ done: true, number: 1502, opened: true });
   });
 
   /** A closed follow-up is a decision about that branch, not an issue to reopen. */
@@ -104,8 +103,7 @@ describe("opening the follow-up issue", () => {
       list([{ number: 1498, state: "CLOSED", body: `${MARKER}\nolder body\n` }]),
       created,
     ]);
-    expect(answer.opened).toBe(true);
-    expect(answer.number).toBe(1502);
+    expect(answer).toEqual({ done: true, number: 1502, opened: true });
   });
 
   /**
@@ -117,8 +115,6 @@ describe("opening the follow-up issue", () => {
       { match: ["issue", "list"], code: 1, stderr: "HTTP 403: Resource not accessible" },
       created,
     ]);
-    expect(answer.opened).toBe(false);
-    expect(answer.number).toBe(0);
-    expect(answer.why).toContain("403");
+    expect(answer).toEqual({ done: false, why: expect.stringContaining("403") });
   });
 });

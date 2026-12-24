@@ -43,6 +43,8 @@ export function buildFooter(args: {
   target?: TargetState;
   /** What a run that hit a limit spent its budget on, from `tool-tally.ts`. */
   spentOn?: string;
+  /** What became of the uncommitted work: restored, saved, or neither (`rescue-work-tree.ts`). */
+  rescueNote?: string;
 }): string {
   const lines: string[] = ["---"];
   if (args.tokenLine !== undefined) lines.push(args.tokenLine);
@@ -90,6 +92,8 @@ export function buildFooter(args: {
   // whether that is the right thing to do — see `tool-tally.ts`.
   if (args.spentOn !== undefined) lines.push(`_${args.spentOn}_`);
 
+  if (args.rescueNote !== undefined) lines.push(args.rescueNote);
+
   return lines.join("\n");
 }
 
@@ -114,6 +118,7 @@ export function appendFooter(args: {
   runUrl: string;
   tokenLine?: string;
   toolTrouble?: string;
+  rescueNote?: string;
 }): void {
   const current = gh(
     "api",
@@ -134,6 +139,7 @@ export function appendFooter(args: {
     repo: args.repo,
     tokenLine: args.tokenLine,
     toolTrouble: args.toolTrouble,
+    rescueNote: args.rescueNote,
   })}`;
   const updated = gh(
     "api",

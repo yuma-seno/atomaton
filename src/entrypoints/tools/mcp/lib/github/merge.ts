@@ -115,6 +115,18 @@ export async function mergePr(): Promise<string> {
       });
     case "reinvoke-origin-agent": {
       const outcome = dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+      // Sub-issues are still working there (#2073). Not a failed hand-off: closing the
+      // issue instead would close the work under it.
+      if (outcome === "refused-working-children") {
+        return JSON.stringify({
+          merged: true,
+          closed_issue: null,
+          parent_issue: handoff.parentIssue,
+          parent_outcome: "held",
+          ...stackedMerge,
+          note: `No agent was started on #${handoff.parentIssue}, because sub-issues there are still working. It is not closed; it is taken up when they finish.`,
+        });
+      }
       if (outcome === "dispatched") {
         return JSON.stringify({
           merged: true,
@@ -126,20 +138,21 @@ export async function mergePr(): Promise<string> {
         });
       }
       // Nothing judged the merge, so closing here would complete an issue nobody looked at.
-      if (outcome === "refused-busy") {
-        return JSON.stringify({
-          merged: true,
-          closed_issue: null,
-          parent_issue: handoff.parentIssue,
-          parent_outcome: "busy",
-          ...stackedMerge,
-          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
-        });
-      }
-      // The preferred handoff (re-invoking the origin agent) failed to
-      // dispatch -- fall back to closing the parent directly ourselves,
-      // same as the "close-directly" case below.
-      return await closeParentAndReport(handoff.parentIssue, stackedMerge);
+      const [parentOutcome, why] =
+        outcome === "refused-busy"
+          ? ["busy", "work under it is running, or could not be read. The reason is on its thread."]
+          : outcome === "refused-unreadable"
+            ? ["unreadable", "its state could not be read. How to start it is on its thread, unless that write failed too."]
+            : ["not-started", `the start answered \`${outcome}\`. Say so in your report, because the write to its thread may have failed too.`];
+      log(`mergePr: ${addresseeName(handoff.agent)} was not started on #${handoff.parentIssue} (${outcome}), so it was left open`);
+      return JSON.stringify({
+        merged: true,
+        closed_issue: null,
+        parent_issue: handoff.parentIssue,
+        parent_outcome: parentOutcome,
+        ...stackedMerge,
+        note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: ${why}`,
+      });
     }
     case "close-directly":
       return await closeParentAndReport(handoff.parentIssue, stackedMerge);

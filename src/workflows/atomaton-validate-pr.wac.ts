@@ -10,6 +10,7 @@ import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
+import { ref as reportValidationFailureRef } from "../entrypoints/machinery/report-validation-failure.ts";
 import { ref as warnRunsOnRef } from "../entrypoints/machinery/warn-runs-on.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
@@ -24,13 +25,13 @@ import { WAIT_CEILING_MINUTES, WAIT_MARGIN_MINUTES } from "../domain/delivery/wa
 // Runs CI against an agent's pull request and decides who works next.
 //
 // It is a workflow of its own rather than steps at the end of the engineer's
-// run, because waiting is the point and the engineer's run is the wrong place to
-// wait: it holds the `atomaton/in-progress` label and the per-issue concurrency
-// group, so several minutes of polling there stalls everything else queued
-// behind that issue. This job holds neither.
+// run, which holds the `atomaton/in-progress` label and the per-issue concurrency
+// group, so waiting for CI there would stall everything else queued behind that
+// issue. This job holds neither. With the shipped CI it does not wait either: it
+// records the wait and ends, and CI's last job dispatches it again (`ci-wait.ts`).
+// A project's own CI workflow has no such job and is polled here.
 //
-// `workflow_dispatch` is the only trigger, and `create_pr` is what dispatches it.
-// It cannot listen for the pull request instead: GitHub starts no workflow run
+// `workflow_dispatch` is the only trigger. It cannot listen for the pull request instead: GitHub starts no workflow run
 // for events GITHUB_TOKEN triggers, and an agent's pull request is created with
 // GITHUB_TOKEN. Dispatch is the documented exception.
 //
@@ -408,7 +409,7 @@ const definitionsJob = new DefinedJob(
   "definitions",
   {
     "runs-on": runsOn("default"),
-    // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
+    // Not the bound a script job gets: this one installs the atoma CLI as well, and
     // that step's own retry loop documents a worst case of about twelve minutes on a bad
     // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
     // — but it makes a network hiccup a red update pull request, so the budget is the thirty
@@ -496,6 +497,7 @@ const validateStep = new TypedOutputsStep(
       // while it exists (#285). It is NOT what decides anything when it is empty: the
       // request a body-only pull request carries is read off the thread (#1230).
       ask: "${{ inputs.ask }}",
+      "ci-run": "${{ inputs.ci_run }}",
       "deliverable-report": DELIVERABLE_REPORT,
       // Why the check could not be performed, when it could not: a verdict of its own,
       // and the one that stops a person's command being left with nothing behind it.
@@ -537,6 +539,15 @@ const validateStep = new TypedOutputsStep(
     "summary",
     "ci_run",
     "cannot_check",
+    // The record this verdict wrote over the park it ended (#1347), empty when there was
+    // no park to write off. The label move below anchors on it: it is newer than the park
+    // by construction, and a hand-back anchored on the park would read its own verdict's
+    // word as the thread having moved.
+    "park_record",
+    // The validation stopped to wait for CI, so it reached no verdict for the expiry to act on.
+    "parked",
+    // The script already said on the pull request why it reached no verdict.
+    "failure_reported",
   ] as const,
 );
 
@@ -634,6 +645,13 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
           required: false,
           type: "string",
           default: "false",
+        },
+        ci_run: {
+          description:
+            "CI run id that resumes a validation waiting on the shipped CI, set by that run's last job or by the patrol. Empty otherwise",
+          required: false,
+          type: "string",
+          default: "",
         },
       },
     },
@@ -840,6 +858,8 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           `${validateStep.rawOutputs.next_agent} == '' && ` +
           `${validateStep.rawOutputs.conclusion} == '' && ` +
           `${validateStep.rawOutputs.cannot_check} != 'true' && ` +
+          // A validation that stopped to wait for CI reached no conclusion on purpose.
+          `${validateStep.rawOutputs.parked} != 'true' && ` +
           "inputs.asked_by_person != 'true'",
         shell: "bash",
         env: {
@@ -860,6 +880,27 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           why: "no-conclusion",
           ask: "\${ASK}",
           "ci-run": "\${CI_RUN}",
+        })}\n`,
+      }),
+      // Any step above failing would otherwise leave the turn with nobody (#2195). Read off
+      // `job.status`, so a failed job this one `needs` and a superseded (cancelled) run do not
+      // start it.
+      new TypedOutputsStep({
+        name: "Hand the node back: the validation failed",
+        // Not after a parked wait, which CI's end resumes. A verdict is no such promise: the
+        // step that acts on it may be the one that failed.
+        if: `always() && job.status == 'failure' && ${validateStep.rawOutputs.failure_reported} != 'true' && ${validateStep.rawOutputs.parked} != 'true'`,
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          REPO: "${{ github.repository }}",
+          NUMBER: "${{ inputs.number }}",
+          ASK: "${{ inputs.ask }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, reportValidationFailureRef, {
+          repo: "\${REPO}",
+          number: "\${NUMBER}",
+          ask: "\${ASK}",
         })}\n`,
       }),
     ],

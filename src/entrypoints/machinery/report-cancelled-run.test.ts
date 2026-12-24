@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
-import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_REQUEST_NOTICE, STOP_TAG } from "../../adapters/github/tags.ts";
+import { unstoppedRunBody } from "./patrol-turns.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 
 /**
@@ -37,6 +38,18 @@ describe("report-cancelled-run.ts", () => {
   // sit between them: the thread read has `--paginate` and the state read has none of
   // `--method`, and only this rule asks for `--method`.
   const endingPost = (code = 0, stdout = "886") => ({ match: ["--method", "POST"], code, stdout });
+  // A GITHUB_OUTPUT file per call, for the cases that must publish nothing. Read with
+  // `a+` so a file the script never created reads as nothing written.
+  const outputDirs: string[] = [];
+  afterAll(() => {
+    for (const dir of outputDirs) rmSync(dir, { recursive: true, force: true });
+  });
+  const outputFile = () => {
+    const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
+    outputDirs.push(dir);
+    return join(dir, "github-output.txt");
+  };
+  const outputOf = (file: string) => readFileSync(file, { encoding: "utf8", flag: "a+" });
   const bodyOf = (r: { ghCalls: string[][] }) => {
     const call = r.ghCalls.find((c) => c.includes("-f")) ?? [];
     return (call[call.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
@@ -76,6 +89,29 @@ describe("report-cancelled-run.ts", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("closes the claim on a thread holding a `!stop` receipt and the patrol's notice of its cancel", () => {
+    const bot = (id: number, body: string) => ({ id, body, created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } });
+    const [command] = JSON.parse(standingThread.stdout) as unknown[];
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [
+        {
+          ...standingThread,
+          stdout: JSON.stringify([
+            command,
+            bot(56, "<!-- atomaton:took=55 run=4359 -->\nAtomaton: claimed this turn."),
+            bot(57, `${STOP_TAG.write("requested")}\n${STOP_REQUEST_NOTICE}`),
+            bot(58, unstoppedRunBody("owner/repo", 4359)),
+          ]),
+        },
+        endingPost(),
+        openNode,
+      ],
+    });
+    expect(r.status).toBe(0);
+    expect(ENDED_TAG.readProse(bodyOf(r))).toEqual({ verb: "stopped", answers: 55, run: 4359 });
   });
 
   test("turns red when the comment does not land — the log is the only record left", () => {
@@ -123,8 +159,9 @@ describe("report-cancelled-run.ts", () => {
    * node to a person while a run works.
    */
   test("a newer claim on the ask stands the closing down, and nothing posts", () => {
+    const githubOutput = outputFile();
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
-      env: { GITHUB_REPOSITORY: "owner/repo" },
+      env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
       rules: [
         {
           match: ["repos/owner/repo/issues/9/comments", "--paginate"],
@@ -142,6 +179,8 @@ describe("report-cancelled-run.ts", () => {
     expect(r.status).toBe(0);
     expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
     expect(r.stdout).toContain("info: no ending posted");
+    // Read, and judged: nothing is left for the job's last step to fail on.
+    expect(outputOf(githubOutput)).toBe("");
   });
 
   /**
@@ -150,8 +189,9 @@ describe("report-cancelled-run.ts", () => {
    * what stands this down — a marker is an event a listing read can see.
    */
   test("a newer dispatch on the thread stands the closing down", () => {
+    const githubOutput = outputFile();
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
-      env: { GITHUB_REPOSITORY: "owner/repo" },
+      env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
       rules: [
         {
           match: ["repos/owner/repo/issues/9/comments", "--paginate"],
@@ -171,16 +211,19 @@ describe("report-cancelled-run.ts", () => {
     });
     expect(r.status).toBe(0);
     expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
+    expect(outputOf(githubOutput)).toBe("");
   });
 
   /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
   test("a node that closed stands the closing down", () => {
+    const githubOutput = outputFile();
     const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
-      env: { GITHUB_REPOSITORY: "owner/repo" },
+      env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
       rules: [standingThread, endingPost(), { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"closed"}' }],
     });
     expect(r.status).toBe(0);
     expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
+    expect(outputOf(githubOutput)).toBe("");
   });
 
   /**
@@ -188,16 +231,29 @@ describe("report-cancelled-run.ts", () => {
    * verify against the thread is the harm the judgment exists to prevent, and the
    * claim a cancelled run left is dead on the read — `latestRequestOn` judges it by
    * this run, which the cancellation finished — so the read-heal is what remains.
+   *
+   * Not silently, though: the run watch skips a run that ended green, so "could not
+   * tell" is published as `unsettled`, and the runner's last step turns the job red on
+   * it. The step itself exits clean, so the steps after it still run.
    */
-  test("a thread nobody could read stands the closing down, and the step exits clean", () => {
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
-      env: { GITHUB_REPOSITORY: "owner/repo" },
-      rules: [{ ...standingThread, code: 1 }, endingPost(), openNode],
+  for (const [shape, argv] of [["cancelled", args], ["not cancelled", notCancelled]] as const) {
+    test(`a thread nobody could read stands the closing down and marks the run unsettled (${shape})`, () => {
+      const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
+      try {
+        const githubOutput = join(dir, "github-output.txt");
+        const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), argv, {
+          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+          rules: [{ ...standingThread, code: 1 }, endingPost(), openNode],
+        });
+        expect(r.status).toBe(0);
+        expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
+        expect(r.stderr).toContain("the job is failed at its end so the run watch takes this run");
+        expect(parseGithubOutput(readFileSync(githubOutput, "utf8"))).toEqual({ unsettled: "true" });
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     });
-    expect(r.status).toBe(0);
-    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
-    expect(r.stderr).toContain("::warning::could not read the thread");
-  });
+  }
 
   /**
    * A run that claimed nothing names no anchor, so the judgment is not asked and the
@@ -238,7 +294,9 @@ describe("report-cancelled-run.ts", () => {
     expect(body).toContain("https://github.example/owner/repo/actions/runs/4359");
   });
 
-  test("a run that already left its ending on the thread writes nothing", () => {
+  test("a run that already left its ending on the thread writes nothing, and is settled", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
+    const githubOutput = join(dir, "github-output.txt");
     const answered = {
       match: ["repos/owner/repo/issues/9/comments", "--paginate"],
       stdout: JSON.stringify([
@@ -246,11 +304,17 @@ describe("report-cancelled-run.ts", () => {
         { id: 56, body: "<!-- atomaton:ended=done answers=55 run=4359 -->\nDone.", created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } },
       ]),
     };
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), notCancelled, {
-      env: { GITHUB_REPOSITORY: "owner/repo" },
-      rules: [answered, endingPost(), openNode],
-    });
-    expect(r.status).toBe(0);
-    expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
+    try {
+      const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), notCancelled, {
+        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+        rules: [answered, endingPost(), openNode],
+      });
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((call) => call.includes("--method"))).toBe(false);
+      // Known to be closed, so nothing is left for the job's last step to fail on.
+      expect(readFileSync(githubOutput, { encoding: "utf8", flag: "a+" })).toBe("");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

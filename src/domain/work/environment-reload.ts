@@ -36,7 +36,7 @@
  * why this was blocked: the budget that bounds a run cannot be bounded by
  * something the run can reset at will.
  *
- * Counted differently from the no-progress limit in `progress.ts`, and the
+ * Counted differently from the hand-off limits in `progress.ts`, and the
  * difference is not arbitrary. That one is derived from comments, because runs leave
  * comments. A reload leaves none, so there is nothing to count -- the tally travels
  * as a workflow input instead, which is what the proposal suggested.

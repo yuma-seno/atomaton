@@ -15,9 +15,9 @@
  *   - a newer CLAIM holds the turn — a run took up an ask after this handover's word;
  *   - a newer DISPATCH is on the thread — a marker or a person's command newer than
  *     this handover's word, which a run is on its way to claim;
- *   - the head's required CHECKS have their conclusion — the verdict that wrote them
- *     owns the hand-off, and a handover beside a concluded check answers a question
- *     that already has its answer;
+ *   - the head's required CHECKS have passed, for a caller whose wait a green verdict
+ *     owns (`checksScope`) — a handover beside it answers a question that already has
+ *     its answer;
  *   - the node is CLOSED — an issue closed, a pull request merged or dropped; a closed
  *     node is nobody's turn to take;
  *   - this handover's own word is no longer the thread's newest turn event — except the
@@ -41,11 +41,12 @@
  *   - `checksScope` — what a conclusion on the head does to THIS handover: `"none"`
  *     when nothing machinery-side stands behind the checks (an expiry for a wait no
  *     validation ever ran for: CI concluded on its own, and the hand-back is the state
- *     #937 exists to produce), `"passing"` when only a green verdict's flow owns the
- *     hand-off (an expiry whose own verdict wrote the head's failing mirror: the
- *     failing mirror is the state that expiry follows up on, so only passing stands it
- *     down), `"concluded"` when a verdict's flow owns the hand-off whichever way it
- *     concluded (a run parking the turn on the checks, which are the wait itself).
+ *     #937 exists to produce; and every result comment), `"passing"` when only a green
+ *     verdict's flow owns the hand-off (an expiry whose own verdict wrote the head's
+ *     failing mirror: the failing mirror is the state that expiry follows up on, so only
+ *     passing stands it down). A run's result comment never stands down on a check:
+ *     the verdict yields to a run holding a claim (`pr-validation.ts`'s `in-flight`), so
+ *     both would wait on each other and the answer would be lost (#2211).
  *   - `anchor` — how the caller names its own words on the thread; see below. The
  *     anchor is the caller's identity, not the thread's state: who is judging is the
  *     caller's, and what the thread says about that identity is the standing's.
@@ -153,9 +154,7 @@ export type ChecksScope =
   /** Nothing machinery-side stands behind the checks; a conclusion stands nothing down. */
   | "none"
   /** Only a green verdict's flow owns the hand-off; passing stands it down. */
-  | "passing"
-  /** A verdict's flow owns the hand-off whichever way it concluded. */
-  | "concluded";
+  | "passing";
 
 /**
  * How the caller names its own words on the thread. Every field known is a check the
@@ -208,8 +207,8 @@ const NEWER_CLAIM = "a newer claim holds the turn";
  *   1. An unreadable thread stands down — the conservative answer when nobody can
  *      tell, the same rule `verdictHold`'s `unreadable` arm holds.
  *   2. A closed node stands down — a closed node is nobody's turn to take.
- *   3. Concluded checks stand down, on the scope the caller declared — a verdict flow
- *      owns the hand-off over a check that has its answer.
+ *   3. Passing checks stand down, when the caller declared the `passing` scope — a green
+ *      verdict's flow owns the hand-off.
  *   4. An anchor that names nothing stands down — nothing on the thread is identifiable
  *      as this handover's own word. There is no caller's word accepted in its place: the
  *      one handover that cannot name its own word (an expiry whose result comment was
@@ -235,19 +234,11 @@ export function handbackStands(state: HandbackState): Handback {
   if (standing.nodeClosed) {
     return { stands: false, why: "the node is closed, and a closed node is nobody's turn to hand to a person" };
   }
-  if (state.checksScope !== "none" && standing.checks !== undefined && standing.checks.length > 0) {
-    const owned = standing.checks.every((verdict) =>
-      state.checksScope === "concluded"
-        ? verdict.standing === "passing" || verdict.standing === "failing"
-        : verdict.standing === "passing",
-    );
-    if (owned) {
+  if (state.checksScope === "passing" && standing.checks !== undefined && standing.checks.length > 0) {
+    if (standing.checks.every((verdict) => verdict.standing === "passing")) {
       return {
         stands: false,
-        why:
-          state.checksScope === "passing"
-            ? "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off"
-            : "the head's required checks have their conclusion, and the verdict that wrote it owns the hand-off",
+        why: "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off",
       };
     }
   }

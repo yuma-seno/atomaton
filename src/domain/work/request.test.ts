@@ -45,9 +45,8 @@ describe("requestOf", () => {
     expect(requestOf([handoff(), { id: 11, tookAsk: 10 }])?.state).toBe("handed-over");
   });
 
-  test("a refused ending or a red verdict gives it back", () => {
+  test("a refused ending gives it back", () => {
     expect(requestOf([handoff(), { id: 11, ended: { verb: "refused", answers: 10 } }])?.state).toBe("returned");
-    expect(requestOf([handoff(), { id: 11, dispatchedFor: 10 }, { id: 12, redAnswers: 10 }])?.state).toBe("returned");
   });
 
   test("a stop withdraws it", () => {
@@ -101,6 +100,6 @@ describe("waitingForChecks", () => {
 
   test("a request already handed over or given back is not advanced again", () => {
     expect(waitingForChecks(requestOf([held(), { id: 11, dispatchedFor: 10 }]), SHA)).toBeUndefined();
-    expect(waitingForChecks(requestOf([held(), { id: 11, redAnswers: 10 }]), SHA)).toBeUndefined();
+    expect(waitingForChecks(requestOf([held(), { id: 11, ended: { verb: "refused", answers: 10 } }]), SHA)).toBeUndefined();
   });
 });
