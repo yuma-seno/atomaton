@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T18:38:23.895Z",
+  "generatedAt": "2026-12-24T18:56:25.667Z",
   "fullReadAt": "2026-12-24T18:38:23.895Z",
+  "runNumber": "4412",
   "truncated": [],
   "issues": [
     {
@@ -101,7 +102,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T18:35:33Z",
+          "updatedAt": "2026-12-24T18:51:14Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -182,11 +183,11 @@
               "state": "OPEN",
               "turnState": "needs",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "FAILURE",
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-24T18:37:40Z",
+              "updatedAt": "2026-12-24T18:56:18Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -927,7 +928,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T18:36:02Z",
+          "updatedAt": "2026-12-24T18:51:12Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2489,11 +2490,13 @@
           "title": "ノードへの起動の印で「子待ち」の依頼を終わらせ、patrol が親を起こし直せるようにする (#1872)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2314",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T18:36:08Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T18:56:13Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2620,7 +2623,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
