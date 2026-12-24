@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T10:40:47.345Z",
-  "fullReadAt": "2026-12-24T09:39:10.848Z",
-  "runNumber": "4321",
+  "generatedAt": "2026-12-24T10:40:46.671Z",
+  "fullReadAt": "2026-12-24T10:40:46.671Z",
   "truncated": [],
   "issues": [
     {
@@ -1564,7 +1563,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T23:02:11Z"
+      },
       "agent": "engineer",
       "parent": null,
       "children": [],
@@ -3602,7 +3604,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T01:37:14Z"
+          },
           "agent": "engineer",
           "parent": 1991,
           "children": [],
@@ -4645,7 +4650,10 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T22:36:52Z"
+      },
       "agent": "engineer",
       "parent": null,
       "children": [],
@@ -4694,7 +4702,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T00:47:20Z"
+      },
       "agent": "engineer",
       "parent": null,
       "children": [],
@@ -4768,7 +4779,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T00:23:28Z"
+      },
       "agent": "engineer",
       "parent": null,
       "children": [],
