@@ -604,7 +604,12 @@ describe("a verdict that owes a person a mention", () => {
 
 /** A red update pull request: the one red that starts the engineer unasked, and once (#1749). */
 describe("an update pull request whose CI is red", () => {
-  const update = { updatePull: true, repairAgent: addressed("engineer"), engineerAgent: undefined };
+  const update = {
+    updatePull: true,
+    repairAgent: addressed("engineer"),
+    engineerAgent: undefined,
+    hold: { kind: "free" as const },
+  };
   const red = (extra: object = {}) => decideValidationOutcome({ conclusion: "failure", ...update, ...extra });
 
   test("starts the repair agent the first time", () => {
@@ -612,6 +617,13 @@ describe("an update pull request whose CI is red", () => {
     expect(outcome.verdict).toBe("failed");
     expect(outcome.repair && addresseeName(outcome.repair)).toBe("engineer");
     expect(outcome.handOver).toBeUndefined();
+  });
+
+  test("starts nobody where the thread is not waiting for the work", () => {
+    for (const kind of ["in-flight", "with-person", "unreadable"] as const) {
+      expect(red({ hold: { kind } }).repair, kind).toBeUndefined();
+    }
+    expect(red({ hold: { kind: "parked" } }).repair).toBeDefined();
   });
 
   test("starts the repair agent where the request names a person or the subtree", () => {

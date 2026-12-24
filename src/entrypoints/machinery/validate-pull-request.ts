@@ -1682,6 +1682,7 @@ function validate(values: Record<string, string | undefined>): void {
     // only where the verdict could use it.
     updatePull: updateExempt !== "",
     repairAgent: addresseeOf(resolver("engineer")),
+    hold: latest?.hold ?? { kind: "unreadable" as const },
     repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
   };
   let outcome = decideValidationOutcome(decisionInput);

@@ -1253,6 +1253,24 @@ jobs:
     expect(v.comments[0]).toContain(problem);
   }, WAIT);
 
+  test("a red update pull request starts the repair agent, but not under a run that holds it", () => {
+    const repair = (thread: unknown[]) =>
+      runValidation({
+        ...redVerdict,
+        thread,
+        agents: ["engineer"],
+        update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+        // The repair request is posted for its id, which the thread's read rule would swallow.
+        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" }],
+      }).out.next_agent;
+    const claimed = [
+      { id: 400, body: "/engineer", user: { type: "User" } },
+      { id: 401, body: "<!-- atomaton:took=400 run=77 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
+    ];
+    expect(repair([])).toBe("engineer");
+    expect(repair(claimed)).toBe("");
+  }, WAIT);
+
   test("a run already going for this commit is announced, with its run URL", () => {
     const v = runValidation({ existing: ciActionRun("in_progress", null) });
     const notice = waiting(v.comments);

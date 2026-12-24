@@ -245,6 +245,8 @@ export interface ValidationInput {
   repairAgent?: Addressee;
   /** Whether this pull request has already been handed to the repair agent once. */
   repairCalled?: boolean;
+  /** Whose turn the pull request is in (`verdictHold`). Read for the repair only; absent starts none. */
+  hold?: ThreadHold;
 }
 
 /**
@@ -429,8 +431,11 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   const handedOn = next.next !== undefined;
   // An update pull request nobody is waiting on is the one red that starts an agent
   // unasked, and once: the engineer is the only one placed to fix what a release's
-  // definitions broke. Everything else here is unchanged.
-  const repair = !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
+  // definitions broke. Not under a working run or a hand-back: a second engineer would race
+  // the one, and overrule the other.
+  const turnIsOpen = input.hold?.kind === "free" || input.hold?.kind === "parked";
+  const repair =
+    turnIsOpen && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
   const repairNote = repair === undefined ? "" : `${addresseeName(repair)} was started to repair this update pull request.`;
 
   // First of all, because it is the one answer that was never about the work: the rules the
