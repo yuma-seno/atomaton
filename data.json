@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T09:25:25.738Z",
+  "generatedAt": "2026-12-24T09:26:59.694Z",
   "fullReadAt": "2026-12-24T08:39:39.977Z",
   "runNumber": "4306",
   "truncated": [],
@@ -2952,14 +2952,14 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "agent": "architect",
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T09:25:02Z",
+      "updatedAt": "2026-12-24T09:26:35Z",
       "prs": []
     },
     {
@@ -3643,6 +3643,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-23T14:52:38Z",
+      "prs": []
+    },
+    {
+      "number": 2286,
+      "title": "取り込みのたびに、エージェントが定義の差分を読み、各リポジトリの定義の直しを検討する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T09:26:00Z",
       "prs": []
     },
     {
