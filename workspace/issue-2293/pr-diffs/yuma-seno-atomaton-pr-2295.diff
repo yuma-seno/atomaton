@@ -1,0 +1,46 @@
+diff --git a/package.json b/package.json
+index a00993660a..6f4c1d3797 100644
+--- a/package.json
++++ b/package.json
+@@ -10,9 +10,9 @@
+     "synth": "bun run src/synth-workflows.ts && bun run src/build-dist.ts",
+     "typecheck": "tsc --noEmit",
+     "pretest": "bun run synth",
+-    "test": "bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./src/entrypoints/local ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks",
++    "test": "ATOMATON_GH_CALLS_FILE= bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./src/entrypoints/local ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks",
+     "pretest:e2e": "bun run synth",
+-    "test:e2e": "bun test ./tests/e2e",
++    "test:e2e": "ATOMATON_GH_CALLS_FILE= bun test ./tests/e2e",
+     "lint": "bun run typecheck && bun run synth"
+   },
+   "devDependencies": {
+diff --git a/tests/contract/test-scripts-gh-calls.test.ts b/tests/contract/test-scripts-gh-calls.test.ts
+new file mode 100644
+index 0000000000..e19a9a61de
+--- /dev/null
++++ b/tests/contract/test-scripts-gh-calls.test.ts
+@@ -0,0 +1,24 @@
++/**
++ * The check job names a file in `ATOMATON_GH_CALLS_FILE`, and every process that
++ * inherits it records its `gh` calls there -- the tests' fake ones included, which
++ * put about 400 calls that never reached GitHub into each check's record (#2293).
++ *
++ * The test scripts empty it before `bun` starts, which the recording side reads as
++ * unset. Bun Shell runs that assignment itself on Windows, where `env` may not be on
++ * `PATH`. A preload that deletes it from `process.env` is not enough: `Bun.spawn`
++ * without `env` still hands the child the environment `bun` was started with.
++ */
++import { describe, expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++import { GH_CALLS_FILE_ENV } from "../../src/domain/record/gh-calls.ts";
++
++const { scripts } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8")) as {
++  scripts: Record<string, string>;
++};
++
++describe("the test scripts", () => {
++  test.each(["test", "test:e2e"])("`%s` keeps the job's gh call file from the tests", (name) => {
++    expect(scripts[name]).toStartWith(`${GH_CALLS_FILE_ENV}= bun test `);
++  });
++});
