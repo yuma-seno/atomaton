@@ -159,6 +159,9 @@ const STATUS_MAP: Record<string, FileStatus> = {
  */
 const NOT_A_CHANGE = new Set(["unchanged"]);
 
+/** How long to wait between re-reads of a `mergeStateStatus` GitHub has not computed yet. */
+const MERGE_STATE_RETRY_DELAY_MS: readonly number[] = [2_000, 4_000, 8_000];
+
 /**
  * GitHub's `mergeStateStatus`, translated to the verdict it means.
  *
@@ -581,7 +584,17 @@ export function gatherMergeSignals(
   // become a yes. That is the whole difference between this read and the one above:
   // not whether a failure is retried — `pull-request.ts` retries both — but what it
   // means.
-  const mergeState = readPullRequest<{ mergeStateStatus?: string }>(repo, num, "mergeStateStatus");
+  //
+  // `UNKNOWN` on an open pull request is GitHub still computing, usually just after the
+  // base moved; the request itself starts the computation, so it is asked again a few
+  // times. A closed one stays `UNKNOWN`, so it is not waited for.
+  const readMergeState = () => readPullRequest<{ mergeStateStatus?: string }>(repo, num, "mergeStateStatus");
+  let mergeState = readMergeState();
+  for (const delay of MERGE_STATE_RETRY_DELAY_MS) {
+    if (view.state !== "OPEN" || !mergeState.known || mergeState.value.mergeStateStatus !== "UNKNOWN") break;
+    Bun.sleepSync(delay);
+    mergeState = readMergeState();
+  }
   if (!mergeState.known) log(`WARN ${mergeState.why}`);
   const mergeStateStatus = mergeState.known ? (mergeState.value.mergeStateStatus ?? "UNKNOWN") : "UNKNOWN";
 
