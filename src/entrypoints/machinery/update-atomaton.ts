@@ -68,17 +68,15 @@
  * loudly and does nothing — a person who pressed the button is standing there, and
  * silence is not an answer.
  *
- * ## Why the update has a pull request at all, and why the token does the writing
+ * ## Why the update has a pull request at all, and who merges it
  *
  * A pull request is where the overwrite becomes readable before it lands: the diff
  * is the whole of what changed, the checks refuse broken content, and a person can
- * read it before it merges. The pull request is opened, and when the plan is clean
- * merged, as the update token -- an identity that starts runs.
- * A pull request opened with the workflow's own token fires no `pull_request_target`
- * event, so nothing would hand it to the validator and its required check would
- * never start; a merge made with it fires no `push`, so `deploy.on_merge` would
- * never run. The token is what makes this the same shape as a person pressing the
- * buttons: checks run on the pull request, and the merge's push starts the deploy.
+ * read it before it merges. The branch is pushed with the update token so the checks
+ * run on it. The pull request is opened with the workflow's own token, so its author
+ * is a bot, and this run writes the `atomaton/auto-merge` status on the head and
+ * dispatches validation, then ends. It never waits and never merges: the
+ * `auto-merge` job of `atomaton-validate-pr` does, after a green verdict.
  *
  * ## The one release whose pull request nothing hands over
  *
@@ -89,8 +87,8 @@
  * run reads its workflow file from the pull request's own merge commit, so from that
  * commit's point of view neither trigger exists and no run is created either way.
  *
- * The check the ruleset requires would then never register, and the wait below would
- * time out with the pull request standing and `apply-to-self` green. So in that one
+ * The check the ruleset requires would then never register, and the required check
+ * would never register. So in that one
  * window this script starts the validation itself, which is the dispatch `release.yml`
  * makes for its own pull request. The condition is the absence of the entry workflow
  * on the default branch rather than a version number: once that file is there, it
@@ -105,18 +103,19 @@
  *   update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]
  */
 import { parseArgs } from "node:util";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { gh, ghRead, ghAs } from "../../adapters/github/gh.ts";
+import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
-import { executeMerge, type MergeExecution } from "../../adapters/github/merge-execution.ts";
+import { readPullRequest } from "../../adapters/github/pull-request.ts";
+import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
-import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
-import { REFUSED_TRAILER } from "./lib/git-read.ts";
+import { REFUSED_TRAILER, commitId, committedPaths, treeContents } from "./lib/git-read.ts";
 import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
 import { leftoversOf, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import { overwritePlan } from "./lib/overwrite-plan.ts";
@@ -136,22 +135,16 @@ import { prOnHead } from "./lib/open-pull-request.ts";
 import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
-import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
 import { definitionDiff } from "./lib/definition-diff.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { applyPlan, insideTree } from "./lib/update-apply.ts";
-import { waitForRequiredCheck } from "./lib/wait-for-required-check.ts";
-import { headRunsReason, waitForHeadRuns, type HeadRunsVerdict } from "./lib/head-runs.ts";
 import {
   UPSTREAM_REPOSITORY,
   latestReleaseTag,
   readLocalManifest,
-  readTreeFiles,
   type ReleaseFiles,
   releaseFiles,
-  releaseHistory,
-  treePaths,
 } from "./lib/release-files.ts";
 
 export interface UpdateAtomatonArgs {
@@ -199,9 +192,9 @@ export interface UpdateReport {
   readonly overwritten: readonly string[];
   /** Paths it removed: what only the release the tree came from shipped. */
   readonly removed: readonly string[];
-  /** Paths the target no longer ships that an earlier release shipped with this very content: removed (and in `removed`). */
+  /** Paths the target no longer ships that still hold what the tree's release shipped: removed (and in `removed`). */
   readonly abandoned: readonly string[];
-  /** Paths an earlier release shipped, now with other content: left in place, for a person. */
+  /** Paths the tree's release shipped, now with other content and not removed by the plan: for a person. */
   readonly modified: readonly string[];
   /** Which CI the final judgement rests on. See `domain/machinery/final-verdict.ts`. */
   readonly checks: ChecksVerdict;
@@ -234,7 +227,7 @@ export function updateBody(report: UpdateReport): string {
   const { plan } = report;
   const differences = plan.localDifferences.length;
   const lines: string[] = [
-    "<!-- atomaton:update -->",
+    AUTO_MERGE_TAG.write("update"),
     differences === 0
       ? `Taking ${plan.target} onto this tree overwrote the machinery — the runtime, the workflows and the ` +
           `release ledger — with the release's own files. Nothing of this repository's stood in the way on ` +
@@ -263,16 +256,16 @@ export function updateBody(report: UpdateReport): string {
     lines.push("## このリリースから配られなくなったファイル", "");
     if (report.abandoned.length > 0) {
       lines.push(
-        "Removed by this pull request (counted in the plan above): an earlier release shipped each with exactly this content.",
+        "Removed by this pull request (counted in the plan above): the release this tree came from shipped each with exactly this content.",
         "",
-        ...listed(report.abandoned, "unedited copy of a past release's file"),
+        ...listed(report.abandoned, "unedited copy of the file this tree's release shipped"),
       );
     }
     if (report.modified.length > 0) {
       lines.push(
-        "Not removed — for a person to decide (the follow-up issue lists them under 「ここを消してください」): an earlier release shipped each, but the content here differs from every release's.",
+        "Not removed — for a person to decide (the follow-up issue lists them under 「ここを消してください」): the release this tree came from shipped each, but the content here differs from its copy.",
         "",
-        ...listed(report.modified, "content matches no release that shipped it; possibly edited"),
+        ...listed(report.modified, "differs from this tree's release's copy; possibly edited"),
       );
     }
   }
@@ -341,7 +334,8 @@ export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
 
 /**
  * What the target release's rules find wrong in this tree's `config.yaml`: a key the release
- * no longer reads, a value outside a closed set.
+ * does not know, a value outside a closed set. A removed setting is not one of them
+ * (`configWarnings`): its line does no harm, so the update neither lists nor deletes it.
  *
  * Absent when there is none — unlike the definitions' diff, a warning with nothing to say
  * is noise. `config.yaml` is the project's own and is never rewritten here, so this section
@@ -375,8 +369,9 @@ function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
     log(`WARN config.yaml not checked against ${targetTag}: ${judged.why}`);
     return [];
   }
-  const text = readTreeFiles([CONFIG_FILE]).get(CONFIG_FILE);
-  if (text === undefined) return [];
+  const onDisk = machineryPath(CONFIG_FILE);
+  if (!existsSync(onDisk)) return [];
+  const text = readFileSync(onDisk, "utf8");
   const read = readConfigText(text, CONFIG_FILE);
   if (read.status !== "read" || read.config === undefined) {
     log(`WARN config.yaml not checked against ${targetTag}: it could not be read as YAML`);
@@ -585,7 +580,7 @@ function gitOrFail(args: string[], what: string): { stdout: string } | { fail: s
  * default, which writes `http.https://github.com/.extraheader` into the
  * repository's config. Git sends a configured `Authorization` header *instead of*
  * the userinfo in the URL, so the push would authenticate as the run's own token
- * — and `apply-to-self` runs with `contents: read`, so that push is a 403. An
+ * — and this workflow runs with `contents: read`, so that push is a 403. An
  * empty `http.extraheader` value resets the header list to empty, and both the
  * unscoped and the URL-scoped forms are cleared because either one can be set.
  *
@@ -596,8 +591,7 @@ function gitOrFail(args: string[], what: string): { stdout: string } | { fail: s
  * That branch is also why the parameter is `UpdateToken` rather than `string`. A push is
  * one of the four things the update lane does standing in for a person, and a push made
  * as the workflow's own token starts no `push` event at all — so the deploy the merge
- * chains to would never run. This URL and `ghAs`'s child environment are the only two
- * places that credential exists as text.
+ * chains to would never run. This URL is the one place that credential exists as text.
  */
 export function pushArgs(url: string, token: UpdateToken, branch: string): string[] {
   const github = /^https:\/\/github\.com\/(.+?)(?:\.git)?$/.exec(url);
@@ -782,7 +776,18 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
   );
 
   const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
-  const tree = readTreeFiles(paths);
+  // This repository's side of every comparison below is the commit the update starts from,
+  // not the files on disk (`treeContents`). All of it is read before anything is written,
+  // and a read that fails stops the run: an unread file must not count as an edited one.
+  const root = machineryPath(".");
+  const unreadable = (why: string): never => {
+    console.error(`::error::this repository's own files could not be read: ${why}. Nothing was written.`);
+    process.exit(1);
+  };
+  const head = commitId(root, "HEAD");
+  if ("why" in head) return unreadable(head.why);
+  const tree = treeContents(root, head.id, paths);
+  if ("why" in tree) return unreadable(tree.why);
   // `plan` is the machinery's: what this branch writes, and what it replaced. The
   // definitions are never written, only shown: the diff between the two releases.
   const plan = overwritePlan(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
@@ -825,20 +830,21 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     return { stopped: "pr-open", pr: onHead.number, why: `a pull request for ${targetTag} is already open` };
   }
 
-  // Leftovers are sorted by the past: what a release once shipped and the tree still holds
-  // unedited is removed with the rest; the paths are `.github/` ones, workflows included.
-  const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
-  const { abandoned, modified } = classifyLeftovers(
-    leftovers,
-    leftovers.length === 0 ? [] : releaseHistory(targetTag),
-    readTreeFiles(leftovers),
-  );
+  // Leftovers are sorted by the release the tree came from: what it shipped and the tree
+  // still holds unedited is removed with the rest; the paths are `.github/` ones, workflows
+  // included. Its files are already read, so this downloads nothing.
+  const listed = committedPaths(root, head.id, ".github");
+  if ("why" in listed) return unreadable(listed.why);
+  const leftovers = leftoversOf(targetRelease.files.manifest, listed.paths);
+  const leftoverContents = treeContents(root, head.id, leftovers);
+  if ("why" in leftoverContents) return unreadable(leftoverContents.why);
+  const { abandoned, modified } = classifyLeftovers(leftovers, baseRelease.files.files, leftoverContents);
   const notice = findOpenNotice(repo);
   // The machinery, and only the machinery. Handing `applyPlan` the whole release would
   // write the definitions over this tree's own, so both sides of the apply are the overwrite class: the plan that
   // decided what to write and the map of what there is to write.
   const applied = applyPlan(
-    machineryPath("."),
+    root,
     plan,
     new Map([...targetRelease.files.files].filter(([path]) => isOverwrittenByUpdate(path))),
     abandoned,
@@ -970,7 +976,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     overwritten,
     removed: removed.filter((path) => !refused.includes(path)),
     abandoned: abandoned.filter((path) => !refused.includes(path)),
-    modified,
+    modified: modified.filter((path) => !removed.includes(path)),
     checks,
     definitionsDiff,
     configProblems: configProblemList,
@@ -1003,13 +1009,10 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     // The exception is the release that adds that workflow: see the dispatch
     // below, which covers this branch too.
   } else {
-    // Opened as the update token, not as this workflow's own: GitHub holds the
-    // `pull_request_target` run of a pull request the workflow's token opened, and
-    // that run is what hands the pull request to validation -- a person's pull
-    // request is what the token is standing in for. The token is an identity that
-    // starts runs, the same fact the push above already relies on.
-    const created = ghAs(
-      token,
+    // Opened with the workflow's own token, so the author is a bot: the auto-merge job
+    // merges only a bot-authored pull request (`autoMergeEligibility`). That token's
+    // events start nothing, which is why `main` dispatches the validation itself.
+    const created = gh(
       "pr", "create", "--repo", repo, "--base", base, "--head", branch,
       "--title", updateTitle(targetTag), "--body", updateBody(report),
     );
@@ -1070,90 +1073,35 @@ function main(): void {
   if ("stopped" in opened) return;
   const { prNumber, branch, plan, checks, localDifferences, notice } = opened;
 
-  // The merge is this run's, and only for an update the overwrite lost nothing on and
-  // whose green covers the checks this tree will have. A tree whose paths were replaced
-  // has restoring commits still to land on this branch — the follow-up issue is opened by
-  // the first-stage check, and an agent or a person writes them here — so merging now
-  // would put the release on the base branch with this repository's own words still
-  // missing. And a green planned from a `checks` list this release drops is a verdict on
-  // a tree nobody is merging. Both are `domain/machinery/final-verdict.ts`'s answer, and
-  // neither is a failure of the run: the pull request stands, and a person merges it.
-  //
-  // Everything the verdict decides is read from the PLAN and the two releases, so it is
-  // the same answer whether this run is the one that applied the overwrite or a later one
-  // re-dispatched onto the same branch.
+  // The merge is the `auto-merge` job's, after a green verdict on this head. This run
+  // only vouches for the pull request: the provenance status says this workflow wrote
+  // the head, and it is written only on a verdict that merges (`updateMergeVerdict`:
+  // nothing of this repository's was replaced, and the green covers the tree). A verdict
+  // that does not merge leaves no status, so validation does not take the pull request for
+  // the job's and a person merges.
   const decision = updateMergeVerdict({ localDifferences, checks });
   let merging = false;
   if (!decision.merge) {
     log(`#${prNumber} stands unmerged: ${decision.why}`);
   } else {
-    // Not `--auto`. Auto-merge is a repository setting, and depending on it made
-    // every clean update on a repository that had not flipped the setting stop
-    // at a WARN with its pull request standing. The wait it stood in for is one
-    // this script can make itself: the pull request was opened as the update
-    // token, so its `pull_request_target` event is real, and the check is coming.
-    // The only wait that matters is for it to EXIST -- the entry workflow starts
-    // validation, validation starts the check workflow, and that one plans its
-    // jobs first, so a merge fired while the visible checks are green races the
-    // dispatch and loses.
-    // The measured failure was a merge the base branch policy refused in
-    // exactly that state, every check on screen green. The wait is
-    // `lib/wait-for-required-check.ts`, the function `release.yml`'s merge calls
-    // through its CLI.
-    const wait = waitForRequiredCheck(repo, prNumber);
-    let headRuns: HeadRunsVerdict;
-    if (!wait.found) {
-      log(
-        `WARN the required check never registered on #${prNumber} in an hour — the pull request stands, ` +
-          "and merges when a person or a run asks again.",
-      );
-    } else if (
-      gh("pr", "checks", String(prNumber), "--repo", repo, "--watch", "--fail-fast", "--interval", "10").code !== 0
-    ) {
-      // A red change is not merged, and the pull request stands with the checks
-      // that said so.
-      log(`WARN the checks on #${prNumber} did not pass — the pull request stands with them.`);
-    } else if ((headRuns = waitForHeadRuns(repo, prNumber)).kind !== "clear") {
-      // `gh pr checks` does not see a run that failed to start (`startup_failure`), so the
-      // head's workflow runs are read as well. See `lib/head-runs.ts`.
-      log(`WARN #${prNumber} is not merged — ${headRunsReason(headRuns)}`);
+    const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
+    const sha = head.known ? head.value.headRefOid ?? "" : "";
+    const wrote = sha === "" ? null : gh(
+      "api", "-X", "POST", `repos/${repo}/statuses/${sha}`,
+      "-f", "state=success", "-f", `context=${PROVENANCE_CONTEXT}`,
+      "-f", "description=Opened by the update workflow",
+    );
+    if (wrote === null || wrote.code !== 0) {
+      log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
     } else {
-      // Merged as the update token, like the opening above: a merge made with
-      // the workflow's own token fires no `push`, and `deploy.on_merge` is what
-      // a push starts. The token's merge IS the push, so the repository's
-      // ordinary deploy chain runs with no bridge at all -- the same shape as a
-      // person pressing merge.
-      //
-      // Through `executeMerge`, like every other merge in this repository: the same
-      // gate an agent merge is held to, asked as the machinery. `governed_paths` is a
-      // rule about AGENT merges and this path is exempt by design (the `merge`
-      // paragraph in `.github/atomaton/config.yaml` says so); that exemption is the
-      // actor argument now, instead of being the reason this call was written here.
-      // What bounds it is the pull request rather than a path list: the machinery
-      // merges only one it opened itself, and this run opened this one above.
-      let execution: MergeExecution | null = null;
-      try {
-        execution = executeMerge({
-          repo,
-          number: prNumber,
-          actor: "machinery",
-          token,
-          throwOnFailure: (message) => {
-            throw new Error(message);
-          },
-        });
-      } catch (error) {
-        // A read that fails hard is not a merge. The pull request stands, exactly as
-        // it did when this was a bare `gh` call that exited non-zero.
-        log(`WARN the merge on #${prNumber} could not be judged: ${(error as Error).message}`);
+      merging = true;
+      if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha })) {
+        log(`WARN could not dispatch validation for #${prNumber} — its merge waits for a validation to run.`);
       }
-      merging = execution?.stage === "merged";
-      if (execution !== null && !merging) log(`WARN the merge on #${prNumber} was refused: ${execution.detail}`);
     }
   }
-  // Past the poll above: the merge was made, or one of the WARN
-  // paths left the pull request standing. Either way the notice closes only on
-  // a merge that happened, and the thread that asked hears where things stand.
+  // The notice closes only on a pull request the auto-merge job is to merge, and the
+  // thread that asked hears where things stand.
   const said = doneComment(plan, prNumber, merging, checks);
   if (merging && notice !== null && notice !== 0) {
     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
@@ -1173,7 +1121,7 @@ function main(): void {
     const told = commentOnDetailed(repo, source, said);
     if (!told.ok) log(`WARN could not answer in #${source}: ${told.stderr.trim()}`);
   }
-  log(`update to ${plan.target} is on #${prNumber}${merging ? ", merged after the repository's checks passed" : ""}`);
+  log(`update to ${plan.target} is on #${prNumber}${merging ? ", and merges once the repository's checks pass" : ""}`);
 }
 
 /**
@@ -1212,8 +1160,8 @@ function defaultBranchHasPullRequestEntry(repo: string): boolean {
  * The one window where no event does it: the release that adds `atomaton-pr-entry.yml`.
  * `pull_request_target` runs the file the base branch holds and there is none there yet,
  * while the `pull_request` trigger the pull request itself removes is the other half of
- * what used to start it. Without this the required check never registers, and the wait
- * ends in a WARN with `apply-to-self` green and the tree still on the previous release.
+ * what used to start it. Without this the required check never registers, and nothing
+ * ever merges the pull request.
  *
  * Validation, not the check workflow directly: it is what writes the mirrored
  * `atomaton-check` context a ruleset requires, and what every other entrance to an agent

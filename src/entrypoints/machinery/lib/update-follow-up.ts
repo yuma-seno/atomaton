@@ -17,15 +17,14 @@
  *
  * `validate-pull-request.ts` calls this once, and only when the first-stage check has
  * said this pull request deploys a release's machinery exactly (`--update-exempt` is not
- * empty). That is the earliest moment the overwrite commit is known to be the release's,
- * and it is before the branch can merge — the update run does not merge a tree whose
- * paths it replaced, so the follow-up has the merge still ahead of it.
+ * empty). It calls it before CI is asked for, and writes no passing check unless the
+ * answer is `done`: a validation that is cancelled or fails part-way must not leave a
+ * green head with no follow-up (#2203).
  */
 import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
 import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
 import { git } from "./git-read.ts";
 import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
-import type { ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import type { ReleaseLookup } from "./release-files.ts";
 
 function log(message: string): void {
@@ -42,8 +41,6 @@ export interface FollowUpFiling {
   readonly headTree: string;
   /** Where a release's files come from. Injected so the comparison is testable without a network. */
   readonly release?: ReleaseLookup;
-  /** Every other release's files, for telling an edited leftover from an abandoned one. Injected for the same reason. */
-  readonly history?: (target: string) => ReleaseHistoryEntry[];
 }
 
 /**
@@ -53,7 +50,7 @@ export interface FollowUpFiling {
  * an issue saying so would be one per release forever.
  */
 export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
-  const nothing = { number: 0, opened: false, why: "" } as const;
+  const nothing = { done: true, number: 0, opened: false } as const;
 
   const read = overwrittenByTheUpdate({
     root: filing.headTree,
@@ -67,18 +64,15 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
       `WARN the paths this update replaced could not be established in ${filing.headTree}: ${read.why} — ` +
         `no follow-up issue was opened for #${filing.pullRequest}`,
     );
-    return { number: 0, opened: false, why: read.why };
+    return { done: false, why: read.why };
   }
-  const left = modifiedLeftovers({
-    root: filing.headTree,
-    trail: read.trail,
-    ...(filing.release ? { release: filing.release } : {}),
-    ...(filing.history ? { history: filing.history } : {}),
-  });
+  const left = modifiedLeftovers({ root: filing.headTree, base: read.base, target: read.target });
   if ("why" in left) {
-    log(`WARN the files the update left for a person could not be established: ${left.why} — the issue names none`);
+    // Not an empty list: an issue filed without these would read as the whole of the work.
+    log(`WARN the files the update left for a person could not be established: ${left.why}`);
+    return { done: false, why: left.why };
   }
-  const modified = "why" in left ? [] : left.modified;
+  const { modified } = left;
   // Only the refused paths still on the head: one a person already deleted is settled.
   const refused = read.trail.refused.filter(
     (path) => git(filing.headTree, ["cat-file", "-e", `HEAD:${path}`]).code === 0,

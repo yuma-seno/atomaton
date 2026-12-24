@@ -19,9 +19,7 @@ import { runsOn } from "../../src/workflows/actions/runs-on.ts";
 import { mainRuleset } from "../../src/domain/delivery/main-ruleset.ts";
 import {
   DEFAULT_DEPLOY_TIMEOUT_MINUTES,
-  DEFAULT_DEPLOY_WAIT_MINUTES,
   WAVE_SLOTS,
-  waitAttempts,
   waveOutput,
 } from "../../src/domain/delivery/wave-plan.ts";
 
@@ -62,7 +60,9 @@ type Job = {
   // A number, or an expression reading the matrix's own entry: every job a project's
   // commands run in takes its ceiling from `timeout_minutes` rather than a constant.
   "timeout-minutes"?: number | string;
+  "continue-on-error"?: boolean;
   permissions?: Record<string, string>;
+  concurrency?: { group?: string; "cancel-in-progress"?: boolean };
   env?: Record<string, string>;
   outputs?: Record<string, string>;
   strategy?: { "fail-fast"?: boolean; "max-parallel"?: number; [key: string]: unknown };
@@ -238,13 +238,17 @@ describe("generated workflows", () => {
     expect(watch.on?.workflow_run?.types).toEqual(["completed"]);
     expect(watch.on?.schedule, "the scheduled sweep is gone; heal-on-read covers what it did").toBeUndefined();
     expect(Object.keys(watch.jobs ?? {}), "one job, no sweep half").toEqual(["watch"]);
-    expect(watch.concurrency?.group, "two watches of one node serialize").toContain(
+    // On the job: a run whose job is skipped (a green first attempt) must not take a
+    // node's pending slot from a watch that runs.
+    expect(watch.concurrency, "the group is the job's, not the workflow's").toBeUndefined();
+    const group = watch.jobs?.watch?.concurrency;
+    expect(group?.group, "two watches of one node serialize").toContain(
       "github.event.workflow_run.display_title",
     );
-    expect(watch.concurrency?.group, "and the event keeps a run-less trigger off a node's group").toContain(
+    expect(group?.group, "and the event keeps a run-less trigger off a node's group").toContain(
       "github.event_name",
     );
-    expect(watch.concurrency?.["cancel-in-progress"]).toBe(false);
+    expect(group?.["cancel-in-progress"]).toBe(false);
 
     expect(load("atomaton-entry.yml")["run-name"], "an entry run is named after its node").toBe(
       "#${{ github.event.issue.number }}",
@@ -1268,7 +1272,7 @@ describe("generated workflows", () => {
    * The runner decides whether a run changed anything by grepping the ops log for op
    * names, and the ops log is written somewhere else entirely. If
    * `commit_and_push` were renamed, every run would report changing nothing, the
-   * no-progress limit would fire on work that was going fine, and nothing anywhere
+   * hand-off limits would fire on work that was going fine, and nothing anywhere
    * would fail.
    */
   test("every op the runner treats as progress is one something actually writes", () => {
@@ -1304,8 +1308,8 @@ describe("generated workflows", () => {
     );
 
     // The run summary is the reader that acts on it: its `changed` output becomes the
-    // result comment's tag, which `manage-dispatch-loop.ts` counts towards the
-    // no-progress limit. The re-ask decision read it too until #1297 removed the
+    // result comment's tag, which `manage-dispatch-loop.ts` reads for the
+    // hand-off limits. The re-ask decision read it too until #1297 removed the
     // stalled re-ask, and the record's `changed` fact went with it.
     expect(
       readFileSync("src/entrypoints/machinery/summarize-run.ts", "utf8"),
@@ -1486,6 +1490,36 @@ describe("generated workflows", () => {
     expect(finder?.run, "the parent is output only when a launch is waiting").toContain("launch-gate-waiting");
   });
 
+  // Exact, because a scope missing here fails only on a private repository, which this one
+  // is not: the read is refused and the held children are never started.
+  test("the jobs that find and settle a held launch hold what a private repository requires", () => {
+    const jobs = load("atomaton-check.yml").jobs ?? {};
+    expect(jobs[CHECK_JOB_NAME]?.permissions).toEqual({ contents: "read", issues: "read" });
+    expect(jobs["launch-gate"]?.permissions).toEqual({
+      contents: "read",
+      actions: "write",
+      issues: "write",
+      "pull-requests": "read",
+    });
+  });
+
+  test("a refused branch read leaves a warning on the run and does not fail the step", () => {
+    const run = step(stepsIn("atomaton-check.yml", CHECK_JOB_NAME), "Find the parent branch whose head this commit is").run!;
+    const dir = mkdtempSync(join(tmpdir(), "launch-parent-"));
+    try {
+      writeFileSync(join(dir, "gh"), "#!/bin/sh\necho 'gh: Resource not accessible by integration (HTTP 403)' >&2\nexit 1\n", { mode: 0o755 });
+      const result = Bun.spawnSync(["bash", "-eo", "pipefail", "-c", run], {
+        env: { PATH: `${dir}:${process.env.PATH}`, PR_HEAD: "abc1234", RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "out") },
+      });
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout.toString()).toContain("::warning::launch-gate was not opened");
+      expect(result.stdout.toString()).toContain("HTTP 403");
+      expect(readFileSync(join(dir, "out"), "utf8")).toBe("parent=\n");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("the shipped workflows cover the paths a project's pipeline needs", () => {
     const check = load("atomaton-check.yml");
     // Without this a person's pull request gets no check at all: an agent's is
@@ -1568,7 +1602,11 @@ describe("generated workflows", () => {
       .map((candidate) => executed(candidate))
       .join("\n")
       .match(/atomaton-runtime\/scripts\/[\w.-]+\.ts/g) ?? [];
-    expect(new Set(scripts), "the entry runs one merged script and nothing else").toEqual(
+    expect(
+      // Every job's closing `gh`-call record step, from the same default-branch machinery.
+      new Set(scripts.filter((script) => !script.endsWith("/record-gh-calls.ts"))),
+      "the entry runs one merged script and nothing else",
+    ).toEqual(
       new Set(["atomaton-runtime/scripts/dispatch-deploy-entry.ts"]),
     );
     // The one push that finds no script: the update pull request that puts this file on
@@ -1809,25 +1847,14 @@ describe("generated workflows", () => {
     ).toBeUndefined();
     expect(deploy.jobs?.["plan-deploy"]?.permissions?.actions).toBeUndefined();
 
-    // Derived, not two constants that have to be kept in the right order: the planning
-    // job publishes what the whole deployment plan may last, and the waiting job reads
-    // it for both its own ceiling and the poll budget it spends. A project that raises
-    // one entry's `timeout_minutes` moves the wait with it.
     expect(
       deploy.jobs?.["dispatch-new-tags"]?.["timeout-minutes"],
-      "dispatch-new-tags takes its bound from the plan rather than a number of its own",
-    ).toBe("${{ fromJSON(needs.plan-deploy.outputs.wait_minutes) }}");
-    expect(deploy.jobs?.["plan-deploy"]?.outputs?.wait_minutes, "and the plan publishes it").toBe(
-      "${{ steps.plan.outputs.wait_minutes }}",
+      "it dispatches and ends, so no deployment's timeout sizes it",
+    ).toBe(10);
+    const waiting = Object.entries(deploy.jobs ?? {}).filter(([, job]) =>
+      [job.needs ?? []].flat().includes("dispatch-new-tags"),
     );
-    const dispatch = step(stepsIn("atomaton-deploy.yml", "dispatch-new-tags"), "Deploy any tag these deployments created");
-    expect(
-      dispatch.env?.ATOMATON_RUN_WAIT_ATTEMPTS,
-      "the poll budget is published by the plan, not computed here: a GitHub expression has no arithmetic (#1330)",
-    ).toBe("${{ fromJSON(needs.plan-deploy.outputs.wait_attempts) }}");
-    expect(deploy.jobs?.["plan-deploy"]?.outputs?.wait_attempts, "and the plan publishes it").toBe(
-      "${{ steps.plan.outputs.wait_attempts }}",
-    );
+    expect(waiting.map(([name]) => name), "nothing runs after the dispatch, so ending early loses nothing").toEqual([]);
   });
 
   /**
@@ -2017,6 +2044,9 @@ describe("generated workflows", () => {
    * `--run-number` is the other half. A run's own two steps name the run; the close step
    * names none, because there is no run behind it and the workflow's own number is not
    * one.
+   *
+   * `--node` is what keeps each write to a few requests (#2134): it reads around that node,
+   * the run's own or the one that closed, rather than every issue.
    */
   test("a close regenerates the dashboard, with no run number to borrow", () => {
     const job = load("atomaton-sub-issue-closed.yml").jobs?.["dashboard"];
@@ -2028,6 +2058,8 @@ describe("generated workflows", () => {
     expect(write, "the job has to write the page").toBeDefined();
     expect(write?.env?.GH_TOKEN ?? "", "pushing the branch needs the token").toContain("github.token");
     expect(argument(write, "--run-number"), "no run wrote the page a close regenerates").toBeUndefined();
+    expect(argument(write, "--node"), "a close reads around the issue that closed").toBe("${NUMBER}");
+    expect(write?.env?.NUMBER ?? "").toContain("github.event.issue.number");
 
     const inRun = (load("atomaton-runner.yml").jobs?.["run"]?.steps ?? []).filter((candidate) =>
       scriptsOf(candidate).includes("write-issue-tree-dashboard.ts"),
@@ -2035,7 +2067,37 @@ describe("generated workflows", () => {
     expect(inRun.length, "a run writes the page at its start and its end").toBe(2);
     for (const step of inRun) {
       expect(argument(step, "--run-number"), "a run's own steps still name the run").toBe("${{ github.run_number }}");
+      expect(argument(step, "--node"), "a run reads around its own node").toBe("${NUMBER}");
+      expect(step.env?.NUMBER).toBe("${{ inputs.number }}");
     }
+  });
+
+  /**
+   * The patrol's rebuild is what brings what no run looked at, and repairs a write that
+   * failed. It is a job of its own, after the pass, and the only one that may push: the pass
+   * that dispatches runs keeps `contents: read` (#2134). It reads everything only when the
+   * last such read is old (`--rebuild-if-stale`), so once an hour rather than every half hour.
+   */
+  test("the patrol rebuilds the dashboard in a job of its own, after the pass", () => {
+    const workflow = load("atomaton-patrol.yml");
+    expect(workflow.permissions?.contents).toBe("read");
+    const patrol = workflow.jobs?.["patrol"]?.steps ?? [];
+    expect(patrol.some((s) => scriptsOf(s).includes("write-issue-tree-dashboard.ts")), "the pass does not write the page").toBe(false);
+    const job = workflow.jobs?.["dashboard"];
+    expect(job?.needs).toEqual(["patrol"]);
+    expect(job?.if).toBe("!cancelled()");
+    expect((job as { permissions?: Record<string, string> })?.permissions?.contents).toBe("write");
+    const step = (job?.steps ?? []).find((s) => scriptsOf(s).includes("write-issue-tree-dashboard.ts"));
+    expect(step?.run).toContain("--rebuild-if-stale");
+    expect(step?.env?.GH_TOKEN ?? "").toContain("github.token");
+    // A rebuild that fails is the next pass's to repair, not a red patrol run.
+    expect(job?.["continue-on-error"]).toBe(true);
+    // Its reads are a full read of the repository: the quota is logged around them, as `collect` does.
+    const quota = (job?.steps ?? []).filter((s) => scriptsOf(s).includes("log-rate-limit.ts"));
+    expect(quota.map((s) => s.if)).toEqual([undefined, "always()"]);
+    const steps = job?.steps ?? [];
+    expect(steps.indexOf(quota[0]!)).toBeLessThan(steps.indexOf(step!));
+    expect(steps.indexOf(quota[1]!)).toBeGreaterThan(steps.indexOf(step!));
   });
 
   /**
@@ -2858,9 +2920,6 @@ describe("the deploy upgrade path publishes a slot per wave", () => {
         expect(published[waveOutput(slot)], `wave ${slot} must be published as empty`).toBe("[]");
       }
       expect(published.jobs, "the old single-list output is read by nothing now").toBeUndefined();
-      // Read by `dispatch-new-tags`' `timeout-minutes`, which GitHub evaluates even for a
-      // job its condition skips — so an empty value here fails a job that should not run.
-      expect(Number(published.wait_minutes), "the wait has a value even with nothing planned").toBeGreaterThan(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -2976,13 +3035,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
     for (const slot of WAVE_SLOTS.slice(1)) {
       expect(run.outputs[waveOutput(slot)], `wave ${slot} is published empty`).toBe("[]");
     }
-    expect(Number(run.outputs.wait_minutes), "read even by the tag job a skip evaluates").toBe(
-      DEFAULT_DEPLOY_WAIT_MINUTES,
-    );
-    expect(
-      Number(run.outputs.wait_attempts),
-      "and the poll budget derived from it, which the same job's `fromJSON` reads",
-    ).toBe(waitAttempts(DEFAULT_DEPLOY_WAIT_MINUTES));
     expect(run.outputs.degraded, "a plan that ran is not a degrade").toBeUndefined();
 
     // What the repacked list is for: this is the gate and the matrix of the job it fills.
@@ -3018,7 +3070,6 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
     const published = [
       `w1=${JSON.stringify([{ ...legacyEntry("release"), wave: 1, timeout_minutes: 7 }])}`,
       ...WAVE_SLOTS.slice(1).map((slot) => `${waveOutput(slot)}=[]`),
-      "wait_minutes=22",
     ];
     const run = runWithPlanner({ ...DEPLOY_PLAN, published });
 

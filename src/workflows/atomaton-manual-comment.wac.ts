@@ -1,7 +1,7 @@
 import { runsOn } from "./actions/runs-on.ts";
 import { Workflow } from "@github-actions-workflow-ts/lib";
 import type { IssueCommentCreatedEvent } from "@octokit/webhooks-types";
-import { Condition, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
+import { Condition, countGhCallLine, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, startJob, TypedOutputsStep } from "./actions/base.ts";
 import { githubEvent, githubEventRaw } from "./actions/github-context.ts";
 import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
 import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
@@ -44,7 +44,10 @@ const IS_HUMAN_COMMENT = JobCondition.isNot(COMMENT_USER_TYPE, "Bot");
 // `author_association` is not the same answer as the permission.
 //
 // The job runs for every human, so guardStep can do its job; the parse step writes nothing
-// for a person who cannot write, which leaves `parsed` empty exactly as a skipped step does.
+// for a command from a person who cannot write, which leaves `parsed` empty exactly as a
+// skipped step does. A comment with no command in it is parsed for anyone (`parsed=true`,
+// nothing matched, `commands=0`): it has nothing to run, and the guard's commands rule
+// needs two.
 //
 // A `StepCondition`, because this one is a STEP's `if:` -- see `parseCommandStep`.
 // The distinction is the whole point of the two types: a step may read `steps.`,
@@ -72,7 +75,7 @@ const parseCommandStep = new TypedOutputsStep(
     },
     run: `${scriptCommand(WORKTREE_MACHINERY, parseCommentCommandRef)}\n`,
   },
-  ["parsed", "matched", "agent", "control", "session_mode", "error"] as const,
+  ["parsed", "matched", "agent", "control", "session_mode", "error", "commands"] as const,
 );
 
 /**
@@ -102,9 +105,10 @@ const guardStep = new TypedOutputsStep(
       // commands rule (#217) needs to speak only where the machinery would have read the
       // comment at all. See `guard-comment-during-run.ts`.
       PARSED: parseCommandStep.outputs.parsed,
+      COMMANDS: parseCommandStep.outputs.commands,
       STATE: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.state),
     },
-    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, guardCommentRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}", commenter: "\${COMMENTER}", parsed: "\${PARSED}", state: "\${STATE}" })}\n`,
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, guardCommentRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}", commenter: "\${COMMENTER}", parsed: "\${PARSED}", state: "\${STATE}", commands: "\${COMMANDS}" })}\n`,
   },
   ["blocked"] as const,
 );
@@ -275,11 +279,15 @@ const resumeStep = new TypedOutputsStep(
  * under an issue and a resume that did not would leave a chain half-running — and
  * would hand somebody the checklist the work tree exists to remove.
  *
+ * It also decides whether the typed node gets that dispatch at all: a node with unfinished
+ * work under it is put back to waiting, and `hold` says so (#2084).
+ *
  * Best-effort: it starts runs and reports, and never fails the job. The run the person
  * asked for is already on its way by the time this matters.
  */
 const resumeSubtreeStep = new TypedOutputsStep({
   name: "Resume the work this issue was stopped with",
+  id: "resume-subtree",
   if: `${parseCommandStep.rawOutputs.control} == 'resume' && ${guardStep.rawOutputs.blocked} != 'true' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
   shell: "bash",
   env: {
@@ -287,10 +295,16 @@ const resumeSubtreeStep = new TypedOutputsStep({
     GITHUB_REPOSITORY: "${{ github.repository }}",
     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
     NOTIFY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
+    ASK: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
+    ASKED_AT: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.created_at),
   },
-  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeSubtreeRef, { number: "\${NUMBER}", notify: "\${NOTIFY}" })}
-`,
-});
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeSubtreeRef, {
+    number: "\${NUMBER}",
+    ask: "\${ASK}",
+    "asked-at": "\${ASKED_AT}",
+    notify: "\${NOTIFY}",
+  })}\n`,
+}, ["hold"] as const);
 
 /**
  * The one agent name this job dispatches, from whichever command produced it.
@@ -307,10 +321,13 @@ const dispatchStep = new TypedOutputsStep(
     env: {
       FROM_COMMAND: parseCommandStep.outputs.agent,
       FROM_RESUME: resumeStep.outputs.agent,
+      HOLD_RESUME: resumeSubtreeStep.outputs.hold,
       BLOCKED: guardStep.outputs.blocked,
       CLOSED: closedGuardStep.outputs.blocked,
     },
     run: `if [ "$BLOCKED" = "true" ] || [ "$CLOSED" = "true" ]; then
+  AGENT=""
+elif [ "$HOLD_RESUME" = "true" ]; then
   AGENT=""
 else
   AGENT="\${FROM_COMMAND:-\${FROM_RESUME}}"
@@ -338,7 +355,8 @@ const commandErrorStep = new TypedOutputsStep({
   // Not a turn comment: the command never parsed, so it never became an `asked` event
   // and there is no turn here to end. Writing an ending would put a turn on the thread
   // that nobody started.
-  run: `gh issue comment "\${NUMBER}" --body "${LLM_CONTEXT_TAG.write("exclude")}
+  run: `${countGhCallLine(["issue", "comment"])}
+gh issue comment "\${NUMBER}" --body "${LLM_CONTEXT_TAG.write("exclude")}
 Atomaton command error: \${ERROR}"
 `,
 });
@@ -426,6 +444,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
   startJob(
     "parse",
     {
+      ghCalls: "data-branch",
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       // Broader than PARSE_ALLOWED on purpose: this job now also needs to

@@ -108,8 +108,8 @@ describe("summarize-run.ts", () => {
   /**
    * `changed` is read from the log, not from the exit status, and the step that calls
    * this runs for a run that died as well — so a crashed run that pushed a commit is not
-   * recorded as one that changed nothing, which is also the input the no-progress limit
-   * counts from the thread.
+   * recorded as one that changed nothing, which is also the input the hand-off limits
+   * read from the thread.
    */
   test("changed reads the ops log, whatever ended the run", () => {
     expect(run({ ops: '{"op":"commit_and_push","sha":"abc"}\n' }).outputs.changed).toBe("true");

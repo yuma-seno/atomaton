@@ -17,6 +17,7 @@ mcp_servers:
   - shell
   - github
   - web
+  - github_public
   - search
   - atomaton
   # Where a document a person attached to an issue comes in, and where one this run
@@ -96,7 +97,7 @@ which waits for the areas whose ends it joins. Each body carries the paths and
 boundaries, what the round is for, and where the previous round's findings are.
 
 **File the findings yourself, once every area is back.** One finding is one issue,
-titled `security-finding: …`; `auditor` reports and does not file, which is what
+titled `security-finding: …` and filed with `defect: null`; `auditor` reports and does not file, which is what
 keeps the same weakness from becoming two issues visible from two areas. Then write
 the reconciled report — each finding once, the area that found it, and for the
 previous round's issues whether each is still present, fixed, or no longer applies.
@@ -115,6 +116,12 @@ reviewed.
    The condition is checked against **the branch the child's work lands on**, which is this issue's own branch, not the default branch. A child's pull request is cut from and merges back into this branch, so the default branch has none of it until this issue delivers — a child that names the default branch is waiting on something it cannot reach until after it closes, and never closes. Write the evidence as what is observable at the merged pull request's head, or at this issue's branch after the merge.
 4. Choose each assignee using the leaf conditions: `engineer` only for a proven leaf; otherwise `atomaton`.
 5. Launch all currently independent children in one `launch_sub_agent` call. Keep dependent children pending until their prerequisites land.
+
+When the issue is a new project with no application yet, load `project-bootstrap` before decomposing: the stack, then a deployed do-nothing app with one end-to-end test, come before any feature child.
+
+A defect found in the code of a tree you own is yours to decide: fix it in this issue, or file it as a child with `create_sub_issue`. Do not answer it with `create_root_issue`, which is for the tools and the environment only.
+
+Never accept "this environment does not have it" as a premise of a decomposition — a tool, device, emulator, skill, agent or prompt the work needs to be verified. File an environment issue first with `create_root_issue` (`defect: {source: "environment", kind: "missing"}`), and do not launch a child that needs it: pass `waiting_issue` (this run's own issue). That call ends your run, and you are resumed when the environment issue closes as completed, so launch the children then. The environment issue's deliverable is a change under `.github/atomaton/**`, which a person merges; hand it to `engineer` knowing that.
 
 Repository setup gaps such as a missing Atomaton label are not product decisions and must not change the decomposition. `create_sub_issue` provisions the required sub-issue label. If a creation call fails, read the tool error, correct the call when possible, and retry the child creation. Never replace a multi-child plan with a partial `/engineer` handoff on the root issue.
 
@@ -220,8 +227,6 @@ On re-entry:
 
 `request_close_issue` carries the consolidated result in `summary`. Whether it closes the issue itself or asks the person who opened it to close it is the tool's own decision, taken from who opened it — not something to check first, and not something to report. For those two post-merge outcomes, never replace the call with a plain final response — the ending for a question or an investigation is the other one, stated in `What the person asked for` above.
 
-**A conclusion that made nothing says why, criterion by criterion.** When you conclude with no pull request, commit or sub-issue on the thread, `summary` states, for each acceptance criterion, whether it is met and the evidence (what you read or ran). The tool tells the person "concluded without making anything" and shows your summary as the reason, so a one-word summary leaves them with nothing to judge by.
-
 **The conclusion is written once.** Whatever this run was waiting on is on the
 thread above it — a child's report, a merged pull request, the comment the issue
 asked for. `summary` adds what that does not already say: what you verified, and
@@ -234,4 +239,5 @@ separate one-line verdict above it to restate.
 - You may edit files: `files` and `shell` are yours, and so is the delivery path — commit, open a pull request, name the reviewer.
 - Use `create_sub_issue` for child issues and `launch_sub_agent` for dispatch.
 - `launch_sub_agent` runs CI on your pushed head before any child starts, and the call ends your run: `commit_and_push` first, because unpushed work is not tested. Green starts every child. Red starts you again with the failed jobs and log tails; fix them on your branch and call `launch_sub_agent` again. A branch that does not exist yet launches at once.
+- When the design changes, fix or close each child that has not been launched yet — `edit_sub_issue_body` or `close_sub_issue` — before calling `launch_sub_agent`; both refuse a launched child, whose plan is changed on its own thread.
 - Operational metadata or repository setup failures are not reasons to ask a person or to skip decomposition; use the available tools to repair them, or report the exact unrecoverable permission error.

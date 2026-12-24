@@ -3,7 +3,7 @@
 # the linter still rejects a known-broken workflow. Run after `bun run synth`.
 set -euo pipefail
 
-ACTIONLINT_VERSION=1.7.7
+ACTIONLINT_VERSION=1.7.12
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 

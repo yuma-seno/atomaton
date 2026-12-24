@@ -19,11 +19,13 @@ The release's copy of the machinery stands after the update even where you had c
 Nothing is lost: the update opens one follow-up issue naming each path of yours it
 replaced and where your old copy still is, and the update's pull request does not merge
 itself until the commits that restore them are on it. A path under `.github/`
-that the new release no longer ships is deleted by the update when an earlier release
-shipped exactly that content, since nobody had edited it. One whose content matches no
-release is kept: the pull request body lists it under `## このリリースから配られなくなったファイル`,
+that the new release no longer ships is compared with the release you are updating from.
+If that release shipped it and yours is the same, the update deletes it, since nobody had
+edited it. If yours differs, a definition is kept (a machinery file is overwritten like
+any other, above): the pull request body lists it under `## このリリースから配られなくなったファイル`,
 and the follow-up issue lists it under "Delete these (ここを消してください)" for you to delete or keep.
-Paths no release ever shipped are not looked at.
+Paths the release you are updating from did not ship are not looked at, so a file left behind
+by an older release stays.
 
 Skills you wrote under the old flat layout, `skills/<category>/<name>.md`, are no longer
 loaded: the runtime loads a directory holding a `SKILL.md`. They stay in your tree until
@@ -103,7 +105,10 @@ If you have no bun, use the [by-hand appendix](#appendix-by-hand).
 Two gates leave the merge to a person: the pull request is authored by the token's owner
 (`human-authored`), and it changes `.github/**` (`governance-change`). Beyond that, the
 update is judged in two stages. The first proves the machinery files are byte for byte the
-release's own. The second runs the release's own verifier over the definitions on the
+release's own, and refuses a release whose workflow files GitHub would not load: invalid
+YAML, a context used in a key that does not offer it, or an operator the expression language
+does not have. This is not a full workflow linter, and it is your installed release that
+does the checking, so a new rule protects the updates after the one that brings it. The second runs the release's own verifier over the definitions on the
 branch, with no secret. A red result in either stage blocks the merge. A release that
 drops one of your `checks` entries is also left for a person to merge.
 

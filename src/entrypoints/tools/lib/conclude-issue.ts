@@ -21,6 +21,7 @@ import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { reportSubIssueToParent } from "../../../adapters/github/sub-issue-report.ts";
 import { endingIdentity } from "./turn-identity.ts";
+import { resumeWaiters } from "../../machinery/resume-waiting-issue.ts";
 import type { GhIssueAuthor } from "../../../adapters/github/wire-types.ts";
 
 export interface ConcludeIssueResult {
@@ -57,7 +58,7 @@ export interface ConcludeIssueResult {
    *
    * Carried out rather than recorded here, because whether the session ends on
    * this call is the caller's answer — a `stalled` aggregation keeps it open
-   * (`mcp/atomaton.ts`), and a comment recorded as the run's ending while the run
+   * (`mcp/lib/github/conclude.ts`), and a comment recorded as the run's ending while the run
    * went on would put the result footer on a comment that is not the ending.
    * The caller records it through `recordEndingComment` on exactly the paths
    * where its own meta carries `session_ends`.
@@ -241,6 +242,7 @@ export async function concludeIssue(
     const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
     mustSucceed(posted, `comment on issue #${issue}`);
     mustSucceed(gh("issue", "close", String(issue), "--repo", repo), `close issue #${issue}`);
+    resumeWaiters(repo, issue);
     commentId = commentIdFromUrl(posted.stdout);
     console.error(`closed: issue=#${issue} (bot-authored)`);
   }

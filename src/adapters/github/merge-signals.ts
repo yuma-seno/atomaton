@@ -43,10 +43,12 @@ import { validationHoldStale } from "../../domain/work/stale-lock.ts";
 import { validationStranded } from "./run-status.ts";
 import type { MergeStanding } from "../../domain/work/thread-standing.ts";
 import {
+  isMirrorCheckRun,
   standingVerdicts,
   type CiRunVerdict,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
 import {
   matchMergeGates,
@@ -65,13 +67,11 @@ export interface PullRequestRefs {
    */
   headRefOid: string;
   /**
-   * The pull request's author's login, from the same read as `authoredByAgent`.
-   *
-   * The one caller is `merge-execution.ts`, for the machinery's check that it is
-   * merging a pull request it could have opened itself: a bot-authored one, or one
-   * authored by the very identity it merges as. Nothing in the verdict reads it.
+   * What the pull request says of itself, from the same read as the verdict. The one caller is `merge-execution.ts`, for the machinery's
+   * auto-merge eligibility (`domain/delivery/auto-merge.ts`); nothing in the verdict
+   * reads it.
    */
-  authorLogin: string;
+  body: string;
 }
 
 interface PullRequestView {
@@ -158,6 +158,9 @@ const STATUS_MAP: Record<string, FileStatus> = {
  * base. Mapping it to `modified` would fire a gate over a file nobody touched.
  */
 const NOT_A_CHANGE = new Set(["unchanged"]);
+
+/** How long to wait between re-reads of a `mergeStateStatus` GitHub has not computed yet. */
+const MERGE_STATE_RETRY_DELAY_MS: readonly number[] = [2_000, 4_000, 8_000];
 
 /**
  * GitHub's `mergeStateStatus`, translated to the verdict it means.
@@ -302,8 +305,8 @@ function readChangedFiles(repo: string, num: number): ChangedFilesRead {
  *
  * Degrades to an empty list rather than failing the call. Empty reads as "no run is
  * known to be going", which is what this module answered before the read existed: a
- * `checks-missing` blocker and one dispatch attempt. So a failure costs a duplicate run
- * at worst, where throwing would refuse a merge over a read that only refines a blocker.
+ * `checks-missing` blocker. So a failure costs a misleading blocker at worst, where
+ * throwing would refuse a merge over a read that only refines a blocker.
  */
 function readActiveRuns(repo: string, sha: string): ActiveRun[] {
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/actions/runs?head_sha=${sha}`);
@@ -353,8 +356,7 @@ const NO_CI_RUNS: CiRunsNamingHead = { active: [], namesHead: false };
  *
  * `active` is the unfinished ones: without it the whole CI window looks like
  * `checks-missing` — the required context is not written until the run finishes, nothing
- * is active on the commit, so the gate reports "nobody started it" and dispatches a
- * second run on every call. The gate is asking "is anything running that will write this
+ * is active on the commit, so the gate reports "nobody started it". The gate is asking "is anything running that will write this
  * context", and after #813 the answer includes a run that names this commit in its title.
  *
  * `namesHead` is the durable half of the same read: a run that has FINISHED still names
@@ -467,8 +469,8 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
  * Read from the hold markers on the pull request (#965): the machinery's own statement
  * that it has asked for a run here. Every site that dispatches validation writes one, and
  * each only after the dispatch was ACCEPTED — `commit_and_push` strips the marker back off
- * its push comment when the dispatch is refused, `create_pr` and `check_merge_readiness`
- * post theirs after the dispatch succeeds. So a hold still standing is a dispatch that went
+ * its push comment when the dispatch is refused, `create_pr` posts
+ * its after the dispatch succeeds. So a hold still standing is a dispatch that went
  * out, which is the one fact about a validation in progress that nothing else records.
  *
  * The MARKER, not the wording, and the machinery's comments only: a person quoting one in
@@ -520,7 +522,7 @@ export function gatherMergeSignals(
   repo: string,
   num: number,
   throwOnFailure: (message: string) => never,
-): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs } {
+): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs; headVerdictWritten: boolean } {
   /**
    * The check runs' read — the one `gh` call left in this module that is not the pull
    * request itself.
@@ -582,7 +584,17 @@ export function gatherMergeSignals(
   // become a yes. That is the whole difference between this read and the one above:
   // not whether a failure is retried — `pull-request.ts` retries both — but what it
   // means.
-  const mergeState = readPullRequest<{ mergeStateStatus?: string }>(repo, num, "mergeStateStatus");
+  //
+  // `UNKNOWN` on an open pull request is GitHub still computing, usually just after the
+  // base moved; the request itself starts the computation, so it is asked again a few
+  // times. A closed one stays `UNKNOWN`, so it is not waited for.
+  const readMergeState = () => readPullRequest<{ mergeStateStatus?: string }>(repo, num, "mergeStateStatus");
+  let mergeState = readMergeState();
+  for (const delay of MERGE_STATE_RETRY_DELAY_MS) {
+    if (view.state !== "OPEN" || !mergeState.known || mergeState.value.mergeStateStatus !== "UNKNOWN") break;
+    Bun.sleepSync(delay);
+    mergeState = readMergeState();
+  }
   if (!mergeState.known) log(`WARN ${mergeState.why}`);
   const mergeStateStatus = mergeState.known ? (mergeState.value.mergeStateStatus ?? "UNKNOWN") : "UNKNOWN";
 
@@ -613,6 +625,12 @@ export function gatherMergeSignals(
   // `MergeSignals.headStarted` — the last is the only one that survives a completed CI
   // run dispatched at the default branch.
   const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;
+
+  // Whether a validation finished on this commit: its mirror is the last thing it owes the
+  // head. CI's own check runs do not say so — they land whether or not it did (#2203).
+  const headVerdictWritten = (runs?.check_runs ?? []).some(
+    (run) => run.name === CHECK_JOB_NAME && isMirrorCheckRun(run) && run.status === "completed",
+  );
 
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
@@ -703,7 +721,8 @@ export function gatherMergeSignals(
       headRefName: view.headRefName ?? "",
       baseRefName,
       headRefOid: sha,
-      authorLogin: view.author?.login ?? "",
+      body: view.body ?? "",
     },
+    headVerdictWritten,
   };
 }

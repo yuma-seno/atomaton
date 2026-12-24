@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
 import { hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
+import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
@@ -147,6 +148,16 @@ function issueLinksGraphql(
     }),
   });
   return rules;
+}
+
+/**
+ * No sub-issue and no pull request under `number`. A dispatch onto an issue reads this first
+ * and starts nobody when it cannot (#2083), so a test that expects a start has to answer it.
+ * The links query only: for the history of `number` itself, the test's own rules answer, and
+ * a test with none lists all of `issueLinksGraphql(number)` instead.
+ */
+function nothingUnder(number: number): FakeGhRule {
+  return issueLinksGraphql(number).at(-1)!;
 }
 
 /**
@@ -1014,17 +1025,13 @@ describe("mcp/github.ts", () => {
       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
       const answer = JSON.parse(response.result.content[0].text) as { validation_dispatched: boolean; note?: string };
       expect(answer.validation_dispatched).toBe(false);
-      // The recovery has to work from where the run is: this branch holds its final
-      // commit, so `commit_and_push` dispatches nothing (#1229). The note names the tool
-      // that does recover it, and says what that dispatch does restore — the check, and
-      // the hand-off to an agent the pull request's thread names, which the validation
-      // reads for itself now that its ask is not the run's claim (#1230).
-      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
+      // No tool in the run can recover this: this branch holds its final commit, so
+      // `commit_and_push` dispatches nothing (#1229), and readiness only reads. The note
+      // says so and names the person's route instead.
+      expect(answer.note).toContain("check_merge_readiness only reads");
+      expect(answer.note).toContain("validation-not-started");
+      expect(answer.note).toContain("Atomaton Validate PR");
       expect(answer.note).not.toContain("Retry with commit_and_push");
-      // Both halves of what it restores, because the second one was the wrong answer for
-      // a release: a validation dispatched with no ask answers the request the pull
-      // request's own thread carries (#1230).
-      expect(answer.note).toContain("hands the turn to the agent that thread names");
       const recorded = existsSync(join(dir, "ending-comment.json"));
       expect(recorded, "a run that continues leaves no record behind").toBe(false);
     } finally {
@@ -1437,7 +1444,7 @@ describe("mcp/github.ts", () => {
       // recovery, which is the same call the retried branch names.
       expect(answer.note).toContain("was NOT attempted");
       expect(answer.note).not.toContain("after 3 attempts");
-      expect(answer.note).toContain("check_merge_readiness(pull_number: 123)");
+      expect(answer.note).toContain("check_merge_readiness only reads");
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
       expect(
         calls.some((argv) => argv[0] === "workflow" && argv[1] === "run"),
@@ -1612,7 +1619,7 @@ describe("mcp/github.ts", () => {
     }
   });
 
-  test("create_pr on a detached HEAD refuses with the same message", async () => {
+  test("create_pr on an issue run with a detached HEAD says to commit first", async () => {
     const { root, work } = makeRemoteBranchFixture();
     try {
       git(work, "checkout", "--detach", "HEAD");
@@ -1648,7 +1655,7 @@ describe("mcp/github.ts", () => {
       );
 
       expect(response.result.isError).toBe(true);
-      expect(response.result.content[0].text).toContain("no branch to push");
+      expect(response.result.content[0].text).toContain("no branch to push yet: commit_and_push creates one");
     } finally {
       removeTemp(root);
     }
@@ -1817,45 +1824,6 @@ describe("mcp/github.ts", () => {
    * `parse-pr-metadata.ts` and `issue-links.ts` prefer, and the origin-agent tag is
    * where a rejected review is routed back to.
    */
-  describe("mark_ready_for_review", () => {
-    test("takes the named pull request out of draft and records the op", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-mark-ready-"));
-      try {
-        const r = await sendRequest(
-          "github.ts",
-          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "mark_ready_for_review", arguments: { pull_number: 770 } } },
-          {
-            TYPE: "pr",
-            NUMBER: "770",
-            ...fakeGhSeam(),
-            ATOMATON_OPS_LOG: join(dir, "ops.log"),
-            FAKE_GH_LOG: join(dir, "gh.log"),
-            FAKE_GH_RESPONSES: JSON.stringify([{ match: ["pr", "ready"], stdout: "" }]),
-          },
-        );
-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        expect(JSON.parse(r.result.content[0].text)).toEqual({ number: 770, draft: false });
-        const argv = readFileSync(join(dir, "gh.log"), "utf8").trim().split("\n")
-          .map((line) => JSON.parse(line) as string[])
-          .find((a) => a.includes("pr") && a.includes("ready"));
-        expect(argv).toContain("770");
-        expect(opsLog(dir)).toContainEqual(expect.objectContaining({ op: "mark_ready_for_review", number: 770 }));
-      } finally {
-        removeTemp(dir);
-      }
-    });
-
-    test("refuses a call that names no pull request", async () => {
-      const r = await sendRequest(
-        "github.ts",
-        { jsonrpc: "2.0", id: 64, method: "tools/call", params: { name: "mark_ready_for_review", arguments: {} } },
-        { TYPE: "pr", NUMBER: "770", ...fakeGhSeam() },
-      );
-      expect(r.result.isError).toBe(true);
-      expect(r.result.content[0].text).toContain("pull_number");
-    });
-  });
-
   describe("update_pr", () => {
     /** The words a run rewrites the body with. */
     const NEW_TEXT = "## 変えたところ（2か所、どれもコメント）\n\n`delegateToolName` と `DelegateToolSet.tools` を削りました。";
@@ -2089,7 +2057,7 @@ describe("mcp/github.ts", () => {
           jsonrpc: "2.0",
           id: 9,
           method: "tools/call",
-          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "", draft: true } },
+          params: { name: "create_pr", arguments: { title: "Test PR", reviewer: "" } },
         },
         env,
         work,
@@ -2104,8 +2072,6 @@ describe("mcp/github.ts", () => {
         .map((line) => JSON.parse(line) as string[])
         .find((argv) => argv.includes("pr") && argv.includes("create"));
       expect(created).toContain("atomaton/issue-1");
-      // `draft: true` reaches GitHub as `--draft`.
-      expect(created).toContain("--draft");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -2310,22 +2276,14 @@ describe("mcp/github.ts", () => {
         reports.some((line) => line.includes("gh pr list failed after the push") && line.includes("CI validation was NOT dispatched")),
         reports.join("\n"),
       ).toBe(true);
-      // The review corrections (#917): the run CAN restart the required check itself —
-      // `check_merge_readiness` dispatches the same validation for exactly this state —
-      // so the message must name that recovery and must never claim no tool can start
-      // the dispatch. The #1240 correction brings the hand-off half in line with the
-      // refused-dispatch warning above: the recovery dispatches ask-less, the run it
-      // starts reads the request off the pull request's own thread (#1230), so the
-      // agent that thread names is handed the turn too. What the message must not
-      // pretend is an ask coming back — the comment that would have been one was never
-      // posted, and "names no ask" is how it says the dispatch does not need one.
+      // The guarantee (#917) is that the skip is reported, with what to do about it. Readiness
+      // no longer starts a validation, so the message says nothing in the run can, that
+      // readiness will report `validation-not-started`, and that a person is told.
       const failedList = reports.find((line) => line.includes("gh pr list failed after the push"));
-      expect(failedList).toContain("check_merge_readiness");
-      expect(failedList).toContain("list_prs");
-      expect(failedList).not.toContain("No tool in this run");
-      expect(failedList).toContain("no ask");
-      expect(failedList).toContain("the agent that thread names is handed the turn too");
-      expect(failedList).not.toContain("no agent hand-off is restored");
+      expect(failedList).toContain("check_merge_readiness only reads");
+      expect(failedList).toContain("validation-not-started");
+      expect(failedList).toContain("tell the person this work belongs to");
+      expect(failedList).toContain("gh workflow run atomaton-validate-pr.yml");
       // On the level the agent reads, not only the words: severity is the field, and a
       // message that only said the words would be unread as one.
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("gh pr list failed"));
@@ -2381,15 +2339,14 @@ describe("mcp/github.ts", () => {
         reports.some((line) => line.includes("was NOT dispatched after this push")),
         reports.join("\n"),
       ).toBe(true);
-      // The review corrections (#917, #1230): the message points the run at its own
-      // recovery — `check_merge_readiness` — and at what that recovery restores: the
-      // check, and the hand-off to whoever the pull request's thread names. The manual
-      // `gh workflow run … -f ask=` recipe is gone with the ask ceasing to be the run's
-      // claim, so the person's route for a pull request naming nobody is a comment rather
-      // than a command carrying an id.
+      // The guarantee (#917): the refusal is reported. Nothing in the run can recover it
+      // (readiness only reads and will say `validation-not-started`), so the message
+      // sends the run to the person this work belongs to. The manual `gh workflow run … -f
+      // ask=` recipe stays gone with the ask ceasing to be the run's claim (#1230).
       const refusedReport = reports.find((line) => line.includes("was NOT dispatched after this push"));
-      expect(refusedReport).toContain("check_merge_readiness(pull_number: 123)");
-      expect(refusedReport).toContain("the agent that thread names is handed the turn too");
+      expect(refusedReport).toContain("check_merge_readiness only reads");
+      expect(refusedReport).toContain("validation-not-started");
+      expect(refusedReport).toContain("tell the person this work belongs to");
       expect(refusedReport).not.toContain("-f ask=555");
       expect(refusedReport).not.toContain("No tool in this run");
       const notice = frames.find((f) => f.method === "notifications/message" && `${f.params?.data}`.includes("NOT dispatched after this push"));
@@ -2930,6 +2887,9 @@ describe("mcp/github.ts", () => {
       expect(existsSync(join(work, ".git", "shallow"))).toBe(true);
       const baseSha = commitOnMain(seed, "README.md", "readme, updated\n");
       const before = git(work, "rev-parse", "HEAD");
+      // Another issue's branch: deepening must not fetch it (#2007).
+      git(seed, "checkout", "-b", "atomaton/issue-9", "main");
+      git(seed, "push", "origin", "atomaton/issue-9");
 
       const response = await sendRequest(
         "github.ts",
@@ -2952,6 +2912,12 @@ describe("mcp/github.ts", () => {
         status: "merged",
         deepened: true,
       });
+      expect(() => git(work, "rev-parse", "--verify", "refs/remotes/origin/atomaton/issue-9")).toThrow();
+      // Each stage's seconds are written, so the next slow call can be located.
+      const timing = opsLog(dir).find((entry) => entry.op === "merge_base_into_branch_timing") as
+        | Record<string, unknown>
+        | undefined;
+      for (const stage of ["fetch", "deepen", "merge", "push"]) expect(typeof timing?.[stage]).toBe("number");
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -2985,6 +2951,89 @@ describe("mcp/github.ts", () => {
       removeTemp(dir);
     }
   }, 60_000);
+
+  /**
+   * A call that timed out may have pushed already, and its retry sees "up to date".
+   * What the head owes is a validation, not a push, so the dispatch happens there too —
+   * once: a head that already has its hold is being validated or has been.
+   */
+  describe("merge_base_into_branch dispatches validation for the head it leaves", () => {
+    const calls = (dir: string): string[][] =>
+      readFileSync(join(dir, "gh.log"), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+    const dispatches = (dir: string) => calls(dir).filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+    const holdsPosted = (dir: string) =>
+      calls(dir).filter((argv) => argv.some((a) => a.includes("issues/123/comments")) && argv.includes("POST"));
+
+    function run(work: string, dir: string, thread: unknown[]) {
+      return sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 28, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
+        {
+          ...mergeBaseEnv(dir),
+          FAKE_GH_RESPONSES: JSON.stringify([
+            linkHistoryRule(1, null),
+            { match: ["repo", "view"], stdout: JSON.stringify({ defaultBranchRef: { name: "main" } }) },
+            { match: ["pr", "list"], stdout: JSON.stringify([{ number: 123, isCrossRepository: false }]) },
+            { match: ["api", "pulls/123/files"], stdout: "[]" },
+            { match: ["issues/123/comments", "POST"], stdout: "555" },
+            { match: ["issues/123/comments"], stdout: JSON.stringify(thread) },
+            { match: ["workflow", "run"], stdout: "" },
+          ]),
+        },
+        work,
+      );
+    }
+
+    test("up to date with no validation for the head: the hold is posted and one run dispatched", async () => {
+      const { root, work } = makeMergeBaseFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+      try {
+        const response = await run(work, dir, []);
+        expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date" });
+        expect(holdsPosted(dir)).toHaveLength(1);
+        expect(dispatches(dir)).toHaveLength(1);
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }, 60_000);
+
+    test("up to date with a hold already naming the head: nothing is posted or dispatched", async () => {
+      const { root, work } = makeMergeBaseFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+      try {
+        const head = git(work, "rev-parse", "HEAD");
+        const held = [{
+          id: 900,
+          body: `<!-- atomaton:hold=validation head=${head} ask=12 run=34 -->\nAtomaton: CI is running.`,
+          created_at: "2026-10-24T09:00:00Z",
+          user: { type: "Bot" },
+        }];
+        const response = await run(work, dir, held);
+        expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date" });
+        expect(holdsPosted(dir)).toHaveLength(0);
+        expect(dispatches(dir)).toHaveLength(0);
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }, 60_000);
+
+    test("a merge that moved the remote dispatches exactly once", async () => {
+      const { root, seed, work } = makeMergeBaseFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+      try {
+        commitOnMain(seed, "README.md", "readme, updated\n");
+        const response = await run(work, dir, []);
+        expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "merged" });
+        expect(holdsPosted(dir)).toHaveLength(1);
+        expect(dispatches(dir)).toHaveLength(1);
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }, 60_000);
+  });
 
   /**
    * A merge base that really is absent is the tool's to say plainly. git's own
@@ -3043,6 +3092,36 @@ describe("mcp/github.ts", () => {
       expect(opsLog(dir).find((entry) => entry.op === "merge_base_into_branch")).toMatchObject({
         status: "up_to_date",
       });
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #2007: the merge landed locally and the call was cut off before its push. Calling
+   * again must finish the job, so the repeat converges on "the remote's head holds the
+   * base" however the first call ended.
+   */
+  test("merge_base_into_branch pushes a merge an earlier, cut-off call left unpushed", async () => {
+    const { root, seed, work } = makeMergeBaseFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-base-env-"));
+    try {
+      const baseSha = commitOnMain(seed, "README.md", "readme, updated\n");
+      git(work, "fetch", "origin");
+      git(work, "merge", "--no-ff", "-m", "merge main", "origin/main");
+      const merged = git(work, "rev-parse", "HEAD");
+      expect(git(work, "rev-parse", "origin/atomaton/issue-1")).not.toBe(merged);
+
+      const response = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 29, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
+        mergeBaseEnv(dir),
+        work,
+      );
+      expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(response.result.content[0].text)).toMatchObject({ status: "up_to_date", base_sha: baseSha });
+      expect(git(join(root, "remote.git"), "rev-parse", "atomaton/issue-1")).toBe(merged);
     } finally {
       removeTemp(root);
       removeTemp(dir);
@@ -3207,7 +3286,7 @@ describe("mcp/github.ts", () => {
       "github.ts",
       {
         jsonrpc: "2.0", id: 3, method: "tools/call",
-        params: { name: "create_root_issue", arguments: { title: "Test", body: "Do the thing." } },
+        params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "Test", body: "Do the thing." } },
       },
       {
         ...fakeGhSeam(),
@@ -3247,7 +3326,7 @@ describe("mcp/github.ts", () => {
               jsonrpc: "2.0", id: 60, method: "tools/call",
               params: {
                 name: tool,
-                arguments: { title: "A child with no work order", ...(body === undefined ? {} : { body }) },
+                arguments: { ...(tool === "create_root_issue" ? { path: null, defect: null } : {}), title: "A child with no work order", ...(body === undefined ? {} : { body }) },
               },
             },
             // A run on an issue, so neither tool is refused for the run it sits on.
@@ -3710,7 +3789,7 @@ describe("mcp/github.ts", () => {
             jsonrpc: "2.0", id: 4, method: "tools/call",
             params: {
               name: "create_root_issue",
-              arguments: { title: "A defect in the search server", body: "It returns nothing for a known query." },
+              arguments: { path: null, defect: null, title: "A defect in the search server", body: "It returns nothing for a known query." },
             },
           },
           {
@@ -3740,104 +3819,103 @@ describe("mcp/github.ts", () => {
   }
 
   /**
-   * A defect found inside a tree goes to the tree's owner, not to an issue with no parent.
-   * `create_root_issue` stays for what is not the tree's code, and still files from inside
-   * a tree: an environment issue is filed from a child with `waiting_issue`.
+   * An issue about a copy a release delivered is refused with code, outside upstream: the
+   * text for upstream lands on the run's node, which waits for a person. Nothing is ever
+   * created in another repository.
    */
-  describe("report_to_owner and create_root_issue inside a work tree", () => {
-    const callsOf = (log: string): string[][] =>
-      readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
-    const ownerThread: FakeGhRule[] = [
-      { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
-      { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 900, user: { login: "github-actions[bot]", type: "Bot" }, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
-      { match: ["api", "issues/7"], stdout: JSON.stringify({ state: "open" }) },
-      { match: ["workflow", "run"], stdout: "" },
-    ];
-
-    test("an issue run's report lands on its parent's thread, wakes the parent's agent and creates no issue", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-"));
-      const log = join(dir, "gh.log");
+  describe("create_root_issue and a delivered copy", () => {
+    const DELIVERED = ".github/atomaton-runtime/tools/mcp/shell.ts";
+    const run = async (given: string | null | ((root: string) => string), env: Record<string, string> = {}, rules: object[] = []) => {
+      const root = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      writeFileSync(
+        join(root, ".github/atomaton-release.json"),
+        JSON.stringify({ version: "v9.9.9", files: [DELIVERED, ".github/workflows/atomaton-check.yml", ".github/atomaton/config.yaml"] }),
+      );
+      const log = join(root, "gh.log");
+      const path = typeof given === "function" ? given(root) : given;
+      const repo = env.GITHUB_REPOSITORY ?? "owner/repo";
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 60, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "The parser drops the last row." } } },
+          { jsonrpc: "2.0", id: 70, method: "tools/call", params: { name: "create_root_issue", arguments: { path, defect: null, title: "shell hangs", body: "It never answers." } } },
           {
-            ...fakeGhSeam(),
-            TYPE: "issue",
-            NUMBER: "21",
-            AGENT: "engineer",
-            FAKE_GH_LOG: log,
-            FAKE_GH_RESPONSES: JSON.stringify([...issueLinksGraphql(21, { parent: 7 }), ...ownerThread]),
-          },
-        );
-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ owner: 7, reported: true, auto_start: { agent: "atomaton", outcome: "dispatched" } });
-
-        const calls = callsOf(log);
-        const posted = calls.find((argv) => argv[0] === "api" && argv.includes("POST") && argv.some((a) => a.includes("issues/7/comments")))!;
-        const comment = posted[posted.indexOf("-f") + 1]!;
-        expect(comment).toContain("The parser drops the last row.");
-        expect(comment).toContain("Reported from #21 by `engineer`");
-        expect(comment).toContain("<!-- atomaton:dispatch=atomaton -->");
-        const dispatched = calls.find((argv) => argv[0] === "workflow") ?? [];
-        expect(dispatched.join(" "), "the owner is started").toContain("number=7");
-        expect(calls.some((argv) => argv[0] === "issue" && argv[1] === "create"), "no issue is created").toBe(false);
-      } finally {
-        removeTemp(dir);
-      }
-    });
-
-    test("a child's pull request run reports to the parent of the issue it delivers, not to the child", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-pr-"));
-      const log = join(dir, "gh.log");
-      try {
-        const r = await sendRequest(
-          "github.ts",
-          { jsonrpc: "2.0", id: 61, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "The cache is never cleared." } } },
-          {
-            ...fakeGhSeam(),
-            TYPE: "pr",
-            NUMBER: "30",
-            FAKE_GH_LOG: log,
+            ...fakeGhSeam(), TYPE: "issue", NUMBER: "21", ATOMATON_MACHINERY_ROOT: root, FAKE_GH_LOG: log, ...env,
             FAKE_GH_RESPONSES: JSON.stringify([
-              // The pull request delivers #21, whose parent #7 owns the tree.
-              { match: ["pr", "view", "30"], stdout: JSON.stringify({ body: "Body\n<!-- atomaton:parent-issue=21 -->" }) },
-              ...issueLinksGraphql(21, { parent: 7 }),
-              ...ownerThread,
+              ...rules,
+              { match: ["issue", "list"], stdout: "[]" },
+              { match: ["issue", "create"], stdout: `https://github.com/${repo}/issues/5` },
+              { match: ["issue", "comment"], stdout: "" },
+              { match: ["label", "create"], stdout: "" },
+              { match: ["api", "--method"], stdout: "{}" },
+              { match: ["api", `repos/${repo}/issues/21`], stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }) },
             ]),
           },
         );
-        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
-        expect(JSON.parse(r.result.content[0].text)).toMatchObject({ owner: 7, reported: true });
-        expect(callsOf(log).some((argv) => argv[0] === "issue" && argv[1] === "create")).toBe(false);
+        const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]);
+        const creates = calls.filter((c) => c[0] === "issue" && c[1] === "create");
+        for (const create of creates) expect(create[create.indexOf("--repo") + 1], "never another repository").toBe(repo);
+        return { r, calls, creates };
       } finally {
-        removeTemp(dir);
+        removeTemp(root);
       }
-    });
+    };
 
-    test("a run on a parentless issue owns its tree and is told so, with nothing posted", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-report-owner-root-"));
-      const log = join(dir, "gh.log");
-      try {
-        const r = await sendRequest(
-          "github.ts",
-          { jsonrpc: "2.0", id: 62, method: "tools/call", params: { name: "report_to_owner", arguments: { body: "A defect." } } },
-          {
-            ...fakeGhSeam(),
-            TYPE: "issue",
-            NUMBER: "21",
-            FAKE_GH_LOG: log,
-            FAKE_GH_RESPONSES: JSON.stringify([...issueLinksGraphql(21), ...ownerThread]),
-          },
-        );
+    for (const path of [DELIVERED, `./${DELIVERED}:42`, join(process.cwd(), DELIVERED), ".github/workflows/atomaton-check.yml"]) {
+      test(`${path.replace(process.cwd(), "<checkout>")} is refused, and the run's issue gets the text and the mark`, async () => {
+        const { r, calls, creates } = await run(path);
         expect(r.result.isError).toBe(true);
-        expect(r.result.content[0].text).toContain("owns its tree");
-        expect(callsOf(log).some((argv) => argv.includes("POST"))).toBe(false);
-      } finally {
-        removeTemp(dir);
-      }
+        expect(r.result.content[0].text).toContain("Nothing was filed");
+        expect(creates).toEqual([]);
+        const comment = calls.find((c) => c[0] === "issue" && c[1] === "comment")!;
+        expect(comment.slice(2, 5)).toEqual(["21", "--repo", "owner/repo"]);
+        for (const part of ["shell hangs", "It never answers.", "v9.9.9", "Path: .github/", "open and closed"]) {
+          expect(comment.join(" ")).toContain(part);
+        }
+        expect(calls.some((c) => c.includes("POST") && c.includes("labels[]=atomaton/waiting-for-person"))).toBe(true);
+      });
+    }
+
+    for (const [what, path] of [
+      ["under the machinery tree", (root: string) => join(root, DELIVERED)],
+      ["behind the machinery variable with a default", () => `\${ATOMATON_MACHINERY_ROOT:-.}/${DELIVERED}`],
+      ["behind the bare machinery variable", () => `$ATOMATON_MACHINERY_ROOT/${DELIVERED}:42`],
+    ] as const) {
+      test(`a copy named ${what} is refused`, async () => {
+        const { r, creates } = await run(path);
+        expect(r.result.content[0].text).toContain("Nothing was filed");
+        expect(creates).toEqual([]);
+      });
+    }
+
+    test("a mark that could not be set is said in the refusal, with why", async () => {
+      const { r } = await run(DELIVERED, {}, [
+        { match: ["labels[]=atomaton/waiting-for-person"], code: 1, stderr: "gh: label write refused (HTTP 403)" },
+      ]);
+      expect(r.result.content[0].text).toContain("mark could NOT be set");
+      expect(r.result.content[0].text).toContain("label write refused");
     });
 
+    for (const [what, path, env] of [
+      ["a definition a project edits", ".github/atomaton/config.yaml", {}],
+      ["a workflow the release did not ship", ".github/workflows/deploy.yml", {}],
+      ["no file", null, {}],
+      ["a run in upstream itself", DELIVERED, { GITHUB_REPOSITORY: "yuma-seno/atomaton" }],
+    ] as const) {
+      test(`${what} is filed in the run's own repository`, async () => {
+        const { r, calls, creates } = await run(path, env);
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        expect(creates).toHaveLength(1);
+        expect(calls.some((c) => c[0] === "issue" && c[1] === "comment")).toBe(false);
+      });
+    }
+  });
+
+  /**
+   * `create_root_issue` is for what is not the tree's code, and still files from inside a
+   * tree: an environment issue is filed from a child with `waiting_issue`. A defect in the
+   * tree's own code is reported on the run's own issue or pull request.
+   */
+  describe("create_root_issue inside a work tree", () => {
     test("create_root_issue still files a parentless issue from inside a tree, for a defect in the environment", async () => {
       const dir = mkdtempSync(join(tmpdir(), "atomaton-root-in-tree-"));
       const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
@@ -3845,7 +3923,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "Missing emulator", body: "The work needs one.", waiting_issue: 21 } } },
+          { jsonrpc: "2.0", id: 63, method: "tools/call", params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "Missing emulator", body: "The work needs one.", waiting_issue: 21 } } },
           {
             ...fakeGhSeam(),
             TYPE: "issue",
@@ -3867,12 +3945,13 @@ describe("mcp/github.ts", () => {
       }
     });
 
-    test("the tools' descriptions say which one a defect goes to", async () => {
+    test("no tool reports to the tree's owner, and create_root_issue says where a tree defect goes", async () => {
       const r = await sendRequest("github.ts", { jsonrpc: "2.0", id: 64, method: "tools/list" }, fakeGhSeam());
       const tools = r.result.tools as { name: string; description: string }[];
-      const text = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
-      expect(text("report_to_owner")).toContain("INSTEAD of create_root_issue");
-      expect(text("create_root_issue")).toContain("report_to_owner");
+      expect(tools.map((t) => t.name)).not.toContain("report_to_owner");
+      expect(tools.find((t) => t.name === "create_root_issue")?.description ?? "").toContain(
+        "report that on your own issue or pull request",
+      );
     });
   });
 
@@ -3886,7 +3965,7 @@ describe("mcp/github.ts", () => {
         jsonrpc: "2.0", id: 37, method: "tools/call",
         params: {
           name: "create_root_issue",
-          arguments: { title: "Orphan", body: "Do the thing.", labels: ["atomaton/sub-issue"] },
+          arguments: { path: null, defect: null, title: "Orphan", body: "Do the thing.", labels: ["atomaton/sub-issue"] },
         },
       },
       {
@@ -3913,7 +3992,7 @@ describe("mcp/github.ts", () => {
             jsonrpc: "2.0", id: 44, method: "tools/call",
             params: {
               name: tool,
-              arguments: { title: "A turn that never happened", body: "Do the thing.", labels: [label] },
+              arguments: { ...(tool === "create_root_issue" ? { path: null, defect: null } : {}), title: "A turn that never happened", body: "Do the thing.", labels: [label] },
             },
           },
           {
@@ -3946,7 +4025,7 @@ describe("mcp/github.ts", () => {
           jsonrpc: "2.0", id: 46, method: "tools/call",
           params: {
             name: "create_root_issue",
-            arguments: { title: "Renamed", body: "Do the thing.", labels: ["custom/waiting"] },
+            arguments: { path: null, defect: null, title: "Renamed", body: "Do the thing.", labels: ["custom/waiting"] },
           },
         },
         { ...fakeGhSeam(), ATOMATON_MACHINERY_ROOT: configDir },
@@ -3968,7 +4047,7 @@ describe("mcp/github.ts", () => {
         "github.ts",
         {
           jsonrpc: "2.0", id: 45, method: "tools/call",
-          params: { name: "create_root_issue", arguments: { title: "A defect", body: "Do the thing.", labels: ["bug"] } },
+          params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "A defect", body: "Do the thing.", labels: ["bug"] } },
         },
         {
           ...fakeGhSeam(),
@@ -3991,7 +4070,7 @@ describe("mcp/github.ts", () => {
         jsonrpc: "2.0", id: 31, method: "tools/call",
         params: {
           name: "create_root_issue",
-          arguments: { title: "Test", body: "<!-- atomaton:notify=someone-else -->" },
+          arguments: { path: null, defect: null, title: "Test", body: "<!-- atomaton:notify=someone-else -->" },
         },
       },
       {
@@ -4010,7 +4089,7 @@ describe("mcp/github.ts", () => {
         jsonrpc: "2.0", id: 32, method: "tools/call",
         params: {
           name: "create_root_issue",
-          arguments: { title: "Test", body: "Do the thing.\n\n/engineer" },
+          arguments: { path: null, defect: null, title: "Test", body: "Do the thing.\n\n/engineer" },
         },
       },
       {
@@ -4053,7 +4132,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 50, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails on an empty tree." } } },
+          { jsonrpc: "2.0", id: 50, method: "tools/call", params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "A defect", body: "It fails on an empty tree." } } },
           {
             ...fakeGhSeam(),
             NUMBER: "21",
@@ -4088,7 +4167,7 @@ describe("mcp/github.ts", () => {
         const log = join(dir, `gh-${Object.keys(args).length}.log`);
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails.", ...args } } },
+          { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "A defect", body: "It fails.", ...args } } },
           {
             ...fakeGhSeam(),
             NUMBER: "21",
@@ -4105,8 +4184,53 @@ describe("mcp/github.ts", () => {
         return create[create.indexOf("--body") + 1]!;
       };
       try {
-        expect(await bodyOfFiling({ waiting_issue: 7 })).toContain("<!-- atomaton:waiting-issue=7 -->");
+        expect(await bodyOfFiling({ waiting_issue: 21 })).toContain("<!-- atomaton:waiting-issue=21 -->");
         expect(await bodyOfFiling({})).toBe("It fails.");
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
+    test("`waiting_issue` parks the run's issue and ends the session, for a new filing and for a duplicate title", async () => {
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "off" } });
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-park-"));
+      const file = async (name: string, waiting: number, listed: string) => {
+        const log = join(dir, `${name}.log`);
+        const r = await sendRequest(
+          "github.ts",
+          { jsonrpc: "2.0", id: 53, method: "tools/call", params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "A defect", body: "It fails.", waiting_issue: waiting } } },
+          {
+            ...fakeGhSeam(),
+            TYPE: "issue",
+            NUMBER: "21",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              { match: ["issue", "list"], stdout: listed },
+              { match: ["issue", "create"], stdout: "https://github.com/owner/repo/issues/13" },
+              { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/21#issuecomment-5" },
+            ]),
+          },
+        );
+        return { r, calls: callsIn(log) };
+      };
+      const commentOnIssue = (calls: readonly (readonly string[])[], number: string) =>
+        calls.find((argv) => argv[0] === "issue" && argv[1] === "comment" && argv[2] === number)?.join(" ") ?? "";
+      try {
+        const filed = await file("new", 21, "[]");
+        expect(filed.r.result._meta).toEqual({ session_ends: true });
+        expect(commentOnIssue(filed.calls, "21")).toContain("atomaton:ended=waiting");
+        expect(commentOnIssue(filed.calls, "21")).toContain("<!-- atomaton:awaits=13 -->");
+
+        const again = await file("duplicate", 21, JSON.stringify([{ number: 12, title: "A defect" }]));
+        expect(again.r.result._meta).toEqual({ session_ends: true });
+        expect(commentOnIssue(again.calls, "12")).toContain("<!-- atomaton:waiting-issue=21 -->");
+        expect(commentOnIssue(again.calls, "21")).toContain("<!-- atomaton:awaits=12 -->");
+
+        const foreign = await file("foreign", 7, "[]");
+        expect(foreign.r.result.isError).toBe(true);
+        expect(foreign.calls.some((argv) => argv[0] === "issue")).toBe(false);
       } finally {
         removeTemp(dir);
         removeTemp(configDir);
@@ -4120,7 +4244,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 51, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails on an empty tree." } } },
+          { jsonrpc: "2.0", id: 51, method: "tools/call", params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "A defect", body: "It fails on an empty tree." } } },
           {
             ...fakeGhSeam(),
             TYPE: "issue",
@@ -4131,6 +4255,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(13),
               // Listed before the state rule: the state read's path is a substring of
               // these, and the fake takes the first match.
               { match: ["api", "issues/13/comments", "POST"], stdout: "900" },
@@ -4184,7 +4309,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails on an empty tree." } } },
+          { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "A defect", body: "It fails on an empty tree." } } },
           {
             ...fakeGhSeam(),
             NUMBER: "21",
@@ -4219,7 +4344,7 @@ describe("mcp/github.ts", () => {
           "github.ts",
           {
             jsonrpc: "2.0", id: 53, method: "tools/call",
-            params: { name: "create_root_issue", arguments: { title: "Search server reports nothing", body: "Seen again on main." } },
+            params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "Search server reports nothing", body: "Seen again on main." } },
           },
           {
             ...fakeGhSeam(),
@@ -4228,6 +4353,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(644),
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               // Both comments posted on this path: the report, then the directive.
               { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
@@ -4297,7 +4423,7 @@ describe("mcp/github.ts", () => {
           "github.ts",
           {
             jsonrpc: "2.0", id: 55, method: "tools/call",
-            params: { name: "create_root_issue", arguments: { title: "Search server reports nothing", body: "Seen again on main." } },
+            params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "Search server reports nothing", body: "Seen again on main." } },
           },
           {
             ...fakeGhSeam(),
@@ -4306,6 +4432,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: log,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(644),
               { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
               // The duplicate's reply goes through `commentOnDetailed` — `gh issue
               // comment`, which reports whether it landed — while the dispatch marker
@@ -4346,6 +4473,45 @@ describe("mcp/github.ts", () => {
       }
     });
 
+    test("a duplicate report onto an issue with a working sub-issue starts nothing", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-root-duplicate-children-"));
+      const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+      const log = join(dir, "gh.log");
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 56, method: "tools/call",
+            params: { name: "create_root_issue", arguments: { path: null, title: "Search server reports nothing", body: "Seen again on main.", defect: null } },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "21",
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              ...issueLinksGraphql(644, { children: [{ number: 645 }] }),
+              ...issueLinksGraphql(645, { parent: "unread" }),
+              { match: ["issue", "list"], stdout: JSON.stringify([{ number: 644, title: "search   server reports nothing" }]) },
+              { match: ["issue", "comment", "--body"], stdout: "https://github.com/owner/repo/issues/644#issuecomment-900" },
+              { match: ["api", "issues/645/comments"], stdout: JSON.stringify([{ id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" }]) },
+              { match: ["api", "issues/644/comments", "POST"], stdout: "901" },
+              { match: ["api", "issues/644/comments"], stdout: JSON.stringify([{ id: 901, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+              { match: ["api", "issues/644"], stdout: JSON.stringify({ state: "open" }) },
+              { match: ["workflow", "run"], stdout: "" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(r.result.content[0].text) as { auto_start?: { outcome: string } };
+        expect(parsed.auto_start?.outcome, r.result.content[0].text).toBe("refused-working-children");
+        expect(callsIn(log).some((argv) => argv[0] === "workflow" && argv[1] === "run")).toBe(false);
+      } finally {
+        removeTemp(dir);
+        removeTemp(configDir);
+      }
+    });
+
     /**
      * #972: the re-post is the machinery's comment, and the body in it is the agent's
      * text.
@@ -4368,7 +4534,7 @@ describe("mcp/github.ts", () => {
             jsonrpc: "2.0", id: 533, method: "tools/call",
             params: {
               name: "create_root_issue",
-              arguments: {
+              arguments: { path: null, defect: null,
                 title: "Search server reports nothing",
                 body: [
                   "Seen again on main.",
@@ -4420,7 +4586,7 @@ describe("mcp/github.ts", () => {
           "github.ts",
           {
             jsonrpc: "2.0", id: 534, method: "tools/call",
-            params: { name: "create_root_issue", arguments: { title: "Search server reports nothing", body: "Seen again on main." } },
+            params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "Search server reports nothing", body: "Seen again on main." } },
           },
           {
             ...fakeGhSeam(),
@@ -4454,7 +4620,7 @@ describe("mcp/github.ts", () => {
       try {
         const r = await sendRequest(
           "github.ts",
-          { jsonrpc: "2.0", id: 54, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails on an empty tree." } } },
+          { jsonrpc: "2.0", id: 54, method: "tools/call", params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "A defect", body: "It fails on an empty tree." } } },
           {
             ...fakeGhSeam(),
             NUMBER: "21",
@@ -4469,6 +4635,129 @@ describe("mcp/github.ts", () => {
         removeTemp(configDir);
       }
     });
+    /**
+     * #2102: one defect, reported by several runs in their own words. #2099 and #2100 were
+     * filed eight seconds apart for one hung shell, so wording cannot be what matches them.
+     */
+    describe("a defect report matched by its key", () => {
+      const KEYED = "<!-- atomaton:defect=shell/no_answer -->\nThe shell stopped answering.";
+      const second = {
+        title: "bash never returns after a timeout",
+        body: "Every later call hangs.",
+        path: null, defect: { source: "shell", kind: "no_answer" },
+      };
+
+      async function file(args: Record<string, unknown>, rules: FakeGhRule[]) {
+        const dir = mkdtempSync(join(tmpdir(), "atomaton-root-defect-"));
+        const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+        const log = join(dir, "gh.log");
+        // Where a deployed tree keeps the shipped servers `source` is checked against.
+        mkdirSync(join(configDir, dirname(DEFAULTS_FILE)), { recursive: true });
+        copyFileSync("src/entrypoints/defaults.yaml", join(configDir, DEFAULTS_FILE));
+        try {
+          const r = await sendRequest(
+            "github.ts",
+            { jsonrpc: "2.0", id: 55, method: "tools/call", params: { name: "create_root_issue", arguments: args } },
+            {
+              ...fakeGhSeam(),
+              NUMBER: "2095",
+              AGENT: "engineer",
+              ATOMATON_MACHINERY_ROOT: configDir,
+              FAKE_GH_LOG: log,
+              FAKE_GH_RESPONSES: JSON.stringify([...rules, { match: ["issue", "create"], stdout: "https://github.com/owner/repo/issues/13" }]),
+            },
+          );
+          const calls = existsSync(log)
+            ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[])
+            : [];
+          const bodyOf = (verb: string) => {
+            const call = calls.find((argv) => argv[0] === "issue" && argv[1] === verb);
+            return call?.[call.indexOf("--body") + 1];
+          };
+          return {
+            isError: r.result.isError === true,
+            text: r.result.content[0].text as string,
+            created: bodyOf("create"),
+            commented: bodyOf("comment"),
+            dispatched: calls.some((argv) => argv[0] === "workflow"),
+          };
+        } finally {
+          removeTemp(dir);
+          removeTemp(configDir);
+        }
+      }
+
+      /** What the key listing answers, and a title search that finds nothing. */
+      const open = (...issues: { number: number; body: string }[]): FakeGhRule[] => [
+        { match: ["issue", "list", "--search"], stdout: "[]" },
+        { match: ["issue", "list", "number,body"], stdout: JSON.stringify(issues) },
+      ];
+
+      test("a second report under another title is a comment on the first: no issue, no run", async () => {
+        const r = await file(second, open({ number: 2100, body: KEYED }, { number: 2099, body: KEYED }));
+        expect(r.isError, r.text).toBe(false);
+        expect(JSON.parse(r.text)).toMatchObject({ number: 2099, created: false, duplicate_of: 2099, linked: true });
+        expect(r.created).toBeUndefined();
+        expect(r.dispatched).toBe(false);
+        expect(r.commented).toContain("bash never returns after a timeout");
+        expect(r.commented).toContain("Every later call hangs.");
+        expect(r.commented).toContain("Reported from #2095 by `engineer`");
+      });
+
+      for (const [what, defect, existing] of [
+        ["another kind", { source: "shell", kind: "error" }, KEYED],
+        ["another source", { source: "github", kind: "no_answer" }, KEYED],
+        ["no key", null, KEYED],
+        ["a key only quoted in the existing body", second.defect, `The tag looks like this:\n${KEYED}`],
+      ] as const) {
+        test(`${what} files a new issue`, async () => {
+          const r = await file({ ...second, defect }, open({ number: 2099, body: existing }));
+          expect(r.isError, r.text).toBe(false);
+          expect(JSON.parse(r.text)).toMatchObject({ number: 13, root: true });
+          expect(r.commented).toBeUndefined();
+        });
+      }
+
+      test("the key is written on the new issue's first line, where the next report reads it", async () => {
+        const r = await file(second, open());
+        expect(r.created?.split("\n")[0]).toBe("<!-- atomaton:defect=shell/no_answer -->");
+      });
+
+      test("a waiting issue is carried onto the comment", async () => {
+        // The run's own issue: the only one `waiting_issue` accepts.
+        const r = await file({ ...second, waiting_issue: 2095 }, open({ number: 2099, body: KEYED }));
+        expect(r.commented?.split("\n")[0]).toBe("<!-- atomaton:waiting-issue=2095 -->");
+      });
+
+      test("a run whose own issue carries the key is refused rather than left waiting for itself", async () => {
+        const r = await file({ ...second, waiting_issue: 2095 }, open({ number: 2095, body: KEYED }));
+        expect(r.isError).toBe(true);
+        expect(r.text).toContain("waiting for itself");
+        expect(r.commented).toBeUndefined();
+        expect(r.created).toBeUndefined();
+      });
+
+      test("a comment that could not be posted is reported", async () => {
+        const r = await file(second, [
+          ...open({ number: 2099, body: KEYED }),
+          { match: ["issue", "comment"], code: 1, stdout: "HTTP 403" },
+        ]);
+        expect(JSON.parse(r.text)).toMatchObject({ duplicate_of: 2099, linked: false });
+        expect(r.created).toBeUndefined();
+      });
+
+      test("an unreadable listing files the issue and says the check did not run", async () => {
+        const r = await file(second, [{ match: ["issue", "list", "--search"], stdout: "[]" }]);
+        expect(JSON.parse(r.text)).toMatchObject({ number: 13, duplicate_check: "unreadable" });
+      });
+
+      test("a source the machinery does not know is refused, naming the ones it does", async () => {
+        const r = await file({ ...second, defect: { source: "bash", kind: "no_answer" } }, open());
+        expect(r.isError).toBe(true);
+        expect(r.text).toContain("`shell`");
+        expect(r.created).toBeUndefined();
+      });
+    });
   });
 
   test("create_root_issue escapes a mention it cannot vouch for", async () => {
@@ -4481,7 +4770,7 @@ describe("mcp/github.ts", () => {
           jsonrpc: "2.0", id: 41, method: "tools/call",
           params: {
             name: "create_root_issue",
-            arguments: { title: "A defect", body: "Looks right. @torvalds should see this." },
+            arguments: { path: null, defect: null, title: "A defect", body: "Looks right. @torvalds should see this." },
           },
         },
         {
@@ -4613,28 +4902,18 @@ describe("mcp/github.ts", () => {
     });
 
     /**
-     * #1229: the dispatch a lost `create_pr` left behind, reachable from a tool a run can
-     * call.
+     * #1229: the head a lost `create_pr` dispatch left behind, reachable from a tool a run
+     * can call.
      *
-     * On a stacked pull request — base is a work branch, so the ruleset requires no check
-     * — `create_pr` answered `validation_dispatched: false` and the recovery it named,
-     * `commit_and_push`, does nothing: a branch holding its final commit has nothing to
-     * push, and the dispatch lives behind the push. The head commit then carried no check
-     * run and no CI run naming it, so `checks-missing` had nothing to report either, and
-     * the reviewer was never started.
-     *
-     * Three calls, and each one is a different reason the answer is what it is. The first
-     * finds nothing and dispatches. The second is the same head a moment later: a
-     * validation is on its way and has written nothing yet, and dispatching again does not
-     * add a run — `atomaton-validate-pr.yml` goes out with a per-pull-request concurrency
-     * group and `cancel-in-progress: true`, so the second dispatch CANCELS the first
-     * before it writes the mirror. The only record of that window is the hold the first
-     * call posted, which is what the second call must read. The third is after the CI run
-     * that validation starts, which names the head and outlives the run itself.
+     * On a stacked pull request — base is a work branch, so the ruleset requires no check —
+     * the head carries no check run and no CI run naming it, so nothing was ever going to
+     * look at the change. Readiness only reads: it names the state as a blocker a person
+     * acts on, and starts nothing and posts no hold.
      */
-    test("a stacked head nothing was ever started for is dispatched a validation, once", async () => {
+    test("a stacked head nothing was ever started for is validation-not-started, and readiness starts nothing", async () => {
       const configDir = makeConfigDir({});
       const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-unstarted-"));
+      const log = join(dir, "gh.log");
       const headView = {
         isDraft: false,
         author: { is_bot: true },
@@ -4646,89 +4925,39 @@ describe("mcp/github.ts", () => {
         labels: [],
         body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
       };
-      /** The hold `check_merge_readiness` posts after an accepted dispatch, as it reads back. */
-      const hold = {
-        id: 9001,
-        body: `${HOLD_TAG.write({})}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
-        created_at: new Date().toISOString(),
-        user: { type: "Bot" },
-      };
-      const rules = (state: { ciRuns?: unknown[]; thread?: unknown[] }) => [
-        { match: ["pr", "view", "802", "isDraft,author"], stdout: JSON.stringify(headView) },
-        { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
-        { match: ["compare/"], stdout: "0" },
-        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
-        { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-        {
-          match: ["actions/workflows/atomaton-check.yml/runs"],
-          stdout: JSON.stringify({ workflow_runs: state.ciRuns ?? [] }),
-        },
-        { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
-        { match: ["pulls/802/files"], stdout: "" },
-        ...parentChain(300, 299),
-        { match: ["workflow", "run"], stdout: "" },
-        ...confirmedComment(802),
-        // Last: the POST above matches the same path with `--method POST` in it, and a rule
-        // is answered in the order this array holds them.
-        { match: ["api", "issues/802/comments"], stdout: JSON.stringify(state.thread ?? []) },
-      ];
-      const calls = (log: string) =>
-        readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
-      const readiness = async (name: string, state: { ciRuns?: unknown[]; thread?: unknown[] }) => {
-        const log = join(dir, name);
-        const r = await call("check_merge_readiness", {}, rules(state), {
-          TYPE: "pr",
-          NUMBER: "802",
-          ATOMATON_MACHINERY_ROOT: configDir,
-          FAKE_GH_LOG: log,
-        });
-        return {
-          answer: JSON.parse(r.result.content[0].text) as {
-            ready: boolean;
-            summary: string;
-            ci_dispatched: boolean;
-            validation_dispatched: boolean;
-          },
-          dispatched: calls(log).filter((argv) => argv[0] === "workflow" && argv[1] === "run"),
-          log,
-        };
-      };
       try {
-        const first = await readiness("first.log", {});
-        // Not mergeable yet: the ruleset requires nothing, so Atomaton itself refuses a head
-        // no `atomaton-check` has passed. The validation dispatched below is what lifts it.
-        expect(first.answer.ready).toBe(false);
-        expect(first.answer.validation_dispatched).toBe(true);
-        expect(first.answer.ci_dispatched).toBe(false);
-        expect(first.answer.summary).toContain("Validation has been started");
-        expect(first.dispatched, "one validation, for this pull request and this branch").toHaveLength(1);
-        expect(first.dispatched[0]).toContain("atomaton-validate-pr.yml");
-        expect(first.dispatched[0]).toContain("number=802");
-        expect(first.dispatched[0]).toContain("branch=atomaton/issue-300");
-        // The hold, read the way the guard reads it rather than by its prose (#971).
-        expect(
-          calls(first.log).find(
-            (argv) =>
-              argv[0] === "api" &&
-              argv.includes("POST") &&
-              (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
-          ),
-          "the pull request is held for the run this dispatch started",
-        ).toBeDefined();
-
-        // A moment later the same head is unchanged and nothing on it says a validation
-        // exists — which is the window this guard is for.
-        const second = await readiness("second.log", { thread: [hold] });
-        expect(second.answer.validation_dispatched).toBe(false);
-        expect(second.dispatched, "a validation already on its way is not dispatched again").toHaveLength(0);
-
-        // And after the validation has started CI, the run naming the head is the durable
-        // record: it survives the run finishing, which is the case the hold cannot cover.
-        const third = await readiness("third.log", {
-          ciRuns: [{ name: "Atomaton Check", display_title: "Atomaton Check on abc123", status: "completed" }],
-        });
-        expect(third.answer.validation_dispatched).toBe(false);
-        expect(third.dispatched, "a head a run already names is not dispatched a second one").toHaveLength(0);
+        const r = await call(
+          "check_merge_readiness",
+          {},
+          [
+            { match: ["pr", "view", "802", "isDraft,author"], stdout: JSON.stringify(headView) },
+            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+            { match: ["compare/"], stdout: "0" },
+            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
+            { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+            { match: ["pulls/802/files"], stdout: "" },
+            ...parentChain(300, 299),
+            { match: ["workflow", "run"], stdout: "" },
+            ...confirmedComment(802),
+            { match: ["api", "issues/802/comments"], stdout: "[]" },
+          ],
+          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+        );
+        const answer = JSON.parse(r.result.content[0].text) as {
+          ready: boolean;
+          blockers: { kind: string; detail: string }[];
+          summary: string;
+        };
+        expect(answer.ready).toBe(false);
+        expect(answer.blockers.map((b) => b.kind)).toEqual(["validation-not-started"]);
+        expect(answer.blockers[0]?.detail).toContain("Atomaton Validate PR");
+        expect(Object.keys(answer).filter((key) => key.endsWith("_dispatched"))).toEqual([]);
+        // Nothing was started and nothing was held: no `workflow run`, and no comment posted.
+        const calls = readFileSync(log, "utf8");
+        expect(calls).not.toContain('"workflow","run"');
+        expect(calls).not.toContain("hold=validation");
       } finally {
         removeTemp(dir);
         removeTemp(configDir);
@@ -4854,12 +5083,10 @@ describe("mcp/github.ts", () => {
         );
         const answer = JSON.parse(r.result.content[0].text) as {
           blockers: { kind: string; detail: string }[];
-          ci_dispatched: boolean;
         };
         expect(answer.blockers.map((b) => b.kind)).toEqual(["checks-pending"]);
         expect(answer.blockers[0]?.detail).toContain('workflow run "pull-request-checks" (in_progress)');
-        expect(answer.ci_dispatched).toBe(false);
-        // No dispatch: a run is going for this commit, so the recovery has nothing to do.
+        // Readiness only reads: it starts nothing, whatever it finds.
         expect(readFileSync(log, "utf8")).not.toContain('"workflow","run"');
         // And no hold (#971): the marker says the machinery holds this pull request for a
         // run it started, and this answer started none.
@@ -4914,398 +5141,9 @@ describe("mcp/github.ts", () => {
 
         const entries = opsLog(dir).filter((entry) => entry.op === "merge-readiness");
         expect(entries).toHaveLength(1);
-        expect(entries[0]).toMatchObject({ number: 802, read: "failed", blockers: [], dispatched: false });
+        expect(entries[0]).toMatchObject({ number: 802, read: "failed", blockers: [] });
         // The reason travels, cut short: it is what a person reads in the log.
         expect(String(entries[0]?.error)).toContain("404");
-      } finally {
-        removeTemp(dir);
-        removeTemp(configDir);
-      }
-    });
-
-    // The recovery, and the reason its instrument is validation rather than the check
-    // workflow: a `workflow_dispatch` run's own check run registers nothing a ruleset
-    // counts, so starting CI directly left the required context missing while telling
-    // the caller it had been dispatched. Validation starts CI AND writes the mirror.
-    test("a required context with nothing running starts a validation, not a bare check run", async () => {
-      const configDir = makeConfigDir({ merge: { policy: "auto" } });
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-missing-"));
-      const log = join(dir, "gh.log");
-      try {
-        const r = await call(
-          "check_merge_readiness",
-          {},
-          [
-            {
-              match: ["pr", "view", "802", "isDraft,author"],
-              stdout: JSON.stringify({
-                isDraft: false,
-                author: { is_bot: true },
-                state: "OPEN",
-                headRefOid: "abc123",
-                headRefName: "atomaton/issue-300",
-                baseRefName: "main",
-                title: "Deliver #300",
-                labels: [],
-              }),
-            },
-            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["compare/"], stdout: "0" },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
-            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            {
-              match: ["rules/branches/main"],
-              stdout: JSON.stringify([
-                {
-                  type: "required_status_checks",
-                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
-                },
-              ]),
-            },
-            { match: ["pulls/802/files"], stdout: "" },
-            // The thread, which the merge judgment reads beside the pull request (#1149):
-            // empty, so nothing on it hands this pull request to a person.
-            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
-            { match: ["workflow", "run", "atomaton-validate-pr.yml"], stdout: "" },
-            ...confirmedComment(802),
-          ],
-          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
-        );
-        const answer = JSON.parse(r.result.content[0].text) as {
-          blockers: { kind: string }[];
-          ci_dispatched: boolean;
-        };
-        expect(answer.blockers.map((b) => b.kind)).toEqual(["checks-missing"]);
-        expect(answer.ci_dispatched).toBe(true);
-        const dispatched = readFileSync(log, "utf8")
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line) as string[])
-          .find((argv) => argv[0] === "workflow" && argv[1] === "run");
-        expect(dispatched, "the workflow that writes the required context").toContain("atomaton-validate-pr.yml");
-        expect(dispatched, "and for this pull request, by the branch it is from").toContain("branch=atomaton/issue-300");
-      } finally {
-        removeTemp(dir);
-        removeTemp(configDir);
-      }
-    });
-
-    /**
-     * #807: the wiring, not just the decision. A failing mirror beside a green re-run of
-     * the job is `checks-stale`, and the recovery that goes out is the VALIDATION — the
-     * only holder of `checks: write`, and the only thing that can move the check run the
-     * ruleset reads. CI answers nothing: the verdict already exists.
-     */
-    test("a stale mirror dispatches a validation, and says it did", async () => {
-      const configDir = makeConfigDir({ merge: { policy: "auto" } });
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-stale-"));
-      const log = join(dir, "gh.log");
-      try {
-        const r = await call(
-          "check_merge_readiness",
-          {},
-          [
-            {
-              match: ["pr", "view", "803", "isDraft,author"],
-              stdout: JSON.stringify({
-                isDraft: false,
-                author: { is_bot: true },
-                state: "OPEN",
-                headRefOid: "abc123",
-                headRefName: "atomaton/issue-301",
-                baseRefName: "main",
-                title: "Deliver #301",
-                labels: [],
-              }),
-            },
-            { match: ["pr", "view", "803", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["compare/"], stdout: "0" },
-            {
-              match: ["commits/abc123/check-runs"],
-              stdout: JSON.stringify({
-                check_runs: [
-                  {
-                    name: "atomaton-check",
-                    status: "completed",
-                    conclusion: "failure",
-                    external_id: "atomaton-mirror",
-                    completed_at: "2026-12-01T11:43:38Z",
-                  },
-                  {
-                    name: "atomaton-check",
-                    status: "completed",
-                    conclusion: "success",
-                    external_id: "e2dd6fda-6c07-4b55-a1b7-000000000000",
-                    completed_at: "2026-12-01T12:08:33Z",
-                  },
-                ],
-              }),
-            },
-            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            {
-              match: ["rules/branches/main"],
-              stdout: JSON.stringify([
-                {
-                  type: "required_status_checks",
-                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
-                },
-              ]),
-            },
-            { match: ["pulls/803/files"], stdout: "" },
-            // The thread, which the merge judgment reads beside the pull request (#1149):
-            // empty, so nothing on it hands this pull request to a person.
-            { match: ["api", "issues/803/comments", "--paginate"], stdout: "[]" },
-            { match: ["workflow", "run"], stdout: "" },
-            ...confirmedComment(803),
-          ],
-          { TYPE: "pr", NUMBER: "803", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
-        );
-        const answer = JSON.parse(r.result.content[0].text) as {
-          ready: boolean;
-          blockers: { kind: string }[];
-          validation_dispatched: boolean;
-          ci_dispatched: boolean;
-        };
-        expect(answer.ready).toBe(false);
-        expect(answer.blockers.map((b) => b.kind)).toEqual(
-          expect.arrayContaining(["checks-failing", "checks-stale"]),
-        );
-        expect(answer.validation_dispatched).toBe(true);
-        // CI is not dispatched: a second run answers a question that already has an
-        // answer, and it is not the run that writes the mirror.
-        expect(answer.ci_dispatched).toBe(false);
-        expect(readFileSync(log, "utf8")).toContain("atomaton-validate-pr.yml");
-      } finally {
-        removeTemp(dir);
-        removeTemp(configDir);
-      }
-    });
-
-    /**
-     * The hold the other two dispatchers already post (#971).
-     *
-     * A validation this tool starts names no ask, so nothing has claimed anything ON the
-     * pull request while it runs — the same window `create_pr` opens: a comment a person
-     * leaves there reads as a person's turn and is kept, and a verdict already on its way
-     * lands on a thread that moved under it. Read through the reader the guard uses
-     * rather than against the prose: the marker is the promise, the wording is not.
-     */
-    test("a dispatch puts the same validation hold on the pull request that create_pr does", async () => {
-      const configDir = makeConfigDir({ merge: { policy: "auto" } });
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-hold-"));
-      const log = join(dir, "gh.log");
-      try {
-        const r = await call(
-          "check_merge_readiness",
-          {},
-          [
-            {
-              match: ["pr", "view", "802", "isDraft,author"],
-              stdout: JSON.stringify({
-                isDraft: false,
-                author: { is_bot: true },
-                state: "OPEN",
-                headRefOid: "abc123",
-                headRefName: "atomaton/issue-300",
-                baseRefName: "main",
-                title: "Deliver #300",
-                labels: [],
-              }),
-            },
-            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["compare/"], stdout: "0" },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
-            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            {
-              match: ["rules/branches/main"],
-              stdout: JSON.stringify([
-                {
-                  type: "required_status_checks",
-                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
-                },
-              ]),
-            },
-            { match: ["pulls/802/files"], stdout: "" },
-            // The thread, which the merge judgment reads beside the pull request (#1149):
-            // empty, so nothing on it hands this pull request to a person.
-            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
-            { match: ["workflow", "run"], stdout: "" },
-            ...confirmedComment(802),
-          ],
-          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
-        );
-        const answer = JSON.parse(r.result.content[0].text) as { ci_dispatched: boolean };
-        expect(answer.ci_dispatched).toBe(true);
-
-        const calls = readFileSync(log, "utf8")
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line) as string[]);
-        // Confirmed since #1127: `gh api` POST, then the id read back. The write is
-        // found by the marker it carries, not by the subcommand that carried it.
-        const hold = calls.findIndex(
-          (argv) =>
-            argv[0] === "api" &&
-            argv.includes("POST") &&
-            (argv[argv.indexOf("-f") + 1] ?? "").includes("atomaton:hold=validation"),
-        );
-        const dispatch = calls.findIndex((argv) => argv[0] === "workflow" && argv[1] === "run");
-        expect(hold, "the hold is posted").toBeGreaterThanOrEqual(0);
-        expect(hold, "and only after the dispatch it stands for").toBeGreaterThan(dispatch);
-        const argv = calls[hold] ?? [];
-        const body = (argv[argv.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
-        expect(readers.isMachineryHold(body), "the guard reads this as the machinery's turn").toBe(true);
-        // And it names the head it is validating (#1318), which is the key a second
-        // dispatch for the same commit is recognised by — see `dispatchPrValidation`.
-        expect(HOLD_TAG.readProse(body)).toEqual({ head: "abc123" });
-        // Excluded from the next run's context, as the other two sites write it.
-        expect(body).toContain("atomaton:llm-context=exclude");
-      } finally {
-        removeTemp(dir);
-        removeTemp(configDir);
-      }
-    });
-
-    /**
-     * #1127: a hold that did not land fails the CALL, and the answer is recorded anyway.
-     *
-     * The readiness answer is the one fact about a turn that is not on the thread: the
-     * reviewer is told a required check has not landed, reports that and stops, and
-     * `summarize-run.ts` reads the last `merge-readiness` entry to decide whether the turn
-     * ended WAITING for that check or gave the node back. Failing before writing it leaves
-     * no entry, so the guard is released and a second run can start on the node while the
-     * verdict that routes it is still in flight. The hold failing is a reason to fail the
-     * answer, not a reason to lose the record — the same rule the unreadable-read arm
-     * follows, which logs `read: "failed"` before it rethrows.
-     */
-    test("a hold that cannot be posted fails the call, and still records the readiness answer", async () => {
-      const configDir = makeConfigDir({ merge: { policy: "auto" } });
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-holdpostfail-"));
-      try {
-        const r = await call(
-          "check_merge_readiness",
-          {},
-          [
-            {
-              match: ["pr", "view", "802", "isDraft,author"],
-              stdout: JSON.stringify({
-                isDraft: false,
-                author: { is_bot: true },
-                state: "OPEN",
-                headRefOid: "abc123",
-                headRefName: "atomaton/issue-300",
-                baseRefName: "main",
-                title: "Deliver #300",
-                labels: [],
-              }),
-            },
-            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["compare/"], stdout: "0" },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
-            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            {
-              match: ["rules/branches/main"],
-              stdout: JSON.stringify([
-                {
-                  type: "required_status_checks",
-                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
-                },
-              ]),
-            },
-            { match: ["pulls/802/files"], stdout: "" },
-            // The thread, which the merge judgment reads beside the pull request (#1149):
-            // empty, so nothing on it hands this pull request to a person.
-            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
-            { match: ["workflow", "run"], stdout: "" },
-            // The hold only: the dispatch was accepted, so the write happens and is
-            // refused. GitHub's own words are what the caller is told.
-            {
-              match: ["api", "issues/802/comments", "--method", "POST", "atomaton:hold=validation"],
-              code: 1,
-              stdout: "HTTP 403: Resource not accessible by integration",
-            },
-          ],
-          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_OPS_LOG: join(dir, "ops.log") },
-        );
-        expect(r.result.isError, "a hold that is not there is not a success").toBe(true);
-        expect(r.result.content[0].text).toContain("the validation hold could not be confirmed on it");
-        expect(r.result.content[0].text).toContain("HTTP 403");
-
-        const entries = opsLog(dir).filter((entry) => entry.op === "merge-readiness");
-        expect(entries, "the answer is recorded once, before the call fails").toHaveLength(1);
-        expect(entries[0]).toMatchObject({ number: 802, blockers: ["checks-missing"], dispatched: true });
-        expect(String(entries[0]?.hold), "and the hold's own failure is in it for the later reader").toContain("HTTP 403");
-      } finally {
-        removeTemp(dir);
-        removeTemp(configDir);
-      }
-    });
-
-    /**
-     * A dispatch GitHub refused leaves no hold (#971).
-     *
-     * The marker says the machinery has asked for a run here. A refused dispatch is a run
-     * nobody started, and a marker left standing for it is the newest turn event for good:
-     * the guard would remove every comment a person writes on that pull request, with a
-     * notice telling them to wait for something that is not coming.
-     */
-    test("a refused dispatch leaves no hold on the pull request", async () => {
-      const configDir = makeConfigDir({ merge: { policy: "auto" } });
-      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-nohold-"));
-      const log = join(dir, "gh.log");
-      try {
-        const r = await call(
-          "check_merge_readiness",
-          {},
-          [
-            {
-              match: ["pr", "view", "802", "isDraft,author"],
-              stdout: JSON.stringify({
-                isDraft: false,
-                author: { is_bot: true },
-                state: "OPEN",
-                headRefOid: "abc123",
-                headRefName: "atomaton/issue-300",
-                baseRefName: "main",
-                title: "Deliver #300",
-                labels: [],
-              }),
-            },
-            { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
-            { match: ["compare/"], stdout: "0" },
-            { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
-            { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            { match: ["actions/workflows/atomaton-check.yml/runs"], stdout: JSON.stringify({ workflow_runs: [] }) },
-            {
-              match: ["rules/branches/main"],
-              stdout: JSON.stringify([
-                {
-                  type: "required_status_checks",
-                  parameters: { required_status_checks: [{ context: "atomaton-check" }] },
-                },
-              ]),
-            },
-            { match: ["pulls/802/files"], stdout: "" },
-            // The thread, which the merge judgment reads beside the pull request (#1149):
-            // empty, so nothing on it hands this pull request to a person.
-            { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
-            // GitHub refusing the dispatch. The fake answers on stdout whatever the code.
-            { match: ["workflow", "run"], code: 1, stdout: "HTTP 404: Not Found" },
-            { match: ["pr", "comment"], stdout: "" },
-          ],
-          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
-        );
-        const answer = JSON.parse(r.result.content[0].text) as { ci_dispatched: boolean };
-        expect(answer.ci_dispatched).toBe(false);
-        const calls = readFileSync(log, "utf8")
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line) as string[]);
-        expect(postedBodies(calls).some((text) => text.includes("hold=validation")), "no hold is posted").toBe(false);
-        expect(readFileSync(log, "utf8")).not.toContain("hold=validation");
       } finally {
         removeTemp(dir);
         removeTemp(configDir);
@@ -5443,8 +5281,56 @@ describe("mcp/github.ts", () => {
           expect(r.result.content[0].text).not.toContain("xxxx");
           const argvs = callsOf(log);
           expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11"))).toBe(true);
-          expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11/jobs?per_page=100"))).toBe(true);
+          expect(argvs.some((argv) => argv.includes("repos/owner/repo/actions/runs/11/jobs?per_page=100") && argv.includes("--paginate"))).toBe(true);
         });
+      });
+
+      /** Jobs of ten steps each, ids counting from `firstId`; a name starting with "bad" failed. */
+      const jobsPage = (names: string[], firstId = 1) =>
+        JSON.stringify({
+          jobs: names.map((name, i) => {
+            const conclusion = name.startsWith("bad") ? "failure" : "success";
+            const steps = Array.from({ length: 10 }, (_, s) => ({
+              name: `step ${s + 1}`,
+              status: "completed",
+              conclusion: s === 9 ? conclusion : "success",
+            }));
+            return { id: firstId + i, name, status: "completed", conclusion, steps };
+          }),
+        });
+      const runWith = (jobsStdout: string, args: { from?: number } = {}) =>
+        call("get_workflow_run", { run_id: 11, ...args }, [
+          { match: ["actions/runs/11/jobs"], stdout: jobsStdout },
+          { match: ["actions/runs/11"], stdout: JSON.stringify({ id: 11, conclusion: "failure" }) },
+        ]);
+
+      test("get_workflow_run returns the failed job of a large run, even when GitHub lists it last", async () => {
+        const names = [...Array.from({ length: 15 }, (_, i) => `ok ${i + 1}`), "bad"];
+        const r = await runWith(jobsPage(names));
+        const out = JSON.parse(r.result.content[0].text);
+        expect(out.jobs[0]).toMatchObject({ id: 16, name: "bad", conclusion: "failure", failed_steps: ["step 10"] });
+        // The failed job keeps its steps; the passed ones give theirs up so all 16 fit.
+        expect(out.jobs[0].steps).toHaveLength(10);
+        expect(out.jobs).toHaveLength(16);
+        expect(out.note).toContain("`steps` were left out");
+      });
+
+      test("get_workflow_run names the call that reads the jobs that did not fit, across pages of GitHub's listing", async () => {
+        // Two pages written back to back, as `gh --paginate` writes them; a failure is on the second.
+        const first = Array.from({ length: 100 }, (_, i) => `ok ${i + 1}`);
+        const stdout = jobsPage(first) + jobsPage(["ok 101", "bad"], 101);
+        const seen: number[] = [];
+        let from: number | undefined;
+        do {
+          const r = await runWith(stdout, from ? { from } : {});
+          expect(r.result.content[0].text.length).toBeLessThan(9_000);
+          const out = JSON.parse(r.result.content[0].text);
+          if (!from) expect(out.jobs[0]).toMatchObject({ id: 102, conclusion: "failure", failed_steps: ["step 10"] });
+          seen.push(...out.jobs.map((job: { id: number }) => job.id));
+          const next = /get_workflow_run\(run_id: 11, from: (\d+)\)/.exec(out.note ?? "");
+          from = next ? Number(next[1]) : undefined;
+        } while (from);
+        expect(seen.sort((x, y) => x - y)).toEqual(Array.from({ length: 102 }, (_, i) => i + 1));
       });
 
       test("get_job_log keeps the end of the log and names the call that reads the part before it", async () => {
@@ -5662,6 +5548,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              nothingUnder(300),
               // The merge gate. The base branch is an issue branch, so the merge's
               // own CD dispatch is skipped (a sub-issue's merge never deploys).
               {
@@ -5715,6 +5602,7 @@ describe("mcp/github.ts", () => {
               ]) },
               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
               linkHistoryRule(300, null),
+              ...issueLinksGraphql(300, { parent: "unread" }),
               { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
               { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
             ]),
@@ -5750,6 +5638,241 @@ describe("mcp/github.ts", () => {
         removeTemp(dir);
         rmSync(configDir, { recursive: true, force: true });
       }
+    }, 30_000);
+
+    test("merge_pr neither wakes nor closes a delivered issue whose sub-issue is still working", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-chain-"));
+      const opsLog = join(dir, "ops.log");
+      const ghLog = join(dir, "gh.log");
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      try {
+        const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 47, method: "tools/call",
+            params: { name: "merge_pr", arguments: {} },
+          },
+          {
+            ...fakeGhSeam(),
+            GITHUB_REPOSITORY: "owner/repo",
+            TYPE: "pr",
+            NUMBER: "802",
+            ATOMATON_OPS_LOG: opsLog,
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: ghLog,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              // The merge gate. The base branch is an issue branch, so the merge's
+              // own CD dispatch is skipped (a sub-issue's merge never deploys).
+              {
+                match: ["pr", "view", "802", "isDraft,author"],
+                stdout: JSON.stringify({
+                  isDraft: false,
+                  author: { is_bot: true, login: "engineer" },
+                  state: "OPEN",
+                  headRefOid: "abc123",
+                  headRefName: "atomaton/issue-300",
+                  // #300 is #299's child, and the merge targets #299's branch — which is
+                  // what makes this a checkpoint inside the tree rather than a delivery.
+                  baseRefName: "atomaton/issue-299",
+                  title: "Deliver #300",
+                  labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                }),
+              },
+              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
+              {
+                match: ["commits/abc123/check-runs"],
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
+              },
+              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+              { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+              { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+              ...parentChain(300, 299),
+              // The merge, the branch deletion, and the body read for the handoff.
+              { match: ["pr", "merge", "802"], stdout: "" },
+              { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+              {
+                match: ["pr", "view", "802", "body"],
+                stdout: JSON.stringify({
+                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
+                }),
+              },
+              // The parent issue: open (so the re-invocation is chosen), and read
+              // again by the notify walk and by the dispatch's own target check.
+              // The marker POST is listed first because every needle of the plain
+              // `issues/300` rule is a substring of its path too.
+              { match: ["issues/300/comments", "POST"], stdout: "999" },
+              { match: ["issues/300/comments", "--paginate"], stdout: JSON.stringify([
+                {
+                  id: 999,
+                  body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+                },
+              ]) },
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              linkHistoryRule(300, null),
+              ...issueLinksGraphql(300, { parent: "unread", children: [{ number: 301 }] }),
+              ...issueLinksGraphql(301),
+              { match: ["api", "repos/owner/repo/issues/301", ".body"], stdout: "" },
+              { match: ["api", "repos/owner/repo/issues/301/comments"], stdout: JSON.stringify([
+                { id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" },
+              ]) },
+              { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
+              { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+            ]),
+          },
+        );
+        expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(r.result.content[0].text) as {
+          merged: boolean;
+          parent_outcome: string;
+          reinvoked_agent?: string;
+        };
+        expect(parsed).toMatchObject({ merged: true, closed_issue: null, parent_outcome: "held" });
+
+        const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+        expect(calls.filter((c) => (c[0] === "workflow" && c[1] === "run") || (c[0] === "issue" && c[1] === "close"))).toEqual([]);
+      } finally {
+        removeTemp(dir);
+        rmSync(configDir, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+    /**
+     * `merge_pr` whose post-merge restart of #300 is refused. `parentState` answers the
+     * read of #300 itself.
+     */
+    const mergeWithRestartRefused = async (parentState: { stdout: string; code?: number }, first: { match: string[]; stdout?: string; code?: number }[] = []) => {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-busy-"));
+      const opsLog = join(dir, "ops.log");
+      const ghLog = join(dir, "gh.log");
+      const configDir = makeConfigDir({ merge: { policy: "auto" } });
+      const r = await sendRequest(
+          "github.ts",
+          {
+            jsonrpc: "2.0", id: 47, method: "tools/call",
+            params: { name: "merge_pr", arguments: {} },
+          },
+          {
+            ...fakeGhSeam(),
+            GITHUB_REPOSITORY: "owner/repo",
+            TYPE: "pr",
+            NUMBER: "802",
+            ATOMATON_OPS_LOG: opsLog,
+            ATOMATON_MACHINERY_ROOT: configDir,
+            FAKE_GH_LOG: ghLog,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              ...first,
+              ...issueLinksGraphql(300, { parent: 299, children: [{ number: 301 }] }),
+              ...issueLinksGraphql(301, { parent: 300 }),
+              // #301, the child of the delivered issue, was asked for a moment ago.
+              { match: ["api", "issues/301/comments", "--paginate"], stdout: JSON.stringify([{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]) },
+              { match: ["run", "list"], stdout: "[]" },
+              { match: ["issues/comments/999", "--method", "PATCH"] },
+              // The merge gate. The base branch is an issue branch, so the merge's
+              // own CD dispatch is skipped (a sub-issue's merge never deploys).
+              {
+                match: ["pr", "view", "802", "isDraft,author"],
+                stdout: JSON.stringify({
+                  isDraft: false,
+                  author: { is_bot: true, login: "engineer" },
+                  state: "OPEN",
+                  headRefOid: "abc123",
+                  headRefName: "atomaton/issue-300",
+                  // #300 is #299's child, and the merge targets #299's branch — which is
+                  // what makes this a checkpoint inside the tree rather than a delivery.
+                  baseRefName: "atomaton/issue-299",
+                  title: "Deliver #300",
+                  labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                }),
+              },
+              { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+              { match: ["compare/"], stdout: "0" },
+              {
+                match: ["commits/abc123/check-runs"],
+                stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
+              },
+              { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+              { match: ["rules/branches/atomaton/issue-299"], stdout: "[]" },
+              { match: ["pulls/802/files"], stdout: "" },
+              // The thread, which the merge judgment reads beside the pull request (#1149):
+              // empty, so nothing on it hands this pull request to a person.
+              { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+              ...parentChain(300, 299),
+              // The merge, the branch deletion, and the body read for the handoff.
+              { match: ["pr", "merge", "802"], stdout: "" },
+              { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+              {
+                match: ["pr", "view", "802", "body"],
+                stdout: JSON.stringify({
+                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
+                }),
+              },
+              // The parent issue: open (so the re-invocation is chosen), and read
+              // again by the notify walk and by the dispatch's own target check.
+              // The marker POST is listed first because every needle of the plain
+              // `issues/300` rule is a substring of its path too.
+              { match: ["issues/300/comments", "POST"], stdout: "999" },
+              { match: ["issues/300/comments", "--paginate"], stdout: JSON.stringify([
+                {
+                  id: 999,
+                  body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.",
+                },
+              ]) },
+              { match: ["api", "repos/owner/repo/issues/300"], ...parentState },
+              linkHistoryRule(300, null),
+              { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
+              { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+            ]),
+          },
+        );
+      const calls = readFileSync(ghLog, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      removeTemp(dir);
+      rmSync(configDir, { recursive: true, force: true });
+      return { r, calls };
+    };
+
+    test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
+      const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) });
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "busy" });
+
+      expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+      const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
+      expect(rewrite.join(" ")).toContain("still running: #301");
+      expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
+    }, 30_000);
+
+    // #2106: an unread state is not a finished issue.
+    test("merge_pr leaves the delivered issue open when its state cannot be read, and says so there", async () => {
+      const { r, calls } = await mergeWithRestartRefused({ code: 1, stdout: "HTTP 403: API rate limit exceeded" });
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "unreadable" });
+
+      expect(calls.some((c) => c[0] === "workflow"), "nothing was started").toBe(false);
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+      const rewrite = calls.find((c) => c.includes("PATCH")) ?? [];
+      expect(rewrite.join(" ")).toContain("could not be read");
+      expect(rewrite.join(" ")).not.toContain("atomaton:dispatch=");
+    }, 30_000);
+
+    // #2198: a start that failed judged nothing, so it closes nothing.
+    test.each([
+      ["the request comment cannot be posted", { match: ["issues/300/comments", "POST"], code: 1, stdout: "HTTP 403: API rate limit exceeded" }],
+      ["GitHub rejects the start", { match: ["workflow", "run", "atomaton-runner.yml", "--field"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" }],
+    ])("merge_pr leaves the delivered issue open when %s, and says so there", async (_, failure) => {
+      const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) }, [nothingUnder(300), failure]);
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      expect(JSON.parse(r.result.content[0].text)).toMatchObject({ merged: true, closed_issue: null, parent_issue: 300, parent_outcome: "not-started" });
+
+      expect(calls.some((c) => c[0] === "issue" && c[1] === "close"), "the issue stays open").toBe(false);
+      const notice = calls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "300") ?? [];
+      expect(notice.join(" ")).toContain("comment `/engineer`");
     }, 30_000);
 
     /**
@@ -5831,7 +5954,9 @@ describe("mcp/github.ts", () => {
               // The pull request delivers #300 and tags NO origin agent: nothing
               // re-invokes anything, so the merge closes the issue itself.
               { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
-              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              // #9 waited for #300. It is already closed, so reading it is all the close does to it.
+              { match: ["api", "repos/owner/repo/issues/9"], stdout: JSON.stringify({ state: "closed" }) },
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:waiting-issue=9 -->" }) },
               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
               { match: ["issue", "close", "300"], stdout: "" },
             ]),
@@ -5842,6 +5967,8 @@ describe("mcp/github.ts", () => {
         expect(parsed).toMatchObject({ merged: true, parent_outcome: "closed" });
 
         const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+        // GitHub starts no `issues: closed` run for this close, so the tool settles the waiters.
+        expect(calls).toContainEqual(["api", "repos/owner/repo/issues/9"]);
         const report = calls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "250");
         expect(report, "a report on #300's parent #250").toBeDefined();
         const body = report?.[report.indexOf("--body") + 1] ?? "";
@@ -6170,8 +6297,15 @@ describe("mcp/github.ts", () => {
         );
         expect(r.result.isError).toBe(false);
         expect(r.result.content[0].text).toContain("atomaton_github");
-        // Asked twice, which is the whole point.
-        expect(readFileSync(log, "utf8").split("\n").filter(Boolean).length).toBe(2);
+        // The search was asked twice, which is the whole point. Counted by its own argv:
+        // the refusal also makes the one `gh api rate_limit` that names the bucket
+        // (`explainRefusal` in gh.ts), and that read is not a second try of the search.
+        const searches = readFileSync(log, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as string[])
+          .filter((argv) => argv[0] === "search" && argv[1] === "code");
+        expect(searches.length).toBe(2);
       } finally {
         removeTemp(dir);
       }
@@ -6664,7 +6798,7 @@ describe("mcp/github.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 26, method: "tools/call",
           params: {
@@ -6726,7 +6860,7 @@ describe("mcp/github.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 27, method: "tools/call",
           params: {
@@ -6784,7 +6918,7 @@ describe("mcp/github.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 28, method: "tools/call",
           params: {
@@ -7307,7 +7441,7 @@ describe("mcp/atomaton.ts", () => {
    */
   test("request_close_issue refuses on a pull request run", async () => {
     const r = await sendRequest(
-      "atomaton.ts",
+      "github.ts",
       {
         jsonrpc: "2.0", id: 7, method: "tools/call",
         params: { name: "request_close_issue", arguments: { summary: "done" } },
@@ -7469,6 +7603,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7583,6 +7718,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // A conclusion, and then a plain dispatch marker — the shape the machinery
             // writes for a person's own comment, which is a round asked for after it.
             { match: ["api", "issues/3/comments"], stdout: JSON.stringify([
@@ -7715,6 +7851,7 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_MACHINERY_ROOT: machinery,
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7), nothingUnder(8),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7766,6 +7903,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7),
             // The dispatch marker, posted first, and the thread read that follows it.
             // Listed before the state rule, whose `["api", "issues"]` is a substring
             // of these paths too.
@@ -7805,6 +7943,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(7),
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
             { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
@@ -7854,6 +7993,7 @@ describe("mcp/atomaton.ts", () => {
           NUMBER: "3",
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            nothingUnder(7),
             // The reads about this run's own issue: open, and its thread says nothing concluded (#1283).
             ...launchableParent(3),
             ...parentChain(7, 3),
@@ -7897,7 +8037,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-ending-comment-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 40, method: "tools/call",
           params: {
@@ -7932,6 +8072,51 @@ describe("mcp/atomaton.ts", () => {
     }
   });
 
+  // GitHub starts no `issues: closed` run for this close, so the tool resumes the waiter.
+  test("request_close_issue resumes the issue that was waiting for the closed one", async () => {
+    const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-waiter-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 2079, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "Fixed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_MACHINERY_ROOT: configDir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(5),
+            ...issueLinksGraphql(9),
+            { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
+            { match: ["api", "issues/5/comments"], stdout: "[]" },
+            { match: ["api", "issues/5"], stdout: JSON.stringify({ state: "closed", state_reason: "completed", body: "<!-- atomaton:waiting-issue=9 -->" }) },
+            { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+            { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+            { match: ["issue", "close"], stdout: "" },
+            linkHistoryRule(5, null),
+            linkHistoryRule(9, null),
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const started = calls.filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+      expect(started).toHaveLength(1);
+      expect(started[0]).toContain("number=9");
+    } finally {
+      removeTemp(dir);
+      removeTemp(configDir);
+    }
+  });
+
   /**
    * The converse, and the half the record's contract depends on: a parent that could
    * not be read leaves the gate `undetermined`, the session open, and the model with
@@ -7942,7 +8127,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-ending-comment-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 41, method: "tools/call",
           params: {
@@ -7996,7 +8181,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 42, method: "tools/call",
           params: {
@@ -8081,16 +8266,16 @@ describe("mcp/atomaton.ts", () => {
    * optional while `summary` is required.
    */
   test("the session-ending schemas carry no reporting-only argument", async () => {
-    const r = await sendRequest("atomaton.ts", {
-      jsonrpc: "2.0", id: 43, method: "tools/list", params: {},
-    });
-    const byName = new Map((r.result.tools as { name: string; inputSchema: any }[]).map((t) => [t.name, t]));
+    const schemaOf = async (server: string, tool: string) => {
+      const r = await sendRequest(server, { jsonrpc: "2.0", id: 43, method: "tools/list", params: {} });
+      return (r.result.tools as { name: string; inputSchema: any }[]).find((t) => t.name === tool)!.inputSchema;
+    };
 
-    const close = byName.get("request_close_issue")!.inputSchema;
+    const close = await schemaOf("github.ts", "request_close_issue");
     expect(Object.keys(close.properties)).toEqual(["summary", "force"]);
     expect(close.required).toEqual(["summary"]);
 
-    const launch = byName.get("launch_sub_agent")!.inputSchema;
+    const launch = await schemaOf("atomaton.ts", "launch_sub_agent");
     expect(Object.keys(launch.properties)).toEqual(["tasks"]);
   });
 
@@ -8115,8 +8300,20 @@ describe("mcp/atomaton.ts", () => {
    * description is resent on every turn of every run holding the tool, so the next
    * clause goes inside that, not on top of it.
    */
+  // On `github` because that is the server a model names when it guesses (#2223). Two
+  // servers offering it would be refused by the core for an agent holding both.
+  test("request_close_issue is served by github and not by atomaton", async () => {
+    const names = async (server: string) => {
+      const r = await sendRequest(server, { jsonrpc: "2.0", id: 51, method: "tools/list", params: {} });
+      return (r.result.tools as { name: string }[]).map((t) => t.name);
+    };
+
+    expect(await names("github.ts")).toContain("request_close_issue");
+    expect(await names("atomaton.ts")).not.toContain("request_close_issue");
+  });
+
   test("request_close_issue is for delivered work, and names the exit it is not", async () => {
-    const r = await sendRequest("atomaton.ts", { jsonrpc: "2.0", id: 50, method: "tools/list", params: {} });
+    const r = await sendRequest("github.ts", { jsonrpc: "2.0", id: 50, method: "tools/list", params: {} });
     const d = (r.result.tools as { name: string; description: string }[]).find(
       (t) => t.name === "request_close_issue",
     )!.description;
@@ -8169,7 +8366,7 @@ describe("mcp/atomaton.ts", () => {
    */
   test("request_close_issue explains the retired `reason` argument", async () => {
     const r = await sendRequest(
-      "atomaton.ts",
+      "github.ts",
       {
         jsonrpc: "2.0", id: 44, method: "tools/call",
         params: { name: "request_close_issue", arguments: { reason: "done", summary: "It landed in #123." } },
@@ -8218,7 +8415,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 52, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8260,7 +8457,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 53, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8297,7 +8494,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1801-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 1801, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8329,7 +8526,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-1802-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 1802, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8361,7 +8558,7 @@ describe("mcp/atomaton.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-close-unreadable-children-"));
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 54, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "Every child landed." } },
@@ -8401,7 +8598,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 46, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "All six children landed." } },
@@ -8439,7 +8636,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 45, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "It is done." } },
@@ -8469,7 +8666,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 48, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "It landed in #123." } },
@@ -8506,7 +8703,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 47, method: "tools/call",
           params: {
@@ -8564,7 +8761,7 @@ describe("mcp/atomaton.ts", () => {
     const log = join(dir, "gh.log");
     try {
       const r = await sendRequest(
-        "atomaton.ts",
+        "github.ts",
         {
           jsonrpc: "2.0", id: 49, method: "tools/call",
           params: { name: "request_close_issue", arguments: { summary: "It landed." } },
@@ -8636,6 +8833,37 @@ describe("mcp/atomaton.ts", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 15000);
+
+  // #2106: a rate limit on the state read was answered as "#12 is no longer open".
+  test("a reload whose target state cannot be read says so rather than calling it closed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-reload-unreadable-"));
+    const log = join(dir, "gh.log");
+    const rules = [
+      { match: ["api", "issues/12/comments"], stdout: "[]" },
+      { match: ["api", "issues/12"], code: 1, stdout: "HTTP 403: API rate limit exceeded for installation" },
+      { match: ["issue", "comment", "12"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-999" },
+      { match: ["api", "--method", "DELETE"], stdout: "" },
+    ];
+    try {
+      const r = await sendRequest(
+        "atomaton.ts",
+        {
+          jsonrpc: "2.0", id: 52, method: "tools/call",
+          params: { name: "reload_environment", arguments: { reason: "a system package is missing" } },
+        },
+        { ...fakeGhEnv(dir, rules, log), NUMBER: "12", TYPE: "issue", AGENT: "engineer", ATOMATON_RELOAD_COUNT: "0" },
+      );
+      expect(r.result.isError).toBe(true);
+      const text = r.result.content[0].text;
+      expect(text).toContain("could not be read");
+      expect(text).toContain("rate limit");
+      expect(text).toContain("call reload_environment again");
+      expect(text).not.toContain("no longer open");
+      expect(text).not.toContain("rather than retrying");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
 });
 
 /**
@@ -10650,12 +10878,17 @@ describe("mcp/search.ts", () => {
         git(work, "fetch", "--quiet", "origin", "atomaton-index");
         expect(
           git(remote, "ls-tree", "-r", "atomaton-index"),
-          "the index is on its own branch as one file",
-        ).toContain("issue-index.json");
+          "the index is on its own branch, described by one file and held in another",
+        ).toContain("issue-index-0.json");
         expect(
           git(work, "log", "--format=%cE:%s", "-1", "origin/atomaton-index"),
           "the index commit is written the way the machinery writes every commit",
         ).toBe("action@github.com:atomaton: issue search index (1 issues)");
+
+        const again = await searchIssuesCall(work, gh.env);
+        expect(again.stderr, "what was saved is what the next server starts from").toContain(
+          "since 2026-12-01T00:00:00Z",
+        );
       } finally {
         gh.remove();
         removeTemp(root);
@@ -10821,6 +11054,83 @@ describe("mcp/search.ts", () => {
       removeTemp(root);
     }
   }, 60_000);
+
+  /**
+   * A model that takes 100s to load, and a server whose timers run 100 times fast.
+   * `shared-load.test.ts` holds the waiting itself; this holds that each tool goes
+   * through it, which a wait of its own written in `search.ts` would not.
+   *
+   * No `notifications/initialized` is sent, so nothing is preloaded and the first
+   * call is what starts the load.
+   */
+  const SLOW_MODEL = `
+    import { plugin } from "bun";
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, ms = 0, ...args) => real(fn, ms / 100, ...args);
+    const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 100_000));
+    const tokenizer = (queries) => queries;
+    const model = async (inputs) => {
+      console.error("fake model scored");
+      return { logits: { tolist: () => inputs.map(() => [0]) } };
+    };
+    plugin({
+      name: "slow-model",
+      setup(build) {
+        build.module("@huggingface/transformers", () => ({
+          loader: "object",
+          exports: {
+            env: {},
+            AutoTokenizer: { from_pretrained: () => (console.error("fake load started"), later(tokenizer)) },
+            AutoModelForSequenceClassification: { from_pretrained: async () => model },
+          },
+        }));
+      },
+    });
+  `;
+
+  test.each(["search_code", "search_issues"])(
+    "%s waits past 45s for the model, and a second call shares that load",
+    async (tool) => {
+      const { root, work } = searchIndexFixture();
+      const gh = fakeIssueEnv();
+      const query = "how does a run decide the base branch for a stacked pull request";
+      const configDir = makeConfigDir({ tools: { servers: { search: { settings: { reranker_model: "fake" } } } } });
+      try {
+        writeFileSync(join(work, "branch.ts"), `/** ${query} */\nexport const stackedPrBase = "atomaton";\n`);
+        git(work, "add", "branch.ts");
+        git(work, "commit", "-q", "-m", "fixture");
+        const preload = join(root, "slow-model.js");
+        writeFileSync(preload, SLOW_MODEL);
+
+        const child = spawn("bun", ["--preload", preload, `${SCRIPTS_DIR}/search.ts`], {
+          env: { ...hermeticEnv(), GITHUB_REPOSITORY: "owner/repo", ATOMATON_MACHINERY_ROOT: configDir, ...gh.env },
+          cwd: work,
+        });
+        let stdout = "";
+        let stderr = "";
+        child.stderr.on("data", (d) => (stderr += d.toString()));
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(`no two answers: ${stderr}`)), 30_000);
+          child.stdout.on("data", (d) => {
+            stdout += d.toString();
+            if (!['"id":2', '"id":3'].every((id) => stdout.includes(id))) return;
+            clearTimeout(timer);
+            resolve();
+          });
+          const call = (id: number) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: tool, arguments: { query } } });
+          for (const request of [INIT_REQUEST, call(2), call(3)]) child.stdin.write(JSON.stringify(request) + "\n");
+        }).finally(() => child.kill());
+
+        expect(stderr.match(/fake load started/g) ?? []).toHaveLength(1);
+        expect(stderr.match(/fake model scored/g) ?? [], "both calls were reranked").toHaveLength(2);
+      } finally {
+        gh.remove();
+        removeTemp(configDir);
+        removeTemp(root);
+      }
+    },
+    60_000,
+  );
 });
 
 describe("mcp/attachments.ts", () => {

@@ -1,10 +1,9 @@
 /**
  * issue-tree-dashboard-script.ts — the dashboard page's own behaviour, as one string.
  *
- * Embedded inline by `issue-tree-dashboard.ts`, so the page stays one file with no
- * request of its own. It lives here rather than in that file because nothing in it is
- * reachable from the renderer: it runs in the browser, and it is the whole of the
- * page's Show / Sort / search / fold / theme / refresh behaviour.
+ * Embedded inline by `issue-tree-dashboard-page.ts`, after the `view` that draws the rows
+ * (`issue-tree-dashboard-view.ts`): this file reads the data in the page, puts what
+ * `view` draws into the page, follows `data.json` when served over HTTP, and does the whole of Show / Sort / search / fold / theme / refresh.
  *
  * Written as `String.raw` because it is JavaScript — the backslashes belong to the
  * page's own regexes and any other template would eat them — and it therefore uses no
@@ -25,10 +24,15 @@
  * other node folds to its summary. So a match with no match beneath it is the end of
  * the open path, and a match with another match beneath it stays open to reach it.
  *
- * That is only the default. A fold key is `n:<issue>` or `p:<pull request>` — the
- * number, not the DOM node, because the board is replaced wholesale whenever a newer
- * build lands. A node the person opened or closed by hand is remembered under its key
- * as open or closed, and wins over the default from then on, whatever the filter says.
+ * An issue's pull requests are all drawn, the ones that did not match muted: hiding
+ * them made an issue with three read as an issue with one. The group of those linked
+ * to no issue is hundreds long, so there only the matches are drawn.
+ *
+ * A fold key is `n:<issue>`, `p:<pull request>` or `unlinked` — not the DOM node,
+ * because the board is redrawn whenever newer data lands. A node the person opened or
+ * closed by hand is remembered and wins over the default. Changing Show or the search
+ * forgets the closed ones that hold a match, so what was asked for is not left hidden;
+ * one closed afterwards says how many matches are inside.
  */
 export const DASHBOARD_SCRIPT = String.raw`
 (() => {
@@ -42,8 +46,10 @@ export const DASHBOARD_SCRIPT = String.raw`
     folds: "atomaton-dash.folds",
   };
   const SHOWS = ["needs", "running", "open", "done", "all"];
+  const STATES = ["done", "open", "running", "needs"];
   const SORT_WORD = { needs: "Needs you first", newest: "Newest first", oldest: "Oldest first", title: "Title A-Z" };
-  const RANK = { needs: 3, running: 2, open: 1, done: 0 };
+  // the schema of the data this page draws
+  const SCHEMA = 2;
 
   // localStorage throws on a file:// page and can hold junk left by anything. Both are
   // the same answer here: nothing is remembered.
@@ -69,9 +75,9 @@ export const DASHBOARD_SCRIPT = String.raw`
     folds: json(read(KEY.folds), {}),
   };
   let totals = { issues: 0, prs: 0 };
-  let visible = { issues: 0, prs: 0 };
+  let visible = { issues: 0, prs: new Set() };
 
-  const board = () => document.querySelector('[data-live="board"]');
+  const board = () => document.getElementById("trees");
   const issueRows = () => [...document.querySelectorAll('.row[data-kind="issue"]')];
   // The row a tree or a group is keyed by: a fold's summary, or a pull-request
   // group's first row. A <section class="tree"> is only a wrapper around one of them.
@@ -92,7 +98,7 @@ export const DASHBOARD_SCRIPT = String.raw`
   };
   const rankOf = (el) => {
     const row = keyRow(el);
-    return row ? RANK[row.dataset.state] || 0 : 0;
+    return row ? STATES.indexOf(row.dataset.state) : 0;
   };
 
   /* ---------- what a row has to pass ---------- */
@@ -108,63 +114,75 @@ export const DASHBOARD_SCRIPT = String.raw`
     return true;
   }
 
+  const filtering = () => state.show !== "all" || state.search.trim() !== "";
+
   /**
-   * Walk the tree bottom-up and say whether it holds a match, itself included. Nothing
+   * Walk the tree bottom-up and say how many matches it holds, itself included. Nothing
    * is hidden inside a tree that has one: rows that did not match are drawn as context,
    * and what is open follows the matches ("want", applied by applyFolds).
    */
   function visitNode(el) {
     const row = el.matches("details.node") ? el.querySelector(":scope > summary.row") : el;
     const self = matches(row, false);
-    let below = false;
+    let below = 0;
     const box = el.querySelector(":scope > .children");
     if (box) {
       for (const child of [...box.children]) {
-        if (child.matches("details.prfold") ? visitPrGroup(child) : visitNode(child)) below = true;
+        below += child.matches("details.prfold") ? visitPrGroup(child, false) : visitNode(child);
       }
     }
-    if (el.matches("details.node")) el.dataset.want = below ? "1" : "0";
+    if (el.matches("details.node")) {
+      el.dataset.want = below ? "1" : "0";
+      const inside = row.querySelector(".inside");
+      if (inside) inside.textContent = below && filtering() ? " · " + below + " match inside" : "";
+    }
     row.classList.toggle("context", !self);
     if (self) visible.issues += 1;
-    return self || below;
+    return (self ? 1 : 0) + below;
   }
 
-  /** A group with a match shows only its matches; one without folds with all of them in its count. */
-  function visitPrGroup(el) {
+  function visitPrGroup(el, onlyMatches) {
     const rows = [...el.querySelectorAll(":scope > .row.prrow")];
-    const hits = rows.filter((row) => matches(row, false));
+    let hits = 0;
     for (const row of rows) {
-      const ok = hits.includes(row);
-      row.hidden = hits.length > 0 && !ok;
+      const ok = matches(row, false);
+      if (ok) {
+        hits += 1;
+        visible.prs.add(row.dataset.num);
+      }
+      row.hidden = onlyMatches && !ok;
       row.classList.toggle("context", !ok);
     }
-    el.dataset.want = hits.length > 0 ? "1" : "0";
+    el.dataset.want = hits > 0 ? "1" : "0";
     const label = el.querySelector(".prsum b");
-    if (label) label.textContent = String(hits.length > 0 ? hits.length : rows.length);
-    visible.prs += hits.length;
-    return hits.length > 0;
+    if (label) label.textContent = onlyMatches && hits < rows.length ? hits + " of " + rows.length : String(rows.length);
+    return hits;
   }
 
   function applyFilter() {
-    visible = { issues: 0, prs: 0 };
+    visible = { issues: 0, prs: new Set() };
     for (const tree of document.querySelectorAll("section.tree")) {
-      tree.hidden = !visitNode(tree.firstElementChild);
+      const first = tree.firstElementChild;
+      tree.hidden = !(tree.classList.contains("unlinked") ? visitPrGroup(first, true) : visitNode(first));
     }
     drawCounts();
   }
 
   function countTotals() {
-    totals = { issues: issueRows().length, prs: document.querySelectorAll(".row.prrow").length };
+    totals = {
+      issues: issueRows().length,
+      prs: new Set([...document.querySelectorAll(".row.prrow")].map((row) => row.dataset.num)).size,
+    };
   }
 
   function drawCounts() {
-    const line = document.querySelector('[data-live="counts"]');
+    const line = document.getElementById("counts");
     if (line) {
       line.innerHTML = "<b>" + visible.issues + "</b> of " + totals.issues + " issues · <b>" +
-        visible.prs + "</b> of " + totals.prs + " pull requests";
+        visible.prs.size + "</b> of " + totals.prs + " pull requests";
     }
     // The chips' own numbers follow the search, so they say what the
-    // Show filter is about to show rather than what the page was generated with.
+    // Show filter is about to show rather than what the data holds.
     for (const item of document.querySelectorAll("#show .mitem")) {
       const want = item.dataset.show;
       let count = 0;
@@ -177,7 +195,16 @@ export const DASHBOARD_SCRIPT = String.raw`
       if (badge) badge.textContent = String(count);
     }
     const empty = document.getElementById("empty");
-    if (empty) empty.hidden = visible.issues + visible.prs > 0;
+    if (empty) empty.hidden = !totals.issues && !totals.prs ? true : visible.issues + visible.prs.size > 0;
+  }
+
+  /** Forget the closed folds that would keep a match out of sight. */
+  function revealMatches() {
+    for (const details of document.querySelectorAll("details.node, details.prfold")) {
+      const key = foldKey(details);
+      if (details.dataset.want === "1" && state.folds[key] === false) delete state.folds[key];
+    }
+    rememberFolds();
   }
 
   /* ---------- order ---------- */
@@ -188,25 +215,26 @@ export const DASHBOARD_SCRIPT = String.raw`
     title: (a, b) => (titleOf(a) < titleOf(b) ? -1 : titleOf(a) > titleOf(b) ? 1 : 0),
   };
 
-  function sortChildren(parent, compare, roots) {
-    const kids = [...parent.children].filter((child) =>
-      roots ? child.matches("section.tree") : child.matches("details.node, details.prfold, .row"));
+  // The sorted rows go before the anchor; what is not sorted (the footer under the trees,
+  // an issue's pull request group above its children) stays where it is.
+  function sortChildren(parent, selector, compare, anchor) {
+    const kids = [...parent.children].filter((child) => child.matches(selector));
     const sorted = kids.slice().sort(compare);
     if (sorted.every((kid, i) => kid === kids[i])) return;
-    // Whatever is not being sorted -- the footer, the empty notice -- stays last.
-    const anchor = [...parent.children].find((child) => !kids.includes(child)) || null;
     for (const kid of sorted) parent.insertBefore(kid, anchor);
   }
 
   function applySort() {
     const compare = COMPARE[state.sort] || COMPARE.needs;
     const main = board();
-    if (main) sortChildren(main, compare, true);
-    for (const box of document.querySelectorAll(".children")) sortChildren(box, compare, false);
+    const anchor = main.querySelector(":scope > section.unlinked, :scope > footer");
+    sortChildren(main, "section.tree:not(.unlinked)", compare, anchor);
+    for (const box of document.querySelectorAll(".children")) sortChildren(box, "details.node, .row", compare, null);
   }
 
   /* ---------- folds ---------- */
   const foldKey = (details) => {
+    if (details.parentElement.classList.contains("unlinked")) return "unlinked";
     const head = details.querySelector(":scope > summary .num") || details.querySelector(".num");
     return (details.classList.contains("prfold") ? "p:" : "n:") + (head ? head.textContent.replace("#", "") : "");
   };
@@ -264,6 +292,7 @@ export const DASHBOARD_SCRIPT = String.raw`
       state.search = search.value;
       write(KEY.search, state.search);
       applyFilter();
+      revealMatches();
       applyFolds();
     });
   }
@@ -296,6 +325,10 @@ export const DASHBOARD_SCRIPT = String.raw`
     }
     closeMenus();
     applyAll();
+    if (!control.dataset.sort) {
+      revealMatches();
+      applyFolds();
+    }
   });
 
   // The slash key is the search key, the way the hint on the field says.
@@ -338,7 +371,7 @@ export const DASHBOARD_SCRIPT = String.raw`
     draw();
   })();
 
-  /* ---------- one pass, and one after every swap ---------- */
+  /* ---------- one pass over whatever is drawn ---------- */
   function applyAll() {
     countTotals();
     applySort();
@@ -347,65 +380,79 @@ export const DASHBOARD_SCRIPT = String.raw`
     applyFolds();
   }
 
-  applyAll();
+  drawControls();
 
-  /* ---------- keeping the page current without a reload ----------
-     Every 10s, and the moment the tab comes back, fetch this same URL and compare the
-     build stamp on <body>. When it moved, replace the regions the generator owns and
-     run the pass above over the new DOM, so the search, the sort and the folds the
-     person chose survive the new data. */
+  /* ---------- the data: draw what the page carries, then keep it current ----------
+     Over HTTP, every 10s and the moment the tab comes back, fetch data.json. When it was
+     generated anew, redraw and run the pass above over the new rows, so the search,
+     the sort and the folds the person chose survive the new data. */
   (function keepCurrent() {
     const POLL = 10000;
     const MAX = 300000;
-    const REGIONS = ["meta", "counts", "board"];
     let timer;
     let fails = 0;
-    let swaps = 0;
-    window.__atomatonSwaps = 0;
+    // written with the page, so it is there before any request and without one
+    const embedded = JSON.parse(document.getElementById("data").textContent);
+    let drawn = "";
 
-    const stamp = (root) => {
-      const body = (root || document).body;
-      return body ? body.dataset.build || "" : "";
-    };
+    function problem(text) {
+      const box = document.getElementById("problem");
+      box.textContent = text;
+      box.hidden = !text;
+    }
+
+    function draw(data) {
+      if (data.schemaVersion !== SCHEMA) {
+        throw new Error("it has schemaVersion " + data.schemaVersion + " and this page draws " + SCHEMA + " (reload the page)");
+      }
+      const y = window.scrollY;
+      // a menu open in the old rows has nowhere to be in the new ones
+      closeMenus();
+      document.title = data.repo + " — issue trees";
+      document.getElementById("meta").innerHTML = view.header(data);
+      board().innerHTML = view.board(data, Date.parse(data.generatedAt));
+      applyAll();
+      window.scrollTo(0, y);
+    }
 
     async function tick() {
       clearTimeout(timer);
       if (!document.hidden) {
         try {
-          // 'no-cache' revalidates rather than trusting the cache: an unchanged page
-          // answers 304 and costs a few hundred bytes, not the whole board.
-          const response = await fetch(location.href, { cache: "no-cache" });
-          if (!response.ok) throw new Error(String(response.status));
-          const next = new DOMParser().parseFromString(await response.text(), "text/html");
-          if (stamp(next) !== stamp()) swap(next);
+          // 'no-cache' revalidates rather than trusting the cache: unchanged data
+          // answers 304 and costs a few hundred bytes.
+          const response = await fetch("data.json", { cache: "no-cache" });
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          const data = await response.json();
+          // A cache can answer with a data.json older than the page itself.
+          if (data.generatedAt !== drawn && data.generatedAt >= embedded.generatedAt) {
+            draw(data);
+            const dot = document.getElementById("live-dot");
+            if (dot) {
+              dot.classList.add("swap");
+              setTimeout(() => dot.classList.remove("swap"), 900);
+            }
+            drawn = data.generatedAt;
+          }
           fails = 0;
+          problem("");
         } catch (error) {
           fails += 1;
+          problem("Could not read data.json: " + error.message + ". The page shows the data it was written with.");
         }
       }
       timer = setTimeout(tick, Math.min(POLL * Math.pow(2, fails), MAX));
     }
 
-    function swap(next) {
-      const y = window.scrollY;
-      // a menu open in the old DOM has nowhere to be in the new one
-      closeMenus();
-      for (const name of REGIONS) {
-        const here = document.querySelector('[data-live="' + name + '"]');
-        const theirs = next.querySelector('[data-live="' + name + '"]');
-        if (here && theirs) here.replaceWith(document.importNode(theirs, true));
-      }
-      document.body.dataset.build = stamp(next);
-      applyAll();
-      window.scrollTo(0, y);
-      window.__atomatonSwaps = ++swaps;
-      const dot = document.getElementById("live-dot");
-      if (dot) {
-        dot.classList.add("swap");
-        setTimeout(() => dot.classList.remove("swap"), 900);
-      }
+    draw(embedded);
+    drawn = embedded.generatedAt;
+    // A browser does not let a page opened from a file read data.json: what is drawn
+    // stays, and the header says when it was generated.
+    if (location.protocol === "file:") {
+      const live = document.getElementById("live");
+      if (live) live.remove();
+      return;
     }
-
     document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
     tick();
   })();

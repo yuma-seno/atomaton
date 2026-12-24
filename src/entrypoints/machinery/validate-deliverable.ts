@@ -101,14 +101,19 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readConfigFile } from "../../adapters/runner/config.ts";
 import { agentNamesIn, workflowFilesIn } from "../../adapters/runner/deliverable-facts.ts";
-import { DEPLOYED_CONFIG_DECLARATION, configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { DEPLOYED_CONFIG_DECLARATION, configProblems, configWarnings } from "../../domain/delivery/deliverable-integrity.ts";
 import { readConfigDeclaration, type ConfigDeclaration } from "../../domain/delivery/declared-config.ts";
 import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
 import { releaseFiles } from "./lib/release-files.ts";
 import { withEditableSource } from "../../domain/machinery/generated-file-hint.ts";
 import { definitionProblems, ModelsConfigError } from "../../domain/machinery/models-config.ts";
 import { firstRow, readDefinitions, readProjectModels, writeComposedDefinitions } from "../../adapters/runner/models.ts";
-import { reservedServerNames, toolsFileFrom, type ToolsSection } from "../../domain/machinery/tools-file.ts";
+import {
+  builtinNamespaceServerNames,
+  reservedServerNames,
+  toolsFileFrom,
+  type ToolsSection,
+} from "../../domain/machinery/tools-file.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface ValidateDeliverableArgs {
@@ -216,6 +221,14 @@ function writeToolsFileFor(root: string): string {
   const collisions = reservedServerNames(tools);
   if (collisions.length > 0) {
     throw new Error(`\`tools.servers\` may not be named ${collisions.join(", ")} — reserved by the core`);
+  }
+  const builtins = builtinNamespaceServerNames(tools);
+  if (builtins.length > 0) {
+    throw new Error(
+      `\`tools.servers\` may not be named ${builtins.join(", ")} — the core reserves the \`builtin__\` ` +
+        "tool namespace, so a run of an agent that lists such a server fails at startup. " +
+        "Rename the server, and update `mcp_servers` in the agent definitions that list it.",
+    );
   }
   const out = join(mkdtempSync(join(tmpdir(), "atomaton-validate-")), "tools.yaml");
   writeFileSync(
@@ -516,6 +529,8 @@ export function collect(
       problems.push(`${configFile} is not valid YAML: ${config.reason}`);
     }
     if (config.status === "read" && config.config !== undefined) {
+      // Not problems: a warning fails no check.
+      for (const warning of configWarnings(config.config)) console.log(`::warning::${configFile}: ${warning}`);
       problems.push(
         ...configProblems({
           config: config.config,

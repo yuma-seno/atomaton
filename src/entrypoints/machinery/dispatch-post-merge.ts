@@ -24,11 +24,11 @@
  *
  * ## What it writes
  *
- * `reinvoked=true` when the origin agent was dispatched, so the aggregate job stands
- * down (the judgement re-invokes the parent once the sub-issue is closed). Otherwise
- * `false`, and the aggregate job runs as before: there was no origin agent to ask, or
- * the dispatch failed, and aggregating is the fallback either way — the same fallback
- * `mergePr` takes when its own `dispatchPostMergeAgent` returns false.
+ * `reinvoked=true` when there was an origin agent to ask, so the aggregate job stands
+ * down: either the judgement re-invokes the parent once the sub-issue is closed, or the
+ * agent was not started and nothing has judged the issue (#2198). A `failed` or
+ * `refused-outstanding` start also fails the step.
+ * Otherwise `false`, and the aggregate job runs: there was nobody to ask.
  *
  * ## Where the tags come from (#1149)
  *
@@ -103,15 +103,14 @@ function main(): void {
       writeStepOutput({ reinvoked: false });
       return;
     case "reinvoke-origin-agent": {
-      const dispatched = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
-      if (dispatched) {
+      const outcome = dispatchPostMergeAgent(repo, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+      writeStepOutput({ reinvoked: true });
+      if (outcome === "dispatched") {
         say(`Re-invoked ${addresseeName(handoff.agent)} on #${handoff.parentIssue} to judge the merge.`);
-        writeStepOutput({ reinvoked: true });
       } else {
-        // The intended hand-off failed. Aggregate as the fallback, the same choice
-        // `mergePr` makes when its dispatch returns false -- better than a silent wait.
-        say(`Could not re-invoke ${addresseeName(handoff.agent)} on #${handoff.parentIssue}; the parent will be aggregated.`);
-        writeStepOutput({ reinvoked: false });
+        say(`${addresseeName(handoff.agent)} was not started on #${handoff.parentIssue} (${outcome}); the parent is not aggregated.`);
+        // The red run is the trace left when the thread could not be written either.
+        if (outcome === "failed" || outcome === "refused-outstanding") process.exitCode = 1;
       }
       return;
     }

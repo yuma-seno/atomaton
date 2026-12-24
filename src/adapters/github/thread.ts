@@ -33,7 +33,8 @@
  * script's `ref`, and the machinery scripts are bundled one per file — so the shared
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
-import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
+import { gh, ghRead, mustSucceed } from "./gh.ts";
+import { listComments, type Comment } from "./comment-list.ts";
 import {
   AGENT_TAG,
   DISPATCHED_BY_TAG,
@@ -50,7 +51,7 @@ import {
   TOOK_TAG,
   withoutTags,
 } from "./tags.ts";
-import { runLivenessOn } from "./run-status.ts";
+import { runLivenessOn, type LiveRunListing } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { reopenedAfter } from "./reopened.ts";
 import { awaitingChecksGraceMinutes } from "../runner/config.ts";
@@ -80,6 +81,8 @@ import {
 import type { ThreadHolder } from "../../domain/work/handover.ts";
 import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
 import type { ClaimLock } from "../../domain/work/stale-lock.ts";
+
+export { listComments, type Comment };
 
 /**
  * The claim a body carries, or nothing when that body is an ending (#972).
@@ -204,23 +207,6 @@ export const endingWalkReaders: EndingWalkReaders = {
   // the one outside writer as one fact.
   handover: (body) => HANDOVER_TAG.readProse(body),
 };
-
-/**
- * A comment as this needs it: an id to exclude by, a body to read, who wrote it, and
- * when.
- *
- * The shape `listComments` hands back, and the reason it reads whole comment objects
- * rather than a projected body list: the readers here need the id (to exclude a
- * comment), `user.type` (to tell a person from the machinery) and `created_at` (to
- * order an ask against an event outside the thread).
- */
-export interface Comment {
-  id: number;
-  body?: string;
-  /** When the comment was written, as GitHub reports it. Present on every comment the API returns. */
-  created_at?: string;
-  user?: { login?: string; type?: string };
-}
 
 /** A thread entry that also carries when it happened, for asks ordered against events outside the thread. */
 interface DatedEntry extends ThreadEntry {
@@ -350,43 +336,6 @@ export function threadOrUnreadable(
     console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
     return undefined;
   }
-}
-
-/**
- * A node's comments, oldest first, as one read.
- *
- * The ONE read of "every comment on this node". It was nine implementations with four
- * page strategies before: some parsed the whole stdout as one document (which throws
- * from the second page on), one split the pages by hand, one asked `--jq "[.[].body]"`
- * and lost the ids two callers need, and one read line-per-comment. Every question
- * about a thread starts from this list, so the page strategy — `--paginate` with the
- * retrying `ghRead`, pages flattened by `splitConcatenatedJson` — is decided here and
- * nowhere else.
- *
- * Whole comment objects rather than a projection: `shapeComment` needs `user.type`,
- * `readRunWatchThread` needs `created_at`, `claim-turn` needs `id`, and a projection
- * that satisfies one reader is a read the others have to re-make. A caller that wants
- * only the bodies asks `commentBodies`.
- *
- * Throws when the read fails. The failure POLICY is the caller's and stays there —
- * `aggregation.ts` answers `undetermined`, `lastEnding` answers `readable: false`,
- * validation lets it crash — but a shared reader cannot choose between them.
- */
-export function listComments(repo: string, number: string | number): Comment[] {
-  const listed = ghRead("api", `repos/${repo}/issues/${number}/comments`, "--paginate");
-  mustSucceed(listed, `read comments on #${number}`);
-  // `--paginate` writes one JSON array per page back to back, so from the second page
-  // on the stream is not one JSON document and `JSON.parse` throws on it — a node with
-  // more than one page of comments read as an unreadable thread, and every reader here
-  // answers an unreadable thread by standing down. Split the pages and flatten, the
-  // way `ghPaginated` does; this read keeps `ghRead` rather than `ghPaginated` because
-  // it is the retrying kind (see `splitConcatenatedJson` for the split of labour).
-  const pages = splitConcatenatedJson(listed.stdout);
-  const flat: Comment[] = [];
-  for (const page of pages) {
-    if (Array.isArray(page)) flat.push(...(page as Comment[]));
-  }
-  return flat;
 }
 
 /**
@@ -604,6 +553,12 @@ function newestWaiting<T extends DatedEntry>(
     if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isResultComment(entry.body) };
   }
   return undefined;
+}
+
+/** The lock a node's thread holds. Throws when the thread cannot be read. */
+export function threadLockOn(repo: string, number: string | number): ThreadLock {
+  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+  return lockOf(entries, shapedThread(entries, readers));
 }
 
 /**
@@ -994,7 +949,7 @@ export interface MarkerCheck {
  * the same silence #1196 is about, one crash later. What counts as too old is the
  * caller's to say — it passes the marker's `created_at` to `peersWith` — and it should
  * err towards NOT being a peer, because the path a non-peer marker falls through to is
- * the standing-ask judgement, which settles a dead ask on the thread instead.
+ * the standing-ask judgement, which dispatches past a dead ask instead.
  *
  * Throws when the read fails, like every other reader here.
  */
@@ -1064,7 +1019,8 @@ export interface AskStateRead {
    *
    * Shaped like every other read, so a comment the guard is removing cannot be the
    * answer's basis: it is on its way out, and a claim or an ask read off it would be
-   * read off a comment that no longer exists.
+   * read off a comment that no longer exists. Under a dead lock the guard removes nothing,
+   * so nothing is dropped here either (`healedThread`).
    */
   comments: AskComment[];
 }
@@ -1098,17 +1054,22 @@ export function readAskState(
   repo: string,
   number: string | number,
   probeId?: string | number,
+  /**
+   * The run listing the caller already read for this pass, so a healed hold asks a dead
+   * lock's presence of it rather than listing the runs again; absent, the read lists them.
+   */
+  runListing?: LiveRunListing,
 ): AskStateRead {
   const comments = listComments(repo, number);
   const probe = probeId === undefined ? undefined : String(probeId);
-  const entries: AskComment[] = comments.map((comment) => ({
+  const entries = comments.map((comment) => ({
     id: comment.id,
     createdAt: comment.created_at ?? "",
     ...shapeComment(comment),
   }));
   return {
     probeVisible: probe === undefined ? undefined : comments.some((comment) => String(comment.id) === probe),
-    comments: shapedThread(entries, readers).comments,
+    comments: healedThread(repo, number, entries, shapedThread(entries, readers), runListing).comments,
   };
 }
 
@@ -1184,12 +1145,7 @@ export function readThreadRequest(repo: string, number: string | number): Thread
 /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
 function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
   const { body, entries, shaped } = readThread(repo, number);
-  const hold = holdHealed(repo, number, shaped);
-  // A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
-  // written under it, so the request is read from the thread with nothing dropped: shaped
-  // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
-  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
-  const comments = released ? entries : shaped.comments;
+  const { hold, released, comments } = healedThread(repo, number, entries, shaped);
   const newest = latestRequest(body, comments, forAgent, released);
   const heldFrom = heldHandOffAuthor(comments, newest);
   return { newest, hold, ...(heldFrom === undefined ? {} : { heldFrom }) };
@@ -1259,6 +1215,26 @@ export function latestRequestOn(
 }
 
 /**
+ * The thread as a request is read from it, once the lock it shows has been judged.
+ *
+ * A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
+ * written under it, so the comments come back with nothing dropped: shaped as the lock
+ * stood, the command was gone, a verdict dispatched nobody for it (#1537) and the patrol
+ * restarted the request before it (#2141).
+ */
+function healedThread<T extends DatedEntry>(
+  repo: string,
+  number: string | number,
+  entries: T[],
+  shaped: ShapedThread<T>,
+  runListing?: LiveRunListing,
+): { hold: ThreadHold; released: boolean; comments: T[] } {
+  const hold = holdHealed(repo, number, shaped, runListing);
+  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
+  return { hold, released, comments: released ? entries : shaped.comments };
+}
+
+/**
  * The hold the thread reports, downgraded where the lock behind it is already dead.
  *
  * ## Why the thread's answer is not the last word
@@ -1294,6 +1270,7 @@ function holdHealed(
   repo: string,
   number: string | number,
   shaped: ShapedThread<DatedEntry>,
+  runListing?: LiveRunListing,
 ): ThreadHold {
   const hold = threadHold(shaped.events, shaped.openClaim);
   if (hold.kind !== "in-flight" && hold.kind !== "parked") return hold;
@@ -1316,7 +1293,7 @@ function holdHealed(
       lock.park !== undefined && openUnder === 0 && reopenedAfter(repo, Number(number), lock.park.at),
     // The claim this walk left open, asked about by the canonical fact's own read (#1146):
     // the pointer is the thread's, the answer never is.
-    liveness: runLivenessOn(repo, Number(number), lock.claim),
+    liveness: runLivenessOn(repo, Number(number), lock.claim, runListing),
     nowMs: Date.now(),
   });
   // `undetermined` is not an answer, and the side that starts nothing stays.

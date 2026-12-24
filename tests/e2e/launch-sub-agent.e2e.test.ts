@@ -15,6 +15,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { linkHistoryRule } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { setupFakeGh } from "./fake-gh.ts";
 import { startMockLlmServer } from "./mock-llm-server.ts";
 import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from "./run-atoma.ts";
@@ -64,6 +65,11 @@ describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/atomaton.ts"
         stdout: JSON.stringify([{ id: 555, body: markerBody, user: { type: "Bot" } }]),
       },
       { match: ["api", "issues/7"], stdout: JSON.stringify({ state: "open" }) },
+      // What is under #7: nothing. A start asks, and does not go ahead unanswered.
+      {
+        match: ["graphql", "subIssues"],
+        stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "PullRequest" } } } }),
+      },
       { match: ["label", "create"] },
       { match: ["issue", "edit"] },
       { match: ["workflow", "run"] },

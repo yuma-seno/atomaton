@@ -7,6 +7,7 @@
  * can sit inside an MCP server as well as a machinery script.
  */
 import { ghRead } from "../github/gh.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { ciRunJudged, isPassingCheckRun } from "../../domain/delivery/standing-verdict.ts";
 
 export interface RunRef {
@@ -155,8 +156,7 @@ export function waitable(run: CiRun): boolean {
  *
  * CI is dispatched more than once for the same head. `create_pr` starts a
  * validation, `commit_and_push` starts another, a person's `/agent` comment
- * starts a third, and `check_merge_readiness` starts one when it finds
- * validation missing -- and each of those used to run CI again from scratch. Where the
+ * starts a third -- and each of those used to run CI again from scratch. Where the
  * commit already carries a PASS, the second and third runs bought nothing but runner
  * time.
  *
@@ -217,4 +217,40 @@ export function listCiRuns(repo: string, workflow: string): CiRun[] {
   const listed = ghRead("api", `repos/${repo}/actions/workflows/${workflow}/runs?per_page=100`).stdout;
   const { workflow_runs = [] } = JSON.parse(listed || "{}") as { workflow_runs?: CiRun[] };
   return workflow_runs;
+}
+
+/** One run by id; `undefined` when the read did not answer. */
+export function readCiRun(repo: string, id: number): CiRun | undefined {
+  const read = ghRead("api", `repos/${repo}/actions/runs/${id}`);
+  if (read.code) return undefined;
+  try {
+    return JSON.parse(read.stdout) as CiRun;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What the run's verdict job came to, or `undefined` when it has not concluded (or the
+ * read did not answer).
+ *
+ * The job and not the run: CI's last job starts the validation, so the run is still
+ * `in_progress` when the answer is already in.
+ */
+export function readVerdictJob(repo: string, id: number): { conclusion: string } | undefined {
+  const read = ghRead(
+    "api",
+    "--paginate",
+    `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
+    "--jq",
+    `.jobs[] | select(.name == "${CHECK_JOB_NAME}") | {status, conclusion}`,
+  );
+  const line = read.code ? "" : (read.stdout.trim().split("\n")[0] ?? "");
+  if (!line) return undefined;
+  try {
+    const job = JSON.parse(line) as { status?: string; conclusion?: string | null };
+    return job.status === "completed" ? { conclusion: job.conclusion ?? "" } : undefined;
+  } catch {
+    return undefined;
+  }
 }

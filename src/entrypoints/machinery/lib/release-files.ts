@@ -1,11 +1,11 @@
 /**
- * release-files.ts — the release assets as file contents, and the tree beside them.
+ * release-files.ts — the release assets as file contents.
  *
  * The update machinery answers questions that need FILE CONTENTS, not just the
  * manifest's path list: whether this tree changed a file, and what upstream did to
- * it. Everything here exists to put three content maps on the table — the release
- * the tree came from, the release being taken, and the tree itself — which is what
- * `domain/machinery/update-plan.ts` reads.
+ * it. This puts two of the three content maps `domain/machinery/update-plan.ts` reads
+ * on the table — the release the tree came from and the release being taken; the
+ * tree's own side is read from a commit (`lib/git-read.ts`).
  *
  * ## The zip, read here rather than through a binary
  *
@@ -21,13 +21,12 @@
  * string. That is asserted at publish time by `src/verify-release-archive.ts`, on the
  * bytes, before the release exists — see the tolerance explained at the file loop.
  */
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ghRead } from "../../../adapters/github/gh.ts";
 import { machineryPath } from "../../../adapters/runner/machinery.ts";
 import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
-import type { ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
 import type { ReleaseManifest } from "../../../domain/machinery/release-manifest.ts";
 import { zipEntries } from "./zip-read.ts";
 
@@ -153,38 +152,6 @@ export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: stri
   }
 }
 
-/** The tree's own contents at the given paths. Missing paths are simply absent. */
-export function readTreeFiles(paths: Iterable<string>): Map<string, string> {
-  const files = new Map<string, string>();
-  for (const path of paths) {
-    const onDisk = machineryPath(path);
-    if (!existsSync(onDisk)) continue;
-    try {
-      files.set(path, readFileSync(onDisk, "utf8"));
-    } catch {
-      // A file that cannot be read is treated as absent: the plan then keeps
-      // whatever the tree has rather than overwriting what it cannot see.
-    }
-  }
-  return files;
-}
-
-/** Every file under the deployed tree, as the manifest comparison names them. */
-export function treePaths(): string[] {
-  const root = machineryPath(".github");
-  if (!existsSync(root)) return [];
-  const found: string[] = [];
-  const walk = (dir: string, prefix: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const here = `${prefix}/${entry.name}`;
-      if (entry.isDirectory()) walk(join(dir, entry.name), here);
-      else found.push(here);
-    }
-  };
-  walk(root, ".github");
-  return found.sort();
-}
-
 /** The release this tree came from, or the reason it cannot be read. */
 export function readLocalManifest(): { manifest: ReleaseManifest } | { why: string } {
   const path = machineryPath(RELEASE_MANIFEST);
@@ -216,35 +183,4 @@ export function latestReleaseTag(): string | null {
   }
   const tag = result.stdout.trim();
   return tag === "" ? null : tag;
-}
-
-/**
- * Every published release's tag, or null when the list could not be read.
- *
- * Null rather than empty: no history makes nothing abandoned, and the caller should
- * be able to say that it was a failed read and not a release-less upstream.
- */
-export function releaseTags(): string[] | null {
-  const result = ghRead("api", `repos/${UPSTREAM_REPOSITORY}/releases`, "--paginate", "--jq", ".[].tag_name");
-  if (result.code !== 0) {
-    log(`WARN could not list ${UPSTREAM_REPOSITORY}'s releases: ${result.stderr.trim() || `gh exited ${result.code}`}`);
-    return null;
-  }
-  return result.stdout.split("\n").map((line) => line.trim()).filter((line) => line !== "");
-}
-
-/**
- * Every published release except the one being taken, as the files each shipped.
- * A release that cannot be read is carried as unreadable, so the classifier never
- * deletes on a history it could not see; a list that cannot be read is no history.
- */
-export function releaseHistory(target: string): ReleaseHistoryEntry[] {
-  const tags = releaseTags() ?? [];
-  return tags
-    .filter((tag) => tag !== target)
-    .map((tag) => {
-      const release = releaseFiles(tag);
-      if ("why" in release) log(`WARN release ${tag} is unreadable, so it cannot vouch for any path: ${release.why}`);
-      return { tag, files: "why" in release ? null : release.files.files };
-    });
 }

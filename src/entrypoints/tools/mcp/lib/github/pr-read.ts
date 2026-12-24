@@ -4,19 +4,15 @@
  * whether a pull request may be merged.
  */
 
-import { gh } from "../../../../../adapters/github/gh.ts";
-import { commentOnVerified } from "../../../../../adapters/github/comments.ts";
-import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
+import { gh, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
 import { savePrDiff } from "./pr-diff.ts";
-import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { decideMergeReadiness, formatBlockers, type MergeDeclaration } from "../../../../../domain/delivery/merge-readiness.ts";
 import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/merge-standing.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { endingIdentity } from "../../../lib/turn-identity.ts";
 import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, LIST_WORKFLOW_RUNS_SCHEMA, GET_WORKFLOW_RUN_SCHEMA, GET_JOB_LOG_SCHEMA, pick } from "./plumbing.ts";
 import { PER_ITEM_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 
@@ -208,29 +204,52 @@ const MAX_STEPS_PER_JOB = 40;
  */
 export function getWorkflowRun(a: z.infer<typeof GET_WORKFLOW_RUN_SCHEMA>): string {
   const run = ghJsonOrThrow<unknown>("api", `repos/${REPO}/actions/runs/${a.run_id}`);
-  const d = ghJsonOrThrow<{ total_count?: number; jobs?: unknown[] }>("api", `repos/${REPO}/actions/runs/${a.run_id}/jobs?per_page=100`);
-  const jobs = (d?.jobs ?? []).map((job) => {
-    const steps = ((job as { steps?: unknown[] }).steps ?? []).map((s) => pick(s, ["name", "status", "conclusion"]));
-    const failed = steps.filter((s) => s.conclusion === "failure").map((s) => s.name);
-    return {
-      ...pick(job, ["id", "name", "status", "conclusion"]),
-      failed_steps: failed,
-      steps: steps.slice(0, MAX_STEPS_PER_JOB),
-      ...(steps.length > MAX_STEPS_PER_JOB
-        ? { steps_note: `${steps.length - MAX_STEPS_PER_JOB} further steps not listed; failed_steps names the failing ones.` }
-        : {}),
-    };
-  });
-  const { kept, omitted } = fitItems(jobs);
-  const total = d?.total_count ?? jobs.length;
-  const note =
-    omitted > 0 || total > jobs.length
-      ? `Showing ${kept.length} of ${total} jobs; the rest are not shown.`
-      : undefined;
+  // Not `ghJsonPagesOrThrow`: each page of this listing is an object around the array.
+  const listing = gh("api", `repos/${REPO}/actions/runs/${a.run_id}/jobs?per_page=100`, "--paginate");
+  if (listing.code) mcpFail(listing.stderr || listing.stdout);
+  const jobs = (splitConcatenatedJson(listing.stdout) as { jobs?: unknown[] }[])
+    .flatMap((page) => page.jobs ?? [])
+    .map((job) => {
+      const steps = ((job as { steps?: unknown[] }).steps ?? []).map((s) => pick(s, ["name", "status", "conclusion"]));
+      const failed = steps.filter((s) => s.conclusion === "failure").map((s) => s.name);
+      return {
+        ...pick(job, ["id", "name", "status", "conclusion"]),
+        failed_steps: failed,
+        steps: steps.slice(0, MAX_STEPS_PER_JOB),
+        ...(steps.length > MAX_STEPS_PER_JOB
+          ? { steps_note: `${steps.length - MAX_STEPS_PER_JOB} further steps not listed; failed_steps names the failing ones.` }
+          : {}),
+      };
+    });
+  // What a reader came for goes first, so a cut falls on it last. `sort` is stable:
+  // within a rank GitHub's order holds, which is what lets `from` continue a listing.
+  const rank = (job: { conclusion?: unknown }) =>
+    job.conclusion === "failure" || job.conclusion === "timed_out" ? 0 : job.conclusion === "success" || job.conclusion === "skipped" ? 2 : 1;
+  jobs.sort((x, y) => rank(x) - rank(y));
+  const from = a.from ?? 1;
+  let shown: { conclusion?: unknown; steps?: unknown; steps_note?: string }[] = jobs.slice(from - 1);
+  // Steps are most of a job's size, so they go before any job does: the passed jobs'
+  // first, then everyone's (`failed_steps` stays).
+  let stripped = false;
+  for (const lowestRank of [2, 0]) {
+    if (fitItems(shown).omitted === 0) break;
+    shown = shown.map((job) => {
+      if (rank(job) < lowestRank) return job;
+      const { steps: _steps, steps_note: _note, ...rest } = job;
+      stripped = true;
+      return rest;
+    });
+  }
+  const { kept, omitted } = fitItems(shown);
+  const notes = [
+    ...(stripped ? ["`steps` were left out of some jobs to fit; `failed_steps` still names the failing ones."] : []),
+    ...(omitted > 0 || from > 1 ? [`Showing ${kept.length} of ${jobs.length} jobs from number ${from}, failed ones first.`] : []),
+    ...(omitted > 0 ? [`get_workflow_run(run_id: ${a.run_id}, from: ${from + kept.length}) reads the rest.`] : []),
+  ];
   return JSON.stringify({
     ...pick(run, ["id", "name", "status", "conclusion", "head_branch", "head_sha", "created_at", "html_url"]),
     jobs: kept,
-    ...(note ? { note } : {}),
+    ...(notes.length ? { note: notes.join(" ") } : {}),
   });
 }
 
@@ -356,91 +375,27 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
       number: num,
       read: "failed",
       blockers: [],
-      dispatched: false,
       error: reason.slice(0, 200),
     });
     throw error;
   }
-  const { standing, declared, refs } = gathered;
-  const headRefName = refs.headRefName;
+  const { standing, declared } = gathered;
   // As an agent: this is the answer a run is given, and it is the stricter one — the
   // machinery's exemptions are for the merges the machinery makes itself, not for a
   // report about somebody else's pull request.
   const readiness = decideMergeReadiness(standing, declared, "agent");
-
-  // Validation, not the check workflow directly: the required context is written by the
-  // mirror validation writes, and a check run of a dispatch counts for nothing on its
-  // own. See `dispatchPrValidation`. Three states ask for one run, and one dispatch
-  // answers whichever holds: a required context nothing has written yet
-  // (`needsCiDispatch`), and the two `needsValidationDispatch` covers — a mirror holding
-  // an older verdict than CI's own run of that name (#807), and a head commit nothing was
-  // ever started for. The second is the stacked pull request #1229 was left with: no
-  // check, no run naming it, and therefore no agent ever scheduled to look at the change.
-  const dispatched =
-    (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
-      ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false, head: refs.headRefOid })
-      : false;
-
-  // The pull request's own hold (#971), the one `commit_and_push`, `create_pr` and
-  // `check_merge_readiness` post — see `adapters/github/tags.ts`'s `HOLD_TAG`. After a dispatch that was ACCEPTED, never
-  // before: a refused one starts nothing, and a hold standing for a run nobody started
-  // makes the guard remove every comment a person writes there. This dispatch names no
-  // ask, so no run claims the marker; `validate-pull-request.ts` takes it down where a
-  // verdict dispatches nobody — which, since #1402, is the ordinary outcome once the
-  // body's `/<agent>` line has been spent.
-  let holdProblem: string | undefined;
-  if (dispatched) {
-    // The identity this hold carries (#1318): the head it is validating (so a dispatch
-    // for the same commit is recognised as one already running) and this run's own
-    // #285 turn (so the hold does not stand this run's own ending down).
-    const run = endingIdentity();
-    const holdBody = withLLMContext(
-      "exclude",
-      `${HOLD_TAG.write({ ...(refs.headRefOid ? { head: refs.headRefOid } : {}), ask: run.answers, run: run.run })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
-    );
-    // Posted and read back (#1127), the same way `create_pr` writes the same hold: the
-    // exit code says what `gh` thought, and the marker is what the guard reads for the
-    // whole check. A hold that is not there is a failure of this call, not a line in the
-    // log — the dispatch it stands for is already out, so the answer has to say so.
-    //
-    // Carried to the end rather than thrown here: this run's readiness answer is a real
-    // answer and is recorded below, and that record is what keeps the turn on
-    // `awaiting-checks` while the dispatch it just made lands (see the note there).
-    const hold = commentOnVerified(REPO, num, holdBody);
-    holdProblem = hold.ok ? undefined : hold.stderr;
-  }
 
   // The answer, recorded where the runner can read it (#937).
   //
   // A reviewer that is told a required check has not landed reports that and stops, and
   // that fact is nowhere on the thread: `summarize-run.ts` reads the last entry of this
   // op to decide whether the turn ended waiting for a check rather than handing the node
-  // back. `dispatched` is recorded beside it for the reader of the log — the dispatch
-  // above names no ask, so the recovery arms its own and this record is how a later
-  // investigation tells the two dispatches apart.
-  //
-  // The kinds only, not the details: the reader compares kinds, and the details are
+  // back. The kinds only, not the details: the reader compares kinds, and the details are
   // already in this result for whoever asked.
-  //
-  // A hold that did not land is recorded here too, before this call fails. The answer
-  // above is the answer either way, and the entry is what `summarize-run.ts` reads to
-  // leave the turn waiting for the check this dispatch started: failing without it would
-  // hand the node back to a second run while the verdict that routes it is still in
-  // flight — the same reason a failed READ is recorded rather than thrown.
   logOp("merge-readiness", {
     number: num,
     blockers: readiness.blockers.map((b) => b.kind),
-    dispatched,
-    ...(holdProblem === undefined ? {} : { hold: holdProblem.slice(0, 200) }),
   });
-  if (holdProblem !== undefined) {
-    mcpFail(
-      `CI was dispatched for PR #${num}, but the validation hold could not be confirmed on it (${holdProblem}), so a ` +
-        "comment a person writes there while CI runs is removed with a notice to wait. The readiness answer above is " +
-        "recorded and the turn is left waiting for that check; run this tool again to post the hold, or report this " +
-        "so a person can.",
-    );
-  }
 
   // The pull request as the standing carried it, when it carried any: a standing that
   // could not read the pull request reports the blocker above and nothing here, rather
@@ -472,22 +427,10 @@ export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHE
             conclusion: c.evidence?.conclusion ?? null,
           })),
         }),
-    // Which recovery this was, if any: the two are one dispatch but not one reason.
-    ci_dispatched: dispatched && readiness.needsCiDispatch,
-    validation_dispatched: dispatched && readiness.needsValidationDispatch,
-    // A dispatch is never silent, including on a pull request that is otherwise
-    // mergeable: a stacked merge into a branch that requires no check reports `ready`
-    // while nothing has validated its head, and "Ready to merge." alone would read as
-    // "nothing is running here".
     summary: readiness.ready
-      ? `Ready to merge.${dispatchedNote(dispatched)}`
-      : `Not mergeable:\n${formatBlockers(readiness.blockers)}${dispatchedNote(dispatched)}`,
+      ? "Ready to merge."
+      : `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
   });
-}
-
-/** The sentence a dispatch adds to a readiness answer, one spelling for both branches. */
-function dispatchedNote(dispatched: boolean): string {
-  return dispatched ? "\n\nValidation has been started for the head commit; re-check shortly." : "";
 }
 
 /**

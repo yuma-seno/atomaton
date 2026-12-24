@@ -13,7 +13,7 @@ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { mergedNodeOn } from "../../../../../adapters/github/merged-node.ts";
 import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import { dispatchPostMergeAgent, dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchPostMergeAgent } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
 import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
@@ -47,8 +47,7 @@ export async function mergePr(): Promise<string> {
   // This call site supplies the actor (an agent), and nothing here builds a merge
   // command — which is what `tests/contract/merge-sites.test.ts` holds.
   const execution = executeMerge({ repo: REPO, number: num, actor: "agent", throwOnFailure: mcpFail });
-  const { declared, refs } = execution;
-  const { headRefName } = refs;
+  const { declared } = execution;
   const readiness = execution.readiness;
   // On every answer, refusal and merge alike: a stacked merge skipped the three
   // checks that ask whether an agent may merge at all, and an answer that says
@@ -66,23 +65,10 @@ export async function mergePr(): Promise<string> {
   };
   if (execution.stage === "not-ready") {
     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    // Validation, not the check workflow directly: only the mirror it writes satisfies a
-    // required context. See `dispatchPrValidation`. Two reasons ask for one, and a single
-    // run answers both: a required context nothing has written yet (`needsCiDispatch`),
-    // and a mirror holding an older verdict than CI's own run of that name — the state
-    // #807's merge was refused in, where the verdict exists and only the check run the
-    // ruleset reads is behind it.
-    const dispatched =
-      (readiness.needsCiDispatch || readiness.needsValidationDispatch) && headRefName
-        ? dispatchPrValidation(REPO, num, headRefName, { askedByPerson: false, head: refs.headRefOid })
-        : false;
     return JSON.stringify({
       merged: false,
       blockers: readiness.blockers,
       ...stackedMerge,
-      // Which recovery this was, if any: the two are one dispatch but not one reason.
-      ci_dispatched: dispatched && readiness.needsCiDispatch,
-      validation_dispatched: dispatched && readiness.needsValidationDispatch,
       reason: `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
     });
   }
@@ -127,8 +113,21 @@ export async function mergePr(): Promise<string> {
         ...stackedMerge,
         note: "GitHub closed the parent itself, from a \"Closes #N\" line. Nothing further was needed.",
       });
-    case "reinvoke-origin-agent":
-      if (dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify)) {
+    case "reinvoke-origin-agent": {
+      const outcome = dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
+      // Sub-issues are still working there (#2073). Not a failed hand-off: closing the
+      // issue instead would close the work under it.
+      if (outcome === "refused-working-children") {
+        return JSON.stringify({
+          merged: true,
+          closed_issue: null,
+          parent_issue: handoff.parentIssue,
+          parent_outcome: "held",
+          ...stackedMerge,
+          note: `No agent was started on #${handoff.parentIssue}, because sub-issues there are still working. It is not closed; it is taken up when they finish.`,
+        });
+      }
+      if (outcome === "dispatched") {
         return JSON.stringify({
           merged: true,
           closed_issue: null,
@@ -138,10 +137,23 @@ export async function mergePr(): Promise<string> {
           ...stackedMerge,
         });
       }
-      // The preferred handoff (re-invoking the origin agent) failed to
-      // dispatch -- fall back to closing the parent directly ourselves,
-      // same as the "close-directly" case below.
-      return await closeParentAndReport(handoff.parentIssue, stackedMerge);
+      // Nothing judged the merge, so closing here would complete an issue nobody looked at.
+      const [parentOutcome, why] =
+        outcome === "refused-busy"
+          ? ["busy", "work under it is running, it is waiting for an environment issue, or one of those could not be read. The reason is on its thread."]
+          : outcome === "refused-unreadable"
+            ? ["unreadable", "its state could not be read. How to start it is on its thread, unless that write failed too."]
+            : ["not-started", `the start answered \`${outcome}\`. Say so in your report, because the write to its thread may have failed too.`];
+      log(`mergePr: ${addresseeName(handoff.agent)} was not started on #${handoff.parentIssue} (${outcome}), so it was left open`);
+      return JSON.stringify({
+        merged: true,
+        closed_issue: null,
+        parent_issue: handoff.parentIssue,
+        parent_outcome: parentOutcome,
+        ...stackedMerge,
+        note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: ${why}`,
+      });
+    }
     case "close-directly":
       return await closeParentAndReport(handoff.parentIssue, stackedMerge);
   }

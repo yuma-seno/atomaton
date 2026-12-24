@@ -14,8 +14,9 @@ import { ref as updateAtomatonRef } from "../entrypoints/machinery/update-atomat
 // The Actions tab's Run workflow button is the person standing there; a `!upgrade`
 // comment on the notice (or any thread) dispatches this workflow with the thread's
 // number, so the update answers where it was asked. Either way the run is the same
-// script (`update-atomaton.ts`), which plans, applies, opens its pull request and
-// either merges it once the repository's checks have passed or stops at it.
+// script (`update-atomaton.ts`), which plans, applies and opens its pull request. It
+// does not wait for the checks: a pull request that may merge itself is marked, and the
+// `auto-merge` job of the validation workflow merges it once that validation is green.
 //
 // ## Why the update token is a secret the owner sets
 //
@@ -58,30 +59,27 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
   },
   // Narrower than ATOMATON_WORKFLOW_PERMISSIONS and deliberately so. `pull-requests`
   // is what editing the update's pull request needs; `issues` is the notice it
-  // answers and closes; `checks: read` is the rollup and watch its merge waits
-  // behind -- a private repository refuses that read to a job without it, and the
-  // refusal would land in the WARN branch, a pull request left standing instead of
-  // an error; `contents: read` is the checkout and the releases it reads. The writes
-  // that decide anything -- the push, the pull request's opening, the merge -- travel
+  // answers and closes; `contents: read` is the checkout and the releases it reads. The
+  // writes that decide anything -- the push, the pull request's opening, the merge -- travel
   // under the update token, which this workflow's permission block neither grants
   // nor limits. That is the point: the checks the merge is gated on are started by
   // the token's identity, so this workflow's own permissions cannot widen the gate.
+  // The pull request itself is opened with this workflow's token, and `statuses: write`
+  // is for the `atomaton/auto-merge` status the merge job requires on its head.
   //
   // `actions` is here for the one dispatch this run makes: the validation it starts for
   // a release whose pull request nothing else hands over. That is not a way around the
   // paragraph above: `checks: write` stays absent, so this token cannot make a check
-  // result, while the checks the merge waits on are started by the update token's push.
-  permissions: { contents: "read", issues: "write", "pull-requests": "write", checks: "read", actions: "write" },
+  // result, while the checks the merge is gated on are started by the update token's push.
+  permissions: { contents: "read", issues: "write", "pull-requests": "write", checks: "read", actions: "write", statuses: "write" },
   concurrency: { group: "atomaton-update", "cancel-in-progress": false },
 }).addJobs(
   startJob(
     "update",
     {
       "runs-on": runsOn("default"),
-      // The update's own budget, not the shared five: a clean application waits
-      // for the repository's checks before it merges, and the check's own path
-      // (plan job, dispatched check, matrix) is minutes on its own. A job killed
-      // mid-wait would also kill the notice close that follows.
+      // The update's own budget, not the shared script-job one: it downloads releases, applies
+      // one, pushes and opens a pull request.
       "timeout-minutes": 60,
     },
     [

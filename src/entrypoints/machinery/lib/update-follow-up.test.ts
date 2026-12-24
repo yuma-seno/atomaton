@@ -32,14 +32,13 @@ function history(options: { adopter?: boolean | "definitions-only"; message?: st
 
 /** The fake release lookup, built inside the child from the fixture's own files. */
 const LOOKUP = `(tag) => {
+  process.stderr.write("release read " + tag + "\\n");
   const files = tag === "v0.1.0" ? data.base : data.target;
   return { manifest: { version: tag, files: Object.keys(files).sort() }, files: new Map(Object.entries(files)) };
 }`;
 
 interface Filing {
   readonly headTree: string;
-  /** Past releases' files, when the head tree holds a leftover to classify. */
-  readonly history?: { tag: string; files: Record<string, string> }[];
 }
 
 /** Call `fileUpdateFollowUp` in a child process whose `gh` is the fake. */
@@ -47,7 +46,8 @@ function run(filing: Filing, rules: Rule[]): { answer: FollowUpOutcome; calls: s
   const dir = mkdtempSync(join(tmpdir(), "atomaton-follow-up-run-"));
   MADE.push(dir);
   const logPath = join(dir, "calls.jsonl");
-  const data = JSON.stringify({ base: BASE, target: TARGET });
+  // `old.md` is what the release the tree came from shipped and the new one dropped.
+  const data = JSON.stringify({ base: { ...BASE, ".github/atomaton/old.md": "shipped once\n" }, target: TARGET });
   const request = {
     repo: "o/r",
     pullRequest: 12,
@@ -58,9 +58,7 @@ function run(filing: Filing, rules: Rule[]): { answer: FollowUpOutcome; calls: s
     `const m = await import(${JSON.stringify(SRC)});` +
     `const data = ${data};` +
     `const release = ${LOOKUP};` +
-    `const past = ${JSON.stringify(filing.history ?? [])};` +
-    `const history = () => past.map((entry) => ({ tag: entry.tag, files: new Map(Object.entries(entry.files)) }));` +
-    `process.stdout.write(JSON.stringify(m.fileUpdateFollowUp({...${JSON.stringify(request)}, release, history})));`;
+    `process.stdout.write(JSON.stringify(m.fileUpdateFollowUp({...${JSON.stringify(request)}, release})));`;
   const proc = Bun.spawnSync({
     cmd: [process.execPath, "-e", script],
     stdout: "pipe",
@@ -102,7 +100,7 @@ describe("filing the follow-up", () => {
       created,
       dispatched,
     ]);
-    expect(answer).toEqual({ number: 1502, opened: true, why: "" });
+    expect(answer).toEqual({ done: true, number: 1502, opened: true });
 
     const create = calls.filter((call) => call[0] === "issue" && call[1] === "create");
     expect(create).toHaveLength(1);
@@ -136,7 +134,7 @@ describe("filing the follow-up", () => {
       created,
       dispatched,
     ]);
-    expect(answer).toEqual({ number: 1400, opened: false, why: "" });
+    expect(answer).toEqual({ done: true, number: 1400, opened: false });
     expect(calls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
     expect(calls.filter((call) => call[0] === "workflow")).toEqual([]);
   });
@@ -144,7 +142,7 @@ describe("filing the follow-up", () => {
   /** An update that replaced nothing is complete: no issue, no run, nothing to read. */
   test("a tree whose paths were not replaced opens nothing", () => {
     const { answer, calls } = run({ headTree: history({ adopter: false }) }, [openIssueList, created, dispatched]);
-    expect(answer).toEqual({ number: 0, opened: false, why: "" });
+    expect(answer).toEqual({ done: true, number: 0, opened: false });
     expect(calls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
   });
 
@@ -160,7 +158,7 @@ describe("filing the follow-up", () => {
       { match: ["issue", "close"], stdout: "" },
       created,
     ]);
-    expect(answer).toEqual({ number: 0, opened: false, why: "" });
+    expect(answer).toEqual({ done: true, number: 0, opened: false });
     const close = calls.filter((call) => call[0] === "issue" && call[1] === "close");
     expect(close).toHaveLength(1);
     expect(close[0]).toContain("1400");
@@ -177,12 +175,11 @@ describe("filing the follow-up", () => {
       openIssueList,
       created,
     ]);
-    expect(answer.opened).toBe(false);
-    expect(answer.why).toContain("Atomaton-Overwrite");
+    expect(answer).toEqual({ done: false, why: expect.stringContaining("Atomaton-Overwrite") });
     expect(calls.filter((call) => call[0] === "issue")).toEqual([]);
   });
 
-  /** A leftover on the branch the update did not delete: its content matches no release that shipped it. */
+  /** A leftover on the branch the update did not delete: its content differs from the old release's copy. */
   function withLeftover(adopter: boolean, content: string, message?: string): string {
     const root = history({ adopter, ...(message ? { message } : {}) });
     const git = (...args: string[]): void => {
@@ -195,15 +192,13 @@ describe("filing the follow-up", () => {
     mkdirSync(join(root, ".github/atomaton"), { recursive: true });
     writeFileSync(join(root, ".github/atomaton/old.md"), content);
     git("add", "-A");
-    git("commit", "-q", "-m", "a file an earlier release shipped");
+    git("commit", "-q", "-m", "a file the old release shipped");
     return root;
   }
-  const PAST = [{ tag: "v0.0.9", files: { ".github/atomaton/old.md": "shipped once\n" } }];
-
   test("a leftover a person edited is named in the issue even when nothing was overwritten", () => {
     const root = withLeftover(false, "edited by hand\n");
-    const { answer, calls } = run({ headTree: root, history: PAST }, [openIssueList, created]);
-    expect(answer.opened).toBe(true);
+    const { answer, calls } = run({ headTree: root }, [openIssueList, created]);
+    expect(answer).toMatchObject({ done: true, opened: true });
     const argv = calls.find((call) => call[0] === "issue" && call[1] === "create") ?? [];
     const body = argv[argv.indexOf("--body") + 1] ?? "";
     expect(body).toContain("ここを消してください");
@@ -214,15 +209,15 @@ describe("filing the follow-up", () => {
 
   test("a deletion the push refused is named once, with the reason, and a re-run adds nothing", () => {
     const root = withLeftover(false, "shipped once\n", refusedMessage);
-    const { answer, calls } = run({ headTree: root, history: PAST }, [openIssueList, created]);
-    expect(answer.opened).toBe(true);
+    const { answer, calls } = run({ headTree: root }, [openIssueList, created]);
+    expect(answer).toMatchObject({ done: true, opened: true });
     const argv = calls.find((call) => call[0] === "issue" && call[1] === "create") ?? [];
     const body = argv[argv.indexOf("--body") + 1] ?? "";
     expect(body.split("`.github/atomaton/old.md`")).toHaveLength(2);
     expect(body).toContain("権限");
 
     // The marker already stands on the issue, so validating again writes nothing.
-    const again = run({ headTree: root, history: PAST }, [
+    const again = run({ headTree: root }, [
       { match: ["issue", "list"], stdout: JSON.stringify([{ number: 1502, state: "OPEN", body }]) },
       created,
     ]);
@@ -233,15 +228,21 @@ describe("filing the follow-up", () => {
     const root = withLeftover(false, "shipped once\n", refusedMessage);
     Bun.spawnSync({ cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", "rm", "-q", ".github/atomaton/old.md"], env: hermeticEnv() });
     Bun.spawnSync({ cmd: ["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@e.test", "commit", "-q", "-m", "delete"], env: hermeticEnv() });
-    const { answer } = run({ headTree: root, history: PAST }, [openIssueList, created]);
-    expect(answer.opened).toBe(false);
+    const { answer } = run({ headTree: root }, [openIssueList, created]);
+    expect(answer).toMatchObject({ done: true, opened: false });
   });
 
-  test("a leftover that equals a past release's copy is not the issue's business", () => {
+  test("a leftover that equals the old release's copy is not the issue's business", () => {
     const root = withLeftover(false, "shipped once\n");
-    const { answer, calls } = run({ headTree: root, history: PAST }, [openIssueList, created]);
-    expect(answer).toEqual({ number: 0, opened: false, why: "" });
+    const { answer, calls } = run({ headTree: root }, [openIssueList, created]);
+    expect(answer).toEqual({ done: true, number: 0, opened: false });
     expect(calls.filter((call) => call[0] === "issue" && call[1] !== "list")).toEqual([]);
+  });
+
+  test("each of the two releases is read once, leftovers and all", () => {
+    const root = withLeftover(false, "edited by hand\n");
+    const { stderr } = run({ headTree: root }, [openIssueList, created]);
+    expect(stderr.match(/^release read .*$/gm)).toEqual(["release read v0.1.0", "release read v0.2.0"]);
   });
 
   test("re-validating finds the standing issue and writes nothing more", () => {
@@ -252,8 +253,8 @@ describe("filing the follow-up", () => {
         { number: 1400, state: "OPEN", body: "<!-- atomaton:follow-up:atomaton/update-v0.2.0@v0.2.0 -->\nthe body\n" },
       ]),
     };
-    const { answer, calls } = run({ headTree: root, history: PAST }, [standing, created]);
-    expect(answer).toEqual({ number: 1400, opened: false, why: "" });
+    const { answer, calls } = run({ headTree: root }, [standing, created]);
+    expect(answer).toEqual({ done: true, number: 1400, opened: false });
     expect(calls.filter((call) => call[0] === "issue" && call[1] !== "list")).toEqual([]);
   });
 });

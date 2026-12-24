@@ -41,11 +41,18 @@ import { branchNameFor, branchOfIssue, isIssueBranch } from "./branch-names.ts";
  * of a detached HEAD -- `(HEAD detached at pull/802/head)` -- to `git push -u
  * origin <that>`, which answered `fatal: invalid refspec`. An agent reading a raw
  * git failure concludes the tool is broken; what it needs to know is that this
- * checkout has no branch to push, so there is nothing for these tools to publish.
+ * checkout has no branch to push.
+ *
+ * What follows from that differs by run. An issue run has no branch only until its
+ * first commit makes one (`branchForCommit`), so telling it the work cannot be
+ * published would have it give the work up. No other run gets a branch made.
  */
-const NO_BRANCH_MESSAGE =
-  "This run is on a detached checkout with no local branch, so there is no branch to push: " +
-  "commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.";
+function noBranchMessage(): string {
+  const state = "This run is on a detached checkout with no local branch, so there is no branch to push";
+  return runIssueNumber() === undefined
+    ? `${state}: commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.`
+    : `${state} yet: commit_and_push creates one with its first commit. Call it first.`;
+}
 
 /**
  * The branch this run is checked out on, however it can be determined.
@@ -53,7 +60,7 @@ const NO_BRANCH_MESSAGE =
  * Every route answers only with a name that resolves as `refs/heads/<name>`, and
  * nothing resolves to the literal `HEAD`, an empty string, or git's description of
  * a detached HEAD. A route that cannot answer falls through to the next; when none
- * can, the run has no branch and says so (see `NO_BRANCH_MESSAGE`).
+ * can, the run has no branch and says so (see `noBranchMessage`).
  */
 export function resolveBranch(): string {
   const fromEnv = (process.env.BRANCH ?? "").trim();
@@ -88,7 +95,7 @@ export function resolveBranch(): string {
       }
     }
   }
-  throw new Error(NO_BRANCH_MESSAGE);
+  throw new Error(noBranchMessage());
 }
 
 
@@ -223,8 +230,11 @@ export function startOf(plan: CutPlan): Exclude<CutPlan, { kind: "create" }> {
 /**
  * Makes what the plan says is missing, from the top down, and fetches the branch the
  * cut is from. `known: true` with `branch` `""` means the base branch is right.
+ *
+ * `headFallback` allows a branch to be made at `HEAD` when the base's tip cannot be read.
+ * Only for a caller whose `HEAD` is still the checkout the run started on.
  */
-export function materialize(repo: string, plan: CutPlan): StackedBase {
+export function materialize(repo: string, plan: CutPlan, headFallback = true): StackedBase {
   if (plan.kind === "base") return { known: true, branch: "" };
   if (plan.kind === "unknown") return { known: false, why: plan.why };
   if (plan.kind === "branch") {
@@ -234,7 +244,7 @@ export function materialize(repo: string, plan: CutPlan): StackedBase {
   }
 
   const { parentBranch } = plan;
-  const above = materialize(repo, plan.from);
+  const above = materialize(repo, plan.from, headFallback);
   if (!above.known) return above;
 
   // Why the base's tip rather than HEAD: HEAD is the commit the dispatching run was
@@ -254,6 +264,8 @@ export function materialize(repo: string, plan: CutPlan): StackedBase {
     const tip = baseTipOnOrigin();
     if (tip.known) {
       sha = tip.sha;
+    } else if (!headFallback) {
+      return unknownBase(tip.why);
     } else {
       // Best-effort, as everything here is. HEAD is the pre-#1247 answer — sometimes
       // stale — but not creating the parent branch also costs every child its stacking.
@@ -272,7 +284,7 @@ export function materialize(repo: string, plan: CutPlan): StackedBase {
   if (code) return unknownBase(`could not create ${parentBranch}: ${stderr || stdout}`);
   const fetched = gitRun("fetch", "origin", `refs/heads/${parentBranch}:refs/remotes/origin/${parentBranch}`);
   if (fetched.code) return unknownBase(`could not fetch the new ${parentBranch}`);
-  log(`commitAndPush: created parent branch ${parentBranch}`);
+  log(`created parent branch ${parentBranch}`);
   return { known: true, branch: parentBranch };
 }
 
@@ -344,7 +356,7 @@ export type WorkBranchRead =
  * ## Where it says whether it knows
  *
  * A read that failed answers `known: false`, which is not a branch with no work in it.
- * `stackedBaseFor` cuts from the base on that answer, `stackedPrBase` refuses, and the
+ * `stackedBaseFor` cuts from the base on that answer, the pull request base refuses, and the
  * close gate in `remaining-branches.ts` holds the close — each decides for itself, because
  * only it knows which way its own guess would cost.
  */
@@ -591,29 +603,51 @@ export function branchForCommit(repo: string): string {
 }
 
 /**
- * The branch a sub-issue's pull request merges into, or undefined for the base branch.
+ * The branch a sub-issue's work merges into as things stand, or undefined for the base
+ * branch. Read-only: `merge_base_into_branch` asks this, and taking a base in must not
+ * create a branch.
  *
- * The same question `stackedBaseFor` answers for the cut, asked again where the
- * pull request is opened — and it has to get the same answer, or a child cut from
- * one branch opens a pull request against another. So both read `workBranchOf`: the
- * parent's branch while it carries undelivered work, and the branch that work has
- * already been delivered into once it does not.
+ * Undefined for a root issue (the integration pull request, carrying every child's work,
+ * is one), for a parent whose work has reached the base branch, and for a parent branch
+ * that is not on origin. `createPrBase` does not accept that last one.
  *
- * Returns undefined for a root issue, and for a sub-issue whose parent branch
- * was never created — a run that reports rather than commits reaches no
- * `commit_and_push`, so nothing made one, and there is nothing to stack on.
- *
- * The parent's own run is a root run by this test: its issue carries no parent
- * tag, so its pull request — the integration one, carrying every child's work —
- * targets the base branch like any other.
- *
- * Throws when the issue could not be read, rather than answering undefined.
- * Unlike `stackedBaseFor`, this caller cannot absorb the uncertainty: its answer
- * decides where a pull request merges to, and guessing the base branch for a
- * sub-issue lands one child's half of a feature on the release branch and
- * deploys it. A tool error the agent can retry is the cheaper wrong answer.
+ * Throws when a read failed, rather than answering undefined: unlike `stackedBaseFor`,
+ * the callers cannot absorb the uncertainty, since guessing the base branch for a
+ * sub-issue lands one child's half of a feature on the release branch and deploys it.
  */
 export function stackedPrBase(repo: string): string | undefined {
+  const work = parentWork(repo);
+  return work?.branch && work.present ? work.branch : undefined;
+}
+
+/**
+ * The branch this run's pull request is opened against, or undefined for the base branch.
+ *
+ * As `stackedPrBase`, except that a parent branch which is not there is made. "The child
+ * has committed" does not imply "the parent's branch exists": `stackedBaseFor` cuts from
+ * the base when a read fails, and aiming the pull request there too would merge the
+ * child's work into the base branch ahead of its parent (#2094). So it is made here, the
+ * way the first commit makes it, or the pull request is refused.
+ */
+export function createPrBase(repo: string): string | undefined {
+  const issue = runIssueNumber();
+  const work = parentWork(repo);
+  if (issue === undefined || !work?.branch) return undefined;
+  if (work.present) return work.branch;
+
+  // No `HEAD` fallback: here `HEAD` is the child's own commit.
+  const made = materialize(repo, cutPlanOf(repo, issue), false);
+  if (!made.known) {
+    throw new Error(
+      `The parent branch ${work.branch} is not on origin and could not be created, so no pull request was opened: ` +
+        `${made.why}. Retry the call; if it keeps failing, report it on the issue.`,
+    );
+  }
+  return made.branch || undefined;
+}
+
+/** Where the work of this run's parent issue lives, or undefined when it has no parent. */
+function parentWork(repo: string): Extract<WorkBranchRead, { known: true }> | undefined {
   const issue = runIssueNumber();
   if (issue === undefined) return undefined;
 
@@ -628,24 +662,18 @@ export function stackedPrBase(repo: string): string | undefined {
 
   const work = workBranchOf(repo, found.parent);
   if (!work.known) {
-    // The same refusal as the unreadable parent above, for the same reason: this
-    // answer decides where the pull request merges to, and "cut from the base
-    // instead" would land one child's half of a feature on the release branch.
     throw new Error(
       `Cannot tell where #${found.parent}'s work lives, so the base branch for this pull request is unknown: ` +
         `${work.why}. Retry the call.`,
     );
   }
-  // `""` is the base branch: the parent's work has been delivered all the way up, so
-  // this pull request aims there too. A branch that is not there yet has nothing to
-  // merge into — the parent has not committed — which is the base-branch answer as well.
-  return work.branch && work.present ? work.branch : undefined;
+  return work;
 }
 
 /**
  * The issue this run is working on, or undefined when it is not an issue run.
  *
- * Both callers above need the same two conditions — the run is an issue run,
+ * The callers above need the same two conditions — the run is an issue run,
  * and the number is a real one — and both are wrong in the same way if either
  * is dropped: a pull request run's `NUMBER` is the pull request's number,
  * and treating it as an issue moves work off the branch under review.

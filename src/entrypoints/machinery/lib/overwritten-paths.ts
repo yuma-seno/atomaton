@@ -25,13 +25,13 @@
  * Nothing here writes to the tree, and nothing under it is executed.
  */
 import { RELEASE_MANIFEST } from "../../../domain/machinery/machinery-layout.ts";
-import { classifyLeftovers, type ReleaseHistoryEntry } from "../../../domain/machinery/abandoned-files.ts";
+import { classifyLeftovers } from "../../../domain/machinery/abandoned-files.ts";
 import { isOverwrittenByUpdate } from "../../../domain/machinery/machinery-code.ts";
 import { leftoversOf } from "../../../domain/machinery/update-plan.ts";
 import { overwritePlan } from "./overwrite-plan.ts";
 import type { OverwrittenPath } from "../../../domain/machinery/update-follow-up.ts";
-import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, git, gitOrFail, trailerOf, trailersOf } from "./git-read.ts";
-import { releaseFiles, releaseHistory, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
+import { FROM_TRAILER, OVERWRITE_TRAILER, REFUSED_TRAILER, committedPaths, gitOrFail, trailerOf, trailersOf, treeContents } from "./git-read.ts";
+import { releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./release-files.ts";
 
 function log(message: string): void {
   console.error(`[overwritten-paths] ${message}`);
@@ -122,48 +122,6 @@ function releaseAt(lookup: ReleaseLookup, tag: string): ReleaseFiles | { why: st
   return read;
 }
 
-/**
- * Every requested path's content in `commit`'s tree, as git holds it.
- *
- * One `cat-file --batch` for the whole list rather than one spawn per path: the list is
- * a release's file list, and a few hundred processes to read a few hundred files is time
- * spent on the wrong thing in a job that is already waiting on CI. A path the commit does
- * not carry is simply absent from the map, which is what a deleted file is.
- *
- * Bytes are decoded because the release's own copy is a string — `lib/release-files.ts`
- * takes the asset as text and asserts it at publish time — and the two sides have to be
- * compared as the same kind of thing.
- */
-function treeContents(root: string, commit: string, paths: readonly string[]): Map<string, string> | { why: string } {
-  const contents = new Map<string, string>();
-  if (paths.length === 0) return contents;
-  const run = Bun.spawnSync({
-    cmd: ["git", "-C", root, "cat-file", "--batch"],
-    stdin: Buffer.from(`${paths.map((path) => `${commit}:${path}`).join("\n")}\n`, "utf8"),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if ((run.exitCode ?? 1) !== 0) {
-    const stderr = run.stderr?.toString("utf8").trim() ?? "";
-    return { why: `could not read ${commit.slice(0, 12)}'s tree: ${stderr || `git exited ${run.exitCode}`}` };
-  }
-  const out = run.stdout ?? Buffer.alloc(0);
-  let cursor = 0;
-  for (const path of paths) {
-    const headerEnd = out.indexOf(0x0a, cursor);
-    if (headerEnd < 0) break;
-    const header = out.subarray(cursor, headerEnd).toString("utf8");
-    cursor = headerEnd + 1;
-    // `<sha> <type> <size>` — or `<request> missing`, which is the path being absent.
-    const size = /^[0-9a-f]+ \w+ (\d+)$/.exec(header);
-    const length = Number(size?.[1] ?? "");
-    if (size === null || !Number.isFinite(length)) continue;
-    contents.set(path, out.subarray(cursor, cursor + length).toString("utf8"));
-    cursor += length + 1;
-  }
-  return contents;
-}
-
 export interface OverwrittenPathsInput {
   /** The pull request's tree: a checkout of its head branch, history included. */
   readonly root: string;
@@ -183,7 +141,7 @@ export interface OverwrittenPathsInput {
  */
 export function overwrittenPaths(
   input: OverwrittenPathsInput,
-): { differences: readonly OverwrittenPath[] } | { why: string } {
+): { differences: readonly OverwrittenPath[]; base: ReleaseFiles; target: ReleaseFiles } | { why: string } {
   const lookup = input.release ?? downloadRelease;
   const { trail } = input;
 
@@ -206,45 +164,44 @@ export function overwrittenPaths(
       upstream: entry.upstream,
       inParentTree: ours.has(entry.path),
     })),
+    base,
+    target,
   };
 }
 
 /** The trail and the paths in one answer, for the caller that wants both or neither. */
 export function overwrittenByTheUpdate(
   input: { readonly root: string; readonly release?: ReleaseLookup },
-): { trail: OverwriteTrail; differences: readonly OverwrittenPath[] } | { why: string } {
+): { trail: OverwriteTrail; differences: readonly OverwrittenPath[]; base: ReleaseFiles; target: ReleaseFiles } | { why: string } {
   const read = overwriteTrail(input.root);
   if ("why" in read) return read;
-  const differences = overwrittenPaths({ root: input.root, trail: read.trail, ...(input.release ? { release: input.release } : {}) });
-  if ("why" in differences) return differences;
-  return { trail: read.trail, differences: differences.differences };
+  const replaced = overwrittenPaths({ root: input.root, trail: read.trail, ...(input.release ? { release: input.release } : {}) });
+  if ("why" in replaced) return replaced;
+  return { trail: read.trail, ...replaced };
 }
 
 /**
  * The paths the update left in place because the release no longer ships them and their
- * content matches no release that ever did: the ones a person has to delete.
+ * content differs from what the release the tree came from shipped: the ones a person has
+ * to delete.
  *
  * Read from the branch's head, not from the overwrite's parent. What the update removed
  * is gone from the head, so what is left of the leftovers there is exactly what it did
- * not remove, and a restoring commit that deletes one on the branch settles it. Any
- * release that cannot be read leaves a path `modified` rather than `abandoned`
- * (`classifyLeftovers`), which is the safe direction here: a path listed for a person
- * and never deleted.
+ * not remove, and a restoring commit that deletes one on the branch settles it.
+ *
+ * The two releases are the ones `overwrittenByTheUpdate` read, taken as arguments so that
+ * filing one follow-up downloads each of them once (#2035).
  */
 export function modifiedLeftovers(input: {
   readonly root: string;
-  readonly trail: OverwriteTrail;
-  readonly release?: ReleaseLookup;
-  readonly history?: (target: string) => ReleaseHistoryEntry[];
+  readonly base: ReleaseFiles;
+  readonly target: ReleaseFiles;
 }): { modified: readonly string[] } | { why: string } {
-  const target = releaseAt(input.release ?? downloadRelease, input.trail.tag);
-  if ("why" in target) return target;
-  const listed = gitOrFail(input.root, ["ls-tree", "-r", "--name-only", "HEAD", ".github"], "list the head tree's .github files");
+  const listed = committedPaths(input.root, "HEAD", ".github");
   if ("why" in listed) return listed;
-  const leftovers = leftoversOf(target.manifest, listed.stdout.split("\n").filter((line) => line !== ""));
+  const leftovers = leftoversOf(input.target.manifest, listed.paths);
   if (leftovers.length === 0) return { modified: [] };
   const contents = treeContents(input.root, "HEAD", leftovers);
   if ("why" in contents) return contents;
-  const history = (input.history ?? releaseHistory)(input.trail.tag);
-  return { modified: classifyLeftovers(leftovers, history, contents).modified };
+  return { modified: classifyLeftovers(leftovers, input.base.files, contents).modified };
 }

@@ -121,12 +121,11 @@ export type Ending =
    * What makes a node wait is work still under way beneath it — the same fact
    * `stale-lock.ts`'s `lockVerdict` reads for a thread that says it is waiting.
    *
-   * "Still under way" is the whole of it (#1278): a child nobody started collects
-   * nothing, so it parks nothing — that parent ends ordinarily and a person is asked.
+   * Open is the whole test (#2060): a child nobody started holds its parent too.
    *
    * Named apart from `handed-off` because the two hold the node differently: a
    * hand-off moves this node to the next agent, while a park leaves it held by
-   * this run's own machinery until the children finish — the label stays on
+   * this run's own machinery until what is under it closes — the label stays on
    * (`shouldReleaseGuard`), and the aggregation re-invocation is the collection
    * of the parked turn, not a new one. See `domain/work/thread.ts`'s `waiting`.
    */
@@ -270,26 +269,21 @@ export interface TurnSignals {
    */
   chainContinuesUnread?: boolean;
   /**
-   * How many things under this node are already work under way — children a run was
-   * started on that have neither reported nor merged, and pull requests this node opened
-   * (#1278).
+   * How many sub-issues and pull requests are still open under this node (#2060).
    *
    * The park's whole signal. It is read rather than inferred, and read from the same
    * account of the node the guard asks about a `waiting` thread, so the two cannot
-   * describe one node differently. A pull request counts because `create_pr` opened it and
-   * dispatched its validation: something is already coming for it.
+   * describe one node differently.
    *
-   * An open child NOBODY STARTED is deliberately not counted. A later phase of a plan sits
-   * unlaunched until the phase before it finishes, so nothing collects it — no run is
-   * coming and no aggregation re-invocation fires — and parking on it held the node for a
-   * turn that could not come, silently, with no mention either (#1277's measurement). That
-   * parent ends ordinarily instead, and the completion mention asks a person.
+   * Whether a run was started on a child, or has reported, does not matter: the parent's
+   * turn comes when the child closes. The cost is that a child nobody starts holds its
+   * parent with nobody mentioned.
    *
    * Optional, and absent means "nothing known open" — which is the answer for every
    * caller that predates the park concept, and the same answer those runs deserve.
    * A read that FAILED is not this: it is `openUnderUnread` beside it.
    */
-  launchedOpenUnder?: number;
+  openUnder?: number;
   /**
    * The links could not be read, so nobody knows whether work is open under this node.
    *
@@ -310,6 +304,14 @@ export interface TurnSignals {
    * node, and the node's record says it whether or not the run asked.
    */
   checksNotLanded?: boolean;
+  /**
+   * A required check on the head is failing.
+   *
+   * Beside `checksNotLanded`, which is also true while anything else runs on the head. A
+   * hand-off is held only for a verdict still to come, and a red one has come: held, it
+   * would go back to the agent that wrote it rather than to the one it names (#2211).
+   */
+  checksRed?: boolean;
   /**
    * That state could not be read at all (#947, #1122).
    *
@@ -419,11 +421,13 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // makes the dispatch below it the right thing to send rather than a second run
   // stacked on a held node.
   //
-  // Unless the head's checks have not settled: a hand-off written after a push is held
+  // Unless the head's checks have no result yet: a hand-off written after a push is held
   // for them, as `create_pr`'s call is, and the validation armed for the wait starts the
   // agent named here once CI is green (or sends the work back to this one on red). The
-  // name stays on the ending so the result comment still carries the call.
-  if (next && !signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
+  // name stays on the ending so the result comment still carries the call. A red check is
+  // a result already, so the hand-off goes now.
+  const awaitsResult = signals.checksUnread === true || (signals.checksNotLanded === true && signals.checksRed !== true);
+  if (next && !signals.merged && awaitsResult)
     return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
   if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
   // A park is read from the thread, not from this run's path (#1118): work is open
@@ -498,14 +502,13 @@ export function shouldReleaseGuard(ending: TurnEnding): boolean {
  * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
  * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.
  *
- * The count is `launchedOpenUnder`, so a child nobody started does not hold the node
- * (#1278): nothing collects that child, so the parent hands back and the completion
- * mention asks a person instead of the node waiting in silence (#1277).
+ * The count is `openUnder`, so anything still open under the node holds it, whether or
+ * not a run was started there (#2060).
  */
 export function workOpenUnder(
-  signals: Pick<TurnSignals, "launchedOpenUnder" | "openUnderUnread">,
+  signals: Pick<TurnSignals, "openUnder" | "openUnderUnread">,
 ): boolean {
-  return signals.openUnderUnread === true || (signals.launchedOpenUnder ?? 0) > 0;
+  return signals.openUnderUnread === true || (signals.openUnder ?? 0) > 0;
 }
 
 /**
@@ -520,9 +523,8 @@ export function workOpenUnder(
  * readiness read that failed (#947). Both are settled by one validation of the same
  * head — a check that lands, and a re-read of the answer nobody could read.
  *
- * It is deliberately NOT suppressed by an earlier dispatch. `check_merge_readiness`
- * starts a validation itself for a required check that has never run
- * (`needsCiDispatch`), and that dispatch carries no ask of its own — so the verdict's
+ * It is deliberately NOT suppressed by an earlier dispatch. `create_pr` and
+ * `commit_and_push` start a validation that carries no ask of its own — so the verdict's
  * dispatch answers whatever the pull request's thread still asks for (#1230). Two runs
  * in `atomaton-validate-<number>` cancel each other on that group, so arming over the
  * earlier one costs a cancelled start and is the only way the wait ends with a dispatch

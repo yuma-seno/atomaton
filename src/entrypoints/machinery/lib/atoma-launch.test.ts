@@ -13,7 +13,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TOOL_USER } from "../../../domain/machinery/machinery-layout.ts";
-import { LAUNCH_HEADROOM_SECS, TIMED_OUT, launchCeilingSecs, runBounded, stopProcess } from "./atoma-launch.ts";
+import { LAUNCH_HEADROOM_SECS, TIMED_OUT, STOPPED, launchCeilingSecs, runBounded, stopProcess } from "./atoma-launch.ts";
 
 /**
  * Wait for a condition the child's own output makes true, instead of sleeping a guess
@@ -274,6 +274,46 @@ describe("a command that never started", () => {
   });
 });
 
+describe("a person's stop the child does not act on", () => {
+  test("ends it within the grace with 130, and keeps the watcher's lines out of the run log", async () => {
+    const { outFile, logsFile } = files();
+    const stopFile = `${outFile}.stop`;
+    const watchLog = `${outFile}.watch`;
+    writeFileSync(watchLog, "Stop request found\n");
+    const mirrored: string[] = [];
+    const startedAt = Date.now();
+
+    const status = await runBounded(
+      ["bash", "-c", `trap '' TERM; printf up; touch '${stopFile}'; while :; do sleep 0.05; done`],
+      bounds({
+        outFile,
+        logsFile,
+        killGraceSecs: 0.3,
+        mirror: (chunk: Buffer) => { mirrored.push(chunk.toString()); },
+        stopRequest: { file: stopFile, watchLog, graceSecs: 0.3, pollSecs: 0.05 },
+      }),
+    );
+
+    expect(status).toBe(STOPPED);
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    expect(mirrored.join("")).toContain("Stop request found");
+    expect(mirrored.join("")).toContain("stop request received; waiting up to 0.3s");
+    expect(readFileSync(logsFile, "utf8")).toBe("");
+  });
+
+  test("a child that ends within the grace keeps its own exit status", async () => {
+    const { outFile, logsFile } = files();
+    const stopFile = `${outFile}.stop`;
+
+    const status = await runBounded(
+      ["bash", "-c", `touch '${stopFile}'; sleep 0.3; exit 2`],
+      bounds({ outFile, logsFile, stopRequest: { file: stopFile, graceSecs: 5, pollSecs: 0.05 } }),
+    );
+
+    expect(status).toBe(2);
+  });
+});
+
 describe("the ceiling above atoma's own budget", () => {
   test("is the budget plus the headroom, never at or below the budget", () => {
     for (const budget of [300, 3_600, 14_100]) {
@@ -300,7 +340,7 @@ describe("launchAtoma output", () => {
     const logsFile = join(dir, "atomaton_logs.txt");
     try {
       const status = await launchAtoma({
-        agent: "a", machineryRoot: dir, toolsFile: "t", credentialsFile: "c", stopFile: "s",
+        agent: "a", machineryRoot: dir, toolsFile: "t", credentialsFile: "c", stopFile: "s", stopWatchLog: "w",
         session, outFile, logsFile, appendLogs: false, budgetSecs: 30, envEntries: [], ...sessionExtra,
       });
       return { status, out: readFileSync(outFile, "utf8"), logs: readFileSync(logsFile, "utf8"), session, outFile, logsFile, dir };
@@ -347,7 +387,7 @@ describe("launchAtoma output", () => {
     process.env.PATH = `${join(dir, "bin")}:${oldPath}`;
     try {
       await launchAtoma({
-        agent: "a", machineryRoot: dir, toolsFile: "t", credentialsFile: "c", stopFile: "s",
+        agent: "a", machineryRoot: dir, toolsFile: "t", credentialsFile: "c", stopFile: "s", stopWatchLog: "w",
         session, outFile, logsFile: join(dir, "atomaton_logs.txt"), appendLogs: true, budgetSecs: 30, envEntries: [],
       });
     } finally {

@@ -57,6 +57,13 @@ describe("the runner's two users and the one privilege between them", () => {
     );
   });
 
+  test("podman uses cgroupfs, since the tool users have no systemd user session", () => {
+    const run = runOf("Put the tool servers on users without sudo");
+    expect(run).toContain(
+      `printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf`,
+    );
+  });
+
   test("there is one sudoers rule, and it reaches downward only", () => {
     const run = runOf("Put the tool servers on users without sudo");
     // One rule, and it asks for nothing environment-shaped: the wrapper carries a
@@ -209,8 +216,8 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
     const arm = code.indexOf('if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]');
     const write = code.indexOf('echo "atoma_failed=true" >> "$GITHUB_OUTPUT"');
     for (const [at, what] of [
-      // Every exit reaches read-run-ending, which writes an ending for 0 and 2 and, for
-      // a failure, only when the log says the prompt was too long.
+      // Every exit reaches read-run-ending, which writes an ending for 0, 2 and a
+      // person's stop, and none for a failure.
       [code.indexOf('if [ -n "$EXIT_CODE" ]'), "the ending read, for every exit"],
       [arm, "the unhandled-failure arm"],
       [write, "the atoma_failed write"],
@@ -325,12 +332,12 @@ describe("the repositories a run clones before the agent starts", () => {
   });
 });
 
-/**
- * The ancestor-branch gate's place in the run: the merges happen before any checkout of
- * the issue's branch, and a hold takes the turn's claim and the agent away with it.
- */
-describe("the ancestor-branch gate", () => {
-  type Step = { name?: string; id?: string; if?: string };
+/** The wiring of `rescue-work-tree.ts`, whose behaviour is tested beside the script. */
+describe("the work tree of a run that does not finish", () => {
+  type Step = { name?: string; if?: string; run?: string };
+  const RESTORE = "Restore the work an unfinished run left";
+  const WATCH = "Save the work tree periodically";
+  const FINISH = "Save or discard the unfinished work";
   const steps = (): Step[] => runnerSteps() as Step[];
   const indexOf = (name: string): number => {
     const index = steps().findIndex((step) => step.name === name);
@@ -338,24 +345,78 @@ describe("the ancestor-branch gate", () => {
     return index;
   };
 
-  test("runs after the branch is resolved and before the branch is checked out", () => {
-    const gate = indexOf("Bring the ancestor branches up to the base");
-    expect(gate).toBeGreaterThan(indexOf("Resolve the issue's branch"));
-    expect(gate).toBeLessThan(indexOf("Check out the branch this run starts from"));
+  test("is put back before the agent starts, and snapshotted while it runs", () => {
+    expect(indexOf(RESTORE)).toBeGreaterThan(indexOf("Run configured environment setup"));
+    expect(indexOf(WATCH)).toBeGreaterThan(indexOf(RESTORE));
+    expect(indexOf("Run agent")).toBeGreaterThan(indexOf(WATCH));
   });
 
-  test("runs for a pull request too, and is told the run's type so it can find the issue the pull request delivers", () => {
-    const gate = steps()[indexOf("Bring the ancestor branches up to the base")]! as Step & { run?: string };
-    expect(gate.if).toContain("inputs.type == 'pr'");
-    expect(gate.run).toContain("--issue");
-    expect(gate.run).toContain("--type");
+  test("is saved however the run ended", () => {
+    const finish = steps()[indexOf(FINISH)]!;
+    expect(indexOf(FINISH)).toBeGreaterThan(indexOf("Run agent"));
+    expect(finish.if).toBe("always()");
+    expect(finish.run).toContain("--ended-because");
+  });
+});
+
+/**
+ * A run's start moves nothing above its own node: nothing sits between naming the branch
+ * and checking it out, and the claim waits on nothing but the run having a turn.
+ */
+describe("the start of an issue's run", () => {
+  type Step = { name?: string; if?: string };
+  const steps = (): Step[] => runnerSteps() as Step[];
+  const indexOf = (name: string): number => {
+    const index = steps().findIndex((step) => step.name === name);
+    expect(index, `no step named "${name}"`).toBeGreaterThanOrEqual(0);
+    return index;
+  };
+
+  test("checks out the branch right after naming it", () => {
+    expect(indexOf("Check out the branch this run starts from")).toBe(indexOf("Resolve the issue's branch") + 1);
   });
 
-  test("a held run claims no turn and starts no agent", () => {
-    const claim = steps()[indexOf("Claim the turn")]!;
-    expect(claim.if).toContain("steps.ancestor-sync.outputs.held != 'true'");
-    // "Run agent" is gated on the claim, so skipping the claim skips it too.
-    const agent = steps()[indexOf("Run agent")]!;
-    expect(agent.if).toContain("steps.claim.outputs.claimed == 'true'");
+  test("claims the turn without waiting on any branch above it", () => {
+    expect(steps()[indexOf("Claim the turn")]!.if).not.toContain("ancestor");
+    expect(steps()[indexOf("Claim the turn")]!.if).not.toContain("held");
+  });
+});
+
+/** A refused label move or the run-end bookkeeping must not keep the next agent from starting (#2125). */
+describe("starting the next agent", () => {
+  type Step = { name?: string; if?: string; "continue-on-error"?: unknown };
+  const steps = (): Step[] => runnerSteps() as Step[];
+  const step = (name: string): Step => {
+    const found = steps().find((candidate) => candidate.name === name);
+    expect(found, `no step named "${name}"`).toBeDefined();
+    return found!;
+  };
+  const LABEL_MOVE = "Move the turn labels: the labels the thread now says";
+  const STARTERS = ["Dispatch next agent", "Arm the wait for the required checks", "Comment on loop limit reached"];
+
+  test("an earlier failed step does not skip it, and a cancelled run does", () => {
+    for (const name of STARTERS) {
+      // Without a status function Actions adds `success()`; `always()` would ignore a cancel.
+      expect(step(name).if, name).toStartWith("!cancelled() && ");
+    }
+  });
+
+  test("nothing is dispatched or armed unless the loop control succeeded", () => {
+    for (const name of ["Dispatch next agent", "Arm the wait for the required checks"]) {
+      expect(step(name).if, name).toContain("steps.loop-control.outcome == 'success'");
+    }
+  });
+
+  test("a refused label move still fails the run", () => {
+    expect(step(LABEL_MOVE)["continue-on-error"]).toBeUndefined();
+  });
+
+  test("the metrics report runs after every step that starts somebody", () => {
+    const names = steps().map((candidate) => candidate.name);
+    const report = names.indexOf("Write the metrics report");
+    for (const name of STARTERS) {
+      step(name);
+      expect(report, name).toBeGreaterThan(names.indexOf(name));
+    }
   });
 });

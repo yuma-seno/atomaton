@@ -31,7 +31,6 @@ This is the same check that runs as the required check on an agent's pull reques
 | `merge.gates` | `[]` | list of `reason` + `when` |
 | `update.on_new_release` | `pr` | `issue`, `pr` |
 | `update.detection_scope` | `all` | `all`, `marked` |
-| `chain.after_runs_without_change` | `2` | whole number; `0` means the default |
 | `chain.labels.in_progress` | `atomaton/in-progress` | a label name |
 | `chain.labels.waiting_for_person` | `atomaton/waiting-for-person` | a label name |
 | `chain.labels.waiting_for_retry` | `atomaton/waiting-for-retry` | a label name |
@@ -199,11 +198,7 @@ Which newer releases are noticed. `marked` notices only releases whose notes car
 
 ## `chain`
 
-When a chain of runs stops and asks a person.
-
-### `chain.after_runs_without_change`
-
-How many consecutive runs may push no commit, open no pull request and merge none before a person is asked. Default `2`; `0` means the default. One run that changes nothing is ordinary (a question answered, an investigation reported), so this never cuts short a long piece of real work.
+What one run leaves for the next. When a chain of runs stops and asks a person is not configurable ([cost limits](../concepts/security.md#cost-limits)). An `after_runs_without_change` line left from an earlier release is ignored with a warning, and can be deleted.
 
 ### `chain.labels`
 
@@ -214,6 +209,8 @@ The five state labels the machinery writes ([commands-and-labels.md](commands-an
 ### `patrol.mode`
 
 Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agent was asked for and started nothing, or a run ended and the next never began. `on` (default; also what an absent key means) lets it look; it dispatches again a few times, then tells a person. `off` reads the threads and starts nothing. It never touches a node a person is holding, a request from outside the repository, or a node whose run is queued or running.
+
+`off` does not stop the patrol's `dashboard` job, which reads every issue again about once an hour to keep the [issue tree dashboard](../concepts/issue-tree.md#the-dashboard) right. It writes only the `atomaton-dashboard` branch.
 
 ## `api_quota`
 

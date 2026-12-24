@@ -39,18 +39,10 @@ const NEWLINE = String.fromCharCode(10);
 const MAY_BUILD_THE_CALL = "src/adapters/github/merge-execution.ts";
 
 /**
- * The merge sites this test cannot hold yet, each with the issue that removes it.
+ * Workflows allowed to merge from their own bash, each with the reason. None today.
  *
- * One entry, and it is not a hole: the release workflow merges from bash because the
- * App an agent pushes with cannot write a file under `.github/workflows/` — GitHub
- * refuses the push outright, so the one-line change that moves that merge into
- * `merge-pr.ts` cannot be delivered by a run. #875 is the permission, and the same
- * issue carries the line.
- *
- * The entry is checked in both directions, which is what keeps it from rotting:
- * anything merging that is not listed fails, and so does a listed workflow that has
- * stopped merging — the second is how the entry comes out, rather than being
- * remembered by somebody who was here.
+ * Checked in both directions: anything merging that is not listed fails, and so does a
+ * listed workflow that has stopped merging, so an entry cannot outlive its reason.
  */
 const DECLARED_BYPASS = new Map<string, string>([]);
 
@@ -108,16 +100,15 @@ describe("the places that make a merge", () => {
    * Every entrance to a merge is a call to the one module.
    *
    * Named rather than discovered, because the list IS the answer to "how many places
-   * merge": `merge_pr` (an agent), the update machinery (applying a release) and
-   * `merge-pr.ts` (the release workflow, which used to do it from bash). A fourth
+   * merge": `merge_pr` (an agent), the auto-merge job (`auto-merge.ts`, which merges the
+   * release and update pull requests the machinery opened). A third
    * entrance that skips this list is caught by the first test; one that is added and
    * forgot to call the module is caught here.
    */
   test("every entrance to a merge goes through that module", () => {
     const entrances = [
       "src/entrypoints/tools/mcp/lib/github/merge.ts",
-      "src/entrypoints/machinery/update-atomaton.ts",
-      "src/entrypoints/machinery/merge-pr.ts",
+      "src/entrypoints/machinery/auto-merge.ts",
     ];
     const notCalling = entrances.filter((path) => !readFileSync(path, "utf8").includes("executeMerge("));
 
@@ -126,11 +117,11 @@ describe("the places that make a merge", () => {
 
   /**
    * And the same for a workflow's own shell, which is where the second of the three
-   * hid. A step that needs a merge calls `merge-pr.ts`; a step that builds its own has
+   * hid. A step that builds its own merge has
    * no business doing it from bash, where the gate cannot reach.
    *
    * Both trees: `.github/workflows` is this repository's own — `release.yml` lives
-   * there and is exactly the file this found — and `dist/.github/workflows` is what
+   * there — and `dist/.github/workflows` is what
    * adopters receive.
    */
   /** Every workflow, in either tree, whose own shell runs the merge. */

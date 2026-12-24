@@ -85,7 +85,7 @@ export const loopControlStep = new TypedOutputsStep(
       number: "${{ inputs.number }}",
     })}\n`,
   },
-  ["loop_limit_reached", "runs_without_change", "stop_reason"] as const,
+  ["loop_limit_reached", "stop_reason"] as const,
 );
 
 // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
@@ -213,7 +213,11 @@ export const stripClosedLabelsStep = new TypedOutputsStep({
  */
 export const dispatchNextAgentStep = new TypedOutputsStep({
   name: "Dispatch next agent",
-  if: `${turnEndingStep.rawOutputs.dispatch_to} != ''`,
+  // `!cancelled()`, so a label move refused above (a rate limit, #2125) still fails the job
+  // without stopping the hand-off; a cancelled run starts nobody. The loop control has to
+  // have succeeded: without its count the ending was decided with no chain limit, and this
+  // step would dispatch past it.
+  if: `!cancelled() && ${loopControlStep.rawOutcome} == 'success' && ${turnEndingStep.rawOutputs.dispatch_to} != ''`,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
@@ -275,9 +279,8 @@ export const dispatchNextAgentStep = new TypedOutputsStep({
  *
  * One arm per ending, and `arm_checks` is that rule: a step runs once per run, so the
  * arming is a property of the shape rather than of a flag. It is deliberately NOT
- * suppressed by a dispatch that already happened. `check_merge_readiness` starts a
- * validation itself for a required check that has never run (`needsCiDispatch`), and
- * that dispatch names no ask of its own — the verdict's dispatch takes its request from
+ * suppressed by a dispatch that already happened. `create_pr` and `commit_and_push`
+ * start a validation that names no ask of its own — the verdict's dispatch takes its request from
  * the pull request's thread instead (#1230), whichever call that thread still carries.
  * Two runs in `atomaton-validate-<number>` cancel each other on that group, so arming
  * over the earlier one costs a cancelled start and is the only way the wait ends with a
@@ -298,7 +301,9 @@ export const armChecksWaitStep = new TypedOutputsStep({
   // running" notice on a pull request whose validation was running (#1316).
   // Nor on an issue (#1701): the validation this arms is a pull request's, and an issue
   // number has none, so the park would wait for a run that cannot come.
-  if: `${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true' && inputs.type == 'pr'`,
+  // The loop control, for the reason the dispatch above gives: the validation this arms
+  // goes on to start an agent, past a chain limit nobody counted.
+  if: `!cancelled() && ${loopControlStep.rawOutcome} == 'success' && ${turnEndingStep.rawOutputs.arm_checks} == 'true' && ${postResultCommentStep.rawOutputs.stood_down} != 'true' && inputs.type == 'pr'`,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",
@@ -378,7 +383,7 @@ export const loopLimitCommentStep = new TypedOutputsStep({
   // promise, so it fires on the runs that made one. `chain_over_to` is
   // `refusedByChainLimit`'s answer — non-empty only when the ending was `chain-over`
   // AND it named a next agent.
-  if: `${turnEndingStep.rawOutputs.chain_over_to} != ''`,
+  if: `!cancelled() && ${turnEndingStep.rawOutputs.chain_over_to} != ''`,
   shell: "bash",
   env: {
     GH_TOKEN: "${{ github.token }}",

@@ -2,7 +2,7 @@
  * removed-comment.ts — closing a person's command no run will ever act on, and the
  * notice that says why.
  *
- * ## Two closings, one question
+ * ## The closings, one question
  *
  * A person's command the machinery has definitively resolved never to act on is
  * CLOSED, and its author is told why (#822). The decision that it will never be acted
@@ -18,6 +18,9 @@
  *     makes `askStanding` answer `superseded` — so the comment still on the page does
  *     not read as a request waiting for a turn, and a second site reaching the same ask
  *     closes nothing.
+ *   - a hand-over to the auto-merge job leaves it too, and answers it with an ending. No
+ *     run takes the ask, but the job may still refuse the pull request, and a command
+ *     still unanswered then is one the patrol starts and the guard deletes comments over.
  *   - everything else comes down. Its reason is a fact nothing in the thread will
  *     record, and the notice, quoting what was removed, is the only copy of what the
  *     person wrote.
@@ -52,9 +55,10 @@
  * quoting a comment still on the page would show it twice.
  */
 import { gh, ghRead } from "./gh.ts";
+import { resolveRepoSlug } from "./repo-slug.ts";
 import { commentOn } from "./comments.ts";
 import { actorOfUserType } from "./actor.ts";
-import { HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
+import { ENDED_TAG, HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
 import { listComments, readers, readAskState, type Comment } from "./thread.ts";
 import {
   askStanding,
@@ -214,9 +218,9 @@ interface CommentRead {
 /**
  * What closed an ask — and with it what becomes of the comment carrying the command.
  *
- * Two kinds, because they are two different facts, and the second one is not the
- * caller's to soften into the first: only a newer command can close an ask in favour
- * of itself, and only a caller can know something the thread will never record.
+ * Separate kinds because they are separate facts, not to be softened into one another:
+ * only a newer command can close an ask in favour of itself, and only a caller can know
+ * something the thread will never record.
  */
 export type Closing =
   /** A newer command on this node is the one the machinery took up (#822, #1289). */
@@ -226,7 +230,9 @@ export type Closing =
       readonly by?: { readonly ask: number; readonly run: number };
     }
   /** The caller established, from what the thread does not carry, that nothing will run it. */
-  | { readonly kind: "never-run"; readonly reason: string };
+  | { readonly kind: "never-run"; readonly reason: string }
+  /** The validation handed the pull request to the auto-merge job, which starts no agent. */
+  | { readonly kind: "auto-merge" };
 
 /**
  * Close a person's command no run will act on, unless the thread or its author says
@@ -285,7 +291,7 @@ export function closeAsk(opts: {
   // deleting a claimed request would take the thread's record of work that started.
   let standing: AskStanding;
   try {
-    standing = askStanding(readAskState(repo || "{owner}/{repo}", opts.number).comments, readers, opts.askId);
+    standing = askStanding(readAskState(repo || resolveRepoSlug() || "{owner}/{repo}", opts.number).comments, readers, opts.askId);
   } catch (e) {
     log(`the thread on #${opts.number} could not be read, so comment #${opts.askId} was kept: ${e}`);
     return "kept";
@@ -295,6 +301,24 @@ export function closeAsk(opts: {
   if (standing === "claimed" || standing === "answered" || standing === "superseded") {
     log(`comment #${opts.askId} on #${opts.number} has been ${standing}; nothing closed`);
     return "kept";
+  }
+  if (opts.closing.kind === "auto-merge") {
+    // Only the newest request: an ending posted over a newer one would read as that one's
+    // turn coming back.
+    if (standing !== "newest") {
+      log(`comment #${opts.askId} on #${opts.number} is not the newest request; nothing closed`);
+      return "kept";
+    }
+    const record = [
+      LLM_CONTEXT_TAG.write("exclude"),
+      ENDED_TAG.write({ verb: "done", answers: opts.askId, run: 0 }),
+      `${mentionPrefix(comment.login)}Your \`${commands[0]}\` command was not run: this pull request went to the auto-merge job, which merges it or leaves it to a person.`,
+      "",
+      "Comment again if you still want that run.",
+    ].join("\n");
+    const posted = repo !== "" ? commentOn(repo, opts.number, record) : gh("issue", "comment", String(opts.number), "--body", record).code === 0;
+    if (!posted) log(`could not record comment #${opts.askId} on #${opts.number} as answered; it still reads as a request`);
+    return posted ? "left" : "failed";
   }
   let reason: string;
   if (opts.closing.kind === "replaced") {

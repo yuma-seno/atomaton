@@ -14,9 +14,11 @@
  *   the argument schemas the tools below are defined with
  * - `bodies.ts`   — what a body posted as an issue or a pull request has to survive first
  * - `issues.ts`   — the issue tree: filing, reading, children, comments, closing
+ * - `conclude.ts` — concluding the run's own issue
  * - `pr-write.ts` — opening a pull request, updating one's body, and amending the
  *   machinery on the base branch
  * - `git.ts`      — the local git work on this run's branch: commit, push, sync, base merge
+ * - `family.ts`   — the run's issue with its relatives, from the dashboard's data rather than the API
  * - `pr-read.ts`  — a pull request, its reviews, branches, checks and the readiness verdict
  * - `merge.ts`    — the merge, and the branch it leaves behind
  *
@@ -29,6 +31,7 @@
  * in-process; always `console.error()` (`log()` in `lib/github/plumbing.ts`) for logging.
  */
 import { buildMcpTools, defineMcpTool, serveMcpServer, withoutBookkeeping, z } from "../../../adapters/mcp/mcp-tool.ts";
+import { getIssueFamily } from "./lib/github/family.ts";
 import {
   COMMIT_AND_PUSH_SCHEMA,
   CREATE_PR_SCHEMA,
@@ -45,16 +48,15 @@ import {
   OPEN_BASE_EDIT_PR_SCHEMA,
   PR_CONTEXT_NUMBER_ARG_SCHEMA,
   REPO,
-  REPORT_TO_OWNER_SCHEMA,
   ROOT_ISSUE_ARGS_SCHEMA,
   SEARCH_CODE_SCHEMA,
   SYNC_BRANCH_SCHEMA,
   UPDATE_PR_SCHEMA,
-  MARK_READY_FOR_REVIEW_SCHEMA,
   log,
 } from "./lib/github/plumbing.ts";
-import { closeSubIssue, createRootIssue, reportToOwner, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
-import { createPr, markReadyForReview, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
+import { closeSubIssue, createRootIssue, createSubIssue, editSubIssueBody, getIssue, getIssueComments, listIssues, SUB_ISSUE_CLOSE_SCHEMA, SUB_ISSUE_EDIT_SCHEMA } from "./lib/github/issues.ts";
+import { REQUEST_CLOSE_ISSUE_SCHEMA, requestCloseIssue } from "./lib/github/conclude.ts";
+import { createPr, openBaseEditPr, updatePr } from "./lib/github/pr-write.ts";
 import { commitAndPush, mergeBaseIntoBranch, syncBranch } from "./lib/github/git.ts";
 import {
   checkMergeReadiness,
@@ -92,21 +94,53 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     handler: closeSubIssue,
   }),
   defineMcpTool({
-    name: "report_to_owner",
-    description: "Report a defect you noticed in the code of the work tree this run is in -- a run on an `atomaton/issue-*` branch, an issue that has a parent, or a pull request that delivers one -- to the issue that owns the tree: the report is posted on its thread and the agent that was on it is asked to take it up. It decides whether to fix the defect itself or split it into a child; no issue is created and no run is started on anything but the owner. Use this INSTEAD of create_root_issue for such defects, which would be an issue with no parent that no tree counts and no owner chose; create_root_issue stays for what is not the tree's code -- a defect in the tools or the environment. The owner is found from this run's own node: an issue's parent, or the issue a pull request delivers. Refused on a run whose issue has no parent, since that run owns its tree and decides itself. This mutates GitHub and records the operation in Atomaton's audit log.",
-    schema: REPORT_TO_OWNER_SCHEMA,
-    handler: reportToOwner,
+    name: "request_close_issue",
+    // Scoped to the issue whose work has been delivered, not to every issue a run
+    // ends on (#209). It used to claim this was the ONLY way to finish a run, which
+    // is exactly the reading a run asked for an opinion or an investigation acted on:
+    // with the report having no exit of its own, the close was the only one left. The
+    // exit it must not crowd out is the plain one the machinery already posts -- the
+    // closing message becomes the comment -- so the description names it rather than
+    // warning against silence.
+    description:
+      "Conclude work on YOUR CURRENT issue and end your session. Use it for an issue whose " +
+      "work has been delivered -- a merged pull request, a published document, a child's " +
+      "report on its way back to its parent. Not for a question a person asked or an " +
+      "investigation they are waiting on: end those by posting the report as your closing " +
+      "message, leaving the issue open for them. Your summary is posted " +
+      "as the comment this call ends on; a sub-issue's close fires its parent's " +
+      "phase-gating. The branch is checked first: a close is refused while work is " +
+      "undelivered, and a refusal keeps the turn. A conclusion -- closed or author asked -- " +
+      "ends the session when the call returns. Refused on a pull request run, whose " +
+      "outcome is merge_pr and the post-merge dispatch.",
+    schema: REQUEST_CLOSE_ISSUE_SCHEMA,
+    handler: requestCloseIssue,
+    // `reason` was retired (#15): it was the same judgement `summary` carries, printed
+    // one line above it. A run restored from an older session still holds the call, so
+    // the refusal says where that sentence belongs rather than only that the key is
+    // unknown.
+    guidance: (args) =>
+      "reason" in args
+        ? "`reason` is no longer an argument of request_close_issue. Put that sentence at the top " +
+          "of `summary` — the comment this call posts — and call it again."
+        : undefined,
   }),
   defineMcpTool({
     name: "create_root_issue",
-    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
+    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number; no other is accepted). THAT CALL ENDS THE SESSION: the issue starts waiting as it would for a child, so `commit_and_push` anything worth keeping first and do not plan further work after it. Closed as completed, the machinery comments on the waiting issue and starts an agent on it again; closed any other way, it is handed to a person. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
     schema: ROOT_ISSUE_ARGS_SCHEMA,
     handler: createRootIssue,
+    // Zod's `defect: Required` does not say that `null` is an answer.
+    guidance: (args) =>
+      "defect" in args
+        ? undefined
+        : "create_root_issue needs `defect`: `{source, kind}` for a defect report, so that a second " +
+          "report of it lands on the same issue, or `null` for anything else. Call it again with one of those.",
   }),
   defineMcpTool({ name: "get_issue", description: "Retrieve one issue's — or, when the number names one, pull request's — title, body, state, labels, timestamps, comment count, and what it is attached to: its parent issue, its sub-issues, and the pull requests that say they close it (each marked merged or not). The result carries `kind` (`issue` or `pull_request`) because the two share one number space, so a read pointed at the other kind still resolves. It does NOT return the comments themselves — use get_issue_comments for those, which takes a range. `total_comments` is GitHub's own count of the whole conversation, and `total_comments_unavailable` says why instead when the count could not be read. Returns a JSON object and does not mutate GitHub.", schema: ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, handler: getIssue }),
   defineMcpTool({ name: "list_issues", description: "List issue summaries in the current repository, optionally filtered by state and labels. Use this to discover or scan issues; use get_issue when full body and comments are needed. Returns {state, labels, limit, returned, total, issues} and does not mutate GitHub: `state` and `limit` are the values actually applied, defaults included, `returned` is how many `issues` holds, and `total` is how many match the same filter on GitHub -- a `total` above `returned` means this answer is one page of them. (`total_unavailable` says why instead, when the count could not be read.)", schema: LIST_ISSUES_SCHEMA, handler: listIssues }),
   defineMcpTool({ name: "get_issue_comments", description: "Read a range of one issue's comments, numbered from 1 in the order they were posted. Pass `from` (and optionally `to`) to read exactly the comment a search result pointed at; with no range it returns the last few, and `showing` always names which of how many against GitHub's count of the whole conversation, so a read that is not the whole of it says how to read the rest rather than looking like the end. A comment longer than the read's budget comes back as a marked segment; the marker names the `body_offset` that reads the rest, which needs `from` naming that one comment. Each result also carries the issue's title, state, `kind` (`issue` or `pull_request`), parent, and the pull requests that close it, so a comment read on its own is not mistaken for settled work when its pull request is still open. Returns JSON and does not mutate GitHub.", schema: ISSUE_COMMENTS_SCHEMA, handler: getIssueComments }),
-  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch, and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the agent you named in `reviewer`, on green and on red alike (red is not routed back to the engineer; the named agent reads the failure comment). Pass `draft: true` to open a draft: it is validated and handed over the same way, but cannot be merged until `mark_ready_for_review`. Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
+  defineMcpTool({ name: "create_pr", description: "Create a pull request from the checked-out Atomaton branch and return its number, URL and base. The base is resolved from the tree and is not yours to choose: a sub-issue's pull request targets its parent's branch (created here if it is not on origin yet; the call is refused when that fails), and anything else targets the configured base branch. Call commit_and_push first: this tool requires a clean worktree and exact local/remote HEAD equality, and it never pushes for you. On success it dispatches CI validation -- NOT the reviewer directly: validation runs the checks and then dispatches whichever agent the result calls for, the agent you named in `reviewer`, on green and on red alike (red is not routed back to the engineer; the named agent reads the failure comment). Read `validation_dispatched`: when it is true the session ends here and you are re-invoked later; when it is false nothing is scheduled and the session stays open for you to act.",
     schema: CREATE_PR_SCHEMA,
     handler: createPr,
     // `reviewer` is required (#1107). Zod's own message for a missing key is
@@ -136,13 +170,20 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     handler: updatePr,
   }),
   defineMcpTool({
-    name: "mark_ready_for_review",
+    name: "get_issue_family",
     description:
-      "Take a draft pull request out of draft, so it can be merged. `pull_number` is required — the target is never " +
-      "inferred from this run. Call it after `commit_and_push` has pushed the work the draft was waiting for; the push " +
-      "already started the validation, and this starts nothing. Returns {number, draft: false}.",
-    schema: MARK_READY_FOR_REVIEW_SCHEMA,
-    handler: markReadyForReview,
+      "See the current state of this run's issue and its relatives in one call: the parent, the siblings, this issue and " +
+      "its children, each with whose turn it is and how many of its own children are done, and each pull request with " +
+      "OPEN/MERGED/CLOSED, draft, CI and whose turn. Takes no arguments; on a pull request run it starts from the issue " +
+      "that pull request delivers. Turn words: needs (a person's), running (an agent run holds it), open (neither), done. " +
+      "Makes no GitHub API call: it reads the dashboard's data.json over git, a snapshot, not live. The writes at the start and " +
+      "end of agent runs and when an issue closes re-read only around their own issue and the recently updated items; the " +
+      "patrol re-reads everything about once an hour. So an item, such as a sibling's CI result, can be older than the last " +
+      "write, and the answer gives both the last write and the last read of everything. Something missing " +
+      "from the data is not proof that it does not exist. To read one of them in detail or live, open it with get_issue, " +
+      "get_issue_comments, get_pr, get_pr_diff, get_pr_reviews or list_pr_review_comments. Does not mutate GitHub.",
+    schema: z.object({}),
+    handler: getIssueFamily,
   }),
   defineMcpTool({ name: "get_pr", description: "Retrieve one pull request's metadata, including state and base/head branches. Use this for PR status and identity; use get_pr_diff or review tools for code and review details. Returns a JSON object and does not mutate GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPr }),
   defineMcpTool({ name: "get_pr_diff", description: "Retrieve one pull request's unified diff, saved to a file rather than returned as text: the result is that path and a summary, never the diff itself. The file holds the whole diff when it fits; past that it holds the first part, with a note where the cut falls and `truncated` plus `dropped` saying how much is missing, so read it as partial rather than as all of it. Read the part you need from that path with the `read` tool and a line range, and `grep -n '^diff --git' <path>` shows where each file's section starts. Calling it again for the same pull request overwrites the file with the diff as it is at that call. Returns {saved_to, files_changed, insertions, deletions, truncated, dropped} and does not change GitHub.", schema: PR_CONTEXT_NUMBER_ARG_SCHEMA, handler: getPrDiff }),
@@ -177,7 +218,8 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     name: "get_workflow_run",
     description:
       "Read one workflow run and its jobs. Returns the run's {id, name, status, conclusion, head_branch, head_sha, created_at, html_url} and `jobs`, each with {id, name, status, conclusion, failed_steps, steps}, " +
-      "where `steps` are {name, status, conclusion} (at most 40 per job; `failed_steps` always names the failing ones). A `note` says when jobs were not all shown. " +
+      "where `steps` are {name, status, conclusion} (at most 40 per job; `failed_steps` always names the failing ones). Failed and timed-out jobs come first, passed and skipped ones last. " +
+      "When the answer is too large, `steps` are dropped from jobs before any job is; if jobs are still left over, the `note` names the `from` that reads them. " +
       "Use get_job_log with a job's `id` for its log. Read-only.",
     schema: GET_WORKFLOW_RUN_SCHEMA,
     handler: getWorkflowRun,
@@ -195,7 +237,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "check_merge_readiness",
     description:
-      "Report whether a pull request can be merged right now, and every reason it cannot. Read the `blockers` array rather than assuming a fixed set: kinds include failing, pending and absent required checks, merge conflicts, a branch behind its base, branch protection, draft state, a human author, a change under a governed path, a condition this project declared in `merge.gates`, and merge policy. Call this before merge_pr, and to explain a refused merge. When the only thing missing is a CI run on the head commit, this dispatches CI and says so — re-check afterwards rather than merging blind. A required check whose mirror on the head commit holds an older verdict than CI's own run of the same name is `checks-stale`: that dispatches a validation, which moves the check run the ruleset actually reads, so re-check the same way. A required check that has not registered yet while a workflow run for the head commit is still going is `checks-pending`, not `checks-missing`: the run in flight will create it, and nothing is dispatched. Read-only apart from that dispatch.",
+      "Report whether a pull request can be merged right now, and every reason it cannot. Read the `blockers` array rather than assuming a fixed set: kinds include failing, pending and absent required checks, merge conflicts, a branch behind its base, branch protection, draft state, a human author, a change under a governed path, a condition this project declared in `merge.gates`, and merge policy. Call this before merge_pr, and to explain a refused merge. A head commit no validation was ever started for is `validation-not-started`: a person must start \"Atomaton Validate PR\", and this call starts nothing. A required check whose mirror on the head commit holds an older verdict than CI's own run of the same name is `checks-stale`. A required check that has not registered yet while a workflow run for the head commit is still going is `checks-pending`, not `checks-missing`: the run in flight will create it. Read-only.",
     schema: PR_CONTEXT_NUMBER_ARG_SCHEMA,
     handler: checkMergeReadiness,
   }),

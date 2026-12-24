@@ -16,6 +16,7 @@
  * `console.error()` (`log()` below) for logging.
  */
 
+import { DEFECT_KINDS, NON_SERVER_SOURCES } from "../../../../../domain/work/filed-issue.ts";
 import { gh, ghGraphql, ghGraphqlRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
 import { resolveRepoSlug } from "../../../../../adapters/github/repo-slug.ts";
 import { positiveInt, stringArray, z } from "../../../../../adapters/mcp/mcp-tool.ts";
@@ -92,8 +93,8 @@ export function filterCount(
   states: string[],
   labels: string[],
 ): { total: number } | { total_unavailable: string } {
-  const [owner, name] = REPO.split("/", 2);
-  if (!owner || !name) return { total_unavailable: `"${REPO}" is not an owner/name repository` };
+  const [owner, repo] = REPO.split("/", 2);
+  if (!owner || !repo) return { total_unavailable: `"${REPO}" is not an owner/name repository` };
   // States and labels are spelled into the query rather than passed as variables:
   // `gh api graphql -F` in this adapter carries scalars, and a GraphQL list literal is
   // exactly what a JSON array already reads as. Only the label names come from a caller,
@@ -108,7 +109,7 @@ export function filterCount(
   try {
     const data = ghGraphqlRead<{ repository?: Record<string, { totalCount: number } | undefined> }>(query, {
       owner,
-      name,
+      repo,
     });
     const count = data.repository?.[field]?.totalCount;
     // A missing field is GitHub answering something else, not zero of them.
@@ -308,26 +309,44 @@ export const ISSUE_ARGS_SCHEMA = z.object({
  * use for a second edge to an issue that waits for it.
  */
 export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
+  path: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe(
+      "Repository path of the file the defect is in, or `null` when the issue is about no file (a decision, a " +
+        "missing tool). Required. Outside yuma-seno/atomaton, a file a release delivered here is refused: nothing " +
+        "is filed, and the text for yuma-seno/atomaton is posted on this run's issue for a person to file.",
+    ),
+  defect: z
+    .object({
+      source: z.string().min(1).describe(
+        "Where the defect showed. The MCP server's name when a tool call showed it (`shell`, `github`, ...); " +
+          `otherwise one of ${NON_SERVER_SOURCES.map((s) => `\`${s}\``).join(", ")}.`,
+      ),
+      kind: z.enum(DEFECT_KINDS).describe(
+        "`no_answer`: no result came back (timed out, hung, crashed, stopped responding). " +
+          "`error`: a result came back saying it failed or was refused. " +
+          "`wrong_result`: it reported success, but the answer was wrong or degraded. " +
+          "`missing`: a feature, tool or dependency the work needs is not there.",
+      ),
+    })
+    .nullable()
+    .describe(
+      "The key of a defect report: an open issue filed with the same key gets this report as a comment " +
+        "instead of a second issue. `null` when this is not a defect report, such as a decision to be made " +
+        "or a `security-finding:`.",
+    ),
   waiting_issue: z
     .number()
     .int()
     .positive()
     .optional()
     .describe(
-      "Number of an issue that is waiting for this one. When this issue is closed as completed, the " +
-        "machinery comments on that issue and starts an agent on it again; closed as not planned, " +
-        "nothing is started. Omit it when nothing waits.",
-    ),
-});
-
-/** `report_to_owner`'s arguments: the report, and nothing else, because the owner is found from the run's own node. */
-export const REPORT_TO_OWNER_SCHEMA = z.object({
-  body: z
-    .string()
-    .describe(
-      "The report, in prose: what is wrong in the tree's code, how to reproduce it, and where. " +
-        "Written for the owner's agent, which decides whether to fix it or split it into a child. " +
-        "Required in substance: an empty body is refused.",
+      "This run's own issue (on a pull request run, the issue it delivers), when it cannot go on until the " +
+        "new one is fixed. It starts waiting as it would for a child and THIS SESSION ENDS, so " +
+        "commit_and_push anything worth keeping first. Closed as completed, an agent is started on it " +
+        "again; closed any other way, it is handed to a person. Omit it when nothing waits.",
     ),
 });
 
@@ -347,14 +366,6 @@ export const CREATE_PR_SCHEMA = z.object({
   // the call itself, and a pull request nobody had chosen for was the common outcome.
   // The argument is not split into a name plus a flag: one value is what the body line,
   // the dispatch and the label all read.
-  draft: z
-    .boolean()
-    .optional()
-    .describe(
-      "Open the pull request as a draft. A draft cannot be merged (`check_merge_readiness` reports `draft`) " +
-        "but is validated and handed to the named agent exactly like any other, red included. Use it to put " +
-        "a first stage up for review before the work is finished, then call `mark_ready_for_review`.",
-    ),
   reviewer: z
     .string()
     .describe(
@@ -365,12 +376,6 @@ export const CREATE_PR_SCHEMA = z.object({
         "waiting for a person once CI is green. A name with no agent definition under " +
         "`.github/atomaton/agent-definitions` is refused, and the error lists the agents that have one.",
     ),
-});
-
-export const MARK_READY_FOR_REVIEW_SCHEMA = z.object({
-  [PR_NUMBER_ARG]: positiveInt(
-    "Positive pull request number, without a leading '#'. Required: the target is never inferred from this run.",
-  ),
 });
 
 /**
@@ -430,6 +435,10 @@ export const LIST_WORKFLOW_RUNS_SCHEMA = z.object({
 });
 export const GET_WORKFLOW_RUN_SCHEMA = z.object({
   run_id: positiveInt("Workflow run id, as `list_workflow_runs` returns it as `id`."),
+  from: positiveInt(
+    "First job to return, counting from 1 in the order this tool lists them (failed jobs first). " +
+      "A cut result's `note` names the value that reads the rest.",
+  ).optional(),
 });
 export const GET_JOB_LOG_SCHEMA = z.object({
   job_id: positiveInt("Job id, as `get_workflow_run` returns it in `jobs[].id`."),

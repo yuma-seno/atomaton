@@ -198,7 +198,7 @@ describe("the wire word the comment carries (#937)", () => {
    *
    *   - `isResultComment`: the tallies walk result comments, and a `waiting` body used
    *     to be excluded because only a park wrote one. Excluded, a turn that ends
-   *     `awaiting-checks` is one no hand-off count and no no-progress count ever sees,
+   *     `awaiting-checks` is one no hand-off count ever sees,
    *     and a wait that never ends would never reach the chain's limits.
    *   - `threadHold`: `parked` is the hold a green verdict may dispatch in. Read as
    *     `with-person` — which is what `finished` writes — the verdict that lands has
@@ -403,11 +403,10 @@ describe("the wiring in the generated workflows (#937)", () => {
   /**
    * The arm is not stood down by a dispatch that already happened (#937 review).
    *
-   * `check_merge_readiness` starts a validation itself for a required check that has
-   * never run, and that dispatch names no ask — so the verdict's own dispatch takes its
-   * request from the pull request's thread instead (#1230), and the hold that tool posted
-   * is taken down either way: by the verdict when it dispatches nobody, and by the
-   * dispatch when the agent it named was not started. There is therefore no "already
+   * `create_pr` and `commit_and_push` start a validation that names no ask — so the
+   * verdict's own dispatch takes its request from the pull request's thread instead
+   * (#1230), and the hold they posted is taken down either way: by the verdict when it
+   * dispatches nobody, and by the dispatch when the agent it named was not started. There is therefore no "already
    * watched" suppression anywhere: the arm step's only gate is the ending's own output,
    * and it always carries an ask.
    */

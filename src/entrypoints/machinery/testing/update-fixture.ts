@@ -198,8 +198,13 @@ export function rules(
         baseRefName: "main",
         title: "Update to v0.2.0",
         labels: [],
-        body: "",
+        body: "<!-- atomaton:auto-merge=update -->",
       }),
+    },
+    // The provenance status the update job writes on its head (`domain/delivery/auto-merge.ts`).
+    {
+      match: ["commits/abc123/statuses"],
+      stdout: JSON.stringify([{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }]),
     },
     { match: ["pr", "view", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
     // The head's own verdict: a pull request the machinery merges has passed
@@ -242,14 +247,10 @@ export function rules(
     },
     { match: ["pr", "create"], stdout: `https://example.test/owner/repo/pull/9` },
     { match: ["pr", "edit"], stdout: "" },
-    // The rollup poll: the required check exists, so the wait ends on its first
-    // attempt. The answer is the projection `readPullRequest` returns, not a
-    // jq'd count -- the read goes through the one module that reads a pull
-    // request, and the filter is `lib/wait-for-required-check.ts`'s.
+    // The head the provenance status is written on.
     { match: ["pr", "view", "headRefOid"], stdout: JSON.stringify({ headRefOid: "abc123" }) },
-    { match: ["pr", "view"], stdout: JSON.stringify({ statusCheckRollup: [{ name: "atomaton-check" }] }) },
-    { match: ["pr", "checks"], stdout: "" },
-    { match: ["pr", "merge"], stdout: "" },
+    { match: ["statuses/abc123"], stdout: "" },
+    { match: ["dispatches"], stdout: "" },
     {
       match: ["issue", "list", `"Atomaton release" in:title`],
       stdout: JSON.stringify(

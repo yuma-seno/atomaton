@@ -16,7 +16,11 @@ A command is read only when it is the whole line and you are an owner, member or
 !stop
 ```
 
-The run does not end at once. The running job looks for the request about every 30 seconds and stops at its next turn, so expect up to a minute or two. It stops between turns and saves its session, which is why a stop is better than cancelling the workflow run: a cancelled job never reaches the step that saves the session.
+The run does not end at once. The running job looks for the request about every 30 seconds, and the agent then stops at its next turn and saves its session. Expect up to a minute or two. This is why a stop is better than cancelling the workflow run: a cancelled job never reaches the step that saves the session.
+
+An agent that is inside a long tool call or model reply does not reach its next turn. If it has not ended 180 seconds after the job saw the request, the job ends it, so expect about four minutes in that case. The call is cut off partway, and the session may not be saved: `!resume` can then be missing some or all of that run's conversation.
+
+If neither of these worked and the run is still going 15 minutes after the request, the scheduled patrol cancels it and says so on the thread. A cancelled run does not save its session. The patrol runs every 30 minutes, and not at all when `patrol.mode` is `off` or it is skipped for a low API quota.
 
 Your `!stop` comment is deleted so the agent does not read it as an instruction when it resumes. Atomaton replies with a receipt (who asked, and the text it removed), and the run itself posts its own record when it ends. You may see both within seconds of each other.
 
@@ -28,7 +32,7 @@ A stopped run has handed back to a person: `atomaton/in-progress` comes off and 
 !resume
 ```
 
-This starts again the agent that ran last on the node, on its saved session, with no instruction. On a parent issue it also restarts the descendants that a stop held. To resume with something to say, use `/<agent>` and write the instruction below it. That is the one to use when you stopped the run because it was going the wrong way.
+This starts again the agent that ran last on the node, on its saved session, with no instruction. On a parent issue it keeps the shape of the tree: among the descendants a stop held (including one that was asked to start and was stopped before its run began), only those with no unfinished work under them get an agent. A node that still waits for a sub-issue it launched or for an open pull request, including the issue you typed on, gets no agent. It goes back to waiting (`atomaton/in-progress`, and comments on it are removed as before the stop), and its agent is started when the last of that work closes. A sub-issue that was never asked to start is not started. If a child it waits for does not start, comment `/<agent>` on that child. To resume with something to say, use `/<agent>` and write the instruction below it. That is the one to use when you stopped the run because it was going the wrong way.
 
 ## Close an issue a run is working on
 

@@ -17587,6 +17587,7 @@ function makeCompoundTag(key, valuePattern, parse, render, searchValue) {
   };
 }
 var STOP_TAG = stringTag("stop", "requested");
+var AUTO_MERGE_TAG = stringTag("auto-merge", "[A-Za-z0-9_-]+");
 var ENDED_TAG = makeCompoundTag("ended", String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)`, (match) => {
   const verb = match[1];
   const answers = match[2];
@@ -17621,7 +17622,10 @@ var SUPERSEDE_TAG = makeCompoundTag("supersede", String.raw`(\d+)(?: by=(\d+) ru
 }, ({ supersede, by, run }) => by === undefined || run === undefined ? `${supersede}` : `${supersede} by=${by} run=${run}`, ({ supersede }) => `atomaton:supersede=${supersede}`);
 var PARENT_ISSUE_TAG = numericTag("parent-issue");
 var WAITING_ISSUE_TAG = numericTag("waiting-issue");
+var AWAITS_TAG = numericTag("awaits");
+var DEFECT_TAG = stringTag("defect", "[A-Za-z0-9_.-]+/[a-z_]+");
 var RESUMED_BY_TAG = numericTag("resumed-by");
+var UNFIXED_TAG = numericTag("unfixed");
 var NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 var ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
 var UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
@@ -17944,11 +17948,14 @@ var AGENT_ENV_NAMES = [
   "TYPE",
   "ATOMATON_RELOAD_COUNT",
   "ATOMATON_OPS_LOG",
+  "ATOMATON_GH_CALLS_FILE",
   "ATOMATON_RUN_DIR",
   "ATOMATON_RUN_URL",
   "ATOMATON_DISPATCHED_BY",
   "ATOMATON_ASK_ID",
   "GITHUB_RUN_ID",
+  "MCP_TOOL_TIMEOUT",
+  "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
   "XDG_CACHE_HOME",
   "XDG_CONFIG_HOME",
   "XDG_DATA_HOME",
@@ -18055,6 +18062,14 @@ function signalCommand(child, signal) {
     process.kill(-child.pid, signal);
   } catch {}
 }
+var runningCalls = new Map;
+function endWithCaller() {
+  for (const [callId, child] of runningCalls) {
+    signalCommand(child, "SIGKILL");
+    signalMarked(callId, "SIGKILL");
+  }
+  process.exit(0);
+}
 function timeoutOutcome(exitCode, stoppedBy) {
   if (stoppedBy === "SIGKILL")
     return { exitCode: KILLED_EXIT.SIGKILL, signal: "SIGKILL" };
@@ -18080,6 +18095,7 @@ async function executeShell(args) {
     stderr: "pipe",
     detached: true
   });
+  runningCalls.set(callId, child);
   if (args.input_data !== undefined) {
     if (!child.stdin)
       throw new Error("Shell process stdin is unavailable");
@@ -18127,6 +18143,7 @@ async function executeShell(args) {
     clearTimeout(timer);
     if (killTimer)
       clearTimeout(killTimer);
+    runningCalls.delete(callId);
   }
   const stdout = outPipe.text();
   const stderr = errPipe.text();
@@ -18169,6 +18186,9 @@ var { tools, dispatch } = buildMcpTools([
   })
 ]);
 async function main() {
+  process.stdin.once("end", endWithCaller);
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
+    process.once(signal, endWithCaller);
   await serveMcpServer({
     name: "atomaton-shell-mcp",
     version: "1.0.0",

@@ -412,7 +412,7 @@ function main(): void {
   // The checks are not read: nothing machinery-side stands behind them for a refusal's
   // label move — a verdict flow's own dispatch decision is what brought this refusal
   // about, so a check that has its answer cannot own this hand-off.
-  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "unconfirmed" || outcome === "failed");
+  const refusalLabelMove = refusalEnding !== undefined && (outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "unconfirmed" || outcome === "failed");
   if (refusalLabelMove) {
     if (outcome === "refused-closed") {
       // No read: the act names its side, and a closed node's labels come off through the
@@ -423,7 +423,7 @@ function main(): void {
       const anchor = refusalHandover(repo, number, refusalEnding);
       // Read after the poll, at the judgment: closure is the label phase's own bend
       // here (#352), so it is not read as this handover's stand-down.
-      const standing = threadStandingOn({ repo, number, nodeClosed: false });
+      const standing = threadStandingOn({ repo, number, nodeClosed: false, siblings: true });
       const verdict = handbackStands({ standing, checksScope: "none", anchor });
       if (verdict.stands) {
         applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, values.repo ?? "", String(number));
@@ -482,10 +482,22 @@ function main(): void {
       );
       return;
     }
+    // Held, not failed (#2073): the run is not to start until the sub-issues finish.
+    if (outcome === "refused-working-children") {
+      console.error(
+        `::notice::${agent} was named by the verdict on ${type} #${number} but no run was started: ` +
+          "sub-issues of the issue it belongs to are still working.",
+      );
+      return;
+    }
     const why =
       outcome === "unidentified"
         ? "the request it answers could not be identified, and a notice says so on the thread"
-        : "the target is no longer open";
+        : outcome === "refused-unreadable"
+          ? "the target's state could not be read"
+          : outcome === "refused-closed"
+            ? "the target is closed or stopped"
+            : "the dispatch was refused";
     console.error(
       `::error::${agent} was named by the verdict on ${type} #${number} but no run was started (${outcome}): ${why}. ` +
         "Nothing else will start it.",

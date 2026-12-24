@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { toolDefaults } from "../../src/domain/machinery/shipped-servers.ts";
 import { toolsFileFrom, type ToolsSection } from "../../src/domain/machinery/tools-file.ts";
 import { TOOL_OUTPUT_BACKSTOP, TOOL_OUTPUT_BUDGET } from "../../src/shared/tool-output.ts";
+import { RERANKER_DEADLINE_MS } from "../../src/entrypoints/tools/lib/shared-load.ts";
 import { RUN_CREDENTIALS } from "../../src/domain/delivery/declared-secrets.ts";
+import { buildAgentEnv } from "../../src/entrypoints/machinery/lib/agent-env.ts";
 
 /** Where the shipped agent definitions are, as `agent-definitions.test.ts` reads them. */
 const AGENT_DEFINITIONS_DIR = join(process.cwd(), "src/content/agent-definitions");
@@ -238,23 +240,13 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
   });
 
   /**
-   * The search server needs longer than the default too, for a different reason:
-   * its reranker is a 544MB ONNX file that took 63.9s to load against atoma's 60s
-   * limit, so the first search of every run failed and the answer arrived fifteen
-   * seconds after nobody was waiting for it.
-   *
-   * The server now begins that load at startup instead of on the first call, which
-   * absorbs most of it -- but "most" is not "all" on a slow network, and the load
-   * is what this value covers.
+   * The search server needs longer than the default too: its first search may have to
+   * download the reranker. The server gives up on that itself, and only an answer sent
+   * before atoma cuts the call off reaches anyone. The margin is what scoring has left.
    */
-  test("the search server allows for loading its model", () => {
-    for (const path of [DEPLOYED]) {
-      const declared = parse(path).search?.request_timeout_secs ?? 0;
-      expect(
-        declared,
-        `${path}: the reranker load was measured at 63.9s, so 60 is not enough`,
-      ).toBeGreaterThan(64);
-    }
+  test("the search server stops waiting for its model before atoma stops waiting for it", () => {
+    const allowedMs = (parse(SOURCE).search?.request_timeout_secs ?? 0) * 1000;
+    expect(RERANKER_DEADLINE_MS).toBeLessThanOrEqual(allowedMs - 60_000);
   });
 
   /**
@@ -278,6 +270,9 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
       // that answers: a call cut off here is discarded and the answer arrives after
       // nobody is waiting for it.
       "attachments",
+      // Git mutations and what follows them (push, merge, dispatch), which have
+      // taken longer than the default and ran on after being cut off.
+      "github",
     ]);
     for (const [name, entry] of Object.entries(parse(SOURCE))) {
       if (entry.request_timeout_secs === undefined) continue;
@@ -285,6 +280,26 @@ describe("tools.yaml is valid YAML with the shape atoma expects", () => {
         allowed.has(name),
         `${name} raises request_timeout_secs; if its work genuinely takes minutes, add it here and say why`,
       ).toBe(true);
+    }
+  });
+
+  test("the github server is allowed longer than the 60-second default", () => {
+    expect(parse(SOURCE).github?.request_timeout_secs ?? 0).toBeGreaterThan(60);
+  });
+
+  /**
+   * The claude CLI's limit sits outside atoma's per-server one. If it is the shorter
+   * of the two, it cuts the call off while atoma and the tool carry on.
+   */
+  test("the claude CLI waits longer than any shipped server is allowed to take", () => {
+    const env = buildAgentEnv({}, { toolCache: "/cache", runDir: "/run" });
+    const waits = Number(env.find((entry) => entry.startsWith("MCP_TOOL_TIMEOUT="))?.split("=")[1]);
+    const rosters = [...new Bun.Glob("src/content/delegates/*/tools.yaml").scanSync(".")];
+    expect(rosters).not.toEqual([]);
+    for (const path of [SOURCE, ...rosters]) {
+      for (const [name, entry] of servers(path)) {
+        expect(waits, `${path}: ${name}`).toBeGreaterThan((entry.request_timeout_secs ?? 60) * 1000);
+      }
     }
   });
 

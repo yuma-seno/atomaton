@@ -88,8 +88,14 @@ const CHILD_VIEW = {
   baseRefName: "atomaton/update-v0.2.0",
   title: "Merge v0.2.0's definitions into this tree",
   labels: [],
-  body: "",
+  body: "<!-- atomaton:auto-merge=update -->\n",
 };
+
+/** The provenance status on either head the child's merge is asked about. */
+const CHILD_STATUSES = ["abc123", "def456"].map((sha) => ({
+  match: [`commits/${sha}/statuses`],
+  stdout: JSON.stringify([{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }]),
+}));
 
 /** The check run a head carries once it passed, as the endpoint reports it. */
 const PASSED = {
@@ -110,6 +116,7 @@ const CHILD_READS = [
   { match: ["commits/def456/check-runs"], stdout: JSON.stringify({ check_runs: [PASSED] }) },
   { match: ["actions/runs?head_sha=def456"], stdout: JSON.stringify({ workflow_runs: [] }) },
   { match: ["git/refs/heads/"], stdout: "" },
+  ...CHILD_STATUSES,
 ];
 
 /** The same reads with nothing on the head at all. */
@@ -128,7 +135,7 @@ interface Answer {
 
 function run(
   rules: unknown[],
-  request: { actor: "agent" | "machinery"; token?: string; view?: unknown },
+  request: { actor: "agent" | "machinery"; token?: string },
   env: Record<string, string>,
 ): Answer {
   const script = `
@@ -161,9 +168,9 @@ function run(
 }
 
 /** One test's own temp directories: a config to read, and a log the fake appends to. */
-function fixture(): { configDir: string; log: string; calls: () => string[][]; cleanUp: () => void } {
+function fixture(config: Record<string, unknown> = {}): { configDir: string; log: string; calls: () => string[][]; cleanUp: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-execution-"));
-  const configDir = makeConfigDir({});
+  const configDir = makeConfigDir(config);
   const log = join(dir, "gh.log");
   return {
     configDir,
@@ -270,59 +277,210 @@ describe("executeMerge", () => {
   });
 
   /**
-   * The machinery's exemption, bounded by the pull request rather than by a path list.
-   *
-   * The update pull request is opened with a personal access token, so its author is a
-   * person and the merge is made as that same person. That is the case this allows.
+   * The machinery's exemption, bounded by the pull request rather than by a path list: a
+   * marked, bot-authored pull request whose head carries the provenance status written by
+   * the Actions bot, and whose files the kind allows. The cases of the rule itself are in
+   * `domain/delivery/auto-merge.test.ts`; these pin that the merge is wired through it.
    */
-  test("the machinery merges a pull request its own identity opened", () => {
+  const RELEASE_PR = {
+    ...PR_VIEW,
+    author: { is_bot: true, login: "app/github-actions" },
+    body: "<!-- atomaton:auto-merge=release -->\n",
+  };
+  const VOUCHED = { context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } };
+  const STATUS_OK = { match: ["commits/abc123/statuses"], stdout: JSON.stringify([VOUCHED]) };
+  const RELEASE_FILES = { match: ["pulls/7/files"], stdout: "[\"modified\",\"src/anything.ts\",\"\"]" };
+  const withoutFiles = READY_READS.filter((rule) => !rule.match.includes("pulls/7/files"));
+
+  test("the machinery merges a marked release pull request the Actions bot vouched for", () => {
     const { configDir, log, calls, cleanUp } = fixture();
     try {
       const answer = run(
         [
-          {
-            match: ["pr", "view", "7", "isDraft,author"],
-            stdout: JSON.stringify({ ...PR_VIEW, author: { is_bot: false, login: "an-owner" }, body: "" }),
-          },
-          ...READY_READS,
-          { match: ["api", "user"], stdout: JSON.stringify({ login: "an-owner" }) },
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
+          RELEASE_FILES,
+          ...withoutFiles,
+          STATUS_OK,
           { match: ["pr", "merge"], stdout: "" },
           { match: ["git/refs/heads/"], stdout: "" },
         ],
-        { actor: "machinery", token: "update-token" },
+        { actor: "machinery" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
       expect(answer.ok, answer.error).toBe(true);
-      expect(answer.stage).toBe("merged");
+      expect(answer.stage, answer.detail).toBe("merged");
       expect(merged(calls())).toBe(true);
     } finally {
       cleanUp();
     }
   });
 
-  test("the machinery refuses a pull request somebody else opened", () => {
+  /**
+   * The deploy bridge follows the token, not the actor: a merge made with the workflow's
+   * own token starts no `push` run, and a merge made with the update's personal token
+   * does. A project naming its own deploy workflow is dispatched whatever it declares, so
+   * the only thing these two differ in is whether the merge asked for the bridge.
+   */
+  const DEPLOYS = { deploy: { your_workflow: "deploy.yml" } };
+  const dispatchedDeploy = (calls: string[][]): boolean =>
+    calls.some((argv) => argv[0] === "workflow" && argv[1] === "run");
+
+  test("a merge made with the workflow token dispatches the deploy, machinery's included", () => {
+    const { configDir, log, calls, cleanUp } = fixture(DEPLOYS);
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
+          RELEASE_FILES,
+          ...withoutFiles,
+          STATUS_OK,
+          { match: ["pr", "merge"], stdout: "" },
+          { match: ["git/refs/heads/"], stdout: "" },
+          { match: ["workflow"], stdout: "" },
+        ],
+        { actor: "machinery" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.stage, answer.detail).toBe("merged");
+      expect(dispatchedDeploy(calls()), "a workflow-token merge starts no push run, so nothing else deploys").toBe(true);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a merge made with the update's token does not dispatch the deploy: its merge is a push", () => {
+    const { configDir, log, calls, cleanUp } = fixture(DEPLOYS);
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(CHILD_VIEW) },
+          ...CHILD_READS.filter((rule) => !rule.match.includes("commits/abc123/check-runs")),
+          { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [PASSED] }) },
+          { match: ["pr", "merge"], stdout: "" },
+          { match: ["workflow"], stdout: "" },
+        ],
+        { actor: "machinery", token: "update-token" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.stage, answer.detail).toBe("merged");
+      expect(merged(calls())).toBe(true);
+      expect(dispatchedDeploy(calls())).toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("the machinery refuses a pull request with no marker, and merges nothing", () => {
     const { configDir, log, calls, cleanUp } = fixture();
     try {
       const answer = run(
         [
-          {
-            match: ["pr", "view", "7", "isDraft,author"],
-            stdout: JSON.stringify({ ...PR_VIEW, author: { is_bot: false, login: "somebody" }, body: "" }),
-          },
-          ...READY_READS,
-          { match: ["api", "user"], stdout: JSON.stringify({ login: "an-owner" }) },
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify({ ...RELEASE_PR, body: "" }) },
+          RELEASE_FILES,
+          ...withoutFiles,
+          STATUS_OK,
+          { match: ["pr", "merge"], stdout: "" },
+        ],
+        { actor: "machinery" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok, answer.error).toBe(true);
+      expect(answer.stage).toBe("refused");
+      expect(answer.detail).toContain("marker");
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("the machinery refuses a release merged with the update's token", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
+          RELEASE_FILES,
+          ...withoutFiles,
+          STATUS_OK,
           { match: ["pr", "merge"], stdout: "" },
         ],
         { actor: "machinery", token: "update-token" },
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
-      expect(answer.ok).toBe(true);
       expect(answer.stage).toBe("refused");
-      expect(answer.detail).toContain("opened by");
-      expect(merged(calls()), "the merge call was made anyway").toBe(false);
+      expect(answer.detail).toContain("workflow token");
+      expect(merged(calls())).toBe(false);
     } finally {
       cleanUp();
     }
+  });
+
+  test("the machinery refuses when the statuses cannot be read", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
+          RELEASE_FILES,
+          ...withoutFiles,
+          { match: ["commits/abc123/statuses"], code: 1, stdout: "" },
+          { match: ["pr", "merge"], stdout: "" },
+        ],
+        { actor: "machinery" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.stage).toBe("refused");
+      expect(merged(calls())).toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  /** A release merge against `statuses` as `gh api --paginate` wrote them. */
+  const mergeWithStatuses = (rule: { match: string[]; stdout: string }) => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(RELEASE_PR) },
+          RELEASE_FILES,
+          ...withoutFiles,
+          rule,
+          { match: ["pr", "merge"], stdout: "" },
+          { match: ["git/refs/heads/"], stdout: "" },
+        ],
+        { actor: "machinery" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      return { ...answer, merged: merged(calls()) };
+    } finally {
+      cleanUp();
+    }
+  };
+
+  test("the machinery reads every page of the statuses", () => {
+    const stdout = `${JSON.stringify([{ ...VOUCHED, context: "other" }])}${JSON.stringify([VOUCHED])}`;
+    expect(mergeWithStatuses({ ...STATUS_OK, stdout }).merged).toBe(true);
+  });
+
+  test("a status with no creator is refused as unread, not as somebody else's", () => {
+    for (const creator of [null, undefined]) {
+      const answer = mergeWithStatuses({ ...STATUS_OK, stdout: JSON.stringify([{ ...VOUCHED, creator }]) });
+      expect(answer.detail).toContain("who wrote");
+      expect(answer.merged).toBe(false);
+    }
+  });
+
+  test("statuses that are not a list are unread", () => {
+    const answer = mergeWithStatuses({ ...STATUS_OK, stdout: JSON.stringify({ statuses: [VOUCHED] }) });
+    expect(answer.detail).toContain("statuses could not be read");
+    expect(answer.merged).toBe(false);
+  });
+
+  test("a status only an older head carries does not vouch for this one", () => {
+    const answer = mergeWithStatuses({ match: ["commits/abc123/statuses"], stdout: "[]" });
+    expect(answer.detail).toContain("no successful");
+    expect(answer.merged).toBe(false);
   });
 
   /**
@@ -348,8 +506,10 @@ describe("executeMerge", () => {
       );
       expect(answer.ok, answer.error).toBe(true);
       expect(answer.stage).toBe("not-ready");
-      expect(answer.blockers).toEqual(["checks-missing"]);
-      expect(answer.detail).toContain("atomaton-check");
+      // Nothing was ever started for this head, so no check is on its way: the blocker is
+      // the one that says a person starts a validation, not the one that says wait.
+      expect(answer.blockers).toEqual(["validation-not-started"]);
+      expect(answer.detail).toContain("Atomaton Validate PR");
       expect(merged(calls()), "the merge call was made anyway").toBe(false);
     } finally {
       cleanUp();
@@ -390,32 +550,6 @@ describe("executeMerge", () => {
       expect(second.ok, second.error).toBe(true);
       expect(second.stage, "the resolver's commit, once its check passed").toBe("merged");
       expect(merged(calls())).toBe(true);
-    } finally {
-      cleanUp();
-    }
-  });
-
-  // And an identity nobody can read is not a yes: the same direction every other
-  // unreadable answer in the merge path takes.
-  test("the machinery refuses when the identity it merges as cannot be read", () => {
-    const { configDir, log, calls, cleanUp } = fixture();
-    try {
-      const answer = run(
-        [
-          {
-            match: ["pr", "view", "7", "isDraft,author"],
-            stdout: JSON.stringify({ ...PR_VIEW, author: { is_bot: false, login: "somebody" }, body: "" }),
-          },
-          ...READY_READS,
-          { match: ["api", "user"], code: 1, stdout: "" },
-          { match: ["pr", "merge"], stdout: "" },
-        ],
-        { actor: "machinery", token: "update-token" },
-        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
-      );
-      expect(answer.ok).toBe(true);
-      expect(answer.stage).toBe("refused");
-      expect(merged(calls())).toBe(false);
     } finally {
       cleanUp();
     }
