@@ -10,7 +10,7 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 2,729 | 4.4% | 63 | 4,724 | 7 | 8.8 |
+| Last 7 days | 2,726 | 4.4% | 63 | 4,724 | 7 | 8.8 |
 | Last 30 days | 5,455 | 4.3% | 96 | 5,108 | 9 | 10.1 |
 | Last year | 6,289 | 4.8% | 116 | 10,246 | 9 | 11.1 |
 | All time | 6,289 | 4.8% | 116 | 10,246 | 9 | 11.1 |
@@ -28,25 +28,25 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 ## Last 7 days
 
-882 sessions.
+881 sessions.
 
-**Ran to an end without a report:** 216 of 865 sessions whose last run the core recorded as `completed` — 25%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 216 of 864 sessions whose last run the core recorded as `completed` — 25%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**846,192,668 tokens** over 1,319 runs that reported them, **99.4% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**845,825,170 tokens** over 1,317 runs that reported them, **99.4% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**90.4% of that prompt was served from cache**, over the 1,297 of 1,319 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**90.4% of that prompt was served from cache**, over the 1,295 of 1,317 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 385,190 | 1,404,598 | 4,028,637 | 9,592,390 | 846,192,668 |
-| messages per session | 59 | 149 | 283 | 345 | 66,178 |
+| tokens per run | 385,301 | 1,404,598 | 4,028,637 | 9,592,390 | 845,825,170 |
+| messages per session | 59 | 149 | 283 | 345 | 66,172 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
 | `reviewer` | 313 | 35.5% |
 | `engineer` | 305 | 34.6% |
-| `atomaton` | 201 | 22.8% |
-| `architect` | 63 | 7.1% |
+| `atomaton` | 200 | 22.7% |
+| `architect` | 63 | 7.2% |
 
 **Refused** is the machinery saying no — a denylist, an allowlist, a hook. A guard working is not a tool breaking, and a reader cannot act on the two the same way, so they are counted apart. **Failed** is everything else that came back as an error, by string match, so it is an estimate.
 
@@ -536,13 +536,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-24 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-24 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
-| 2026-12-24 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-24 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-24 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-24 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
-| 2026-12-24 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
+| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
@@ -567,8 +567,8 @@ Skills never loaded:
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Check** | (all) | 1724 |
-| Atomaton Check | `run list` | 646 |
+| **Atomaton Check** | (all) | 1719 |
+| Atomaton Check | `run list` | 645 |
 | Atomaton Check | `api repos/:repo/issues/:n/comments` | 433 |
 | Atomaton Check | `api graphql` | 140 |
 | Atomaton Check | `api repos/:repo/issues/:n` | 105 |
@@ -579,10 +579,10 @@ Skills never loaded:
 | Atomaton Check | `api repos/:repo/collaborators` | 28 |
 | Atomaton Check | `issue create` | 28 |
 | Atomaton Check | `api repos/:repo/rules/branches/main` | 12 |
-| Atomaton Check | `workflow run` | 12 |
+| Atomaton Check | `workflow run` | 11 |
 | Atomaton Check | `api repos/:repo/collaborators/alice/permission` | 10 |
-| Atomaton Check | `pr view` | 9 |
 | Atomaton Check | `api repos/:repo/collaborators/denied/permission` | 8 |
+| Atomaton Check | `pr view` | 8 |
 | Atomaton Check | `api rate_limit` | 4 |
 | Atomaton Check | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 4 |
 | Atomaton Check | `api repos/:repo/collaborators/bob/permission` | 4 |
@@ -591,15 +591,14 @@ Skills never loaded:
 | Atomaton Check | `api repos/:repo/collaborators/outsider/permission` | 4 |
 | Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 4 |
 | Atomaton Check | `api repos/:repo/issues/comments/:n` | 4 |
-| Atomaton Check | `api repos/:repo/pulls/:n/files` | 4 |
 | Atomaton Check | `api user` | 4 |
 | Atomaton Check | `issue close` | 4 |
 | Atomaton Check | `issue comment` | 4 |
 | Atomaton Check | `release download` | 4 |
+| Atomaton Check | `api repos/:repo/pulls/:n/files` | 3 |
 | Atomaton Check | `api repos/:repo/commits/46089d5695827b855da06b320d8185246e837fa9/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/46100d9018903315d9908db1a61529b698b7229c/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/4b59b4ea61cd1d7cc44e42240b0ef8a7a02bcbef/check-runs` | 1 |
-| Atomaton Check | `api repos/:repo/commits/8d68dd305053ba7d07b808a22815fb64f5de422e/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/cb7a17fd13147edfdfad175c1a7d38ebea3792ee/check-runs` | 1 |
 | **Atomaton Runner** | (all) | 562 |
 | Atomaton Runner | `api repos/:repo/issues/:n/comments` | 177 |
@@ -760,7 +759,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 2 |
 | Atomaton Deploy Entry | `workflow run` | 2 |
 
-Total: 3568 calls.
+Total: 3563 calls.
 
 ### By hour
 
