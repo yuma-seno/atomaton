@@ -5954,7 +5954,9 @@ describe("mcp/github.ts", () => {
               // The pull request delivers #300 and tags NO origin agent: nothing
               // re-invokes anything, so the merge closes the issue itself.
               { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
-              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              // #9 waited for #300. It is already closed, so reading it is all the close does to it.
+              { match: ["api", "repos/owner/repo/issues/9"], stdout: JSON.stringify({ state: "closed" }) },
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:waiting-issue=9 -->" }) },
               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
               { match: ["issue", "close", "300"], stdout: "" },
             ]),
@@ -5965,6 +5967,8 @@ describe("mcp/github.ts", () => {
         expect(parsed).toMatchObject({ merged: true, parent_outcome: "closed" });
 
         const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+        // GitHub starts no `issues: closed` run for this close, so the tool settles the waiters.
+        expect(calls).toContainEqual(["api", "repos/owner/repo/issues/9"]);
         const report = calls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "250");
         expect(report, "a report on #300's parent #250").toBeDefined();
         const body = report?.[report.indexOf("--body") + 1] ?? "";
