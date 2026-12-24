@@ -1,0 +1,394 @@
+diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
+index 4d66d02284..78c1eb905b 100644
+--- a/docs/concepts/issue-tree.md
++++ b/docs/concepts/issue-tree.md
+@@ -39,17 +39,11 @@ Atomaton writes one static HTML page showing every issue tree in the repository:
+ 
+ A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it. A pull request that needs you or is running raises its issue's row, and so the parents', the same way a child does.
+ 
+-**Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. It holds no issue data: it reads the `data.json` beside it and draws the tree in the browser, so it has to be served over HTTP. Turn on GitHub Pages from that branch and the `/ (root)` folder (optional, see [GitHub settings](../setup/github-settings.md)). Without Pages, serve a copy of the branch yourself:
++**Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. It carries the data it was written with and draws the tree in the browser. Turn on GitHub Pages from that branch and the `/ (root)` folder (optional, see [GitHub settings](../setup/github-settings.md)).
+ 
+-```sh
+-git fetch origin atomaton-dashboard
+-mkdir /tmp/dashboard && git archive origin/atomaton-dashboard index.html data.json | tar -x -C /tmp/dashboard
+-python3 -m http.server --directory /tmp/dashboard   # then open http://localhost:8000
+-```
++Without Pages, a private repository included, open the `atomaton-dashboard` branch on GitHub, download `index.html` ("Download raw file") and open it. It shows the dashboard as of the time in its header and does not update; download it again for a newer one.
+ 
+-Opening `index.html` as a file does not work, because a browser does not let such a page read `data.json`. Whenever the page cannot read it, the page says why.
+-
+-**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. The page checks `data.json` for a newer version about every 10 seconds and redraws in place (ages are counted from the time the data was written); it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
++**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. A page served over HTTP checks `data.json` for a newer version about every 10 seconds and redraws in place (ages are counted from the time the data was written); it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
+ 
+ It holds every issue and pull request. Each walk is bounded at 200 pages of 80 items; past that the job warns and `data.json` names the walk in `truncated`.
+ 
+@@ -61,7 +55,7 @@ The patrol's job `dashboard`, after each pass, reads everything when the last re
+ 
+ ## `data.json`: the dashboard as data
+ 
+-Beside `index.html`, the same commit carries `data.json`, built from the same issues and the same tree, the file the page draws and a tool can read. It is at the root of the `atomaton-dashboard` branch (for example `https://raw.githubusercontent.com/OWNER/REPO/atomaton-dashboard/data.json`), and at `/data.json` when [GitHub Pages](../setup/github-settings.md) is on. `write-issue-tree-dashboard.ts --stdout --json` prints it without pushing.
++Beside `index.html`, the same commit carries `data.json`, built from the same issues and the same tree, the data `index.html` carries, for a tool to read. It is at the root of the `atomaton-dashboard` branch (for example `https://raw.githubusercontent.com/OWNER/REPO/atomaton-dashboard/data.json`), and at `/data.json` when [GitHub Pages](../setup/github-settings.md) is on. `write-issue-tree-dashboard.ts --stdout --json` prints it without pushing.
+ 
+ Top level:
+ 
+diff --git a/docs/setup/github-settings.md b/docs/setup/github-settings.md
+index 88dae596f8..c56babf3d6 100644
+--- a/docs/setup/github-settings.md
++++ b/docs/setup/github-settings.md
+@@ -108,8 +108,8 @@ do this after [the first run](first-run.md).
+ **Settings > Pages**: set **Source** to **Deploy from a branch**, then choose
+ `atomaton-dashboard` and **`/ (root)`**. The page is served at
+ `https://<owner>.github.io/<repo>/`. Without this step the branch is written and nothing
+-serves it: the page reads the `data.json` beside it, so opening the file alone shows no tree
+-([how to serve a copy yourself](../concepts/issue-tree.md#the-dashboard)). Skipping the step
+-costs nothing else.
++serves it. You can still see the dashboard, in a private repository too: download `index.html`
++from the `atomaton-dashboard` branch on GitHub and open it
++([details](../concepts/issue-tree.md#the-dashboard)). Skipping the step costs nothing else.
+ 
+ With Pages on, the machine-readable tree is served at `/data.json` (see [the issue tree](../concepts/issue-tree.md)).
+diff --git a/src/domain/record/issue-tree-dashboard-data.ts b/src/domain/record/issue-tree-dashboard-data.ts
+index 51ba8fc4fe..3da8e4eb17 100644
+--- a/src/domain/record/issue-tree-dashboard-data.ts
++++ b/src/domain/record/issue-tree-dashboard-data.ts
+@@ -1,7 +1,7 @@
+ /**
+  * issue-tree-dashboard-data.ts — the dashboard's snapshot, and `data.json` both ways.
+  *
+- * `data.json` is what the page draws, and its states and order are `buildForest`'s: the
++ * The data the page draws is the same in `index.html` and `data.json`, and its states and order are `buildForest`'s: the
+  * page derives none of them again. It is built from the state on the branch
+  * (`issue-tree-dashboard-state.ts`) and never read back.
+  *
+diff --git a/src/domain/record/issue-tree-dashboard-page.ts b/src/domain/record/issue-tree-dashboard-page.ts
+index 99f56294d9..9e68a807e0 100644
+--- a/src/domain/record/issue-tree-dashboard-page.ts
++++ b/src/domain/record/issue-tree-dashboard-page.ts
+@@ -1,12 +1,13 @@
+ /**
+  * issue-tree-dashboard-page.ts — the page that shows the dashboard.
+  *
+- * A shell with no data in it: the page fetches the `data.json` beside it
+- * (`issue-tree-dashboard-data.ts`), draws it with `issue-tree-dashboard-view.ts`
+- * and behaves as `issue-tree-dashboard-script.ts` says. The look is the approved design
++ * The page carries the data it was written with (`issue-tree-dashboard-data.ts`), so
++ * it can be opened from a file; served over HTTP it also follows the `data.json` beside
++ * it. It draws with `issue-tree-dashboard-view.ts`, behaves as `issue-tree-dashboard-script.ts` says. The look is the approved design
+  * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) — the CSS below is that
+  * file's, so the page and the prototype stay comparable.
+  */
++import type { DashboardData } from "./issue-tree-dashboard-data.ts";
+ import { IN_PROGRESS_LABEL, STATE_ORDER } from "./issue-tree-dashboard.ts";
+ import { DASHBOARD_SCRIPT } from "./issue-tree-dashboard-script.ts";
+ import { dashboardView } from "./issue-tree-dashboard-view.ts";
+@@ -34,13 +35,16 @@ function menuItem(item: { id: string; word: string; pip?: string }, counted: boo
+ }
+ 
+ /**
+- * The whole page. It holds no data and changes only when this code does.
++ * The whole page, with `data` in it as JSON for the script to draw.
+  *
+  * `logoSvg` is `assets/logo.svg`, read by the entrypoint: the domain imports nothing
+  * outside `src/`.
+  */
+-export function renderDashboardPage(logoSvg: string): string {
++export function renderDashboardPage(logoSvg: string, data: DashboardData): string {
+   const rules = { stateOrder: STATE_ORDER, inProgressLabel: IN_PROGRESS_LABEL };
++  // Every "<" is escaped, so that no title can end the element (`</script>`) or open a
++  // comment in it (`<!--`). JSON has "<" only inside strings, where \u003c means the same.
++  const embedded = JSON.stringify(data).replace(/</g, "\\u003c");
+   return `<!doctype html>
+ <html lang="en">
+ <head>
+@@ -94,7 +98,8 @@ ${SORT_ITEMS.map((item) => `          ${menuItem(item, false, item.id === "needs
+   <div id="trees"><p class="lede">Loading… If this stays, reload the page.</p></div>
+ </main>
+ 
+-<noscript><p class="notice">This page draws data.json with JavaScript, which is off.</p></noscript>
++<noscript><p class="notice">This page draws its data with JavaScript, which is off.</p></noscript>
++<script type="application/json" id="data">${embedded}</script>
+ <script>
+ const view = (${dashboardView.toString()})(${JSON.stringify(rules)});
+ ${DASHBOARD_SCRIPT}</script>
+diff --git a/src/domain/record/issue-tree-dashboard-script.ts b/src/domain/record/issue-tree-dashboard-script.ts
+index daea2c1b00..82bfe7f36c 100644
+--- a/src/domain/record/issue-tree-dashboard-script.ts
++++ b/src/domain/record/issue-tree-dashboard-script.ts
+@@ -2,8 +2,8 @@
+  * issue-tree-dashboard-script.ts — the dashboard page's own behaviour, as one string.
+  *
+  * Embedded inline by `issue-tree-dashboard-page.ts`, after the `view` that draws the rows
+- * (`issue-tree-dashboard-view.ts`): this file loads `data.json`, puts what `view` draws
+- * into the page, and does the whole of Show / Sort / search / fold / theme / refresh.
++ * (`issue-tree-dashboard-view.ts`): this file reads the data in the page, puts what
++ * `view` draws into the page, follows `data.json` when served over HTTP, and does the whole of Show / Sort / search / fold / theme / refresh.
+  *
+  * Written as `String.raw` because it is JavaScript — the backslashes belong to the
+  * page's own regexes and any other template would eat them — and it therefore uses no
+@@ -48,7 +48,7 @@ export const DASHBOARD_SCRIPT = String.raw`
+   const SHOWS = ["needs", "running", "open", "done", "all"];
+   const STATES = ["done", "open", "running", "needs"];
+   const SORT_WORD = { needs: "Needs you first", newest: "Newest first", oldest: "Oldest first", title: "Title A-Z" };
+-  // the schema of data.json this page draws
++  // the schema of the data this page draws
+   const SCHEMA = 2;
+ 
+   // localStorage throws on a file:// page and can hold junk left by anything. Both are
+@@ -382,8 +382,8 @@ export const DASHBOARD_SCRIPT = String.raw`
+ 
+   drawControls();
+ 
+-  /* ---------- the data: load it, and keep it current without a reload ----------
+-     Every 10s, and the moment the tab comes back, fetch data.json. When it was
++  /* ---------- the data: draw what the page carries, then keep it current ----------
++     Over HTTP, every 10s and the moment the tab comes back, fetch data.json. When it was
+      generated anew, redraw and run the pass above over the new rows, so the search,
+      the sort and the folds the person chose survive the new data. */
+   (function keepCurrent() {
+@@ -391,6 +391,8 @@ export const DASHBOARD_SCRIPT = String.raw`
+     const MAX = 300000;
+     let timer;
+     let fails = 0;
++    // written with the page, so it is there before any request and without one
++    const embedded = JSON.parse(document.getElementById("data").textContent);
+     let drawn = "";
+ 
+     function problem(text) {
+@@ -399,15 +401,6 @@ export const DASHBOARD_SCRIPT = String.raw`
+       box.hidden = !text;
+     }
+ 
+-    function why(error) {
+-      if (location.protocol === "file:") {
+-        return "A browser does not let a page opened from a file read data.json. " +
+-          "Serve the folder over HTTP (for example: python3 -m http.server) or open it on GitHub Pages.";
+-      }
+-      return "Could not read data.json: " + error.message + ". The page needs it beside index.html, " +
+-        "on the same server (GitHub Pages serving the atomaton-dashboard branch).";
+-    }
+-
+     function draw(data) {
+       if (data.schemaVersion !== SCHEMA) {
+         throw new Error("it has schemaVersion " + data.schemaVersion + " and this page draws " + SCHEMA + " (reload the page)");
+@@ -424,18 +417,18 @@ export const DASHBOARD_SCRIPT = String.raw`
+ 
+     async function tick() {
+       clearTimeout(timer);
+-      // The first load happens in a hidden tab too; only the polling waits.
+-      if (!document.hidden || !drawn) {
++      if (!document.hidden) {
+         try {
+           // 'no-cache' revalidates rather than trusting the cache: unchanged data
+           // answers 304 and costs a few hundred bytes.
+           const response = await fetch("data.json", { cache: "no-cache" });
+           if (!response.ok) throw new Error("HTTP " + response.status);
+           const data = await response.json();
+-          if (data.generatedAt !== drawn) {
++          // A cache can answer with a data.json older than the page itself.
++          if (data.generatedAt !== drawn && data.generatedAt >= embedded.generatedAt) {
+             draw(data);
+             const dot = document.getElementById("live-dot");
+-            if (drawn && dot) {
++            if (dot) {
+               dot.classList.add("swap");
+               setTimeout(() => dot.classList.remove("swap"), 900);
+             }
+@@ -445,13 +438,21 @@ export const DASHBOARD_SCRIPT = String.raw`
+           problem("");
+         } catch (error) {
+           fails += 1;
+-          problem(why(error));
+-          if (!drawn) board().innerHTML = "";
++          problem("Could not read data.json: " + error.message + ". The page shows the data it was written with.");
+         }
+       }
+       timer = setTimeout(tick, Math.min(POLL * Math.pow(2, fails), MAX));
+     }
+ 
++    draw(embedded);
++    drawn = embedded.generatedAt;
++    // A browser does not let a page opened from a file read data.json: what is drawn
++    // stays, and the header says when it was generated.
++    if (location.protocol === "file:") {
++      const live = document.getElementById("live");
++      if (live) live.remove();
++      return;
++    }
+     document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+     tick();
+   })();
+diff --git a/src/domain/record/issue-tree-dashboard-view.ts b/src/domain/record/issue-tree-dashboard-view.ts
+index 09636faf62..2c9c176d65 100644
+--- a/src/domain/record/issue-tree-dashboard-view.ts
++++ b/src/domain/record/issue-tree-dashboard-view.ts
+@@ -188,7 +188,7 @@ export function dashboardView(rules: ViewRules) {
+       `<a class="btn-new" href="${repoUrl}/issues/new">`,
+       `<svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+       `New issue</a>`,
+-      `<div class="bar-meta">Updated ${clock(data.generatedAt)} UTC${run} · <span class="live" id="live-dot"><span class="pulse"></span>auto</span><br>`,
++      `<div class="bar-meta">Updated ${clock(data.generatedAt)} UTC${run}<span id="live"> · <span class="live" id="live-dot"><span class="pulse"></span>auto</span></span><br>`,
+       `${data.issues.length} trees · ${issues.length} issues · ${distinct} pull requests${repeated ? ` (${repeated} listed twice)` : ""}</div>`,
+       `</div>`,
+     ].join("\n");
+diff --git a/src/domain/record/issue-tree-dashboard.test.ts b/src/domain/record/issue-tree-dashboard.test.ts
+index afaa92f5fa..fbf66f1897 100644
+--- a/src/domain/record/issue-tree-dashboard.test.ts
++++ b/src/domain/record/issue-tree-dashboard.test.ts
+@@ -351,22 +351,30 @@ describe("what the page draws from data.json", () => {
+   test("data no run wrote names no run, and the header still says when it was read", () => {
+     const html = draw([], { repo: META.repo });
+     expect(html).not.toContain("run #");
+-    expect(html).toContain("Updated 2026-12-13 12:00 UTC ·");
++    expect(html).toContain("Updated 2026-12-13 12:00 UTC<");
+     expect(html).toContain("No issues yet.");
+   });
+ });
+ 
+ describe("the page", () => {
+-  const page = renderDashboardPage(LOGO);
++  // What JSON.stringify leaves as it is and HTML would act on.
++  const HOSTILE = "</script><script>alert(1)</script> <!-- <script> $& ";
++  const carried = dataFor([issue({ number: 1, title: HOSTILE, author: person("a") })]);
++  const page = renderDashboardPage(LOGO, carried);
+   const script = page.slice(page.indexOf("<script>") + "<script>".length, page.lastIndexOf("</script>"));
+ 
+-  // The page takes the logo and nothing else, so no issue can be in it.
+-  test("holds no data: no row, no link to an issue or a pull request", () => {
+-    // the view's source is embedded, so only what is outside the script is markup
+-    const markup = page.replace(script, "");
+-    expect(markup).not.toMatch(/<(div|summary) class="row/);
+-    expect(markup).not.toMatch(/href="https:\/\/github\.com/);
+-    expect(script).toContain('fetch("data.json", { cache: "no-cache" })');
++  const embedded = page.match(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/)?.[1] ?? "";
++
++  test("carries its data whole, so it draws with no data.json", () => {
++    expect(JSON.parse(embedded)).toEqual(JSON.parse(JSON.stringify(carried)));
++  });
++
++  // Either one inside a script element changes where the element ends.
++  test("a title holding </script> or <!-- cannot break out of the data", () => {
++    expect(embedded).not.toContain("<");
++    expect(JSON.parse(embedded).issues[0].title).toBe(HOSTILE);
++    expect(page.match(/<\/script>/g)).toHaveLength(2);
++    expect(page).not.toContain("<!--");
+   });
+ 
+   // `dashboardView` is embedded as its own source, so a name it takes from its module
+diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+index e783b6d0e3..4a2c6f96a2 100644
+--- a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
++++ b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
+@@ -416,11 +416,11 @@ describe("the page a close writes", () => {
+     expect(result.stdout).not.toContain("9999");
+   });
+ 
+-  test("--stdout prints the page, which holds no data", () => {
++  test("--stdout prints the page, with the data in it", () => {
+     const result = page(["--stdout"]);
+     expect(result.status).toBe(0);
+     expect(result.stdout).toContain("<!doctype html>");
+-    expect(result.stdout).not.toContain("closed between two runs");
++    expect(result.stdout).toContain("closed between two runs");
+   });
+ 
+   test("--stdout --json prints data.json, with the closed node done", () => {
+@@ -765,7 +765,8 @@ describe("writing the branch", () => {
+       expect(write({ node: 2 }, at(T0))).toBeUndefined();
+       expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(false);
+       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBeUndefined();
+-      expect(show("index.html")).toContain("<!doctype html>");
++      const carried = () => JSON.parse(show("index.html").match(/id="data">([\s\S]*?)<\/script>/)![1]!);
++      expect(carried()).toEqual(JSON.parse(show("data.json")));
+ 
+       // No read of everything yet is as old as one can be: the patrol reads everything now.
+       repo.calls.length = 0;
+diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
+index 984097bad9..403b73b2ce 100644
+--- a/src/entrypoints/machinery/write-issue-tree-dashboard.ts
++++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
+@@ -9,9 +9,9 @@
+  * the next run's start. It collects every issue with its sub-issue parent, its pull
+  * requests and the people in both, and pushes `data.json` with the page that draws it to
+  * the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
+- * nothing more than "branch: atomaton-dashboard / root". The page holds no data
+- * (`domain/record/issue-tree-dashboard-page.ts`). `state.json`, which `data.json` is built
+- * from, goes in the same commit (schemas: `docs/concepts/issue-tree.md`).
++ * nothing more than "branch: atomaton-dashboard / root". The page also holds the same
++ * data itself (`domain/record/issue-tree-dashboard-page.ts`). `state.json`, which the data
++ * is built from, goes in the same commit (schemas: `docs/concepts/issue-tree.md`).
+  *
+  * Usage:
+  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] (--node N | --rebuild-if-stale)
+@@ -26,9 +26,8 @@
+  * `WriteDashboardArgs`).
+  *
+  * `--stdout` prints instead of pushing, which is how to look at the page without
+- * touching the branch: the page alone (it reads nothing), or `data.json` with `--json`
+- * (it reads everything, since it does not fetch the branch). Save both into one folder
+- * and serve it over HTTP.
++ * touching the branch: the page, or `data.json` with `--json`. Either reads everything,
++ * since it does not fetch the branch.
+  *
+  * ## A dashboard must never be the thing that breaks the run
+  *
+@@ -88,6 +87,7 @@ import {
+   DASHBOARD_BRANCH,
+   DASHBOARD_DATA_PATH,
+   renderDashboardData,
++  type DashboardData,
+   type IssueRecord,
+   type LinkedPr,
+   type Snapshot,
+@@ -600,12 +600,12 @@ export function publishDashboard(
+   }
+ }
+ 
+-/** `data.json` for `snapshot`, as of `now`. */
+-function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number, fullReadAt: string | undefined): string {
++/** The dashboard's data for `snapshot`, as of `now`. */
++function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number, fullReadAt: string | undefined): DashboardData {
+   if (snapshot.truncated.length > 0) {
+     console.log(`::warning::Issue tree dashboard is incomplete: the ${snapshot.truncated.join(" and ")} walk hit its page bound`);
+   }
+-  return `${JSON.stringify(renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString(), fullReadAt), null, 2)}\n`;
++  return renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString(), fullReadAt);
+ }
+ 
+ export interface WriteDashboardOptions {
+@@ -621,6 +621,10 @@ export interface WriteDashboardOptions {
+   pause?: (attempt: number) => void;
+ }
+ 
++function dataFile(data: DashboardData): string {
++  return `${JSON.stringify(data, null, 2)}\n`;
++}
++
+ /** One write of the branch. Returns why nothing was written, or `undefined` when it was (or had no need to be). */
+ export function writeDashboard(options: WriteDashboardOptions): string | undefined {
+   const { repo, runNumber, node, rebuildIfStale = false, read = ghGraphqlReadLookups, clock = Date.now } = options;
+@@ -659,7 +663,7 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
+         ? `dashboard: between runs (${count} issues)`
+         : `dashboard: after run ${runNumber} (${count} issues)`;
+       return {
+-        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG), [DASHBOARD_DATA_PATH]: data, [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
++        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG, data), [DASHBOARD_DATA_PATH]: dataFile(data), [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
+         message,
+       };
+     },
+@@ -687,14 +691,10 @@ async function main(): Promise<void> {
+   const runNumber = values["run-number"];
+ 
+   if (values.stdout) {
+-    // The page holds no data, so printing it reads nothing.
+-    if (!values.json) {
+-      console.log(renderDashboardPage(LOGO_SVG));
+-      return;
+-    }
+     // Everything is collected here, so this is also when everything was last read.
+     const now = Date.now();
+-    console.log(renderData(collectAll(repoCoordinates(repo)), repo, runNumber, now, new Date(now).toISOString()));
++    const data = renderData(collectAll(repoCoordinates(repo)), repo, runNumber, now, new Date(now).toISOString());
++    console.log(values.json ? dataFile(data) : renderDashboardPage(LOGO_SVG, data));
+     return;
+   }
