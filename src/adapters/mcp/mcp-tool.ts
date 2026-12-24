@@ -44,6 +44,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { attachReportChannel } from "./mcp-report.ts";
 import { hardeningRefusal } from "./hardening.ts";
 import { withoutTags } from "../../adapters/github/tags.ts";
+import { runAsToolCall } from "../github/gh-call-file.ts";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from "@modelcontextprotocol/sdk/types.js";
 
@@ -364,7 +365,10 @@ export async function serveMcpServer(options: {
       return { content: [{ type: "text", text: `Error: ${refusal}` }], isError: true };
     }
     try {
-      const { text, meta, images } = await options.dispatch(name, args);
+      const call = () => options.dispatch(name, args);
+      // Only a name this server offers: the caller writes it, and it ends up in a report.
+      const known = options.tools.some((tool) => tool.name === name);
+      const { text, meta, images } = await (known ? runAsToolCall(`${options.name}/${name}`, call) : call());
       return {
         content: [{ type: "text", text }, ...(images ?? [])],
         isError: false,

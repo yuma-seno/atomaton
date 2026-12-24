@@ -21,7 +21,7 @@
  * | `metrics/ledger/<YYYY-MM-DD>.json`  | the patrol only     | both of the above     |
  * | `metrics/collect-state.json`        | the patrol only     | -                     |
  */
-import type { GhCallRecord } from "./gh-calls.ts";
+import { type GhCallRecord, TOOL_NAME, UNTRUSTED_SUFFIX } from "./gh-calls.ts";
 import type { TokenRecord } from "./metrics.ts";
 
 export const LEDGER_DIR = "metrics/ledger";
@@ -156,7 +156,23 @@ export function parseCallRecord(key: string, text: string): GhCallRecord | undef
   // Both written since conditional reads (`adapters/github/gh-conditional.ts`); older records have neither.
   if (isCount(notModified) && notModified > 0) record.notModified = notModified;
   if (isObject(graphqlUsed)) record.graphqlUsed = startEnd(graphqlUsed);
+  const tools = toolUsages(v.tools);
+  if (tools) record.tools = tools;
   return record;
+}
+
+/** The entries of `tools` that are well formed; older records have none. */
+function toolUsages(value: unknown): GhCallRecord["tools"] {
+  if (!isObject(value)) return undefined;
+  const tools: NonNullable<GhCallRecord["tools"]> = {};
+  for (const [name, used] of Object.entries(value)) {
+    const bare = name.endsWith(UNTRUSTED_SUFFIX) ? name.slice(0, -UNTRUSTED_SUFFIX.length) : name;
+    if (!TOOL_NAME.test(bare) || !isObject(used)) continue;
+    const { calls, counts } = used;
+    if (!isCount(calls) || !isObject(counts) || !Object.values(counts).every(isCount)) continue;
+    tools[name] = { calls, counts: counts as Record<string, number> };
+  }
+  return Object.keys(tools).length > 0 ? tools : undefined;
 }
 
 function startEnd({ start, end }: Record<string, unknown>): { start?: number; end?: number } {
