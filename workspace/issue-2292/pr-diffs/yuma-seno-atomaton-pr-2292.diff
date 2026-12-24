@@ -281,3 +281,220 @@ index 627043c9e0..376ca96e44 100644
  
 -Do not reject for style preference, speculative risk, or unrelated architecture. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.
 +Do not reject for style preference, speculative risk, or unrelated architecture. The exception: in newly written code, a violation of the `object-design` skill and an excessive test as the `testing` skill defines it (one that fails under a behaviour-preserving refactoring) are merge-blocking findings. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.
+diff --git a/.github/atomaton/skills/delivery/pipeline-setup/SKILL.md b/.github/atomaton/skills/delivery/pipeline-setup/SKILL.md
+index edb9cffc3f..0ac3896197 100644
+--- a/.github/atomaton/skills/delivery/pipeline-setup/SKILL.md
++++ b/.github/atomaton/skills/delivery/pipeline-setup/SKILL.md
+@@ -149,8 +149,9 @@ not cancel the entries beside it; it stops everything after the wave.
+ 
+ `timeout_minutes` is the entry's own job ceiling — 30 for a check, 60 for a deployment
+ when it is not written, and never more than 360. Raise it for an entry that is slow
+-rather than one that hangs: the validation and the tag dispatch wait for the whole
+-plan, and a plan that would outlast a waiting job is refused where it is written.
++rather than one that hangs: the validation waits for the whole check plan, and a check
++plan that would outlast a waiting job is refused where it is written. Nothing waits
++for a deployment plan.
+ 
+ `$ATOMATON_DEPLOY_TARGET` holds the entry's name inside its commands.
+ 
+diff --git a/.github/atomaton/skills/engineering/environment/SKILL.md b/.github/atomaton/skills/engineering/environment/SKILL.md
+index a74ced77de..5ae77c267a 100644
+--- a/.github/atomaton/skills/engineering/environment/SKILL.md
++++ b/.github/atomaton/skills/engineering/environment/SKILL.md
+@@ -31,7 +31,27 @@ question — go to 2.
+ that is deliberate: an install done during a run does not exist on the next one, so
+ it would work once and then look like a flake.
+ 
+-It belongs in `environment.setup_commands` in `.github/atomaton/config.yaml`:
++It belongs in the environment's declaration, and the same goes for anything else
++the environment lacks: a tool, a device or emulator, a skill, an agent, a prompt.
++The thing to fix is not only CI — prompts, agent definitions and skills under
++`.github/atomaton/` are environment too. Never stand in for the missing piece with
++a weaker check; fix the environment.
++
++**File an environment issue.** `create_root_issue` is for the tools and the environment only; a defect in the code of the tree you work in goes in your report on your own issue or pull request, with the turn left to a person, not into a parentless issue. Call `create_root_issue` for the gap with `defect: {source: "environment", kind: "missing"}`, and pass
++`waiting_issue` (the number of the issue you are working on, and no other) when your
++issue cannot go on without it. Say what is missing, what it is needed for, and where it
++belongs. **That call ends your run**, and your issue waits as it would for a child, so
++`commit_and_push` anything worth keeping first. When the environment issue is closed as
++completed, the machinery comments on the waiting issue and starts an agent on it again;
++closed any other way, the waiting issue is handed to a person. Without `waiting_issue`,
++report and stop.
++
++Why an issue rather than a fix on your own branch: a sub-issue's branch merges into
++its parent's, so a change there reaches the default branch only when the whole tree
++delivers — and `environment.setup_commands` is read from the default branch. A fix
++made on your branch is not in the environment you, your siblings or CI will get.
++The environment issue's deliverable is a change under `.github/atomaton/**`, a
++governed path: a person merges it.
+ 
+ ```yaml
+ environment:
+@@ -40,11 +60,14 @@ environment:
+     - bun install --frozen-lockfile
+ ```
+ 
+-**Add it, then say so in your report and stop.** That file is a governed path — a
+-person merges it — and until they do, the package is not there. Do not reload
+-hoping it will appear: the setup commands come from the default branch, so a line
+-you just added to your branch is not in them yet. You would get the same
+-environment back and spend a run finding out.
++`setup_commands` run on every job. Something heavy (an Android SDK, an emulator
++image) goes under `environment.extras` instead: a named set of `commands` and
++`cache`, installed only by the checks that list the name in `extras` and the
++agents whose definition lists it in `extras`.
++
++Do not reload hoping it will appear: the setup commands come from the default
++branch, so a line you added to your branch is not in them yet. You would get the
++same environment back and spend a run finding out.
+ 
+ ## 3. Is the environment broken, or does it need what you just declared?
+ 
+diff --git a/.github/atomaton/skills/engineering/object-design/SKILL.md b/.github/atomaton/skills/engineering/object-design/SKILL.md
+new file mode 100644
+index 0000000000..4bc3093c24
+--- /dev/null
++++ b/.github/atomaton/skills/engineering/object-design/SKILL.md
+@@ -0,0 +1,30 @@
++---
++name: object-design
++description: Load before writing or reviewing new code that defines classes, modules, or dependencies between layers — naming, and which way dependencies point.
++---
++
++# Object design
++
++Applies to **newly written code**; existing code is not rewritten for it. A
++repository's `conventions` skill takes priority and may override any rule
++here. No lint rule enforces these by default.
++
++## Naming (from Elegant Objects)
++
++A class name says **what it is**. Do not create `Controller`, `Service`,
++`Manager`, `Helper`, or `Util`: they say what it does to other things, so
++anything can be added to them. Making an operation itself an object — placing
++an order as `PlaceOrder`, say — is good.
++
++## Direction of dependencies (from the Dependency Rule of Clean Architecture)
++
++Source dependencies point inward. The inner layer defines the interface it
++needs; the outer layer implements it and is injected. The database receives
++domain types: `save(order)`, not rows or DTOs. This takes the dependency rule
++only; the book's vocabulary (Interactor, Presenter, and the like) is not
++adopted.
++
++## Framework-controlled layers
++
++In an outer layer the framework governs, follow the framework's conventions
++rather than imposing the rules above.
+diff --git a/.github/atomaton/skills/engineering/project-bootstrap/SKILL.md b/.github/atomaton/skills/engineering/project-bootstrap/SKILL.md
+new file mode 100644
+index 0000000000..3e169204c1
+--- /dev/null
++++ b/.github/atomaton/skills/engineering/project-bootstrap/SKILL.md
+@@ -0,0 +1,41 @@
++---
++name: project-bootstrap
++description: Load when decomposing a new project that has no code yet — the order of the first sub-issues, so that something deploys and passes an end-to-end test before any feature is built.
++---
++
++# Decomposing a new project
++
++Read this when the issue is a whole new product and the repository has no
++application yet. The order of the children matters more than their number: a
++feature built before there is a way to ship it is built blind.
++
++## The order
++
++1. **Decide the technology stack.** Language, framework, hosting, and how the
++   result is delivered. One child, finished before the others are written, because
++   every later child depends on the choice. If the choice is a product decision
++   rather than a technical one, ask for it now.
++2. **Deploy an application that does nothing, and pass one end-to-end test through
++   it.** This is the first completion condition of the project, not a step on the
++   way to it (a walking skeleton). The test drives the deployed thing from the
++   outside the way a user would, and asserts the one trivial behaviour it has.
++   What "deployed" means depends on what is built:
++   - a web service or app: the empty version is reachable at its real address;
++   - a library: an empty version is published to its registry and installed from
++     there by the test;
++   - a command-line tool: an empty version is published and the test runs the
++     installed binary.
++
++   Verification and deployment are declared in `config.yaml`; how to write it is in
++   the `pipeline-setup` skill, not here.
++3. **Then implement, adding tests as you go.** Every later child lands on a
++   pipeline that already deploys and already runs an end-to-end test, so each one
++   is verified the way the finished product will be. Read the `testing` and
++   `object-design` skills for how tests are written and how the code is shaped.
++
++## Consequences for the decomposition
++
++- Children after step 2 depend on it. Keep them pending until the skeleton is
++  merged; do not launch features in parallel with it.
++- A child that only adds a feature and cannot say how it will be seen working in
++  the deployed skeleton is not finished being specified.
+diff --git a/.github/atomaton/skills/engineering/testing/SKILL.md b/.github/atomaton/skills/engineering/testing/SKILL.md
+new file mode 100644
+index 0000000000..77ca6782f1
+--- /dev/null
++++ b/.github/atomaton/skills/engineering/testing/SKILL.md
+@@ -0,0 +1,59 @@
++---
++name: testing
++description: Load before writing, changing, or reviewing tests — which layer a test belongs in, what may be mocked, how the database is handled, what an e2e test is, how to tell a failing test's cause, and how to fix a flaky one.
++---
++
++# Testing
++
++A repository's `conventions` skill overrides anything here.
++
++## Layers
++
++- **The centre: tests at the use-case boundary** that observe behaviour — call
++  the operation the way its caller does and check what the caller can see.
++- **A thin but mandatory e2e layer** on top (see below).
++- **Mock only communication with external services.** Everything inside the
++  system boundary is real: the code, the database, the in-process collaborators.
++
++A test that fails under a behaviour-preserving refactoring is excessive: it
++pins how the code works, not what it does. Delete or rewrite it against
++behaviour instead of keeping it.
++
++## Database
++
++The database is a throwaway one used only by tests. It is brought up once
++before the whole suite using the same migrations as production, and the data is
++cleared after every single test. Tests never touch the production database.
++Do not replace the database with a fake in use-case boundary tests.
++
++## e2e
++
++An e2e test uses the **built artifact** through its **outermost public
++interface**.
++
++- **Web:** browser e2e covers the main flows only. The backend behind it is the
++  real one. Locate elements by role, label, or visible text. Never wait a fixed
++  time; wait for the condition.
++- **CLI:** start it as a child process. Check the exit code, the output users
++  rely on, and the files it creates.
++- **Library:** install the packaged artifact into a temporary project and use
++  only the public API.
++
++## A test failed: find the cause
++
++Run the same test several times on the pull request commit and several times on
++the commit where the branch diverged, then compare.
++
++- Fails only on the pull request commit: the change broke it. Fix the change.
++- Fails on both: it was already unreliable. The pull request does not merge
++  while any test fails, and a re-run that happens to pass does not change
++  that. Fix the unreliable test itself first (see below), then continue.
++
++Never quarantine (skip) a test to get past it, and never ignore it.
++
++## Fixing a flaky test
++
++Find the cause and remove it. These are forbidden: adding a wait, lengthening a
++timeout, retrying inside the test, loosening what the test checks, deleting the
++test. After the fix, run the test dozens of times in a row and put the record
++of those passes in the pull request.
