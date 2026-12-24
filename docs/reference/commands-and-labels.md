@@ -45,7 +45,7 @@ Closing an issue or a pull request by hand also asks the run on it to stop, by p
 
 ### `!resume`
 
-Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. On a parent issue it also restarts the descendants that a stop held: nodes that are open, have nothing running, and whose last run ended on a stop. To resume with an instruction use `/<agent>`.
+Starts again the agent that last ran on the node (read from the most recent result comment's agent tag), on its saved session, with no instruction. On a parent issue it also reaches the descendants that a stop held: nodes that are open, have nothing running, and whose last run ended on a stop. Of these and the node itself, a node that still waits for work under it (an open pull request, or a sub-issue the aggregation counts) gets no agent: it is put back to waiting, and the aggregation starts its agent when the last of that work closes. To resume with an instruction use `/<agent>`.
 
 ### `!close_with_remove_branch`
 

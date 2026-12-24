@@ -224,6 +224,12 @@ export interface RunnerDispatch {
    */
   fulfils?: number;
   /**
+   * When a person's command asked for this start, in epoch milliseconds, for a command
+   * written on ANOTHER node's thread (`!resume` reaching descendants, #2084). A stop older
+   * than it was withdrawn by it, the same as for a command on the target itself.
+   */
+  commandedAt?: number;
+  /**
    * This dispatch is the patrol restarting `ask`: its marker then also carries the
    * `/<agent>` line a person would have written and the `atomaton:patrol=redispatched`
    * record, so one comment says who asked, for what, and counts as one attempt.
@@ -667,6 +673,7 @@ function refuseBusyTarget(
  * stop that stands.
  */
 function personCommandAt(d: RunnerDispatch): number | undefined {
+  if (d.commandedAt !== undefined) return d.commandedAt;
   const id = askIdOf(d) ?? d.fulfils;
   if (id === undefined) return undefined;
   try {
