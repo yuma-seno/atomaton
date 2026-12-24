@@ -3875,7 +3875,7 @@ index 83e416410f..534adf30d1 100644
 +  });
  });
 diff --git a/src/domain/work/turn-labels.ts b/src/domain/work/turn-labels.ts
-index 1a874bb9a9..f6a92b62ad 100644
+index 1a874bb9a9..748b8da84a 100644
 --- a/src/domain/work/turn-labels.ts
 +++ b/src/domain/work/turn-labels.ts
 @@ -120,7 +120,11 @@ export function projectTurnLabels(
@@ -3918,7 +3918,7 @@ index 1a874bb9a9..f6a92b62ad 100644
   *
   * The claim is the thread's word and the run's life is the infrastructure's, which is the
   * one fact #1122 bounded: a run killed by its budget, a lost runner or a timeout leaves
-@@ -229,19 +232,43 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
+@@ -229,19 +232,48 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
  }
  
  /**
@@ -3967,7 +3967,12 @@ index 1a874bb9a9..f6a92b62ad 100644
 +  }
 +  const held = heldByOpenWork(standing);
 +  if (held !== undefined) return held;
-+  if (request?.state === "waiting") {
++  // A hand-back to a person written after the request outranks it: a checks-wait expiry or a
++  // validation failure that answers no ask (`answers=0`) leaves the request reading as open,
++  // and the turn it gave away is still a person's (#1872).
++  const newest = standing?.readable === true ? standing.newestTurnEvent : undefined;
++  const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
++  if (request?.state === "waiting" && !handedBackSince) {
 +    return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
    }
    return { write: true, phase: "with-person", why };
@@ -4741,22 +4746,48 @@ index f4fed1a72c..d6c2f50e03 100644
          })
        : undefined;
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 77fd98898c..ac141725d4 100644
+index 77fd98898c..e3813c638b 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -1,8 +1,10 @@
- import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+@@ -1,12 +1,15 @@
+-import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
++import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
  import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
  import { describe, expect, test } from "bun:test";
+-import { readFileSync } from "node:fs";
+-import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
 +import { requestEntryOfBody } from "../../adapters/github/request-thread.ts";
 +import { requestOf } from "../../domain/work/request.ts";
- import { readFileSync } from "node:fs";
--import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
++import { readFileSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
 +import { eventOf, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
  import { commandLinesIn } from "../../domain/work/comment-command.ts";
  import { readers } from "../../adapters/github/thread.ts";
  import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
-@@ -422,7 +424,7 @@ describe("the patrol's record is not a turn event", () => {
+-import { withLLMContext } from "../../adapters/github/tags.ts";
++import { TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
+ import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
+ import {
+@@ -16,7 +19,16 @@ import {
+   redispatchRecordBody,
+   validationRecordBody,
+ } from "./patrol-turns.ts";
+-import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
++import {
++  commentWrites,
++  linkHistoryRule,
++  makeConfigDir,
++  removeTemp,
++  runWithFakeGh,
++  scriptPath,
++  type FakeGhRule,
++} from "./testing/harness.ts";
+ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+ 
+ const REPO = "acme/repo";
+@@ -422,7 +434,7 @@ describe("the patrol's record is not a turn event", () => {
        // request is still outstanding: nothing about the thread moved.
        expect(shaped.comments.map((comment) => comment.id)).toEqual([900, 1001]);
        expect(shaped.holder).toBe("machine");
@@ -4765,7 +4796,7 @@ index 77fd98898c..ac141725d4 100644
      });
  
      test(`the ${name} record carries no command line`, () => {
-@@ -434,6 +436,13 @@ describe("the patrol's record is not a turn event", () => {
+@@ -434,6 +446,13 @@ describe("the patrol's record is not a turn event", () => {
    }
  });
  
@@ -4779,7 +4810,7 @@ index 77fd98898c..ac141725d4 100644
  describe("the patrol's notice to a person gives the turn back", () => {
    const request: IdentifiedComment = { id: 900, body: "<!-- atomaton:dispatch=reviewer -->", isHuman: false };
  
-@@ -442,7 +451,7 @@ describe("the patrol's notice to a person gives the turn back", () => {
+@@ -442,7 +461,7 @@ describe("the patrol's notice to a person gives the turn back", () => {
        const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900, recordFailed, answers: 900 });
        const shaped = shapedThread([request, { id: 1001, body, isHuman: false }], readers);
        expect(shaped.holder).toBe("person");
@@ -4788,7 +4819,7 @@ index 77fd98898c..ac141725d4 100644
        expect(body).toContain("atomaton:ended=done answers=900 run=0");
        expect(body).toContain("atomaton:llm-context=exclude");
        expect(commandLinesIn(body)).toEqual([]);
-@@ -535,6 +544,103 @@ describe("a restart's marker is a bot's request", () => {
+@@ -535,6 +554,103 @@ describe("a restart's marker is a bot's request", () => {
    });
  });
  
@@ -4892,7 +4923,7 @@ index 77fd98898c..ac141725d4 100644
  describe("patrol-turns.ts", () => {
    /**
     * The state the whole pass exists for: an agent was asked for, the dispatch never took,
-@@ -1582,7 +1688,7 @@ describe("patrol-turns.ts", () => {
+@@ -1582,7 +1698,7 @@ describe("patrol-turns.ts", () => {
        expect(addedLabels(next.ghCalls)).toContain("atomaton/waiting-for-person");
        expect(addedLabels(next.ghCalls)).not.toContain("atomaton/in-progress");
        // What the comment guard reads: no request is waiting for a run.
@@ -4901,7 +4932,7 @@ index 77fd98898c..ac141725d4 100644
      });
  
      // A person's Re-run changes CI's run and leaves nothing on the head, so the mirror
-@@ -1729,7 +1835,7 @@ describe("patrol-turns.ts", () => {
+@@ -1729,7 +1845,7 @@ describe("patrol-turns.ts", () => {
      expect(posted(next.ghCalls)).toEqual([]);
      expect(addedLabels(next.ghCalls)).toContain("atomaton/waiting-for-person");
      expect(addedLabels(next.ghCalls)).not.toContain("atomaton/in-progress");
@@ -4910,7 +4941,7 @@ index 77fd98898c..ac141725d4 100644
    });
  
    /**
-@@ -1818,32 +1924,17 @@ describe("patrol-turns.ts", () => {
+@@ -1818,32 +1934,17 @@ describe("patrol-turns.ts", () => {
    });
  
    /**
@@ -4947,7 +4978,7 @@ index 77fd98898c..ac141725d4 100644
              open: { subIssues: [7] },
              wearing: ["atomaton/waiting-for-person"],
            },
-@@ -1856,6 +1947,24 @@ describe("patrol-turns.ts", () => {
+@@ -1856,6 +1957,24 @@ describe("patrol-turns.ts", () => {
      expect(removedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
    });
  
@@ -4972,6 +5003,102 @@ index 77fd98898c..ac141725d4 100644
    /**
     * A node nobody ever started on: the sweep must not put a turn label on it, and takes
     * off what an earlier sweep put there.
+@@ -2307,3 +2426,95 @@ describe("a pass over more nodes than one run may reach (#2163)", () => {
+     expect(r.stdout).toContain("2 open node(s): 0 left alone");
+   });
+ });
++
++/**
++ * A run that hands on before the head's checks leave a request open, and a hand-back to a
++ * person written after it — the checks wait running out, or a validation failure that
++ * answers no ask — gives the turn back. The label then shows the person's turn, whichever
++ * hand-off the request was (#1872).
++ */
++describe("a hand-back to a person after a request for an agent shows the person's turn (#1872)", () => {
++  const head = "abc123def4567890abcdef1234567890abcdef12";
++  const bot = { type: "Bot", login: "atomaton" };
++
++  /** The comments Post result comment writes for a run that ended while the head's checks still run. */
++  function endingWhileChecksRun(prior: unknown[], agent: string, answer: string): string[] {
++    const dir = makeConfigDir({});
++    try {
++      writeFileSync(join(dir, "output.txt"), answer);
++      const r = runWithFakeGh(
++        scriptPath("post-result-comment.ts"),
++        ["--number", "5", "--type", "pr", "--agent", agent, "--run-url", "http://example.com/run/42",
++          "--output", join(dir, "output.txt"), "--run-id", "42", "--ask", "900", "--outcome", "success"],
++        {
++          env: { GITHUB_REPOSITORY: REPO },
++          rules: [
++            { match: ["comments", "POST"], stdout: "950" },
++            { match: [`repos/${REPO}/issues/5/comments`, "--paginate"], stdout: JSON.stringify(prior) },
++            { match: [`commits/${head}/check-runs`], stdout: JSON.stringify({ check_runs: [] }) },
++            { match: [`actions/runs?head_sha=${head}`], stdout: JSON.stringify({ workflow_runs: [{ name: "Check", status: "in_progress" }] }) },
++            { match: ["pr", "view", "5", "headRefOid"], stdout: JSON.stringify({ headRefOid: head, baseRefName: "main" }) },
++            { match: ["pr", "view", "5"], stdout: JSON.stringify({ headRefOid: head, baseRefName: "main", body: "" }) },
++            { match: [`repos/${REPO}/rules/branches/main`], stdout: "[]" },
++          ],
++        },
++      );
++      expect(r.status, r.stderr).toBe(0);
++      return commentWrites(r.ghCalls).map((write) => write.body);
++    } finally {
++      removeTemp(dir);
++    }
++  }
++
++  const endings = {
++    "the reviewer calls itself back": { agent: "reviewer", answer: "The checks are still running.\n\n/reviewer\nLook again." },
++    "the engineer hands to the reviewer": { agent: "engineer", answer: "Pushed.\n\n/reviewer\nPlease review." },
++  } as const;
++  const handBacks = {
++    "the checks wait ran out, the claim answered": checksWaitExpiredNotice({ notify: "alice", why: "not-armed", number: 5, repo: REPO, head, claim: { state: "answered", ask: 900 }, agent: "reviewer" }),
++    "the checks wait ran out, no claim": checksWaitExpiredNotice({ notify: "alice", why: "not-armed", number: 5, repo: REPO, head, claim: { state: "none" }, agent: "reviewer" }),
++    "the validation failed, answering no ask": [
++      ...turnHeader({ ended: "done", audience: "person" }),
++      "Atomaton: the validation of this pull request failed: x.",
++      "",
++      "@alice Nothing is running now and the turn is yours.",
++    ].join("\n"),
++  } as const;
++  const stays: { added: string[]; removed: string[] } = { added: [], removed: [] };
++  const toPerson = { added: ["atomaton/waiting-for-person"], removed: ["atomaton/in-progress"] };
++  const person = "atomaton/waiting-for-person";
++  const running = "atomaton/in-progress";
++  // A person's label is never taken off. A running one stays where the hand-back answers no
++  // ask after the reviewer's call to itself -- the same as main, left to #1974.
++  const rows: [keyof typeof endings, keyof typeof handBacks, string, typeof stays][] = [
++    ["the reviewer calls itself back", "the checks wait ran out, the claim answered", person, stays],
++    ["the reviewer calls itself back", "the checks wait ran out, the claim answered", running, toPerson],
++    ["the reviewer calls itself back", "the checks wait ran out, no claim", person, stays],
++    ["the reviewer calls itself back", "the checks wait ran out, no claim", running, stays],
++    ["the reviewer calls itself back", "the validation failed, answering no ask", person, stays],
++    ["the reviewer calls itself back", "the validation failed, answering no ask", running, stays],
++    ["the engineer hands to the reviewer", "the checks wait ran out, the claim answered", person, stays],
++    ["the engineer hands to the reviewer", "the checks wait ran out, the claim answered", running, toPerson],
++    ["the engineer hands to the reviewer", "the checks wait ran out, no claim", person, stays],
++    ["the engineer hands to the reviewer", "the checks wait ran out, no claim", running, toPerson],
++    ["the engineer hands to the reviewer", "the validation failed, answering no ask", person, stays],
++    ["the engineer hands to the reviewer", "the validation failed, answering no ask", running, toPerson],
++  ];
++
++  test.each(rows)("%s, then %s, wearing %s", (ending, handBack, worn, expected) => {
++    const ask = { id: 900, body: "/reviewer", user: { type: "User", login: "alice" }, created_at: hoursAgo(6) };
++    const took = { id: 901, body: TOOK_TAG.write({ ask: 900, run: 42 }), user: bot, created_at: hoursAgo(6) };
++    const { agent, answer } = endings[ending];
++    const ended = endingWhileChecksRun([ask, took], agent, answer).map((body, index) => ({
++      id: 902 + index,
++      body,
++      user: bot,
++      created_at: hoursAgo(5),
++    }));
++    const back = { id: 920, body: handBacks[handBack], user: bot, created_at: hoursAgo(4) };
++    const r = run(PASS, rulesWearing([ask, took, ...ended, back], [worn]));
++    expect(r.status, r.stderr).toBe(0);
++    expect(dispatches(r.ghCalls)).toEqual([]);
++    expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual(expected);
++  }, 60_000);
++});
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
 index 92c706e333..56b1582e11 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
@@ -5369,10 +5496,10 @@ index da1cebe540..6cc63e5cab 100644
        expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
 diff --git a/src/entrypoints/machinery/request-path.test.ts b/src/entrypoints/machinery/request-path.test.ts
 new file mode 100644
-index 0000000000..e2a9f52242
+index 0000000000..8af5f40626
 --- /dev/null
 +++ b/src/entrypoints/machinery/request-path.test.ts
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,542 @@
 +/**
 + * request-path.test.ts — one thread carried through the four scripts that decide how often a
 + * reviewer starts after an engineer's push: Post result comment → Decide how this turn ended
@@ -5390,7 +5517,7 @@ index 0000000000..e2a9f52242
 +import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 +import { tmpdir } from "node:os";
 +import { join } from "node:path";
-+import { ENDED_TAG, HOLD_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
++import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, HOLD_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
 +import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 +import {
 +  commentWrites,
@@ -5460,16 +5587,26 @@ index 0000000000..e2a9f52242
 +const person = { type: "User", login: "yuma-seno" } as const;
 +
 +/** What the API says about the pull request's head: the commit it has caught up to. */
++/** The pull request's body, for the cases where it names an agent. */
++let PR_BODY = "";
++/** The run a start began, as GitHub answers it while that run works and after. */
++let STARTED_RUN = "in_progress";
++const startedRunRules = (): FakeGhRule[] => [
++  {
++    match: [`repos/${REPO}/actions/runs/43`],
++    stdout: JSON.stringify({ status: STARTED_RUN, conclusion: STARTED_RUN === "completed" ? "success" : null, created_at: "2026-01-01T00:00:00Z" }),
++  },
++];
 +const pullRequestRules = (apiHead: string): FakeGhRule[] => [
 +  { match: ["pr", "view", PR, "headRefOid"], stdout: JSON.stringify({ headRefOid: apiHead, baseRefName: "main" }) },
-+  { match: ["pr", "view", PR], stdout: JSON.stringify({ headRefOid: apiHead, baseRefName: "main", body: "" }) },
++  { match: ["pr", "view", PR], stdout: JSON.stringify({ headRefOid: apiHead, baseRefName: "main", body: PR_BODY }) },
 +  { match: [`repos/${REPO}/rules/branches/main`], stdout: "[]" },
 +];
 +
 +function postResultComment(
 +  thread: Thread,
 +  apiHead: string,
-+  { agent = "engineer", answer = "Fixed the failing test.\n\n/reviewer\nPlease review the new commit.", head = [] as FakeGhRule[] } = {},
++  { agent = "engineer", answer = "Fixed the failing test.\n\n/reviewer\nPlease review the new commit.", head = [] as FakeGhRule[], runId = RUN_ID, ask = String(ASK_ID) } = {},
 +): void {
 +  const dir = mkdtempSync(join(tmpdir(), "atomaton-path-post-"));
 +  try {
@@ -5479,7 +5616,7 @@ index 0000000000..e2a9f52242
 +      [
 +        "--number", PR, "--type", "pr", "--agent", agent, "--run-url", "http://example.com/run/42",
 +        "--output", join(dir, "output.txt"),
-+        "--run-id", RUN_ID, "--ask", String(ASK_ID), "--outcome", "success",
++        "--run-id", runId, "--ask", ask, "--outcome", "success",
 +      ],
 +      { env: { GITHUB_REPOSITORY: REPO }, rules: [...thread.rules(), ...head, ...pullRequestRules(apiHead)] },
 +    );
@@ -5592,6 +5729,7 @@ index 0000000000..e2a9f52242
 +        env: { GITHUB_OUTPUT: output, ATOMATON_MACHINERY_ROOT: configDir },
 +        rules: [
 +          ...thread.rules(),
++          ...startedRunRules(),
 +          // The API has caught up by the time CI has run: the head is the pushed commit.
 +          ...pullRequestRules(PUSHED),
 +          // The verdict's mirror check. Unanswered, its write is retried for over a minute.
@@ -5599,7 +5737,7 @@ index 0000000000..e2a9f52242
 +          { match: [`repos/${REPO}/actions/runs/4242`], stdout: JSON.stringify(ciRun) },
 +          { match: [`actions/workflows/${CI}/runs`], stdout: runs },
 +          { match: [`repos/${REPO}/commits/`], stdout: "2099-01-01T00:00:00Z" },
-+          { match: ["repos/o/r/issues/7"], stdout: "just a body" },
++          { match: ["repos/o/r/issues/7"], stdout: PR_BODY || "just a body" },
 +          { match: ["workflow", "view", CI, "--yaml"], stdout: "on:\n  workflow_dispatch:\n    inputs:\n      pr_head:\n        required: true\n" },
 +          { match: ["workflow", "run"], stdout: "" },
 +        ],
@@ -5761,6 +5899,148 @@ index 0000000000..e2a9f52242
 +    expect(second.out.next_agent).toBe("reviewer");
 +    expect(second.out.next_claim_id).toBe(first.out.next_claim_id);
 +  }, 60_000);
++});
++
++/**
++ * How many runs one request starts (#1872): every place that can start an agent gets its
++ * chance — the ending's own dispatch, then Validate PR and the dispatch step it hands its
++ * `next_agent` to, which checks the claim again — and the run that starts claims its ask
++ * before the next validation reads the thread. A start is a `workflow run` call.
++ */
++interface Starts {
++  steps: string[];
++  starts: number;
++}
++
++/** The step after Validate PR: `dispatch-agent` with the claim the verdict named. The run's `ask`, or undefined when nothing started. */
++function dispatchVerdict(thread: Thread, out: Record<string, string>): string | undefined {
++  const configDir = makeConfigDir({});
++  try {
++    const kind = out.next_claim_kind ?? "";
++    const r = runWithFakeGh(
++      scriptPath("dispatch-agent.ts"),
++      [
++        "--agent", out.next_agent!, "--number", PR, "--type", "pr", "--repo", REPO, "--run-id", "9999",
++        "--claim-kind", kind, "--claim-id", kind === "comment" ? (out.next_claim_id ?? "") : "",
++        "--verdict-passed", out.verdict_passed ?? "false",
++        "--context", "validation finished",
++      ],
++      {
++        cwd: configDir,
++        rules: [
++          linkHistoryRule(Number(PR), null),
++          { match: ["api", "DELETE"] },
++          { match: ["api", `repos/${REPO}/issues/${PR}`, "--jq"], stdout: PR_BODY },
++          { match: ["comments", "POST"], stdout: String(thread.nextId) },
++          { match: [`issues/${PR}/comments`], stdout: JSON.stringify(thread.comments) },
++          { match: ["api", `repos/${REPO}/issues/${PR}`], stdout: JSON.stringify({ state: "open", labels: [], body: PR_BODY }) },
++          ...startedRunRules(),
++          { match: ["workflow", "run"] },
++        ],
++      },
++    );
++    expect(r.status, r.stderr).toBe(0);
++    thread.absorb(r.ghCalls);
++    const run = workflowRuns(r)[0];
++    return run === undefined ? undefined : (run.find((arg) => arg.startsWith("ask=")) ?? "ask=").slice("ask=".length);
++  } finally {
++    rmSync(configDir, { recursive: true, force: true });
++  }
++}
++
++/** The started run takes its ask; a body-started run mints its marker first (#636). Returns the ask. */
++function startedRunClaims(thread: Thread, ask: string): number {
++  const id =
++    Number(ask) > 0
++      ? Number(ask)
++      : thread.add(`${DISPATCH_TAG.write("reviewer")}\n${DISPATCHES_TAG.write({ kind: "body" })}\nAtomaton: \`reviewer\` starting on this pull request.`, bot);
++  thread.add(TOOK_TAG.write({ ask: id, run: 43 }), bot);
++  return id;
++}
++
++/** Validate PR and its dispatch step, tallied. */
++function validateAndDispatch(thread: Thread, conclusion: "success" | "failure", tally: Starts, label: string): string | undefined {
++  const verdict = validate(thread, conclusion);
++  for (const body of verdict.posted) thread.add(body, bot);
++  if ((verdict.out.next_agent ?? "") === "") {
++    tally.steps.push(`${label}: nobody`);
++    return undefined;
++  }
++  const ask = dispatchVerdict(thread, verdict.out);
++  tally.steps.push(`${label}: ${verdict.out.next_agent} ${ask === undefined ? "refused" : "started"}`);
++  if (ask !== undefined) tally.starts += 1;
++  return ask;
++}
++
++function checksAtEnding(state: "running" | "done", conclusion: string): FakeGhRule[] {
++  const run = state === "running" ? { name: "Check", status: "in_progress", conclusion: null } : { name: "Check", status: "completed", conclusion };
++  return [
++    { match: [`commits/${PUSHED}/check-runs`], stdout: JSON.stringify({ check_runs: state === "running" ? [] : [run] }) },
++    { match: [`actions/runs?head_sha=${PUSHED}`], stdout: JSON.stringify({ workflow_runs: [run] }) },
++  ];
++}
++
++describe("one request starts one run, whichever place starts it (#1872)", () => {
++  test.each([
++    ["no checks yet", "success"],
++    ["no checks yet", "failure"],
++    ["checks running", "success"],
++    ["checks running", "failure"],
++    ["checks done", "success"],
++    ["checks done", "failure"],
++  ] as const)("an engineer's push handed to the reviewer, %s, CI %s: one start", (checks, conclusion) => {
++    STARTED_RUN = "in_progress";
++    const tally: Starts = { steps: [], starts: 0 };
++    const thread = new Thread();
++    thread.add("/engineer fix the failing test", person, ASK_ID);
++    thread.add(TOOK_TAG.write({ ask: ASK_ID, run: Number(RUN_ID) }), bot);
++    const head = checks === "no checks yet" ? [] : checksAtEnding(checks === "checks running" ? "running" : "done", conclusion);
++    postResultComment(thread, PUSHED, { head });
++    const ending = decideEnding(thread, PUSHED, head);
++    let ask: string | undefined;
++    if ((ending.dispatch_to ?? "") !== "") {
++      const d = dispatchNextAgent(thread, "accepted");
++      tally.starts += workflowRuns(d).length;
++      thread.absorb(d.ghCalls);
++      ask = String([...thread.comments].reverse().find((c) => c.body.includes("atomaton:dispatch="))?.id ?? "");
++    }
++    ask = validateAndDispatch(thread, conclusion, tally, "validation") ?? ask;
++    expect(ask).toBeDefined();
++    startedRunClaims(thread, ask!);
++    validateAndDispatch(thread, conclusion, tally, "validation while the run works");
++    // The ending names its `to` whatever the checks say (m2487), so the run is the ending's
++    // and Validate PR leaves it alone -- not even a start the dispatch step then refuses.
++    expect(ending.dispatch_to).toBe("reviewer");
++    expect(tally.steps).toEqual(["validation: nobody", "validation while the run works: nobody"]);
++    expect(tally.starts, tally.steps.join("; ")).toBe(1);
++  }, 120_000);
++
++  test.each(["success", "failure"] as const)(
++    "create_pr(reviewer) with /reviewer in the body, CI %s: the body line does not start the reviewer again",
++    (conclusion) => {
++      STARTED_RUN = "in_progress";
++      PR_BODY = "Fixes #1.\n\n/reviewer\nPlease review.";
++      try {
++        const tally: Starts = { steps: [], starts: 0 };
++        const thread = openedPullRequest("reviewer");
++        const ask = validateAndDispatch(thread, conclusion, tally, "validation");
++        expect(ask).toBe(String(thread.comments[0]!.id));
++        const id = startedRunClaims(thread, ask!);
++        validateAndDispatch(thread, conclusion, tally, "validation while the reviewer works");
++        postResultComment(thread, PUSHED, { agent: "reviewer", answer: "Looks good to me.", runId: "43", ask: String(id) });
++        STARTED_RUN = "completed";
++        validateAndDispatch(thread, conclusion, tally, "validation after the reviewer ended");
++        expect(tally.steps).toEqual([
++          "validation: reviewer started",
++          "validation while the reviewer works: nobody",
++          "validation after the reviewer ended: nobody",
++        ]);
++      } finally {
++        PR_BODY = "";
++      }
++    },
++    120_000,
++  );
 +});
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
 index d89980ee4e..7a6d2058cb 100644
@@ -6818,7 +7098,7 @@ index e53925c5c6..65ce8e371c 100644
        expect(v.comments.length).toBe(1);
        expect(v.comments[0]).toContain("CI concluded failure");
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 5870581968..0ff9a33076 100644
+index 5870581968..c8e87a3400 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -141,13 +141,14 @@
@@ -7024,7 +7304,7 @@ index 5870581968..0ff9a33076 100644
  /** Why this run fails; `main` reports it on the pull request. */
  class ValidationFailed extends Error {
    constructor(
-@@ -1685,54 +1637,41 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1685,54 +1637,46 @@ function validate(values: Record<string, string | undefined>): void {
    // reports. See `runStatusLabel`.
    const runLabel = runStatusLabel(conclusion, runStatus);
  
@@ -7096,7 +7376,12 @@ index 5870581968..0ff9a33076 100644
 -      : { agent: threadRequest.newestRequest.agent, claim: requestClaim };
 +  const waiting = waitingForChecks(asked, headSha);
 +  const command = asked?.command === true && asked.state === "waiting" ? asked : undefined;
-+  const inBody = latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
++  // A request for an agent on the record is newer than the body (the body is the pull
++  // request's opening word) and is the one the agent is started for: `create_pr` writes
++  // the same request into its hold. Once that request is taken, the body line it repeats
++  // must not start the agent a second time while the first run works (#1872).
++  const inBody =
++    asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
 +  const request = requestToStart(
 +    waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
 +    command !== undefined
@@ -7109,7 +7394,7 @@ index 5870581968..0ff9a33076 100644
    // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
    // verdict is mostly decided, and an empty read only means the origin agent is unknown and
    // the pull request is not taken for the auto-merge job's.
-@@ -1750,14 +1689,10 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1750,14 +1694,10 @@ function validate(values: Record<string, string | undefined>): void {
    // what it says about why. The other kind of refusal never reaches here -- it ends the
    // run in `runCiAndWait`, because a read that failed must not become a verdict. See
    // `CiDispatchForm` for which is which.
@@ -7125,7 +7410,7 @@ index 5870581968..0ff9a33076 100644
      deliverableProblems,
      machineryProblems,
      // What the update check said when the deliverable check was skipped for it. The green
-@@ -1774,9 +1709,8 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1774,9 +1714,8 @@ function validate(values: Record<string, string | undefined>): void {
      // only where the verdict could use it.
      updatePull: updateExempt !== "",
      repairAgent: addresseeOf(resolver("engineer")),
@@ -7136,7 +7421,7 @@ index 5870581968..0ff9a33076 100644
    };
    // A head the merge queue holds (#2190): the queue decides what follows, on green and on
    // red, so this run starts nobody and lifts no wait. A person's command still gets its own
-@@ -1838,38 +1772,26 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1838,38 +1777,26 @@ function validate(values: Record<string, string | undefined>): void {
      .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
      .find(Boolean);
  
@@ -7193,7 +7478,7 @@ index 5870581968..0ff9a33076 100644
    // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
    //
    // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
-@@ -1937,7 +1859,7 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1937,7 +1864,7 @@ function validate(values: Record<string, string | undefined>): void {
      // A mention posts a comment and starts nothing, so it cannot feed the loop that keeps
      // red out of the label write (`handsToPerson`).
      let owner = "";
@@ -7202,7 +7487,7 @@ index 5870581968..0ff9a33076 100644
        try {
          owner = resolveNotify(repo, Number(values.number));
        } catch (error) {
-@@ -2018,15 +1940,13 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -2018,15 +1945,13 @@ function validate(values: Record<string, string | undefined>): void {
      // step output rather than something the label step re-derives, because the hold is
      // read here and re-reading it after the dispatch step could see a thread this
      // validation just changed.
