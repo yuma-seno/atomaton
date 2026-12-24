@@ -9,6 +9,7 @@ import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-cal
 import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report-cancelled-run.ts";
 import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-pre-claim-failure.ts";
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
+import { STOPPED } from "../../entrypoints/machinery/lib/atoma-launch.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
 import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
@@ -19,7 +20,7 @@ import { ref as saveAgentSessionRef } from "../../entrypoints/machinery/save-age
 import { runCredentialEnv, secretSlotEnv } from "../actions/secret-slots.ts";
 import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
 import { buildContextStep } from "./context.ts";
-import { CREDENTIALS_FILE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
+import { CREDENTIALS_FILE, RESCUE_NOTE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
 import { fetchEventsStep, notifyStep } from "./preflight.ts";
 import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./prepare.ts";
 import { atomatonRunEnv, runAgentStep } from "./run-agent.ts";
@@ -230,14 +231,15 @@ fi
 # that log. Skipping this on the failure path left the output unwritten, and
 # "Post result comment" read an unwritten \`changed\` as NO -- so a run that did the
 # work and then crashed was recorded as one that changed nothing, which is also the
-# input the no-progress limit counts from the thread.
+# input the hand-off limits read from the thread.
 ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "run-dir": `${RUN_DIR}`,
   "ending-invalid": "\${ENDING_INVALID}",
 })}
 
-if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]; then
-  # atoma's own failure — neither success nor the soft stop — published for
+if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ] && [ "$EXIT_CODE" != "${STOPPED}" ]; then
+  # atoma's own failure — neither success, the soft stop, nor atoma ended after a
+  # person's stop — published for
   # "Post result comment", which leaves the run green only for this case. Everything
   # the machinery does around atoma — and the reads that turn a 0/2 exit into an
   # ending, which this bash runs with \`-e\` — leaves the flag unwritten, and
@@ -375,7 +377,7 @@ export const postResultCommentStep = new TypedOutputsStep(
       // an earlier run's conclusion. See `lastAgentText`.
       "messages-before": buildContextStep.outputs.messages_before,
       // Written into the comment, because that is where the next run reads it:
-      // the no-progress limit counts consecutive runs from the thread rather than
+      // the hand-off limits count from the thread rather than
       // from a counter -- see domain/work/progress.ts.
       changed: finishStep.outputs.changed,
       "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
@@ -388,6 +390,7 @@ export const postResultCommentStep = new TypedOutputsStep(
       session: `${RUN_DIR}/session.json`,
       output: `${RUN_DIR}/atomaton_output.txt`,
       "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+      "rescue-note": RESCUE_NOTE,
       // Where a session-ending tool recorded the comment this run ended on, when
       // one did. Read only when the output is empty, and it is the ONE evidence
       // that something already spoke for this run: where it exists the footer is
@@ -495,6 +498,7 @@ export const reportCancelledStep = new TypedOutputsStep({
     ask: "\${ASK}",
     "run-id": "\${RUN_ID}",
     cancelled: "\${CANCELLED}",
+    "rescue-note": RESCUE_NOTE,
   })}\n`,
   // `comment_id` is the anchor the release step names on a cancellation: the ending
   // this run wrote, which the label move rides behind. The result step publishes the

@@ -31,7 +31,7 @@ This protects a key from a tool that was not given it. It does not protect a key
 ## Cost limits
 
 - **Who may start a run.** The member check above is the first bound: untrusted input spends nothing.
-- **Repeating runs.** `chain.after_runs_without_change` (default `2`) stops a chain of handoffs when that many consecutive runs pushed, opened and merged nothing. The run still finishes and reports; only the handoff is withheld, and a comment says which agent would have run next. `/<agent>` resumes it. A person's comment or a run that did change something resets the count.
+- **Repeating runs.** A chain of handoffs stops when an agent has named itself twice in a row, or when two agents have named each other four times in a row (two round trips), with no commit pushed by any of those runs. The run still finishes and reports; only the handoff is withheld, and a comment says which agent would have run next. `/<agent>` resumes it. A person's comment, a pushed commit, a run that names nobody or a third agent resets the count. A loop through three or more agents is not stopped. Neither number is configurable.
 - **One run's time.** The runner job times out at 240 minutes. The agent must finish five minutes earlier, to leave time to save the session and report. This is not configurable. A run stopped on that budget saves its session and `/<agent>` continues it; a run killed by the job timeout is lost.
 - **No token or spend ceiling.** Chain length is not capped, and nothing limits tokens. Use your provider's spend limit for a hard cap.
 

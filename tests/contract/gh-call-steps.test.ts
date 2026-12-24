@@ -95,6 +95,32 @@ describe("the closing gh-call steps", () => {
       .map(({ key }) => key);
     expect(without).toEqual([]);
   });
+
+  // A `gh` a step runs from bash goes around the counter in `adapters/github/gh.ts`. Matched
+  // by the subcommands that reach the API, so a list of tool names (`git gh jq`) is not a call.
+  const GH_SUBCOMMAND =
+    /(?:^|[\s($|;&])gh (?:api|attestation|cache|gist|issue|label|org|pr|project|release|repo|ruleset|run|search|secret|variable|workflow)\b/;
+  test("every gh a step runs from bash is counted on the line before it", () => {
+    const counted = `>> "\${${GH_CALLS_FILE_ENV}:-/dev/null}"`;
+    const uncounted: string[] = [];
+    const direct: string[] = [];
+    for (const { key, job } of jobs) {
+      for (const step of job.steps ?? []) {
+        const lines = (step.run ?? "").split("\n");
+        lines.forEach((line, index) => {
+          if (!GH_SUBCOMMAND.test(line)) return;
+          if (/^\s*(?:#|echo )/.test(line)) return;
+          direct.push(`${key}: ${step.name}`);
+          if (!lines.slice(0, index).reverse().find((before) => before.trim() !== "")?.includes(counted)) {
+            uncounted.push(`${key}: ${step.name}`);
+          }
+        });
+      }
+    }
+    // Found at all, so a pattern that stopped matching does not pass by finding nothing.
+    expect(direct.length).toBeGreaterThan(0);
+    expect(uncounted).toEqual([]);
+  });
 });
 
 describe("a tool server's gh calls", () => {
@@ -136,7 +162,6 @@ describe("a tool server's gh calls", () => {
  *
  * - `atomaton-runner.yml:run` sets up the project's environment and runs its agent.
  * - `atomaton-deploy.yml:deploy-w*` run the project's deploy commands.
- * - `atomaton-release.yml:release` checks out without credentials.
  * - every other job has `contents: read`; none is given more to push.
  */
 const PUSH_JOBS = [
@@ -144,6 +169,7 @@ const PUSH_JOBS = [
   "atomaton-manual-comment.yml:parse",
   "atomaton-patrol.yml:collect",
   "atomaton-patrol.yml:dashboard",
+  "atomaton-patrol.yml:prune-rescue",
   "atomaton-pr-closed.yml:aggregate-sub-issues",
   "atomaton-pr-closed.yml:notify-parent",
   "atomaton-pr-closed.yml:notify-rejected",

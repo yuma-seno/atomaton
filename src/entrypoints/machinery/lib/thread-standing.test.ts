@@ -258,9 +258,9 @@ describe("threadStandingOn", () => {
       read: true,
       awaited: [],
       children: [
-        { number: 8, state: "open", launched: true, reported: false, merged: false },
-        { number: 9, state: "done", launched: false, reported: true, merged: false },
-        { number: 10, state: "open", launched: false, reported: false, merged: false },
+        { number: 8, state: "open" },
+        { number: 9, state: "done" },
+        { number: 10, state: "open" },
       ],
       // Beside the children, because a turn parks on either (#1145 review) and a pull
       // request posts no completion report for the tree to carry.

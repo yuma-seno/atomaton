@@ -43,10 +43,12 @@ import { validationHoldStale } from "../../domain/work/stale-lock.ts";
 import { validationStranded } from "./run-status.ts";
 import type { MergeStanding } from "../../domain/work/thread-standing.ts";
 import {
+  isMirrorCheckRun,
   standingVerdicts,
   type CiRunVerdict,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
 import {
   matchMergeGates,
@@ -65,13 +67,11 @@ export interface PullRequestRefs {
    */
   headRefOid: string;
   /**
-   * What the pull request says of itself and which files it changes, from the same read
-   * as the verdict. The one caller is `merge-execution.ts`, for the machinery's
+   * What the pull request says of itself, from the same read as the verdict. The one caller is `merge-execution.ts`, for the machinery's
    * auto-merge eligibility (`domain/delivery/auto-merge.ts`); nothing in the verdict
-   * reads them. `changedPaths` is undefined when the list could not be read.
+   * reads it.
    */
   body: string;
-  changedPaths: string[] | undefined;
 }
 
 interface PullRequestView {
@@ -519,7 +519,7 @@ export function gatherMergeSignals(
   repo: string,
   num: number,
   throwOnFailure: (message: string) => never,
-): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs } {
+): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs; headVerdictWritten: boolean } {
   /**
    * The check runs' read — the one `gh` call left in this module that is not the pull
    * request itself.
@@ -613,6 +613,12 @@ export function gatherMergeSignals(
   // run dispatched at the default branch.
   const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;
 
+  // Whether a validation finished on this commit: its mirror is the last thing it owes the
+  // head. CI's own check runs do not say so — they land whether or not it did (#2203).
+  const headVerdictWritten = (runs?.check_runs ?? []).some(
+    (run) => run.name === CHECK_JOB_NAME && isMirrorCheckRun(run) && run.status === "completed",
+  );
+
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
 
@@ -703,7 +709,7 @@ export function gatherMergeSignals(
       baseRefName,
       headRefOid: sha,
       body: view.body ?? "",
-      changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path),
     },
+    headVerdictWritten,
   };
 }

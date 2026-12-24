@@ -65,6 +65,7 @@ import { parseArgs } from "node:util";
 import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import { endedBecauseFromSession } from "../../domain/work/run-record.ts";
 import { parseSession } from "../../domain/work/session.ts";
+import { STOPPED } from "./lib/atoma-launch.ts";
 import { promptTooLong, reachedLimit } from "./lib/post-result/ending.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -94,6 +95,13 @@ function main(): void {
   });
 
   const exitCode = values["exit-code"] ?? "";
+  // The launcher ended atoma after a person's stop. Neither the session nor the log
+  // is asked: atoma may not have saved, and the last record would be an earlier run's.
+  if (exitCode === String(STOPPED)) {
+    writeStepOutput({ ended_because: "stopped", reported: false, limit_reached: false });
+    console.error(`read-run-ending: ended_because=stopped (exit ${exitCode})`);
+    return;
+  }
   const sessionPath = values.session ?? "";
   // One read, one parse, two questions, so both facts about this run come from the
   // same document. A session runs to tens of megabytes on a long thread, and opening

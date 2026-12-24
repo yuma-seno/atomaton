@@ -23,8 +23,8 @@
  * | signal | read from |
  * | --- | --- |
  * | `chainContinues` / `…Unread` | the thread asks with nobody claiming it, and the run infrastructure lists a live run for the node |
- * | `launchedOpenUnder` / `…Unread` | the standing's read of the issue tree, narrowed to children something is already coming for |
- * | `checksNotLanded` / `checksUnread` | the pull request's own record of its head and its required checks |
+ * | `openUnder` / `…Unread` | the standing's read of the issue tree, counting what is still open |
+ * | `checksNotLanded` / `checksRed` / `checksUnread` | the pull request's own record of its head and its required checks |
  * | `merged` | the node's closure — the record a merge leaves |
  *
  * What is left in `RunWord` is the run's account of ITSELF: whether the step came back,
@@ -44,7 +44,7 @@
  */
 
 import type { Addressee } from "./addressee.ts";
-import { childStillWorking, type CheckStanding, type MergeStanding, type ThreadStanding } from "./thread-standing.ts";
+import { openUnder, type CheckStanding, type MergeStanding, type ThreadStanding } from "./thread-standing.ts";
 import { endingOf, workOpenUnder, type TurnEnding } from "./turn.ts";
 
 /**
@@ -151,18 +151,37 @@ function checksStanding(standing: ThreadStanding, isPullRequest: boolean): Check
   return checksOf(merge.signals);
 }
 
+/**
+ * Whether a required check on the head is failing, whatever else is running on it.
+ *
+ * Its own question because `checksStanding` answers `waiting` as soon as anything runs on
+ * the head, and a hand-off written over a red check must not be held for that (#2211).
+ */
+function hasRedRequired(standing: ThreadStanding): boolean {
+  if (!standing.readable || !standing.mergeSignals?.read) return false;
+  return anyRed(standing.mergeSignals.signals);
+}
+
+function requiredStandings(signals: MergeStanding): readonly CheckStanding[] {
+  // Per CONTEXT, never by count: `checks` is every name the head carries a run of, so a
+  // green check nobody requires would stand in for an absent required one under a length
+  // comparison (#1145 review). `delivery`'s `explainRequiredChecks` asks the same question
+  // of the same list, through `standingFor`.
+  return signals.requiredChecks.map((context) => standingFor(signals.checks, context));
+}
+
+function anyRed(signals: MergeStanding): boolean {
+  return requiredStandings(signals).some((check) => check.standing === "failing");
+}
+
 function checksOf(signals: MergeStanding): ChecksStanding {
   // Something is running on the head: its verdict has not landed, whatever the check
   // runs so far say — which is also how a required context that has not registered yet
   // reads (`domain/delivery/merge-readiness.ts` makes the same distinction).
   if (signals.activeRuns.length > 0) return "waiting";
-  // Per CONTEXT, never by count: `checks` is every name the head carries a run of, so a
-  // green check nobody requires would stand in for an absent required one under a length
-  // comparison (#1145 review). `delivery`'s `explainRequiredChecks` asks the same question
-  // of the same list, through `standingFor`.
-  const required = signals.requiredChecks.map((context) => standingFor(signals.checks, context));
+  const required = requiredStandings(signals);
   // A red required check is a defect to return, not a wait: no validation changes it.
-  if (required.some((check) => check.standing === "failing")) return "settled";
+  if (anyRed(signals)) return "settled";
   // A required context with nothing standing for it, still running, or concluded green in
   // a mirror CI's own run of the name has since contradicted: all three are answered by
   // another validation of the same head, which is what `arm_checks` starts. The stale case
@@ -205,6 +224,7 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
       reported: word.reported,
       checksNotLanded: checks === "waiting",
       checksUnread: checks === "unread",
+      checksRed: hasRedRequired(standing),
       // The record a merge leaves is the node's closure. A merge and a close without one
       // read alike here, and they answer this signal alike: what it says is that this
       // turn's judgement landed, so nothing is waiting for a check.
@@ -215,35 +235,18 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
 }
 
 /**
- * The park's signal, off the standing's own read of the issue tree (#1118, #1278).
- *
- * The same thing the reader this replaces counted (`issue-links.ts`'s `openUnderOf`) —
- * children AND pull requests — narrowed to the ones something is already coming for. A
- * leaf issue has no children, and the park a `create_pr` leaves is the pull request it
- * opened: counting only children released the node mid-review, and the `done` this turn
- * then wrote cancelled the `waiting` the tool had posted (#1145 review). So an open pull
- * request still counts, because `create_pr` dispatched its validation.
- *
- * What does NOT count is an open child nobody started: no run is coming for it and no
- * aggregation re-invocation fires, so it held the node for a turn that could never come.
- * `childStillWorking` is that predicate, shared with the aggregation gate
- * (`adapters/github/sibling-check.ts`) so the two cannot answer it differently. This is
- * the intended change of behaviour (#1277): a parent whose launched children have all
- * finished, with only unlaunched ones still open, now ends ordinarily and the completion
- * mention asks a person, where it used to park in silence.
+ * The park's signal, off the standing's own read of the issue tree (#1118, #2060): anything
+ * open under the node, sub-issue or pull request, holds it. The labels ask the same
+ * `openUnder`, so a run's ending and the label it leaves cannot disagree.
  *
  * A path that did not ask reads "nothing known open", the direction that cannot leave a
  * guard held on a read nobody made. A read that failed is `openUnderUnread` instead, and
  * parks: releasing a node whose subtree may be working is the one error nothing collects.
  */
-function openUnderOf(standing: ThreadStanding): { launchedOpenUnder?: number; openUnderUnread?: boolean } {
+function openUnderOf(standing: ThreadStanding): { openUnder?: number; openUnderUnread?: boolean } {
   if (!standing.readable) return { openUnderUnread: true };
   const siblings = standing.siblings;
   if (siblings === undefined) return {};
   if (!siblings.read) return { openUnderUnread: true };
-  const pullRequests = siblings.pullRequests.filter((linked) => linked.state === "open").length;
-  const working = siblings.children.filter(
-    (child) => child.state === "open" && childStillWorking(child),
-  ).length;
-  return { launchedOpenUnder: pullRequests + working + (siblings.awaited?.length ?? 0) };
+  return { openUnder: openUnder(siblings) + (siblings.awaited?.length ?? 0) };
 }

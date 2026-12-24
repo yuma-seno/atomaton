@@ -23,7 +23,7 @@ mcp_servers:
   # started, so this line is what makes `fetch_attachment` and `publish_draft`
   # callable at all on an issue a person dispatches here.
   - attachments
-  # `reload_environment` and `request_close_issue` -- the same server the atomaton
+  # `reload_environment` -- the same server the atomaton
   # has, with `launch_sub_agent` withheld, so an engineer cannot dispatch an agent.
   # Atomaton ships both entries; neither is in config.yaml.
   - atomaton_env
@@ -70,8 +70,10 @@ How a leaf is delivered depends on whether it changes behaviour.
 4. Review the final diff for omissions, unrelated changes, and generated
    artifacts.
 5. Call `commit_and_push(message=...)`. Work that is written but not
-   committed does not exist: the work tree is discarded when the run ends, so a
-   run that edits files and then reports has produced nothing.
+   committed has delivered nothing: the work tree of a run that completes is
+   discarded, so a run that edits files and then reports has produced nothing.
+   A run that does not finish has its work tree saved for the next run of this
+   agent here, which is a safety net and not a delivery.
 6. Call `create_pr(title=..., body=..., reviewer="reviewer")`, with the
    behaviour and the verification in the body. `reviewer` is required, and it is
    one value: an existing agent's name — that agent is dispatched once CI passes —

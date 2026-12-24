@@ -4,9 +4,10 @@
  * are started again, or handed to a person.
  *
  * `create_root_issue` takes `waiting_issue` and writes `WAITING_ISSUE_TAG` into the new
- * issue's body, or onto its thread when the issue already existed. When that issue closes,
- * this reads the tags back. Nothing else records the edge: it is not a parent link, so no
- * aggregation sees it.
+ * issue's body — or, when the report was added to an issue that already existed, onto the
+ * first line of that comment, so one issue can have several waiters. When that issue
+ * closes, this reads the tags back. Nothing else records the edge: it is not a parent
+ * link, so no aggregation sees it.
  *
  * Closed as `completed`, each open waiter is resumed once (`RESUMED_BY_TAG`; a reopen and
  * a second close would otherwise resume it twice).
@@ -15,9 +16,9 @@
  * into the same wall: a waiter still parked on it is handed to a person, whatever else it
  * waits for, and `UNFIXED_TAG` keeps the machinery from waking it afterwards.
  *
- * On `completed`, a waiter that still waits on another environment issue, or on a child, is
- * left alone: that one's close wakes it, and waking it now would run a parent beside its
- * child.
+ * On `completed`, a waiter that still waits on another environment issue is left alone:
+ * that one's close wakes it. One whose sub-issues are still working is refused by the
+ * dispatch, and the close is noted on its thread.
  *
  * Not gated on who closed it: an environment issue is closed by an agent's merged pull
  * request about as often as by a person.
@@ -28,11 +29,11 @@ import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
 import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
-import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
-import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
-import { listComments, openClaimOn, readAskState } from "../../adapters/github/thread.ts";
+import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
@@ -44,14 +45,6 @@ export interface ResumeWaitingIssueArgs {
 }
 
 export const ref = defineScript<ResumeWaitingIssueArgs>(import.meta.url);
-
-/** Every issue recorded as waiting for `closed`: the filing's own, and later duplicates'. */
-function waitersOf(repo: string, closed: number, body: string): number[] {
-  // A thread's shaped read drops a person's tags, so only the machinery adds a waiter.
-  const bodies = [body, ...readAskState(repo, closed).comments.filter((c) => !c.quoted).map((c) => c.body)];
-  const named = bodies.map((text) => WAITING_ISSUE_TAG.readProse(text)).filter((n) => n !== undefined);
-  return [...new Set(named)];
-}
 
 /** Resume one waiter, or hand it to a person. `false` when it could not be done. */
 function settle(repo: string, closed: number, reason: string, waiting: number): boolean {
@@ -85,8 +78,8 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
   }
 
   // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
-  if (heldFromAutoWake(repo, waiting) || countOpenSiblings({ repo, parent: waiting }) > 0) {
-    console.log(`#${waiting} is held by other work or by a person. Left alone.`);
+  if (heldFromAutoWake(repo, waiting)) {
+    console.log(`#${waiting} is held by another environment issue or by a person. Left alone.`);
     return true;
   }
 
@@ -94,6 +87,7 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
     console.log(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
     return true;
   }
+
   const { agent } = getAgentIssueLauncher();
   if (agent === "") {
     console.log(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
@@ -101,6 +95,19 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
   }
   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
   console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);
+  // The directive is taken down with the refusal (#2073), and the close would then be on
+  // no thread the waiting issue's next agent reads.
+  if (outcome === "refused-working-children") {
+    const noted = commentOn(
+      repo,
+      waiting,
+      withLLMContext(
+        "include",
+        `${RESUMED_BY_TAG.write(closed)}\nAtomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`,
+      ),
+    );
+    if (!noted) return false;
+  }
   return outcome !== "failed" && outcome !== "unconfirmed";
 }
 
@@ -122,8 +129,15 @@ function main(): void {
   }
   const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
 
-  const waiters = waitersOf(repo, closed, issue.body ?? "");
-  if (waiters.length === 0) {
+  // A comment counts only from the machinery and only on its first line: a person's
+  // comment, or one that quotes the wire form, must not start an agent.
+  const fromComments = listComments(repo, closed)
+    .filter((c) => actorOfUserType(c.user?.type) !== "person")
+    .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
+  const waiters = new Set(
+    [WAITING_ISSUE_TAG.readProse(issue.body ?? ""), ...fromComments].filter((n) => n !== undefined),
+  );
+  if (waiters.size === 0) {
     console.log(`#${closed} names no waiting issue. Nothing to do.`);
     return;
   }

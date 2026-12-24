@@ -6,7 +6,7 @@
  * safe is its shape: it runs only after the verdict, only for a marked pull request,
  * only machinery from the default branch, and it is the one job here with the secret.
  * The provenance status it reads (`atomaton/auto-merge`) is proof only while nothing an
- * agent runs can write one, so `statuses: write` is pinned to the two workflows that do.
+ * agent runs can write one, so `statuses: write` is pinned to the one shipped workflow that does.
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
@@ -78,9 +78,9 @@ describe("the auto-merge job", () => {
 });
 
 describe("statuses: write", () => {
-  const GRANTED_TO = new Set(["atomaton-release.yml", "atomaton-update.yml"]);
+  const GRANTED_TO = new Set(["atomaton-update.yml"]);
 
-  test("only the release and update workflows grant it", () => {
+  test("only the update workflow grants it", () => {
     const granting = readdirSync(DIR)
       .filter((file) => file.endsWith(".yml"))
       .filter((file) => {

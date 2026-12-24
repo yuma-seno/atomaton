@@ -185,6 +185,18 @@ console.log(JSON.stringify({
     }
   });
 
+  test("warns about a removed setting and reports no problem for it", () => {
+    const root = tree(`chain:\n  after_runs_without_change: 2\n`);
+    try {
+      const r = inChild(root, "config.loadConfig(); console.log(JSON.stringify(config.configProblemsFound()));");
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).not.toContain("after_runs_without_change");
+      expect(r.stderr).toMatch(/::warning::.*after_runs_without_change.*no longer reads/);
+    } finally {
+      removeTemp(root);
+    }
+  });
+
   /**
    * The reachable one-throw failure the boundary used to hide.
    *

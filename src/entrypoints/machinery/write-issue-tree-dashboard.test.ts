@@ -28,6 +28,7 @@ import {
 import {
   assembleSnapshot,
   renderDashboardData,
+  type DashboardData,
   type Snapshot,
 } from "../../domain/record/issue-tree-dashboard-data.ts";
 import {
@@ -405,27 +406,21 @@ describe("the page a close writes", () => {
     }
   }
 
-  test("with no --run-number the page is written and names no run", () => {
+  test("with no --run-number the data names no run", () => {
     // The runner's own environment always carries a run number; borrowing it would put
     // the workflow's number where a reader expects the run of the issue.
-    const result = page(["--stdout"], { GITHUB_RUN_NUMBER: "9999" });
+    const result = page(["--stdout", "--json"], { GITHUB_RUN_NUMBER: "9999" });
     expect(result.stderr).not.toContain("::warning::");
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("<!doctype html>");
-    expect(result.stdout).toContain("Updated ");
-    expect(result.stdout).not.toContain("run #");
+    expect(JSON.parse(result.stdout).runNumber).toBeUndefined();
     expect(result.stdout).not.toContain("9999");
   });
 
-  test("the closed node reads done even while its label still says needs you", () => {
+  test("--stdout prints the page, which holds no data", () => {
     const result = page(["--stdout"]);
-    expect(result.stdout).toContain('data-num="7" data-state="done"');
-    expect(result.stdout).not.toContain('<span class="state needs">');
-  });
-
-  test("--run-number is still what a run's own step puts on the page", () => {
-    const result = page(["--stdout", "--run-number", "42"]);
-    expect(result.stdout).toContain("run #42");
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("<!doctype html>");
+    expect(result.stdout).not.toContain("closed between two runs");
   });
 
   test("--stdout --json prints data.json, with the closed node done", () => {
@@ -777,6 +772,7 @@ describe("writing the branch", () => {
       expect(write({ rebuildIfStale: true }, at(T0))).toBeUndefined();
       expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(true);
       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBe(T0);
+      expect((JSON.parse(show("data.json")) as DashboardData).fullReadAt).toBe(T0);
       const rootOf = () => (JSON.parse(show("data.json")).issues as { number: number; children: { number: number; title: string }[] }[]).find((i) => i.number === 1)!;
       expect(rootOf().children[0]!.number).toBe(2);
 

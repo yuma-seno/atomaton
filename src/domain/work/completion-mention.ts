@@ -77,18 +77,11 @@ export interface CompletionSignals {
  * a validation armed for the checks its merge was waiting on, and that verdict starts
  * this agent again (#937).
  *
- * A park (`ended === "parked"`) is the same fact from the other side and silences for
- * the same reason (#208): the children the run dispatched are running, and the last of
- * them re-invokes this node's aggregation. Saying "task completed. No agent runs
- * next" beside an ending tag that says `waiting` is the machinery
- * contradicting its own tag in the same comment — and it was doing exactly that as soon
- * as the park's signal reached the writer that puts the tag on. The sentence a person
- * needs about a park is on the child's thread, where the work went.
- *
- * That premise is what the park's signal was narrowed to (#1278): a parent holding only
- * children NOBODY STARTED collects nothing and re-invokes nothing, so it no longer parks —
- * it ends ordinarily and this rule's last line asks a person, which is the one thing that
- * reaches a phase nobody launched (#1277).
+ * A park (`ended === "parked"`) silences too (#208): the turn waits on the sub-issues and
+ * pull requests open under this node, and saying "task completed. No agent runs next"
+ * beside an ending tag that says `waiting` would be the machinery contradicting its own tag.
+ * A child nobody started parks like any other (#2060), so nobody is mentioned for it
+ * either; the notice on a removed comment is what says how to get out.
  *
  * The hand-off is the one of the three that can be contradicted, and the ending is
  * what already knows: a turn that was stopped, spent, or that failed outright
