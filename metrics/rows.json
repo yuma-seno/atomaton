@@ -91644,8 +91644,8 @@
     {
       "path": "sessions/issue-1991/atomaton.json",
       "agent": "atomaton",
-      "messages": 134,
-      "calls": 45,
+      "messages": 87,
+      "calls": 34,
       "failed": 0,
       "refused": 0,
       "skills": [
@@ -91654,21 +91654,22 @@
       "reported": true,
       "tools": {
         "bash": 12,
-        "create_sub_issue": 7,
-        "launch_sub_agent": 4,
-        "get_issue": 3,
-        "edit_sub_issue_body": 2,
-        "create_pr": 3,
-        "get_pr": 2,
-        "list_workflow_runs": 1,
-        "list_prs": 1,
-        "get_issue_comments": 4,
+        "get_issue": 1,
+        "get_issue_comments": 2,
         "edit": 1,
         "grep": 1,
         "commit_and_push": 1,
+        "create_pr": 2,
+        "create_sub_issue": 1,
+        "edit_sub_issue_body": 1,
+        "launch_sub_agent": 1,
         "get_issue_family": 1,
-        "merge_base_into_branch": 1,
-        "load_skill": 1
+        "merge_base_into_branch": 2,
+        "load_skill": 1,
+        "check_merge_readiness": 3,
+        "list_workflow_runs": 2,
+        "get_check_runs": 1,
+        "get_workflow_run": 1
       },
       "acts": {
         "other": 12
@@ -91847,6 +91848,28 @@
             },
             "shell": {
               "bash": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T01:17:16Z",
+          "ended": "2026-12-24T01:37:29Z",
+          "seconds": 1213,
+          "ended_because": "stopped",
+          "messages": 87,
+          "compactions": 1,
+          "iterations": 11,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 3,
+              "get_check_runs": 1,
+              "get_workflow_run": 1,
+              "list_workflow_runs": 2,
+              "merge_base_into_branch": 1
+            },
+            "shell": {
+              "bash": 4
             }
           },
           "loop_recoveries": 0
@@ -114040,9 +114063,9 @@
     {
       "path": "sessions/issue-2195/reviewer.json",
       "agent": "reviewer",
-      "messages": 62,
-      "calls": 28,
-      "failed": 1,
+      "messages": 102,
+      "calls": 41,
+      "failed": 0,
       "refused": 0,
       "skills": [
         "japanese",
@@ -114050,11 +114073,11 @@
       ],
       "reported": true,
       "tools": {
-        "grep": 13,
-        "read": 11,
+        "grep": 14,
+        "read": 20,
         "load_skill": 2,
-        "get_pr_diff": 1,
-        "check_merge_readiness": 1
+        "get_pr_diff": 2,
+        "check_merge_readiness": 3
       },
       "acts": {},
       "runs": [
@@ -114092,6 +114115,26 @@
             },
             "github": {
               "check_merge_readiness": 1,
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T01:37:04Z",
+          "ended": "2026-12-24T01:37:38Z",
+          "seconds": 34,
+          "ended_because": "completed",
+          "messages": 102,
+          "compactions": 0,
+          "iterations": 9,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 1,
+              "read": 9
+            },
+            "github": {
+              "check_merge_readiness": 2,
               "get_pr_diff": 1
             }
           },
