@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T02:42:28.981Z",
+  "generatedAt": "2026-12-24T02:49:31.519Z",
   "fullReadAt": "2026-12-24T02:42:28.981Z",
+  "runNumber": "4183",
   "truncated": [],
   "issues": [
     {
@@ -182,9 +183,9 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "FAILURE",
+              "checks": "PENDING",
               "labels": [],
-              "updatedAt": "2026-12-24T02:40:32Z",
+              "updatedAt": "2026-12-24T02:49:24Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2341,13 +2342,13 @@
           "title": "engineer：push したら /reviewer で終える決まりを定義の冒頭に置く",
           "url": "https://github.com/yuma-seno/atomaton/pull/2205",
           "state": "OPEN",
-          "turnState": "needs",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
-            "atomaton/waiting-for-person"
+            "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T02:41:10Z",
+          "updatedAt": "2026-12-24T02:49:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2726,7 +2727,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
