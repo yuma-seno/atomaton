@@ -409,8 +409,7 @@ describe("a version whose pull request a person closed", () => {
 });
 
 describe("a clean update continued", () => {
-  // The release that cannot be started by an event, and the reason `apply-to-self`
-  // does not get to report success over an unmergeable pull request. `pull_request_target`
+  // The release that cannot be started by an event. `pull_request_target`
   // runs the default branch's copy of its workflow, so the release that adds that
   // workflow cannot be handed over by it -- and the same pull request removes the
   // `pull_request` trigger that used to do the job. Nothing fires, the required check

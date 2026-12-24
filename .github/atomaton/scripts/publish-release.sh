@@ -133,11 +133,41 @@ bun "$REPO_ROOT/src/verify-release-archive.ts" \
   --archive atomaton-delivery.zip \
   --dist dist
 
+# A release asks to be adopted promptly by carrying the mark in its notes
+# (`src/domain/machinery/release-mark.ts`). `release.yml`'s `adopt` input puts the
+# trailer on the commit that declares the version. The commit that last changed the
+# `version` line is that one; the last to touch `package.json` may be a dependency
+# change. The deploy checkout is shallow, so the history is fetched first.
+if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+  git fetch --quiet --unshallow origin
+fi
+DECLARED=$(git log -1 --format=%H -G'^[[:space:]]*"version"[[:space:]]*:' -- package.json)
+NOTES=()
+if [ "$(git log -1 --format='%(trailers:key=Atomaton-Adopt,valueonly)' "$DECLARED")" = "true" ]; then
+  MARK="$(bun -e 'import { ADOPT_MARK } from "./src/domain/machinery/release-mark.ts"; process.stdout.write(ADOPT_MARK)')"
+  # Beside `--generate-notes`, `--notes` is prepended to the generated ones.
+  NOTES=(--notes "$MARK")
+  echo "$TAG is marked for prompt adoption."
+fi
+
 # `--verify-tag` rather than `--target`: the tag already exists and is what started
 # this run, so creating it here would be a second place deciding which commit the
 # release names. If it has gone, that is a fact worth failing on rather than
 # quietly re-creating from whatever this workspace happens to be.
-gh release create "$TAG" atomaton-delivery.zip \
+#
+# Two deployments can publish one tag at once: a merge's deployment that finds the
+# tag already on its commits, and the tag's own. Both pass the check above, and the
+# later one is refused (422, `Release.tag_name already exists`). That is a success
+# when the release is published; `gh` deletes the loser's own draft. A draft alone is
+# not one, and fails here.
+if ! gh release create "$TAG" atomaton-delivery.zip \
   --title "$TAG" \
   --verify-tag \
-  --generate-notes
+  --generate-notes \
+  "${NOTES[@]}"; then
+  if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "false" ]; then
+    echo "::error::$TAG was not published."
+    exit 1
+  fi
+  echo "$TAG was published by another run while this one was building; nothing left to do."
+fi
