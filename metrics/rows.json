@@ -123176,8 +123176,8 @@
     {
       "path": "sessions/issue-2247/atomaton.json",
       "agent": "atomaton",
-      "messages": 119,
-      "calls": 49,
+      "messages": 135,
+      "calls": 56,
       "failed": 0,
       "refused": 1,
       "skills": [
@@ -123185,12 +123185,12 @@
         "reference-repos",
         "conventions"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 3,
         "get_issue": 2,
         "get_issue_comments": 1,
-        "bash": 32,
+        "bash": 36,
         "search_issues": 1,
         "edit": 1,
         "commit_and_push": 1,
@@ -123198,11 +123198,13 @@
         "merge_base_into_branch": 2,
         "check_merge_readiness": 2,
         "list_workflow_runs": 2,
-        "get_pr": 1
+        "get_pr": 1,
+        "delegate_large": 2,
+        "request_close_issue": 1
       },
       "acts": {
-        "other": 26,
-        "open": 2,
+        "other": 29,
+        "open": 3,
         "edit": 4
       },
       "runs": [
@@ -123300,6 +123302,27 @@
             },
             "shell": {
               "bash": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T09:33:40Z",
+          "ended": "2026-12-24T09:37:45Z",
+          "seconds": 245,
+          "ended_because": "completed",
+          "messages": 135,
+          "compactions": 0,
+          "iterations": 7,
+          "server_calls": {
+            "delegate": {
+              "delegate_large": 2
+            },
+            "github": {
+              "request_close_issue": 1
+            },
+            "shell": {
+              "bash": 4
             }
           },
           "loop_recoveries": 0
@@ -188987,6 +189010,42 @@
       "tools": {},
       "acts": {},
       "runs": []
+    },
+    {
+      "path": "sessions/pr-2271/archive/reviewer-2.json",
+      "agent": "reviewer",
+      "messages": 115,
+      "calls": 41,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {
+        "read": 39,
+        "grep": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-24T05:45:10Z",
+          "ended": "2026-12-24T05:46:44Z",
+          "seconds": 94,
+          "ended_because": "context_limit",
+          "messages": 84,
+          "compactions": 1,
+          "iterations": 36,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 3,
+              "read": 45
+            },
+            "github": {
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
     },
     {
       "path": "sessions/pr-2275/archive/engineer-1.json",
