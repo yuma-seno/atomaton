@@ -1,2 +1,0 @@
-#!/bin/sh
-cat /tmp/atomaton-workspace/repro/comments.json
