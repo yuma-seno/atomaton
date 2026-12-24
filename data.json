@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T06:54:00.034Z",
+  "generatedAt": "2026-12-24T06:54:51.531Z",
   "fullReadAt": "2026-12-24T06:46:39.445Z",
-  "runNumber": "4275",
+  "runNumber": "4277",
   "truncated": [],
   "issues": [
     {
@@ -2786,11 +2786,9 @@
           "state": "MERGED",
           "turnState": "done",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-24T06:53:36Z",
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T06:54:06Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3146,7 +3144,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T06:50:51Z",
+          "updatedAt": "2026-12-24T06:54:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3248,13 +3246,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T06:52:38Z",
+          "updatedAt": "2026-12-24T06:54:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2274
           ]
@@ -43842,6 +43840,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2279,
+      "title": "release: v0.45.34",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2279",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-24T06:54:26Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2269,
       "title": "Take Atomaton v0.45.33 onto this tree",
