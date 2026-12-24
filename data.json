@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T08:25:57.468Z",
+  "generatedAt": "2026-12-24T08:28:15.791Z",
   "fullReadAt": "2026-12-24T07:39:51.969Z",
-  "runNumber": "4299",
   "truncated": [],
   "issues": [
     {
@@ -1571,11 +1570,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "FAILURE",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T08:11:37Z",
+          "updatedAt": "2026-12-24T08:27:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3217,90 +3216,6 @@
           "parent": 1935,
           "children": [
             {
-              "number": 1946,
-              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
-              "state": "running",
-              "subtreeState": "running",
-              "labels": [
-                "atomaton/in-progress",
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "parent": 1937,
-              "children": [
-                {
-                  "number": 1961,
-                  "title": "deploy.on_tag に apply-self wave を足す（publish → canary → apply-self）",
-                  "url": "https://github.com/yuma-seno/atomaton/issues/1961",
-                  "state": "open",
-                  "subtreeState": "open",
-                  "labels": [
-                    "atomaton/sub-issue"
-                  ],
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [
-                    {
-                      "login": "yuma-seno",
-                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                    }
-                  ],
-                  "parent": 1946,
-                  "children": [],
-                  "progress": {
-                    "done": 0,
-                    "total": 0
-                  },
-                  "updatedAt": "2026-12-24T08:12:57Z",
-                  "prs": []
-                }
-              ],
-              "progress": {
-                "done": 0,
-                "total": 1
-              },
-              "updatedAt": "2026-12-24T08:13:18Z",
-              "prs": [
-                {
-                  "number": 1965,
-                  "title": "release: release.yml から apply-to-self を外す（#1946）",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1965",
-                  "state": "OPEN",
-                  "turnState": "open",
-                  "draft": true,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-21T10:33:29Z",
-                  "author": {
-                    "login": "yuma-seno",
-                    "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                  },
-                  "commenters": [
-                    {
-                      "login": "github-actions",
-                      "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                    }
-                  ],
-                  "issues": [
-                    1946
-                  ]
-                }
-              ]
-            },
-            {
               "number": 1947,
               "title": "promote-release.sh と publish の --prerelease、canary entry、docs",
               "url": "https://github.com/yuma-seno/atomaton/issues/1947",
@@ -3325,8 +3240,91 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-24T08:12:54Z",
+              "updatedAt": "2026-12-24T08:27:48Z",
               "prs": []
+            },
+            {
+              "number": 1946,
+              "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1946",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "parent": 1937,
+              "children": [
+                {
+                  "number": 1961,
+                  "title": "deploy.on_tag に apply-self wave を足す（publish → canary → apply-self）",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/1961",
+                  "state": "done",
+                  "subtreeState": "done",
+                  "labels": [
+                    "atomaton/sub-issue"
+                  ],
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [
+                    {
+                      "login": "yuma-seno",
+                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                    }
+                  ],
+                  "parent": 1946,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-24T08:28:09Z",
+                  "prs": []
+                }
+              ],
+              "progress": {
+                "done": 1,
+                "total": 1
+              },
+              "updatedAt": "2026-12-24T08:28:10Z",
+              "prs": [
+                {
+                  "number": 1965,
+                  "title": "release: release.yml から apply-to-self を外す（#1946）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1965",
+                  "state": "CLOSED",
+                  "turnState": "done",
+                  "draft": true,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-24T08:26:37Z",
+                  "author": {
+                    "login": "yuma-seno",
+                    "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                  },
+                  "commenters": [
+                    {
+                      "login": "github-actions",
+                      "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                    }
+                  ],
+                  "issues": [
+                    1946
+                  ]
+                }
+              ]
             },
             {
               "number": 1944,
@@ -3473,7 +3471,7 @@
             }
           ],
           "progress": {
-            "done": 3,
+            "done": 4,
             "total": 5
           },
           "updatedAt": "2026-12-24T08:12:33Z",
@@ -3628,7 +3626,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T08:25:29Z",
+          "updatedAt": "2026-12-24T08:26:03Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
