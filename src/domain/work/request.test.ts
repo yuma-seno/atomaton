@@ -72,6 +72,12 @@ describe("requestOf", () => {
     });
   });
 
+  test("a dispatch on the node ends a wait on the subtree, and no other wait", () => {
+    const wait = (to: "subtree" | "person") => requestOf([{ id: 2, ended: { verb: "waiting", answers: 1, to } }, { id: 3, dispatches: true }]);
+    expect(wait("subtree")?.state).toBe("handed-over");
+    expect(wait("person")?.state).toBe("waiting");
+  });
+
   test("an old waiting without to= is the subtree's", () => {
     expect(requestOf([{ id: 5, ended: { verb: "waiting", answers: 1 } }])).toMatchObject({ to: "subtree", when: { kind: "none" } });
   });
