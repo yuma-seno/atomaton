@@ -44,7 +44,7 @@ describe("the table itself", () => {
 describe("compareToolSet", () => {
   test("the shipped set passes", () => {
     expect(compareToolSet(READONLY, ["read", "grep", "glob", "list"])).toBeUndefined();
-    expect(compareToolSet(ENV, ["reload_environment", "request_close_issue"])).toBeUndefined();
+    expect(compareToolSet(ENV, ["reload_environment"])).toBeUndefined();
   });
 
   test("order is not part of the promise", () => {
@@ -108,7 +108,6 @@ describe("compareToolSet", () => {
   test("a prefixed server's withheld tools are caught the same way", () => {
     const mismatch = compareToolSet(ENV, [
       "reload_environment",
-      "request_close_issue",
       "launch_sub_agent",
     ]);
     expect(mismatch?.unexpected).toEqual(["launch_sub_agent"]);
