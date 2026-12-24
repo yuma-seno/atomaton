@@ -167,21 +167,15 @@ describe("endingOf", () => {
   });
 
   /**
-   * #1852: a hand-off written after a push is held for the head's checks, as `create_pr`'s
-   * call is. The ending keeps the name — the result comment carries the call the armed
-   * validation starts — but dispatches nobody itself.
+   * The named agent is started by this ending whatever the head's checks read: it reads
+   * them itself, and no second starter exists for a hand-off (#1872).
    */
-  test("a hand-off written while the head's checks have not landed is held for them", () => {
-    for (const held of [{ checksNotLanded: true }, { checksUnread: true }]) {
-      const ending = endingFor({ ...held, directive: addressed("reviewer") });
-      expect(ending.ended).toBe("awaiting-checks");
-      expect(ending.next).toEqual({ agent: addressed("reviewer") });
-      expect(nextToDispatch(ending), "nobody is dispatched before CI lands").toBeUndefined();
-      expect(armsChecksWait(ending)).toBe(true);
-      expect(shouldReleaseGuard(ending)).toBe(false);
+  test("a hand-off is dispatched at once, whether CI is pending, red or unread", () => {
+    for (const read of [{}, { checksNotLanded: true }, { checksUnread: true }, { checksNotLanded: false }]) {
+      const ending = endingFor({ ...read, directive: addressed("reviewer") });
+      expect(ending.ended).toBe("handed-off");
+      expect(nextToDispatch(ending)).toEqual({ agent: addressed("reviewer") });
     }
-    // Settled checks — green, or red, which waiting cannot change — hand off at once.
-    expect(endingFor({ checksNotLanded: false, directive: addressed("reviewer") }).ended).toBe("handed-off");
   });
 
   /** A judgement delivered is not a wait, whatever the readiness answer said. */

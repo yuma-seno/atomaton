@@ -579,7 +579,7 @@ describe("guard-comment-during-run.ts", () => {
    * ISSUE. A person's comment landing there races the verdict, and is removed with a
    * notice naming the wait that is actually happening.
    */
-  test("deletes a person's comment while the machinery holds a validation (#965)", () => {
+  test("keeps a person's comment under a hold alone, which is no request", () => {
     const configDir = makeConfigDir({});
     try {
       const r = runWithFakeGh(
@@ -591,17 +591,12 @@ describe("guard-comment-during-run.ts", () => {
           rules: [
             ...thread("", [bot(HOLD)]),
             readBack(123, "my careful note"),
-            { match: ["api", "DELETE"] },
-            { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
-      const notice = noticeOf(r.ghCalls);
-      expect(notice).toContain("@octocat");
-      expect(notice).toContain("a run has been requested here");
-      expect(notice).not.toContain("an agent is running here");
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -613,7 +608,7 @@ describe("guard-comment-during-run.ts", () => {
    * before the run starts is an interruption of a turn that is starting — #285 said it
    * was kept, and that is the answer this issue overturns.
    */
-  test("deletes a person's comment after an unclaimed command (#965)", () => {
+  test("keeps a person's comment after a command alone, which is no request", () => {
     const configDir = makeConfigDir({});
     try {
       const r = runWithFakeGh(
@@ -625,14 +620,12 @@ describe("guard-comment-during-run.ts", () => {
           rules: [
             ...thread("", ["/engineer"]),
             readBack(123, "wait, actually"),
-            { match: ["api", "DELETE"] },
-            { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
-      expect(noticeOf(r.ghCalls)).toContain("a run has been requested here");
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -677,7 +670,7 @@ describe("guard-comment-during-run.ts", () => {
    * ending, which reads `asked`, and the ball is the machinery's; the comment posted one
    * minute later on PR #964 was kept by the claim-only rule this replaces.
    */
-  test("deletes a person's comment under an awaiting-checks ending with no claim (#965)", () => {
+  test("keeps a person's comment under an awaiting-checks ending, which asks no agent", () => {
     const configDir = makeConfigDir({});
     try {
       const r = runWithFakeGh(
@@ -689,17 +682,12 @@ describe("guard-comment-during-run.ts", () => {
           rules: [
             ...threadAs([[AWAITING_CHECKS.replace("answers=55", "answers=0"), false]]),
             readBack(123, "one more thing"),
-            { match: ["api", "DELETE"] },
-            { match: ["issue", "comment"] },
           ],
         },
       );
       expect(r.status).toBe(0);
-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
-      // The awaiting-checks wait, not an agent's claim and not a subtree's park: the
-      // notice has to name the wait the person is actually in.
-      expect(noticeOf(r.ghCalls)).toContain("while the required checks run");
-      expect(noticeOf(r.ghCalls)).toContain("`!stop`");
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+      expect(noticeOf(r.ghCalls)).toBe("");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
     }
@@ -1364,7 +1352,7 @@ describe("guard-comment-during-run.ts", () => {
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
           rules: [
             ...threadAs([
-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
               ["my careful note", true],
             ]),
             ...runList({ entry: listing({ id: 501, title: "#9", status: "queued" }) }),
@@ -1383,13 +1371,13 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   /**
-   * A run GitHub queued and never gave a job is not coming either, and it cannot be
-   * cancelled, so it would otherwise stand for "a run is coming" for ever. The person's
-   * `/reviewer` is kept; a queued run that does have jobs (waiting for a runner) is still
-   * coming, and the comment is taken down as before.
+   * The guard holds a comment only for a request `requestOf` returns as waiting inside the
+   * stale-ask grace, or a live claim. A queued run does not extend that: past the grace the
+   * person's `/reviewer` is kept whether or not the run has jobs, and inside it the comment
+   * is taken down as before.
    */
   describe("a run queued for the node past the patrol's threshold", () => {
-    const attempt = (jobs: number) => {
+    const attempt = (jobs: number, askedMinutesAgo = 70) => {
       const configDir = makeConfigDir({});
       try {
         return runWithFakeGh(
@@ -1400,7 +1388,7 @@ describe("guard-comment-during-run.ts", () => {
             env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
             rules: [
               ...threadAs([
-                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - askedMinutesAgo * 60_000).toISOString()],
                 ["/reviewer", true],
               ]),
               { match: ["api", "actions/runs/501/jobs"], stdout: JSON.stringify({ total_count: jobs, jobs: [] }) },
@@ -1427,10 +1415,17 @@ describe("guard-comment-during-run.ts", () => {
       expect(noticeOf(r.ghCalls)).toBe("");
     });
 
-    test("with jobs is waiting for a runner: the comment is still taken down", () => {
-      const r = attempt(1);
+    test("with jobs holds a request inside the grace: the comment is still taken down", () => {
+      const r = attempt(1, 30);
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
+    });
+
+    // This ask is past the grace, so the queued run that has jobs does not hold it.
+    test("with jobs does not hold an expired request: the comment is kept", () => {
+      const r = attempt(1);
+      expect(r.status).toBe(0);
+      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
     });
   });
 
@@ -1521,7 +1516,7 @@ describe("guard-comment-during-run.ts", () => {
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
           rules: [
             ...threadAs([
-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
               ["my careful note", true],
             ]),
             {

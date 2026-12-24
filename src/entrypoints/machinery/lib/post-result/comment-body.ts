@@ -20,7 +20,7 @@ import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
 import { redact } from "../../../../shared/redaction.ts";
 import { failureLines, type FailureCause } from "../failure-notice.ts";
 import { isTrue } from "../flags.ts";
-import { cutShort, endedTag, howItWasCutShort } from "./ending.ts";
+import { cutShort, endedTag, howItWasCutShort, requestTags } from "./ending.ts";
 import { buildFooter } from "./footer.ts";
 
 /**
@@ -170,6 +170,8 @@ export function endingHere(
     reported?: boolean;
     /** The agent its closing line named, resolved. The hand-off this ending may be. */
     directive?: Addressee;
+    /** The agent whose run this is. */
+    agent: string;
     isPullRequest: boolean;
   },
 ): TurnEnding {
@@ -190,8 +192,13 @@ export function endingHere(
     loopLimitReached: false,
     reported: word.reported === true,
     directive: word.directive,
+    selfCall: word.directive !== undefined && addresseeName(word.directive) === word.agent,
     isPullRequest: word.isPullRequest,
   }).ending;
+}
+
+function headShaOf(standing: ThreadStanding): string | undefined {
+  return standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals.headSha : undefined;
 }
 
 /**
@@ -458,6 +465,7 @@ export function buildCommentBody(args: {
             verb: endedTag(ending),
             answers: Number(args.ask ?? 0) || 0,
             run: Number(args["run-id"] ?? 0) || 0,
+            ...requestTags(ending, headShaOf(args.standing)),
           }),
         ]),
     // Who this ending handed the node to (#1122). Written only where the ending named

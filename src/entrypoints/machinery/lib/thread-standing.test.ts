@@ -355,4 +355,19 @@ describe("threadStandingOn", () => {
     expect(result.readable && result.comments.find((comment) => comment.id === 1003)?.quoted).toBe(true);
     expect(result.readable && result.standingStop).toEqual({ id: 1003 });
   });
+
+  test("a writer's command is the node's request", () => {
+    const rules: Rule[] = [
+      { match: ["collaborators/alice/permission"], stdout: "write" },
+      {
+        match: ["comments"],
+        stdout: JSON.stringify([
+          { id: 1001, body: "/engineer", user: { type: "User", login: "alice" }, created_at: "2026-12-01T00:00:00Z" },
+        ]),
+      },
+      STATE,
+    ];
+    const { result } = withFakeGh(rules, () => threadStandingOn({ repo: "o/r", number: 42 }));
+    expect(result.readable && result.request).toMatchObject({ read: true, request: { to: "agent", state: "waiting" } });
+  });
 });

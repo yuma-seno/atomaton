@@ -3,7 +3,7 @@ import { turnCommentBody, turnHeader } from "./turn-comment.ts";
 import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "./tags.ts";
 import { mostRecentAgent } from "./agent-on-issue.ts";
 import { readers, type Comment } from "./thread.ts";
-import { whoseTurn, turnEvents } from "../../domain/work/thread.ts";
+import { runComing, turnEvents } from "../../domain/work/thread.ts";
 
 /**
  * The rule, and the bug it comes from.
@@ -48,11 +48,11 @@ describe("turnCommentBody", () => {
     });
     // The thread is: a person asked for an agent, then the agent's turn ended here.
     const events = turnEvents(["/engineer", askToClose], readers);
-    expect(whoseTurn(events)).toBe("person");
+    expect(runComing(events)).toBe(false);
     // Without the ending, the same thread reads as the agent's — which is exactly what
     // deleted the person's agreement to close the issue.
     const withoutEnding = [LLM_CONTEXT_TAG.write("exclude"), "**...please close it yourself.**"].join("\n");
-    expect(whoseTurn(turnEvents(["/engineer", withoutEnding], readers))).toBe("agent");
+    expect(runComing(turnEvents(["/engineer", withoutEnding], readers))).toBe(true);
   });
 
   // #208, 案1: a `waiting` comment PARKS the turn with the machinery, so a person's
@@ -60,12 +60,12 @@ describe("turnCommentBody", () => {
   // notice naming the resume moment — rather than a turn the person holds.
   test("waiting parks the turn with the machinery, so a comment on it does not survive", () => {
     const awaitingChildren = turnCommentBody({ ended: "waiting", audience: "person", body: "Launched: #7, #8" });
-    expect(whoseTurn(turnEvents(["/atomaton", awaitingChildren], readers))).toBe("agent");
+    expect(runComing(turnEvents(["/atomaton", awaitingChildren], readers))).toBe(true);
   });
 
   test("handoff keeps the node with the agent, because the next one is on this node", () => {
     const restartedHere = turnCommentBody({ ended: "handoff", audience: "person", body: "Restarting." });
-    expect(whoseTurn(turnEvents(["/engineer", restartedHere], readers))).toBe("agent");
+    expect(runComing(turnEvents(["/engineer", restartedHere], readers))).toBe(true);
   });
 
   test("turnHeader is the same two lines, for a caller building a body itself", () => {

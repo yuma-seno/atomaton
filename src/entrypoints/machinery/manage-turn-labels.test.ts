@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { addedLabels, isLabelAdd, removedLabels } from "./testing/label-writes.ts";
-import { makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The two labels are complements, and every call moves BOTH (#223): a run takes the
@@ -357,6 +357,58 @@ describe("manage-turn-labels.ts", () => {
         expect(addsOf(r).map((c) => c.trim())).toEqual(["atomaton/waiting-for-person"]);
         expect(removesOf(r).map((c) => c.trim())).toEqual(["atomaton/in-progress"]);
       });
+    });
+
+    // Through the script, so a caller that stops asking for the children is caught.
+    describe("a parent with an open child stays in progress", () => {
+      const started = {
+        createdAt: "2026-06-01T00:00:00Z",
+        body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
+        author: { __typename: "Bot", login: "atomaton" },
+      };
+      // The replay asks in two queries, each starting at a different node.
+      const histories = (): FakeGhRule[] => {
+        const stdout = JSON.stringify({
+          data: {
+            repository: Object.assign(
+              {},
+              ...[linkHistoryRule(42, null), linkHistoryRule(43, 42, { comments: [started] })].map(
+                (rule) => JSON.parse(rule.stdout ?? "{}").data.repository,
+              ),
+            ),
+          },
+        });
+        return [42, 43].map((first) => ({ match: ["graphql", `n${first}: issueOrPullRequest(number: ${first})`], stdout }));
+      };
+
+      /** The node's own links: sub-issue 43, open. */
+      const links: FakeGhRule = {
+        match: ["graphql", "subIssues(first:$limit)"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                __typename: "Issue",
+                parent: null,
+                subIssues: { nodes: [{ number: 43, title: "#43", state: "OPEN", labels: { nodes: [] } }] },
+                closedByPullRequestsReferences: { nodes: [] },
+                timelineItems: { nodes: [] },
+              },
+            },
+          },
+        }),
+      };
+
+      for (const act of ["reconciling", "giving-back"]) {
+        test(`--act ${act}, naming no ask`, () => {
+          const r = runArgs(["--act", act, "--number", "42"], [links, ...histories(), thread(answered), inProgressOnly, ...labelRulesOnly], {
+            GITHUB_REPOSITORY: "owner/repo",
+          });
+          expect(r.status).toBe(0);
+          expect(addsOf(r).join("\n")).not.toContain("atomaton/waiting-for-person");
+          expect(removesOf(r).join("\n")).not.toContain("atomaton/in-progress");
+        });
+      }
     });
 
     test("a thread nobody could read moves nothing, and says so", () => {
