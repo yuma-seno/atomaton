@@ -649,23 +649,22 @@ Skills never loaded:
 | Atomaton Runner | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2055` | 1 |
 | Atomaton Runner | `api repos/:repo/git/refs/heads/atomaton/issue-2057` | 1 |
 | Atomaton Runner | `pr merge` | 1 |
-| **Atomaton Patrol** | (all) | 658 |
+| **Atomaton Patrol** | (all) | 581 |
 | Atomaton Patrol | `api repos/:repo/issues/:n/comments` | 206 |
 | Atomaton Patrol | `api graphql` | 195 |
-| Atomaton Patrol | `api repos/:repo/actions/artifacts/:n/zip` | 129 |
+| Atomaton Patrol | `api repos/:repo/actions/artifacts/:n/zip` | 59 |
 | Atomaton Patrol | `api repos/:repo/issues/:n` | 38 |
 | Atomaton Patrol | `api repos/:repo/actions/runs/:n` | 28 |
-| Atomaton Patrol | `api rate_limit` | 11 |
-| Atomaton Patrol | `api repos/:repo/actions/artifacts` | 8 |
+| Atomaton Patrol | `api rate_limit` | 9 |
 | Atomaton Patrol | `pr view` | 7 |
 | Atomaton Patrol | `run list` | 5 |
+| Atomaton Patrol | `api repos/:repo/actions/artifacts` | 4 |
 | Atomaton Patrol | `api repos/:repo/issues` | 4 |
 | Atomaton Patrol | `api repos/:repo/actions/runs` | 2 |
 | Atomaton Patrol | `api repos/:repo/actions/runs/:n/jobs` | 2 |
 | Atomaton Patrol | `api repos/:repo/commits/b47d3f677984881978fb13520ab642c1c599f9fd/check-runs` | 2 |
 | Atomaton Patrol | `api repos/:repo/issues/:n/labels` | 2 |
 | Atomaton Patrol | `api repos/:repo/issues/:n/labels/atomaton%2Fin-progress` | 2 |
-| Atomaton Patrol | `api repos/:repo/issues/comments` | 2 |
 | Atomaton Patrol | `issue list` | 2 |
 | Atomaton Patrol | `label create` | 2 |
 | Atomaton Patrol | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 1 |
@@ -677,6 +676,7 @@ Skills never loaded:
 | Atomaton Patrol | `api repos/:repo/commits/b5746a05386f4d886efd9261447b0f4ecd93cf9d/check-runs` | 1 |
 | Atomaton Patrol | `api repos/:repo/compare/main...b47d3f677984881978fb13520ab642c1c599f9fd` | 1 |
 | Atomaton Patrol | `api repos/:repo/git/matching-refs/heads/atomaton/rescue/` | 1 |
+| Atomaton Patrol | `api repos/:repo/issues/comments` | 1 |
 | Atomaton Patrol | `api repos/:repo/pulls/:n/files` | 1 |
 | Atomaton Patrol | `api repos/:repo/rules/branches/main` | 1 |
 | **Atomaton Validate PR** | (all) | 406 |
@@ -726,13 +726,8 @@ Skills never loaded:
 | Atomaton Deploy | `api repos/:repo/rules/branches/main` | 2 |
 | Atomaton Deploy | `api repos/:repo/compare/main...6e124c6cd343e2e1183c2bf2a47dac14731deea4` | 1 |
 | Atomaton Deploy | `workflow run` | 1 |
-| **Atomaton PR Entry** | (all) | 4 |
-| Atomaton PR Entry | `api repos/:repo/pulls/:n/files` | 1 |
-| Atomaton PR Entry | `pr view` | 1 |
-| Atomaton PR Entry | `run list` | 1 |
-| Atomaton PR Entry | `workflow run` | 1 |
 
-Total: 3903 calls.
+Total: 3822 calls.
 
 ### By hour
 
