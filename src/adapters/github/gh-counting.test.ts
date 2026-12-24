@@ -56,6 +56,15 @@ beforeEach(() => {
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+/** The quota readings in the job's file, without their times. */
+function readings(): Record<string, unknown>[] {
+  return readFileSync(calls, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .flatMap((line) => (JSON.parse(line) as { limits?: { at: string }[] }).limits ?? [])
+    .map(({ at, ...rest }) => rest);
+}
+
 /** Run `body` in a child that has imported `gh` and `ghBytes`; its stdout and stderr come back. */
 function child(body: string, env: Record<string, string> = {}): { code: number; stdout: string; stderr: string } {
   const script =
@@ -145,5 +154,37 @@ describe("a refused call", () => {
     const r = child(`gh("api", "repos/o/r/issues/1");`, { ATOMATON_FAKE_GH: join(dir, "missing.ts") });
     expect(r.stderr).not.toContain("[rate-limit]");
     expect(recorded()).toEqual({ "api repos/:repo/issues/:n": 1 });
+  });
+});
+
+describe("the quota each token has left", () => {
+  const core = (token: string) => ({ token, bucket: "core", limit: 5000, remaining: 0 });
+  const graphql = (token: string) => ({ token, bucket: "graphql", limit: 5000, remaining: 4988 });
+
+  test("is read once, as the update token, when a process that used it ends", () => {
+    const r = child(`const t = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: "the-update-token" }); ghAs(t, "api", "repos/o/r"); ghAs(t, "api", "repos/o/r");`);
+    expect(r.code, r.stderr).toBe(0);
+    expect(readFileSync(join(dir, "seen-token"), "utf8")).toBe("the-update-token");
+    expect(readings()).toEqual([core("ATOMATON_UPDATE_TOKEN"), graphql("ATOMATON_UPDATE_TOKEN")]);
+    expect(recorded()).toEqual({ "api repos/:repo": 2, "api rate_limit": 1 });
+    expect(readFileSync(calls, "utf8")).not.toContain("the-update-token");
+  });
+
+  test("is read right after a search, whose quota refills too fast to be read later", () => {
+    const r = child(`gh("api", "search/issues?q=x"); gh("search", "code", "x");`);
+    expect(r.code, r.stderr).toBe(0);
+    expect(recorded()["api rate_limit"]).toBe(2);
+    expect(readings()).toContainEqual(core("github.token"));
+  });
+
+  test("is not read for any other call of the workflow token", () => {
+    child(`gh("api", "repos/o/r");`);
+    expect(recorded()).toEqual({ "api repos/:repo": 1 });
+    expect(readings()).toEqual([]);
+  });
+
+  test("is kept from the look-up a refusal makes", () => {
+    child(`gh("api", "repos/o/r/issues/1");`, { FAKE_REFUSE: "1" });
+    expect(readings()).toEqual([core("github.token"), graphql("github.token")]);
   });
 });

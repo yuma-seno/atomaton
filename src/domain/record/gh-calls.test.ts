@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildGhCallRecord, ghCallLine, ghCallRecordLine, hourLabel, lastHour, type GhCallRecord, renderGhCalls, usageByHour, usageByRun } from "./gh-calls.ts";
+import { buildGhCallRecord, ghCallLine, ghCallRecordLine, hourLabel, lastHour, type GhCallRecord, renderGhCalls, usageByHour, usageByRun, type LimitReading } from "./gh-calls.ts";
 
 const rec = (o: Partial<GhCallRecord>): GhCallRecord => ({
   runId: "1", attempt: "1", workflow: "wf", job: "j", at: "2026-01-01T10:10:00Z", counts: {}, ...o,
@@ -105,3 +105,43 @@ describe("buildGhCallRecord", () => {
     expect(empty.coreUsed).toBeUndefined();
   });
 });
+
+describe("quotas", () => {
+  const env = { GITHUB_RUN_ID: "1", GITHUB_RUN_ATTEMPT: "1", GITHUB_WORKFLOW: "wf", GITHUB_JOB: "j" };
+  const reading = (at: string, remaining: number, o: Partial<LimitReading> = {}): LimitReading => ({
+    token: "github.token", bucket: "core", at, limit: 77, remaining, ...o,
+  });
+
+  test("a job keeps the lowest remaining of each token and quota in each hour", () => {
+    const lines = [
+      ghCallLine({ limits: [reading("2026-01-01T09:10:00Z", 50)] }),
+      ghCallLine({ limits: [reading("2026-01-01T09:20:00Z", 40), reading("2026-01-01T09:20:00Z", 60, { token: "ATOMATON_UPDATE_TOKEN" })] }),
+      ghCallLine({ limits: [reading("2026-01-01T09:30:00Z", 45), reading("2026-01-01T10:00:00Z", 70)] }),
+    ];
+    expect(buildGhCallRecord(lines, env, "t").limits).toEqual([
+      reading("2026-01-01T09:20:00Z", 40),
+      reading("2026-01-01T09:20:00Z", 60, { token: "ATOMATON_UPDATE_TOKEN" }),
+      reading("2026-01-01T10:00:00Z", 70),
+    ]);
+  });
+
+  test("the report shows, per hour and quota, GitHub's limit and the lowest remaining", () => {
+    const out = renderGhCalls([
+      rec({ limits: [reading("2026-01-01T09:20:00Z", 40), reading("2026-01-01T10:05:00Z", 70)] }),
+      rec({ runId: "2", limits: [reading("2026-01-01T09:40:00Z", 30), reading("2026-01-01T09:40:00Z", 4, { token: "ATOMATON_UPDATE_TOKEN", bucket: "graphql", limit: 88 })] }),
+    ], now).join("\n");
+    const table = out.split("### Quotas by hour")[1]!.split("###")[0]!.split("\n").filter((line) => line.startsWith("|"));
+    const cells = (line: string) => line.split("|").slice(1, -1).map((c) => c.trim());
+    const header = cells(table[0]!);
+    const row = (hour: string) => Object.fromEntries(cells(table.find((l) => l.includes(hour))!).map((c, i) => [header[i], c]));
+    expect(row("2026-01-01 09:00")).toMatchObject({
+      "github.token core": "30 / 77",
+      "github.token graphql": "unknown",
+      "github.token search": "unknown",
+      "ATOMATON_UPDATE_TOKEN core": "unknown",
+      "ATOMATON_UPDATE_TOKEN graphql": "4 / 88",
+    });
+    expect(row("2026-01-01 10:00")).toMatchObject({ "github.token core": "70 / 77", "ATOMATON_UPDATE_TOKEN graphql": "unknown" });
+  });
+});
+

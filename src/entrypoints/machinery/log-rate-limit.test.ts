@@ -10,7 +10,7 @@ import { hermeticEnv } from "./testing/harness.ts";
 
 const script = join(import.meta.dir, "log-rate-limit.ts");
 
-function logAt(phase: string, resources: object): { stdout: string; lines: unknown[] } {
+function logAt(phase: string, resources: object): { stdout: string; lines: unknown[]; limits: Record<string, unknown>[] } {
   const dir = mkdtempSync(join(tmpdir(), "log-rate-"));
   try {
     const impl = join(dir, "fake-gh.ts");
@@ -24,8 +24,9 @@ function logAt(phase: string, resources: object): { stdout: string; lines: unkno
     });
     const text = readFileSync(file, "utf8").trim();
     // The gh process's own count line is in the file too; only the quota lines are asked about here.
-    const lines = text === "" ? [] : text.split("\n").map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => !("counts" in l));
-    return { stdout: proc.stdout.toString(), lines };
+    const lines = text === "" ? [] : text.split("\n").map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => !("counts" in l) && !("limits" in l));
+    const limits = text === "" ? [] : text.split("\n").flatMap((l) => (JSON.parse(l) as { limits?: Record<string, unknown>[] }).limits ?? []);
+    return { stdout: proc.stdout.toString(), lines, limits };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -44,5 +45,17 @@ describe("log-rate-limit.ts", () => {
     const none = logAt("start", {});
     expect(none.lines).toEqual([]);
     expect(none.stdout).toContain("core is missing");
+  });
+
+  test("records the limit and remaining GitHub returned for each quota of this token", () => {
+    const quota = (limit: number, remaining: number) => ({ limit, used: limit - remaining, remaining, reset: 1800000000 });
+    const { limits } = logAt("end", { core: quota(77, 70), graphql: quota(88, 80), search: quota(9, 8), code_search: quota(6, 5), scim: quota(1, 1) });
+    expect(limits.map(({ at, ...rest }) => rest)).toEqual([
+      { token: "github.token", bucket: "core", limit: 77, remaining: 70 },
+      { token: "github.token", bucket: "graphql", limit: 88, remaining: 80 },
+      { token: "github.token", bucket: "search", limit: 9, remaining: 8 },
+      { token: "github.token", bucket: "code_search", limit: 6, remaining: 5 },
+    ]);
+    for (const { at } of limits) expect(Number.isNaN(Date.parse(at as string))).toBe(false);
   });
 });
