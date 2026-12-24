@@ -1,0 +1,44 @@
+#!/usr/bin/env bun
+/**
+ * prune-rescue-branches.ts — delete the rescue branches of issues and pull requests
+ * that are closed.
+ *
+ * A rescue branch is deleted by the run that next completes on its node. A node closed
+ * without another run has none, so the patrol sweeps: an agent's own close raises no
+ * event, and a run stopped by a close saves after it. A sweep over every rescue branch
+ * rather than over the nodes just closed, so a missed one is caught on the next pass.
+ *
+ * A node whose state cannot be read keeps its branch. Never fails the job.
+ *
+ * Env: GH_TOKEN, GITHUB_REPOSITORY
+ */
+import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { RESCUE_PREFIX, rescueNodeOf } from "../../domain/work/rescue.ts";
+import { defineScript } from "./lib/script-ref.ts";
+
+export const ref = defineScript(import.meta.url);
+
+function main(): void {
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  const listed = ghRead("api", "--paginate", `repos/${repo}/git/matching-refs/heads/${RESCUE_PREFIX}`, "--jq", ".[].ref");
+  if (listed.code !== 0) {
+    console.log(`::warning::could not list the rescue branches: ${(listed.stderr || listed.stdout).trim()}`);
+    return;
+  }
+  const states = new Map<number, string>();
+  for (const line of listed.stdout.split("\n")) {
+    const branch = line.trim().replace(/^refs\/heads\//, "");
+    const number = rescueNodeOf(branch);
+    if (number === undefined) continue;
+    if (!states.has(number)) {
+      const read = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".state");
+      states.set(number, read.code === 0 ? read.stdout.trim() : "");
+    }
+    if (states.get(number) !== "closed") continue;
+    const deleted = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
+    if (deleted.code !== 0) console.log(`::warning::could not delete ${branch}: ${(deleted.stderr || deleted.stdout).trim()}`);
+    else console.error(`prune-rescue-branches: deleted ${branch} (#${number} is closed)`);
+  }
+}
+
+if (import.meta.main) main();
