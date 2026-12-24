@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T08:13:13.611Z",
+  "generatedAt": "2026-12-24T08:14:43.821Z",
   "fullReadAt": "2026-12-24T07:39:51.969Z",
   "truncated": [],
   "issues": [
@@ -901,6 +901,78 @@
           "agent": "reviewer",
           "issues": [
             2076
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T06:56:49Z",
+      "prs": [
+        {
+          "number": 2280,
+          "title": "エージェントが環境 Issue を閉じたときも、待っていた Issue を起こし直す (#2079)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2280",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-24T08:14:30Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2079
+          ]
+        },
+        {
+          "number": 2173,
+          "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2173",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T06:25:42Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2079
           ]
         }
       ]
@@ -3271,7 +3343,7 @@
                 "done": 0,
                 "total": 1
               },
-              "updatedAt": "2026-12-24T08:12:14Z",
+              "updatedAt": "2026-12-24T08:13:18Z",
               "prs": [
                 {
                   "number": 1965,
@@ -3585,80 +3657,8 @@
         "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-24T08:13:13Z",
+      "updatedAt": "2026-12-24T08:13:20Z",
       "prs": []
-    },
-    {
-      "number": 2079,
-      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T06:56:49Z",
-      "prs": [
-        {
-          "number": 2280,
-          "title": "エージェントが環境 Issue を閉じたときも、待っていた Issue を起こし直す (#2079)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2280",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-24T08:06:00Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2079
-          ]
-        },
-        {
-          "number": 2173,
-          "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2173",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T06:25:42Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2079
-          ]
-        }
-      ]
     },
     {
       "number": 2055,
@@ -3818,27 +3818,6 @@
       "prs": []
     },
     {
-      "number": 10,
-      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/10",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T11:03:28Z",
-      "prs": []
-    },
-    {
       "number": 390,
       "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
       "url": "https://github.com/yuma-seno/atomaton/issues/390",
@@ -3878,6 +3857,27 @@
         "total": 0
       },
       "updatedAt": "2026-12-20T11:03:24Z",
+      "prs": []
+    },
+    {
+      "number": 10,
+      "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/10",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T08:13:47Z",
       "prs": []
     },
     {
@@ -43858,7 +43858,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-24T08:13:06Z",
       "author": {
