@@ -1,14 +1,4 @@
-  // A hand-off written after a push is always conditioned on that commit's checks
-  // (`checksSha`), whatever the head's checks look like at this instant: the moment's read
-  // raced the push (#1872), and a condition written from it was wrong whenever the API
-  // still showed the commit before. A conditioned request is not dispatched here
-  // (`nextToDispatch`); the validation of that sha starts it, green or red alike (#2211).
-  //
-  // Not once the work is merged: nothing is left to check.
-  if (next)
-    return {
-      ended: "handed-off",
-      next,
-      ...(signals.pushedSha !== undefined && !signals.merged ? { checksSha: signals.pushedSha } : {}),
-      ...(stillComing ? { continues: true as const } : {}),
-    };
+  // A named agent is started by this ending and nowhere else, whatever the head's checks
+  // say: it reads them itself (#1872). Holding the hand-off for a verdict made a second
+  // starter, and CI had often concluded before the ending was written.
+  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
