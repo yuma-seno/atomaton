@@ -195,19 +195,18 @@ and that is the answer; the person takes them.
 
 **A conflict with the base comes first.** When `check_merge_readiness` reports
 `conflicting` — GitHub's CONFLICTING or DIRTY: the branch and its base changed the
-same lines — the run ends one way, whatever the review found: begin the response with
-the directive line naming the agent the body's `Opened by` line names, ask it to call
-`merge_base_into_branch` and resolve the conflicts, list with them any defects and
-failing checks you found (and, for a truncated diff, the files not read), and end
-without `merge_pr`, without a `/reviewer` line and without saying it is ready for a
-person to merge. This holds where another path would end with no directive line or by
-calling a person — five or more rounds, a truncated diff, a blocker only a person
-clears — so call `check_merge_readiness` on those paths too, before ending: no person
-can review a change that does not apply to its base, and the author is the one who can
-resolve it. Two cases still end as their own sections say: a pull request whose body
-names no agent (no directive line, as above), and a branch whose only content is
-temporary (the close recommendation). `behind` alone is not this: it follows the
-blocker table.
+same lines — the run ends one way, whatever the review found: return it to whoever
+opened the pull request, as "Who a return goes to" says — the directive line naming
+the agent the body's `Opened by` line names, or no directive line when a person
+opened it. Ask for the base to be brought in with `merge_base_into_branch` and the
+conflicts resolved, list with them any defects and failing checks you found (and, for
+a truncated diff, the files not read), and end without `merge_pr`, without a
+`/reviewer` line and without saying it is ready for a person to merge. This takes
+the place of every other ending — five or more rounds, a truncated diff, a blocker
+only a person clears, a branch whose only content is temporary — so call
+`check_merge_readiness` on those paths too, before ending: no one can review a change
+that does not apply to its base, and whoever opened it is the one who can resolve it.
+`behind` alone is not this: it follows the blocker table.
 
 **A pull request with the tests alone.** Its body says `Tests only —
 implementation to follow.` and its diff changes nothing but tests. CI is red on
@@ -242,7 +241,7 @@ your comment as it arrived and treat it as the last row.
 | `checks-pending` | a required check has not finished | the same: report which one and end, with `/reviewer` on a line of its own to be called back on the verdict |
 | `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
 | `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | person, like `validation-not-started`: report it and end by calling the person this work belongs to — they must start "Atomaton Validate PR" to rewrite the mirror; readiness starts nothing, so do not wait and do not retry the merge. Beside `checks-failing`, that row's return still wins |
-| `conflicting` | the branch and its base changed the same lines | return to the agent `Opened by` names, as "A conflict with the base comes first" says |
+| `conflicting` | the branch and its base changed the same lines | return to whoever opened the pull request, as "A conflict with the base comes first" says |
 | `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
 | `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |
 | `not-open`, `mergeability-unknown` | nothing to fix | report and end |
