@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T02:52:35.166Z",
+  "generatedAt": "2026-12-24T02:54:58.545Z",
   "fullReadAt": "2026-12-24T02:42:28.981Z",
-  "runNumber": "4184",
+  "runNumber": "4182",
   "truncated": [],
   "issues": [
     {
@@ -803,8 +803,27 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T02:43:26Z",
+          "updatedAt": "2026-12-24T02:54:34Z",
           "prs": [
+            {
+              "number": 2256,
+              "title": "承認済みの head は、検証が agent を起動せず列に渡す（#2190 の3本目）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2256",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-24T02:54:32Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "issues": [
+                2190
+              ]
+            },
             {
               "number": 2251,
               "title": "承認済み PR の列を進めるワークフローを追加する（#2190 の2本目）",
@@ -2731,7 +2750,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T02:52:30Z",
+          "updatedAt": "2026-12-24T02:52:51Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3564,6 +3583,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-23T14:52:38Z",
+      "prs": []
+    },
+    {
+      "number": 2255,
+      "title": "sync_branch が detached の run に「commit_and_push も公開できない」と事実と違う返答をする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2255",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T02:54:05Z",
       "prs": []
     },
     {
