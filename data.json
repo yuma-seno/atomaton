@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T02:58:49.911Z",
+  "generatedAt": "2026-12-24T02:59:31.559Z",
   "fullReadAt": "2026-12-24T02:42:28.981Z",
-  "runNumber": "4185",
+  "runNumber": "4186",
   "truncated": [],
   "issues": [
     {
@@ -3499,14 +3499,35 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T02:56:59Z",
-      "prs": []
+      "updatedAt": "2026-12-24T02:59:09Z",
+      "prs": [
+        {
+          "number": 2257,
+          "title": "detached の issue run に「公開できない」と返さないようにする (#2255)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2257",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T02:59:07Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2255
+          ]
+        }
+      ]
     },
     {
       "number": 1974,
