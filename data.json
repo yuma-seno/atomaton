@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T07:17:30.047Z",
+  "generatedAt": "2026-12-24T07:19:19.875Z",
   "fullReadAt": "2026-12-24T06:46:39.445Z",
   "runNumber": "4286",
   "truncated": [],
@@ -3106,6 +3106,56 @@
       ]
     },
     {
+      "number": 2274,
+      "title": "dashboard の data.json に、Issue ごとの最後の人のコメント（lastHumanComment）を書く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2274",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T07:18:49Z",
+      "prs": [
+        {
+          "number": 2277,
+          "title": "dashboard: data.json の各 Issue に lastHumanComment を書く",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2277",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T07:18:53Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2274
+          ]
+        }
+      ]
+    },
+    {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2079",
@@ -3215,67 +3265,15 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T07:17:15Z",
+          "updatedAt": "2026-12-24T07:18:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "atomaton",
+          "agent": "reviewer",
           "issues": [
             2247
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2274,
-      "title": "dashboard の data.json に、Issue ごとの最後の人のコメント（lastHumanComment）を書く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2274",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T06:09:46Z",
-      "prs": [
-        {
-          "number": 2277,
-          "title": "dashboard: data.json の各 Issue に lastHumanComment を書く",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2277",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-24T07:09:52Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2274
           ]
         }
       ]
@@ -3315,7 +3313,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
