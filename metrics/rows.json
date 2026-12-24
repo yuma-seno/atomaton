@@ -81425,15 +81425,17 @@
     {
       "path": "sessions/issue-1872/reviewer.json",
       "agent": "reviewer",
-      "messages": 84,
-      "calls": 41,
+      "messages": 64,
+      "calls": 30,
       "failed": 0,
       "refused": 0,
       "skills": [],
-      "reported": false,
+      "reported": true,
       "tools": {
-        "read": 39,
-        "grep": 2
+        "read": 16,
+        "grep": 11,
+        "delegate_readonly_large": 2,
+        "check_merge_readiness": 1
       },
       "acts": {},
       "runs": [
@@ -81452,6 +81454,28 @@
             },
             "github": {
               "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T09:36:34Z",
+          "ended": "2026-12-24T09:41:38Z",
+          "seconds": 304,
+          "ended_because": "completed",
+          "messages": 64,
+          "compactions": 2,
+          "iterations": 26,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 2
+            },
+            "files_readonly": {
+              "grep": 11,
+              "read": 17
+            },
+            "github": {
+              "check_merge_readiness": 1
             }
           },
           "loop_recoveries": 0
@@ -189013,6 +189037,42 @@
     },
     {
       "path": "sessions/pr-2271/archive/reviewer-2.json",
+      "agent": "reviewer",
+      "messages": 115,
+      "calls": 41,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {
+        "read": 39,
+        "grep": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-24T05:45:10Z",
+          "ended": "2026-12-24T05:46:44Z",
+          "seconds": 94,
+          "ended_because": "context_limit",
+          "messages": 84,
+          "compactions": 1,
+          "iterations": 36,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 3,
+              "read": 45
+            },
+            "github": {
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2271/archive/reviewer-3.json",
       "agent": "reviewer",
       "messages": 115,
       "calls": 41,
