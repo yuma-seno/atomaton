@@ -1,8 +1,8 @@
 diff --git a/src/content/agent-definitions/engineer.md b/src/content/agent-definitions/engineer.md
-index 45322e4ca..2512bf52f 100644
+index 9a06b41bdd..479be02d58 100644
 --- a/src/content/agent-definitions/engineer.md
 +++ b/src/content/agent-definitions/engineer.md
-@@ -68,8 +68,10 @@ How a leaf is delivered depends on whether it changes behaviour.
+@@ -70,8 +70,10 @@ How a leaf is delivered depends on whether it changes behaviour.
  4. Review the final diff for omissions, unrelated changes, and generated
     artifacts.
  5. Call `commit_and_push(message=...)`. Work that is written but not
@@ -17,7 +17,7 @@ index 45322e4ca..2512bf52f 100644
     one value: an existing agent's name — that agent is dispatched once CI passes —
 diff --git a/src/domain/work/rescue.ts b/src/domain/work/rescue.ts
 new file mode 100644
-index 000000000..48bea25a0
+index 0000000000..48bea25a03
 --- /dev/null
 +++ b/src/domain/work/rescue.ts
 @@ -0,0 +1,88 @@
@@ -110,7 +110,7 @@ index 000000000..48bea25a0
 +  return paths.length > limit ? `${shown} and ${paths.length - limit} more` : shown;
 +}
 diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-index 41269927d..0378d6140 100644
+index e606fb33d6..df532944e0 100644
 --- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
 +++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
 @@ -378,6 +378,8 @@ export function buildCommentBody(args: {
@@ -131,7 +131,7 @@ index 41269927d..0378d6140 100644
      target: args.target,
      spentOn: args.spentOn,
 diff --git a/src/entrypoints/machinery/lib/post-result/footer.ts b/src/entrypoints/machinery/lib/post-result/footer.ts
-index 5e149225d..07aa79a14 100644
+index 5e149225d2..07aa79a147 100644
 --- a/src/entrypoints/machinery/lib/post-result/footer.ts
 +++ b/src/entrypoints/machinery/lib/post-result/footer.ts
 @@ -43,6 +43,8 @@ export function buildFooter(args: {
@@ -170,7 +170,7 @@ index 5e149225d..07aa79a14 100644
      "api",
 diff --git a/src/entrypoints/machinery/lib/rescue.ts b/src/entrypoints/machinery/lib/rescue.ts
 new file mode 100644
-index 000000000..a5d5326b6
+index 0000000000..a5d5326b69
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/rescue.ts
 @@ -0,0 +1,654 @@
@@ -829,7 +829,7 @@ index 000000000..a5d5326b6
 +  return "";
 +}
 diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
-index e419a14ea..b95a06179 100644
+index 38ab8c7c77..abd323d43f 100644
 --- a/src/entrypoints/machinery/post-result-comment.ts
 +++ b/src/entrypoints/machinery/post-result-comment.ts
 @@ -139,6 +139,8 @@ export interface PostResultCommentArgs {
@@ -857,7 +857,7 @@ index e419a14ea..b95a06179 100644
        });
        // That comment IS the run's ending, so it is the one `comment_id` names. The
        // release step's label move anchors on it (#1242): with the output left empty
-@@ -642,6 +646,7 @@ async function main(): Promise<void> {
+@@ -644,6 +648,7 @@ async function main(): Promise<void> {
      // under this one's comment.
      toolTrouble: toolTroubleLine(readSession(values.session), Number(values["messages-before"])),
      tokenLine: tokenUsageLine(values["logs-file"] ?? ""),
@@ -867,7 +867,7 @@ index e419a14ea..b95a06179 100644
      // the comment that already tells them the run stopped, and this is that comment.
 diff --git a/src/entrypoints/machinery/prune-rescue-branches.test.ts b/src/entrypoints/machinery/prune-rescue-branches.test.ts
 new file mode 100644
-index 000000000..c0db8d33e
+index 0000000000..c0db8d33e6
 --- /dev/null
 +++ b/src/entrypoints/machinery/prune-rescue-branches.test.ts
 @@ -0,0 +1,29 @@
@@ -902,7 +902,7 @@ index 000000000..c0db8d33e
 +});
 diff --git a/src/entrypoints/machinery/prune-rescue-branches.ts b/src/entrypoints/machinery/prune-rescue-branches.ts
 new file mode 100644
-index 000000000..ef6894be8
+index 0000000000..ef6894be84
 --- /dev/null
 +++ b/src/entrypoints/machinery/prune-rescue-branches.ts
 @@ -0,0 +1,44 @@
@@ -951,10 +951,10 @@ index 000000000..ef6894be8
 +
 +if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/report-cancelled-run.ts b/src/entrypoints/machinery/report-cancelled-run.ts
-index c3d0e86ee..10aee9e7d 100644
+index 1aacf2fd82..c9303c32a3 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.ts
 +++ b/src/entrypoints/machinery/report-cancelled-run.ts
-@@ -55,6 +55,7 @@
+@@ -67,6 +67,7 @@
   *
   * Usage: report-cancelled-run.ts --number N --agent AGENT --ask ID --run-id ID [--cancelled true]
   */
@@ -962,7 +962,7 @@ index c3d0e86ee..10aee9e7d 100644
  import { parseArgs } from "node:util";
  import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
  import { postCommentVerified } from "./lib/posted-comment.ts";
-@@ -76,6 +77,8 @@ export interface ReportCancelledRunArgs {
+@@ -88,6 +89,8 @@ export interface ReportCancelledRunArgs {
    "run-id"?: string;
    /** `true` when the run was cancelled; any other value is a run that ended without reporting. */
    cancelled?: string;
@@ -971,7 +971,7 @@ index c3d0e86ee..10aee9e7d 100644
  }
  
  export const ref = defineScript<ReportCancelledRunArgs>(import.meta.url);
-@@ -99,6 +102,7 @@ async function main(): Promise<void> {
+@@ -111,6 +114,7 @@ async function main(): Promise<void> {
        ask: { type: "string" },
        "run-id": { type: "string" },
        cancelled: { type: "string" },
@@ -979,7 +979,7 @@ index c3d0e86ee..10aee9e7d 100644
      },
    });
  
-@@ -147,7 +151,9 @@ async function main(): Promise<void> {
+@@ -169,7 +173,9 @@ async function main(): Promise<void> {
    // A run that ended any other way without reporting — setup failed after the claim, so
    // "Run agent" was skipped — gets the missing-ending notice the outside watch writes
    // for a vanished runner: one wording for the one fact, `answers=<ask> run=<run>` on it.
@@ -990,7 +990,7 @@ index c3d0e86ee..10aee9e7d 100644
      values.cancelled === "true"
        ? turnCommentBody({
            ended: "stopped",
-@@ -163,6 +169,7 @@ async function main(): Promise<void> {
+@@ -185,6 +191,7 @@ async function main(): Promise<void> {
            notifyOn(repo, Number(values.number)),
            parkedParentOf(repo, Number(values.number)),
          );
@@ -1000,7 +1000,7 @@ index c3d0e86ee..10aee9e7d 100644
    // who stopped the run, and the next run can do nothing with it but carry it.
 diff --git a/src/entrypoints/machinery/rescue-work-tree.test.ts b/src/entrypoints/machinery/rescue-work-tree.test.ts
 new file mode 100644
-index 000000000..15afe7514
+index 0000000000..15afe75140
 --- /dev/null
 +++ b/src/entrypoints/machinery/rescue-work-tree.test.ts
 @@ -0,0 +1,343 @@
@@ -1349,7 +1349,7 @@ index 000000000..15afe7514
 +});
 diff --git a/src/entrypoints/machinery/rescue-work-tree.ts b/src/entrypoints/machinery/rescue-work-tree.ts
 new file mode 100644
-index 000000000..06d4d590a
+index 0000000000..06d4d590aa
 --- /dev/null
 +++ b/src/entrypoints/machinery/rescue-work-tree.ts
 @@ -0,0 +1,113 @@
@@ -1467,7 +1467,7 @@ index 000000000..06d4d590a
 +
 +if (import.meta.main) await main();
 diff --git a/src/workflows/atomaton-patrol.wac.ts b/src/workflows/atomaton-patrol.wac.ts
-index 15c158053..3b2003732 100644
+index 21b1dc489d..22118a3d48 100644
 --- a/src/workflows/atomaton-patrol.wac.ts
 +++ b/src/workflows/atomaton-patrol.wac.ts
 @@ -1,6 +1,7 @@
@@ -1487,7 +1487,7 @@ index 15c158053..3b2003732 100644
    // `contents: read` for the checkout it runs from; `issues: write` for the comments and
    // the turn labels on an issue; `actions: write` for the dispatch; `pull-requests: write`
    // for the same two labels on a pull request -- a pull request's labels are not
-@@ -226,4 +227,24 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
+@@ -225,4 +226,24 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
        }),
      ],
    ).jobs(),
@@ -1513,10 +1513,10 @@ index 15c158053..3b2003732 100644
 +  ),
  ]);
 diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
-index d35cfa492..b09bf4807 100644
+index 5460862c8d..7e2b3a21e1 100644
 --- a/src/workflows/atomaton-runner.test.ts
 +++ b/src/workflows/atomaton-runner.test.ts
-@@ -325,6 +325,33 @@ describe("the repositories a run clones before the agent starts", () => {
+@@ -332,6 +332,33 @@ describe("the repositories a run clones before the agent starts", () => {
    });
  });
  
@@ -1548,13 +1548,13 @@ index d35cfa492..b09bf4807 100644
 +});
 +
  /**
-  * The ancestor-branch gate's place in the run: the merges happen before any checkout of
-  * the issue's branch, and a hold takes the turn's claim and the agent away with it.
+  * A run's start moves nothing above its own node: nothing sits between naming the branch
+  * and checking it out, and the claim waits on nothing but the run having a turn.
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index 4b6ed6590..5cd9f93ea 100644
+index 40f9b21629..ad8cf57c27 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
-@@ -98,6 +98,7 @@ import {
+@@ -99,6 +99,7 @@ import {
    tokenUsageStep,
  } from "./runner/report.ts";
  import { runAgentStep, startStopWatcherStep } from "./runner/run-agent.ts";
@@ -1562,7 +1562,7 @@ index 4b6ed6590..5cd9f93ea 100644
  
  // The shared reusable workflow every entry-point workflow (atomaton-entry,
  // atoma-auto-trigger, atomaton-manual-comment, atoma-pr-review) hands off to via
-@@ -833,6 +834,8 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -843,6 +844,8 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
    // lookups in that step's own `env:`.
    toolSecretsStep,
    writeCredentialsStep,
@@ -1571,7 +1571,7 @@ index 4b6ed6590..5cd9f93ea 100644
    startStopWatcherStep,
    runAgentStep,
    // Immediately after it, and before the turn it is about: the second turn is asked
-@@ -843,6 +846,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
+@@ -853,6 +856,7 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
    decideReaskStep,
    reaskStep,
    finishStep,
@@ -1580,7 +1580,7 @@ index 4b6ed6590..5cd9f93ea 100644
    postResultCommentStep,
    reportCancelledStep,
 diff --git a/src/workflows/runner/paths.ts b/src/workflows/runner/paths.ts
-index 9bee5fc2e..00fed900f 100644
+index 9bee5fc2e5..00fed900fe 100644
 --- a/src/workflows/runner/paths.ts
 +++ b/src/workflows/runner/paths.ts
 @@ -127,6 +127,14 @@ export const REPOSITORIES_DIR = `\${RUNNER_TEMP}/${REPOSITORIES_NAME}`;
@@ -1599,10 +1599,10 @@ index 9bee5fc2e..00fed900f 100644
   * The agent's scratch workspace: restored before the run, saved after it.
   *
 diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
-index 555790f71..44698e497 100644
+index 8f0a609ea9..ad8c279f0f 100644
 --- a/src/workflows/runner/report.ts
 +++ b/src/workflows/runner/report.ts
-@@ -19,7 +19,7 @@ import { ref as saveAgentSessionRef } from "../../entrypoints/machinery/save-age
+@@ -20,7 +20,7 @@ import { ref as saveAgentSessionRef } from "../../entrypoints/machinery/save-age
  import { runCredentialEnv, secretSlotEnv } from "../actions/secret-slots.ts";
  import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
  import { buildContextStep } from "./context.ts";
@@ -1611,7 +1611,7 @@ index 555790f71..44698e497 100644
  import { fetchEventsStep, notifyStep } from "./preflight.ts";
  import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./prepare.ts";
  import { atomatonRunEnv, runAgentStep } from "./run-agent.ts";
-@@ -388,6 +388,7 @@ export const postResultCommentStep = new TypedOutputsStep(
+@@ -390,6 +390,7 @@ export const postResultCommentStep = new TypedOutputsStep(
        session: `${RUN_DIR}/session.json`,
        output: `${RUN_DIR}/atomaton_output.txt`,
        "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
@@ -1619,7 +1619,7 @@ index 555790f71..44698e497 100644
        // Where a session-ending tool recorded the comment this run ended on, when
        // one did. Read only when the output is empty, and it is the ONE evidence
        // that something already spoke for this run: where it exists the footer is
-@@ -495,6 +496,7 @@ export const reportCancelledStep = new TypedOutputsStep({
+@@ -497,6 +498,7 @@ export const reportCancelledStep = new TypedOutputsStep({
      ask: "\${ASK}",
      "run-id": "\${RUN_ID}",
      cancelled: "\${CANCELLED}",
@@ -1629,7 +1629,7 @@ index 555790f71..44698e497 100644
    // this run wrote, which the label move rides behind. The result step publishes the
 diff --git a/src/workflows/runner/rescue.ts b/src/workflows/runner/rescue.ts
 new file mode 100644
-index 000000000..62ed2b7eb
+index 0000000000..62ed2b7ebb
 --- /dev/null
 +++ b/src/workflows/runner/rescue.ts
 @@ -0,0 +1,72 @@
@@ -1706,10 +1706,10 @@ index 000000000..62ed2b7eb
 +`,
 +});
 diff --git a/tests/contract/gh-call-steps.test.ts b/tests/contract/gh-call-steps.test.ts
-index 68846ee70..7ddd46672 100644
+index b5e9c698be..ab1722f260 100644
 --- a/tests/contract/gh-call-steps.test.ts
 +++ b/tests/contract/gh-call-steps.test.ts
-@@ -144,6 +144,7 @@ const PUSH_JOBS = [
+@@ -169,6 +169,7 @@ const PUSH_JOBS = [
    "atomaton-manual-comment.yml:parse",
    "atomaton-patrol.yml:collect",
    "atomaton-patrol.yml:dashboard",
@@ -1718,12 +1718,12 @@ index 68846ee70..7ddd46672 100644
    "atomaton-pr-closed.yml:notify-parent",
    "atomaton-pr-closed.yml:notify-rejected",
 diff --git a/tests/contract/push-sites.test.ts b/tests/contract/push-sites.test.ts
-index 1becc31b9..3e6b92ac2 100644
+index 81e977f46e..caf5d89fd9 100644
 --- a/tests/contract/push-sites.test.ts
 +++ b/tests/contract/push-sites.test.ts
-@@ -23,6 +23,7 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
+@@ -22,6 +22,7 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
+   "src/entrypoints/machinery/write-issue-tree-dashboard.ts": "pushes the dashboard branch.",
    "src/entrypoints/machinery/lib/atomaton-data.ts": "pushes the atomaton data branch.",
-   "src/entrypoints/machinery/release-pr.ts": "pushes its own `atomaton/release/<run id>` branch, then starts its validation through `dispatchPrValidation`.",
    "src/entrypoints/machinery/update-atomaton.ts": "force-pushes only its own update branch.",
 +  "src/entrypoints/machinery/lib/rescue.ts": "force-pushes and deletes only its own `atomaton/rescue/*` branch, which is never a PR's head.",
    "src/entrypoints/tools/hooks/shell-guard.ts": "names `push` in the list of commands it REFUSES an agent.",
