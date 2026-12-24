@@ -555,6 +555,12 @@ function newestWaiting<T extends DatedEntry>(
   return undefined;
 }
 
+/** The lock a node's thread holds. Throws when the thread cannot be read. */
+export function threadLockOn(repo: string, number: string | number): ThreadLock {
+  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+  return lockOf(entries, shapedThread(entries, readers));
+}
+
 /**
  * The lock a node's thread holds, and whether a comment on it would be removed.
  *
