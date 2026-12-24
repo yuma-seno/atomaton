@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T01:07:44.799Z",
+  "generatedAt": "2026-12-24T01:09:15.573Z",
   "fullReadAt": "2026-12-24T00:52:36.871Z",
-  "runNumber": "4158",
+  "runNumber": "4159",
   "truncated": [],
   "issues": [
     {
@@ -3078,7 +3078,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-24T01:07:31Z",
+      "updatedAt": "2026-12-24T01:08:46Z",
       "prs": [
         {
           "number": 2244,
@@ -3449,11 +3449,13 @@
           "title": "配布物から release 機能を取り除く（#1991）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2252",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T00:50:20Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T01:08:59Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
