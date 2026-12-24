@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T00:48:35.113Z",
+  "generatedAt": "2026-12-24T00:51:34.369Z",
   "fullReadAt": "2026-12-23T23:46:38.961Z",
-  "runNumber": "4150",
+  "runNumber": "2086",
   "truncated": [],
   "issues": [
     {
@@ -105,7 +105,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -230,7 +230,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -3123,6 +3123,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -3443,8 +3444,27 @@
         "done": 6,
         "total": 7
       },
-      "updatedAt": "2026-12-24T00:38:17Z",
+      "updatedAt": "2026-12-24T00:50:23Z",
       "prs": [
+        {
+          "number": 2252,
+          "title": "配布物から release 機能を取り除く（#1991）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2252",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T00:50:20Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            1991
+          ]
+        },
         {
           "number": 2041,
           "title": "Declare release.bump for this repository (#1991)",
