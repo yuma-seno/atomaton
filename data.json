@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T07:57:15.535Z",
+  "generatedAt": "2026-12-24T07:59:02.930Z",
   "fullReadAt": "2026-12-24T07:39:51.969Z",
   "runNumber": "4296",
   "truncated": [],
@@ -2348,149 +2348,6 @@
       ]
     },
     {
-      "number": 1792,
-      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1794,
-          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:52:56Z",
-          "prs": [
-            {
-              "number": 1796,
-              "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1796",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-20T07:48:44Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                1794
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1793,
-          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1792,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T07:41:53Z",
-          "prs": [
-            {
-              "number": 1797,
-              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-20T07:37:52Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                1793
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-22T15:20:37Z",
-      "prs": [
-        {
-          "number": 1802,
-          "title": "PAT なしでもローカルで更新できるようにする: local-scripts/update.ts、通知の出し分け、detection_scope 既定 all",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1802",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-20T08:19:21Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            1792
-          ]
-        }
-      ]
-    },
-    {
       "number": 1867,
       "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
       "url": "https://github.com/yuma-seno/atomaton/issues/1867",
@@ -2677,13 +2534,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T07:56:56Z",
+          "updatedAt": "2026-12-24T07:58:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2079
           ]
@@ -4021,6 +3878,149 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1792,
+      "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1792",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 1794,
+          "title": "通知本文を PAT の有無で出し分け、detection_scope 既定を all にし、docs を直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1794",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:52:56Z",
+          "prs": [
+            {
+              "number": 1796,
+              "title": "Notice: offer !upgrade or update.ts by PAT presence; detection_scope defaults to all",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1796",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-20T07:48:44Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                1794
+              ]
+            }
+          ]
+        },
+        {
+          "number": 1793,
+          "title": "ローカル更新の入口 update.ts を足す（update-atomaton.ts の PR 作成までを切り出す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1793",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1792,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T07:41:53Z",
+          "prs": [
+            {
+              "number": 1797,
+              "title": "Add local-scripts/update.ts: open the update pull request from a person's gh login",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1797",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-20T07:37:52Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                1793
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-24T07:58:48Z",
+      "prs": [
+        {
+          "number": 1802,
+          "title": "PAT なしでもローカルで更新できるようにする: local-scripts/update.ts、通知の出し分け、detection_scope 既定 all",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1802",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-20T08:19:21Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            1792
+          ]
+        }
+      ]
     },
     {
       "number": 2065,
