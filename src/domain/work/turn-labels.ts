@@ -267,7 +267,12 @@ function handedToPerson(
   }
   const held = heldByOpenWork(standing);
   if (held !== undefined) return held;
-  if (request?.state === "waiting") {
+  // A hand-back to a person written after the request outranks it: a checks-wait expiry or a
+  // validation failure that answers no ask (`answers=0`) leaves the request reading as open,
+  // and the turn it gave away is still a person's (#1872).
+  const newest = standing?.readable === true ? standing.newestTurnEvent : undefined;
+  const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
+  if (request?.state === "waiting" && !handedBackSince) {
     return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
   }
   return { write: true, phase: "with-person", why };

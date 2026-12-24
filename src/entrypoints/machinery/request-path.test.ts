@@ -15,7 +15,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ENDED_TAG, HOLD_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, HOLD_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import {
   commentWrites,
@@ -85,16 +85,26 @@ const bot = { type: "Bot", login: "atomaton" } as const;
 const person = { type: "User", login: "yuma-seno" } as const;
 
 /** What the API says about the pull request's head: the commit it has caught up to. */
+/** The pull request's body, for the cases where it names an agent. */
+let PR_BODY = "";
+/** The run a start began, as GitHub answers it while that run works and after. */
+let STARTED_RUN = "in_progress";
+const startedRunRules = (): FakeGhRule[] => [
+  {
+    match: [`repos/${REPO}/actions/runs/43`],
+    stdout: JSON.stringify({ status: STARTED_RUN, conclusion: STARTED_RUN === "completed" ? "success" : null, created_at: "2026-01-01T00:00:00Z" }),
+  },
+];
 const pullRequestRules = (apiHead: string): FakeGhRule[] => [
   { match: ["pr", "view", PR, "headRefOid"], stdout: JSON.stringify({ headRefOid: apiHead, baseRefName: "main" }) },
-  { match: ["pr", "view", PR], stdout: JSON.stringify({ headRefOid: apiHead, baseRefName: "main", body: "" }) },
+  { match: ["pr", "view", PR], stdout: JSON.stringify({ headRefOid: apiHead, baseRefName: "main", body: PR_BODY }) },
   { match: [`repos/${REPO}/rules/branches/main`], stdout: "[]" },
 ];
 
 function postResultComment(
   thread: Thread,
   apiHead: string,
-  { agent = "engineer", answer = "Fixed the failing test.\n\n/reviewer\nPlease review the new commit.", head = [] as FakeGhRule[] } = {},
+  { agent = "engineer", answer = "Fixed the failing test.\n\n/reviewer\nPlease review the new commit.", head = [] as FakeGhRule[], runId = RUN_ID, ask = String(ASK_ID) } = {},
 ): void {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-path-post-"));
   try {
@@ -104,7 +114,7 @@ function postResultComment(
       [
         "--number", PR, "--type", "pr", "--agent", agent, "--run-url", "http://example.com/run/42",
         "--output", join(dir, "output.txt"),
-        "--run-id", RUN_ID, "--ask", String(ASK_ID), "--outcome", "success",
+        "--run-id", runId, "--ask", ask, "--outcome", "success",
       ],
       { env: { GITHUB_REPOSITORY: REPO }, rules: [...thread.rules(), ...head, ...pullRequestRules(apiHead)] },
     );
@@ -217,6 +227,7 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
         env: { GITHUB_OUTPUT: output, ATOMATON_MACHINERY_ROOT: configDir },
         rules: [
           ...thread.rules(),
+          ...startedRunRules(),
           // The API has caught up by the time CI has run: the head is the pushed commit.
           ...pullRequestRules(PUSHED),
           // The verdict's mirror check. Unanswered, its write is retried for over a minute.
@@ -224,7 +235,7 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
           { match: [`repos/${REPO}/actions/runs/4242`], stdout: JSON.stringify(ciRun) },
           { match: [`actions/workflows/${CI}/runs`], stdout: runs },
           { match: [`repos/${REPO}/commits/`], stdout: "2099-01-01T00:00:00Z" },
-          { match: ["repos/o/r/issues/7"], stdout: "just a body" },
+          { match: ["repos/o/r/issues/7"], stdout: PR_BODY || "just a body" },
           { match: ["workflow", "view", CI, "--yaml"], stdout: "on:\n  workflow_dispatch:\n    inputs:\n      pr_head:\n        required: true\n" },
           { match: ["workflow", "run"], stdout: "" },
         ],
@@ -386,4 +397,146 @@ describe("red repeated on the same commit, through Validate PR", () => {
     expect(second.out.next_agent).toBe("reviewer");
     expect(second.out.next_claim_id).toBe(first.out.next_claim_id);
   }, 60_000);
+});
+
+/**
+ * How many runs one request starts (#1872): every place that can start an agent gets its
+ * chance — the ending's own dispatch, then Validate PR and the dispatch step it hands its
+ * `next_agent` to, which checks the claim again — and the run that starts claims its ask
+ * before the next validation reads the thread. A start is a `workflow run` call.
+ */
+interface Starts {
+  steps: string[];
+  starts: number;
+}
+
+/** The step after Validate PR: `dispatch-agent` with the claim the verdict named. The run's `ask`, or undefined when nothing started. */
+function dispatchVerdict(thread: Thread, out: Record<string, string>): string | undefined {
+  const configDir = makeConfigDir({});
+  try {
+    const kind = out.next_claim_kind ?? "";
+    const r = runWithFakeGh(
+      scriptPath("dispatch-agent.ts"),
+      [
+        "--agent", out.next_agent!, "--number", PR, "--type", "pr", "--repo", REPO, "--run-id", "9999",
+        "--claim-kind", kind, "--claim-id", kind === "comment" ? (out.next_claim_id ?? "") : "",
+        "--verdict-passed", out.verdict_passed ?? "false",
+        "--context", "validation finished",
+      ],
+      {
+        cwd: configDir,
+        rules: [
+          linkHistoryRule(Number(PR), null),
+          { match: ["api", "DELETE"] },
+          { match: ["api", `repos/${REPO}/issues/${PR}`, "--jq"], stdout: PR_BODY },
+          { match: ["comments", "POST"], stdout: String(thread.nextId) },
+          { match: [`issues/${PR}/comments`], stdout: JSON.stringify(thread.comments) },
+          { match: ["api", `repos/${REPO}/issues/${PR}`], stdout: JSON.stringify({ state: "open", labels: [], body: PR_BODY }) },
+          ...startedRunRules(),
+          { match: ["workflow", "run"] },
+        ],
+      },
+    );
+    expect(r.status, r.stderr).toBe(0);
+    thread.absorb(r.ghCalls);
+    const run = workflowRuns(r)[0];
+    return run === undefined ? undefined : (run.find((arg) => arg.startsWith("ask=")) ?? "ask=").slice("ask=".length);
+  } finally {
+    rmSync(configDir, { recursive: true, force: true });
+  }
+}
+
+/** The started run takes its ask; a body-started run mints its marker first (#636). Returns the ask. */
+function startedRunClaims(thread: Thread, ask: string): number {
+  const id =
+    Number(ask) > 0
+      ? Number(ask)
+      : thread.add(`${DISPATCH_TAG.write("reviewer")}\n${DISPATCHES_TAG.write({ kind: "body" })}\nAtomaton: \`reviewer\` starting on this pull request.`, bot);
+  thread.add(TOOK_TAG.write({ ask: id, run: 43 }), bot);
+  return id;
+}
+
+/** Validate PR and its dispatch step, tallied. */
+function validateAndDispatch(thread: Thread, conclusion: "success" | "failure", tally: Starts, label: string): string | undefined {
+  const verdict = validate(thread, conclusion);
+  for (const body of verdict.posted) thread.add(body, bot);
+  if ((verdict.out.next_agent ?? "") === "") {
+    tally.steps.push(`${label}: nobody`);
+    return undefined;
+  }
+  const ask = dispatchVerdict(thread, verdict.out);
+  tally.steps.push(`${label}: ${verdict.out.next_agent} ${ask === undefined ? "refused" : "started"}`);
+  if (ask !== undefined) tally.starts += 1;
+  return ask;
+}
+
+function checksAtEnding(state: "running" | "done", conclusion: string): FakeGhRule[] {
+  const run = state === "running" ? { name: "Check", status: "in_progress", conclusion: null } : { name: "Check", status: "completed", conclusion };
+  return [
+    { match: [`commits/${PUSHED}/check-runs`], stdout: JSON.stringify({ check_runs: state === "running" ? [] : [run] }) },
+    { match: [`actions/runs?head_sha=${PUSHED}`], stdout: JSON.stringify({ workflow_runs: [run] }) },
+  ];
+}
+
+describe("one request starts one run, whichever place starts it (#1872)", () => {
+  test.each([
+    ["no checks yet", "success"],
+    ["no checks yet", "failure"],
+    ["checks running", "success"],
+    ["checks running", "failure"],
+    ["checks done", "success"],
+    ["checks done", "failure"],
+  ] as const)("an engineer's push handed to the reviewer, %s, CI %s: one start", (checks, conclusion) => {
+    STARTED_RUN = "in_progress";
+    const tally: Starts = { steps: [], starts: 0 };
+    const thread = new Thread();
+    thread.add("/engineer fix the failing test", person, ASK_ID);
+    thread.add(TOOK_TAG.write({ ask: ASK_ID, run: Number(RUN_ID) }), bot);
+    const head = checks === "no checks yet" ? [] : checksAtEnding(checks === "checks running" ? "running" : "done", conclusion);
+    postResultComment(thread, PUSHED, { head });
+    const ending = decideEnding(thread, PUSHED, head);
+    let ask: string | undefined;
+    if ((ending.dispatch_to ?? "") !== "") {
+      const d = dispatchNextAgent(thread, "accepted");
+      tally.starts += workflowRuns(d).length;
+      thread.absorb(d.ghCalls);
+      ask = String([...thread.comments].reverse().find((c) => c.body.includes("atomaton:dispatch="))?.id ?? "");
+    }
+    ask = validateAndDispatch(thread, conclusion, tally, "validation") ?? ask;
+    expect(ask).toBeDefined();
+    startedRunClaims(thread, ask!);
+    validateAndDispatch(thread, conclusion, tally, "validation while the run works");
+    // The ending names its `to` whatever the checks say (m2487), so the run is the ending's
+    // and Validate PR leaves it alone -- not even a start the dispatch step then refuses.
+    expect(ending.dispatch_to).toBe("reviewer");
+    expect(tally.steps).toEqual(["validation: nobody", "validation while the run works: nobody"]);
+    expect(tally.starts, tally.steps.join("; ")).toBe(1);
+  }, 120_000);
+
+  test.each(["success", "failure"] as const)(
+    "create_pr(reviewer) with /reviewer in the body, CI %s: the body line does not start the reviewer again",
+    (conclusion) => {
+      STARTED_RUN = "in_progress";
+      PR_BODY = "Fixes #1.\n\n/reviewer\nPlease review.";
+      try {
+        const tally: Starts = { steps: [], starts: 0 };
+        const thread = openedPullRequest("reviewer");
+        const ask = validateAndDispatch(thread, conclusion, tally, "validation");
+        expect(ask).toBe(String(thread.comments[0]!.id));
+        const id = startedRunClaims(thread, ask!);
+        validateAndDispatch(thread, conclusion, tally, "validation while the reviewer works");
+        postResultComment(thread, PUSHED, { agent: "reviewer", answer: "Looks good to me.", runId: "43", ask: String(id) });
+        STARTED_RUN = "completed";
+        validateAndDispatch(thread, conclusion, tally, "validation after the reviewer ended");
+        expect(tally.steps).toEqual([
+          "validation: reviewer started",
+          "validation while the reviewer works: nobody",
+          "validation after the reviewer ended: nobody",
+        ]);
+      } finally {
+        PR_BODY = "";
+      }
+    },
+    120_000,
+  );
 });

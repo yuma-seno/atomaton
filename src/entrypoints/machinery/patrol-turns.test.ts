@@ -1,14 +1,15 @@
-import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
 import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
 import { describe, expect, test } from "bun:test";
 import { requestEntryOfBody } from "../../adapters/github/request-thread.ts";
 import { requestOf } from "../../domain/work/request.ts";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { eventOf, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
-import { withLLMContext } from "../../adapters/github/tags.ts";
+import { TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import {
@@ -18,7 +19,16 @@ import {
   redispatchRecordBody,
   validationRecordBody,
 } from "./patrol-turns.ts";
-import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
+import {
+  commentWrites,
+  linkHistoryRule,
+  makeConfigDir,
+  removeTemp,
+  runWithFakeGh,
+  scriptPath,
+  type FakeGhRule,
+} from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 
 const REPO = "acme/repo";
@@ -2415,4 +2425,96 @@ describe("a pass over more nodes than one run may reach (#2163)", () => {
     expect(r.stdout).toContain("out of time: 2 open node(s) not reached");
     expect(r.stdout).toContain("2 open node(s): 0 left alone");
   });
+});
+
+/**
+ * A run that hands on before the head's checks leave a request open, and a hand-back to a
+ * person written after it — the checks wait running out, or a validation failure that
+ * answers no ask — gives the turn back. The label then shows the person's turn, whichever
+ * hand-off the request was (#1872).
+ */
+describe("a hand-back to a person after a request for an agent shows the person's turn (#1872)", () => {
+  const head = "abc123def4567890abcdef1234567890abcdef12";
+  const bot = { type: "Bot", login: "atomaton" };
+
+  /** The comments Post result comment writes for a run that ended while the head's checks still run. */
+  function endingWhileChecksRun(prior: unknown[], agent: string, answer: string): string[] {
+    const dir = makeConfigDir({});
+    try {
+      writeFileSync(join(dir, "output.txt"), answer);
+      const r = runWithFakeGh(
+        scriptPath("post-result-comment.ts"),
+        ["--number", "5", "--type", "pr", "--agent", agent, "--run-url", "http://example.com/run/42",
+          "--output", join(dir, "output.txt"), "--run-id", "42", "--ask", "900", "--outcome", "success"],
+        {
+          env: { GITHUB_REPOSITORY: REPO },
+          rules: [
+            { match: ["comments", "POST"], stdout: "950" },
+            { match: [`repos/${REPO}/issues/5/comments`, "--paginate"], stdout: JSON.stringify(prior) },
+            { match: [`commits/${head}/check-runs`], stdout: JSON.stringify({ check_runs: [] }) },
+            { match: [`actions/runs?head_sha=${head}`], stdout: JSON.stringify({ workflow_runs: [{ name: "Check", status: "in_progress" }] }) },
+            { match: ["pr", "view", "5", "headRefOid"], stdout: JSON.stringify({ headRefOid: head, baseRefName: "main" }) },
+            { match: ["pr", "view", "5"], stdout: JSON.stringify({ headRefOid: head, baseRefName: "main", body: "" }) },
+            { match: [`repos/${REPO}/rules/branches/main`], stdout: "[]" },
+          ],
+        },
+      );
+      expect(r.status, r.stderr).toBe(0);
+      return commentWrites(r.ghCalls).map((write) => write.body);
+    } finally {
+      removeTemp(dir);
+    }
+  }
+
+  const endings = {
+    "the reviewer calls itself back": { agent: "reviewer", answer: "The checks are still running.\n\n/reviewer\nLook again." },
+    "the engineer hands to the reviewer": { agent: "engineer", answer: "Pushed.\n\n/reviewer\nPlease review." },
+  } as const;
+  const handBacks = {
+    "the checks wait ran out, the claim answered": checksWaitExpiredNotice({ notify: "alice", why: "not-armed", number: 5, repo: REPO, head, claim: { state: "answered", ask: 900 }, agent: "reviewer" }),
+    "the checks wait ran out, no claim": checksWaitExpiredNotice({ notify: "alice", why: "not-armed", number: 5, repo: REPO, head, claim: { state: "none" }, agent: "reviewer" }),
+    "the validation failed, answering no ask": [
+      ...turnHeader({ ended: "done", audience: "person" }),
+      "Atomaton: the validation of this pull request failed: x.",
+      "",
+      "@alice Nothing is running now and the turn is yours.",
+    ].join("\n"),
+  } as const;
+  const stays: { added: string[]; removed: string[] } = { added: [], removed: [] };
+  const toPerson = { added: ["atomaton/waiting-for-person"], removed: ["atomaton/in-progress"] };
+  const person = "atomaton/waiting-for-person";
+  const running = "atomaton/in-progress";
+  // A person's label is never taken off. A running one stays where the hand-back answers no
+  // ask after the reviewer's call to itself -- the same as main, left to #1974.
+  const rows: [keyof typeof endings, keyof typeof handBacks, string, typeof stays][] = [
+    ["the reviewer calls itself back", "the checks wait ran out, the claim answered", person, stays],
+    ["the reviewer calls itself back", "the checks wait ran out, the claim answered", running, toPerson],
+    ["the reviewer calls itself back", "the checks wait ran out, no claim", person, stays],
+    ["the reviewer calls itself back", "the checks wait ran out, no claim", running, stays],
+    ["the reviewer calls itself back", "the validation failed, answering no ask", person, stays],
+    ["the reviewer calls itself back", "the validation failed, answering no ask", running, stays],
+    ["the engineer hands to the reviewer", "the checks wait ran out, the claim answered", person, stays],
+    ["the engineer hands to the reviewer", "the checks wait ran out, the claim answered", running, toPerson],
+    ["the engineer hands to the reviewer", "the checks wait ran out, no claim", person, stays],
+    ["the engineer hands to the reviewer", "the checks wait ran out, no claim", running, toPerson],
+    ["the engineer hands to the reviewer", "the validation failed, answering no ask", person, stays],
+    ["the engineer hands to the reviewer", "the validation failed, answering no ask", running, toPerson],
+  ];
+
+  test.each(rows)("%s, then %s, wearing %s", (ending, handBack, worn, expected) => {
+    const ask = { id: 900, body: "/reviewer", user: { type: "User", login: "alice" }, created_at: hoursAgo(6) };
+    const took = { id: 901, body: TOOK_TAG.write({ ask: 900, run: 42 }), user: bot, created_at: hoursAgo(6) };
+    const { agent, answer } = endings[ending];
+    const ended = endingWhileChecksRun([ask, took], agent, answer).map((body, index) => ({
+      id: 902 + index,
+      body,
+      user: bot,
+      created_at: hoursAgo(5),
+    }));
+    const back = { id: 920, body: handBacks[handBack], user: bot, created_at: hoursAgo(4) };
+    const r = run(PASS, rulesWearing([ask, took, ...ended, back], [worn]));
+    expect(r.status, r.stderr).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual(expected);
+  }, 60_000);
 });

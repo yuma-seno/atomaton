@@ -1662,7 +1662,12 @@ function validate(values: Record<string, string | undefined>): void {
   }
   const waiting = waitingForChecks(asked, headSha);
   const command = asked?.command === true && asked.state === "waiting" ? asked : undefined;
-  const inBody = latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
+  // A request for an agent on the record is newer than the body (the body is the pull
+  // request's opening word) and is the one the agent is started for: `create_pr` writes
+  // the same request into its hold. Once that request is taken, the body line it repeats
+  // must not start the agent a second time while the first run works (#1872).
+  const inBody =
+    asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
   const request = requestToStart(
     waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
     command !== undefined
