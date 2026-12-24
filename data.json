@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T18:35:55.688Z",
+  "generatedAt": "2026-12-24T18:36:52.787Z",
   "fullReadAt": "2026-12-24T17:38:16.607Z",
-  "runNumber": "4405",
+  "runNumber": "2197",
   "truncated": [],
   "issues": [
     {
@@ -120,6 +120,67 @@
           "agent": "atomaton",
           "issues": [
             2310
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2307,
+      "title": "files の grep が、/ を含まない glob の波かっこ（*.{ts,sql}）を展開せず No match になる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2307",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T16:37:33Z",
+      "prs": [
+        {
+          "number": 2309,
+          "title": "files の grep で、名前の glob と exclude の波かっこを効かせる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2309",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-24T18:36:02Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T18:27:16Z"
+          },
+          "issues": [
+            2307
           ]
         }
       ]
@@ -1020,6 +1081,7 @@
         "login": "yuma-seno",
         "at": "2026-12-24T18:17:24Z"
       },
+      "agent": "engineer",
       "parent": null,
       "children": [
         {
@@ -1657,7 +1719,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-24T18:35:52Z",
+      "updatedAt": "2026-12-24T18:36:12Z",
       "prs": [
         {
           "number": 2314,
@@ -1668,7 +1730,7 @@
           "draft": false,
           "checks": "NONE",
           "labels": [],
-          "updatedAt": "2026-12-24T18:35:50Z",
+          "updatedAt": "2026-12-24T18:36:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1872,7 +1934,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -2573,67 +2635,6 @@
           "agent": "reviewer",
           "issues": [
             1958
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2307,
-      "title": "files の grep が、/ を含まない glob の波かっこ（*.{ts,sql}）を展開せず No match になる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2307",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T16:37:33Z",
-      "prs": [
-        {
-          "number": 2309,
-          "title": "files の grep で、名前の glob と exclude の波かっこを効かせる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2309",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "FAILURE",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-24T18:27:16Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-24T18:27:16Z"
-          },
-          "issues": [
-            2307
           ]
         }
       ]
