@@ -1,5 +1,5 @@
 diff --git a/docs/how-to/stop-resume-restart.md b/docs/how-to/stop-resume-restart.md
-index 1c0a78946c..b98f270fd0 100644
+index 1c0a78946..b98f270fd 100644
 --- a/docs/how-to/stop-resume-restart.md
 +++ b/docs/how-to/stop-resume-restart.md
 @@ -32,7 +32,7 @@ A stopped run has handed back to a person: `atomaton/in-progress` comes off and
@@ -12,7 +12,7 @@ index 1c0a78946c..b98f270fd0 100644
  ## Close an issue a run is working on
  
 diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
-index 138b7ef9f2..1dc874110e 100644
+index 138b7ef9f..1dc874110 100644
 --- a/docs/reference/commands-and-labels.md
 +++ b/docs/reference/commands-and-labels.md
 @@ -45,7 +45,7 @@ Closing an issue or a pull request by hand also asks the run on it to stop, by p
@@ -25,7 +25,7 @@ index 138b7ef9f2..1dc874110e 100644
  ### `!close_with_remove_branch`
  
 diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
-index 7351136303..dacd2518c3 100644
+index 735113630..dacd2518c 100644
 --- a/src/adapters/actions/dispatch.ts
 +++ b/src/adapters/actions/dispatch.ts
 @@ -222,6 +222,12 @@ export interface RunnerDispatch {
@@ -50,7 +50,7 @@ index 7351136303..dacd2518c3 100644
    if (id === undefined) return undefined;
    try {
 diff --git a/src/adapters/github/start-chain.ts b/src/adapters/github/start-chain.ts
-index a929809e41..150c76be53 100644
+index a929809e4..150c76be5 100644
 --- a/src/adapters/github/start-chain.ts
 +++ b/src/adapters/github/start-chain.ts
 @@ -60,7 +60,7 @@ function tagParentOf(repo: string, number: number): ParentIssue {
@@ -63,7 +63,7 @@ index a929809e41..150c76be53 100644
    if (entries === undefined) return "unreadable";
    const standing = readThreadStanding({
 diff --git a/src/adapters/github/work-tree.test.ts b/src/adapters/github/work-tree.test.ts
-index 54b39cea83..ff89182148 100644
+index 54b39cea8..ff8918214 100644
 --- a/src/adapters/github/work-tree.test.ts
 +++ b/src/adapters/github/work-tree.test.ts
 @@ -76,6 +76,13 @@ function lastEndingStdout(stdout: string, code = 0): ReadAnswer {
@@ -81,7 +81,7 @@ index 54b39cea83..ff89182148 100644
      expect(
        lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", "<!-- atomaton:ended=waiting answers=0 run=0 -->"]),
 diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
-index 1c8959ed32..a1004b6ef1 100644
+index 1c8959ed3..a1004b6ef 100644
 --- a/src/adapters/github/work-tree.ts
 +++ b/src/adapters/github/work-tree.ts
 @@ -43,7 +43,7 @@ import { issueLinks } from "./issue-links.ts";
@@ -164,7 +164,7 @@ index 1c8959ed32..a1004b6ef1 100644
  
  /**
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
-index 108471387f..d89980ee4e 100644
+index 108471387..d89980ee4 100644
 --- a/src/entrypoints/machinery/request-stop.test.ts
 +++ b/src/entrypoints/machinery/request-stop.test.ts
 @@ -10,7 +10,7 @@ import {
@@ -299,7 +299,7 @@ index 108471387f..d89980ee4e 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
-index dada0cce43..187dbb8c79 100644
+index dada0cce4..187dbb8c7 100644
 --- a/src/entrypoints/machinery/request-stop.ts
 +++ b/src/entrypoints/machinery/request-stop.ts
 @@ -60,6 +60,9 @@
@@ -669,7 +669,7 @@ index dada0cce43..187dbb8c79 100644
        (result.suppressed.length > 0
 diff --git a/src/entrypoints/machinery/resume-subtree-tree.test.ts b/src/entrypoints/machinery/resume-subtree-tree.test.ts
 new file mode 100644
-index 0000000000..cf1424cbe7
+index 000000000..cf1424cbe
 --- /dev/null
 +++ b/src/entrypoints/machinery/resume-subtree-tree.test.ts
 @@ -0,0 +1,197 @@
@@ -871,7 +871,7 @@ index 0000000000..cf1424cbe7
 +  });
 +});
 diff --git a/src/entrypoints/machinery/resume-subtree.test.ts b/src/entrypoints/machinery/resume-subtree.test.ts
-index fd29ac907e..dd7801e551 100644
+index fd29ac907..dd7801e55 100644
 --- a/src/entrypoints/machinery/resume-subtree.test.ts
 +++ b/src/entrypoints/machinery/resume-subtree.test.ts
 @@ -84,7 +84,7 @@ const UNREADABLE: Omit<FakeGhRule, "match"> = { code: 1, stdout: '{"message":"No
@@ -893,7 +893,7 @@ index fd29ac907e..dd7801e551 100644
        rules: fixture(ENDED_WAITING),
      });
 diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
-index fca061784e..67f33f7a4c 100644
+index fca061784..67f33f7a4 100644
 --- a/src/entrypoints/machinery/resume-subtree.ts
 +++ b/src/entrypoints/machinery/resume-subtree.ts
 @@ -12,15 +12,26 @@
@@ -1102,7 +1102,7 @@ index fca061784e..67f33f7a4c 100644
      if (outcome === "dispatched") started.push(node.number);
      else console.error(`::warning::could not resume ${agent} on #${node.number} (${outcome}).`);
 diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
-index a2bc8a2b9f..71b8598fdd 100644
+index a2bc8a2b9..71b8598fd 100644
 --- a/src/workflows/atomaton-manual-comment.wac.ts
 +++ b/src/workflows/atomaton-manual-comment.wac.ts
 @@ -279,11 +279,15 @@ const resumeStep = new TypedOutputsStep(
