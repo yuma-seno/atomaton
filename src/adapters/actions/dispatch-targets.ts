@@ -74,6 +74,8 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
 import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
 import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import { heldFromAutoWake } from "../github/awaited-issues.ts";
+import { readTargetState } from "../github/target-state.ts";
 
 // Every workflow name this module starts is a constant in
 // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
@@ -378,6 +380,16 @@ export function dispatchPostMergeAgent(
   agent: string,
   notify?: string,
 ): DispatchOutcome {
+  // A merge is not a person asking for this issue, so a wait holds it as running work
+  // would. An unread wait is held too: starting is the answer that cannot be taken back.
+  try {
+    if (heldFromAutoWake(repo, subIssueNum)) return "refused-busy";
+  } catch (error) {
+    console.error(`could not read what #${subIssueNum} waits for: ${(error as Error).message}`);
+    // An issue whose state cannot be read either goes on to the dispatch, which refuses
+    // it and says so on the thread (#2106).
+    if (readTargetState(subIssueNum, repo).known) return "refused-busy";
+  }
   // The tag the merged pull request carries, when it carried one: that is the person
   // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
   // is what this always used and what a pull request opened without the tag still gets.

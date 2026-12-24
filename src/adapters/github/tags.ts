@@ -413,6 +413,8 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
  * added to an issue that already existed. Read when the environment issue closes, to resume the waiting one.
  */
 export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
+/** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
+export const AWAITS_TAG = numericTag("awaits");
 /**
  * On the first line of a defect report's body: its key, `<source>/<kind>`
  * (`domain/work/filed-issue.ts`). A later report with the same key is added to this issue.
@@ -424,6 +426,11 @@ export const DEFECT_TAG = stringTag("defect", "[A-Za-z0-9_.-]+/[a-z_]+");
  * resuming the waiter twice.
  */
 export const RESUMED_BY_TAG = numericTag("resumed-by");
+/**
+ * On the handover written when an awaited environment issue closed unfixed. Until a run
+ * claims the node after it, the machinery starts nothing on the node by itself.
+ */
+export const UNFIXED_TAG = numericTag("unfixed");
 /** Who to `@mention` on completion/escalation. */
 export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 /** Which agent originally created a PR (for post-merge/rejection re-invocation). */

@@ -140,7 +140,7 @@ export async function mergePr(): Promise<string> {
       // Nothing judged the merge, so closing here would complete an issue nobody looked at.
       const [parentOutcome, why] =
         outcome === "refused-busy"
-          ? ["busy", "work under it is running, or could not be read. The reason is on its thread."]
+          ? ["busy", "work under it is running, it is waiting for an environment issue, or one of those could not be read. The reason is on its thread."]
           : outcome === "refused-unreadable"
             ? ["unreadable", "its state could not be read. How to start it is on its thread, unless that write failed too."]
             : ["not-started", `the start answered \`${outcome}\`. Say so in your report, because the write to its thread may have failed too.`];
