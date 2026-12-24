@@ -236,5 +236,12 @@
  * alongside `ATOMA_CODEX_BIN` setting `CODEX_PATH`) with built-in tools disabled
  * and full hook/`load_skill` parity via Atoma's HTTP MCP bridge. Its credential
  * is `CODEX_API_KEY` (`OPENAI_API_KEY` is stripped).
+ *
+ * **A compaction that worked can be followed by another, and a changed tool starts a
+ * new claude-code session.** Written by the core from v0.12.8 (yuma-seno/atoma#327,
+ * #328): an older binary ends a run as `context_limit` when the first turn after a
+ * compaction crosses the budget again, even though the prompt had come down in
+ * between, and it resumes a claude-code session that still shows the model the tool
+ * definitions it was created with.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.7";
+export const ATOMA_DEFAULT_VERSION = "v0.12.8";
