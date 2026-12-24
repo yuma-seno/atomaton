@@ -1231,6 +1231,33 @@ describe("patrol-turns.ts", () => {
       expect(dispatch).toContain("ask=902");
     });
 
+    // #2195: a failed validation ended the turn for this head. Restarting it would take the
+    // turn back from the person it was just given to.
+    test.each([
+      ["a hold", [validationHold(902, 2)], []],
+      ["no hold", [], []],
+      ["a wait record on the head", [validationHold(902, 2)], [waiting(0.2)]],
+    ])("a head a failed validation handed to a person is not validated again, over %s", (_name, before, checkRuns) => {
+      const handedOver = {
+        id: 903,
+        body: `<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:validation-refused=${HEAD} -->\nnot validated`,
+        user: { type: "Bot" },
+        created_at: hoursAgo(1),
+      };
+      // An agent's pull request, which the patrol validates even with no hold on it.
+      const r = run(
+        PASS,
+        pullRequestRules([...before, handedOver], {
+          checkRuns,
+          ciRuns: [ciRun("completed", "failure")],
+          listed: { body: "Delivers #1.\n<!-- atomaton:origin-agent=engineer -->", created_at: hoursAgo(3) },
+          headCommittedAt: hoursAgo(3),
+        }),
+      );
+      expect(r.status).toBe(0);
+      expect(dispatched(r.ghCalls)).toBeUndefined();
+    });
+
     test("a waiting validation whose CI is still going is left alone", () => {
       const r = run(PASS, pullRequestRules([validationHold(902, 2)], { checkRuns: [waiting(0.2)], ciRuns: [ciRun("in_progress", null)] }));
       expect(r.status).toBe(0);
