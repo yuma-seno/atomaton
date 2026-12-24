@@ -46,6 +46,8 @@ export interface LinkedChild extends LinkedIssue {
   readonly labels: readonly string[];
   /** ISO-8601 time work started on the child (`effective-parent.ts`); absent: not started. */
   readonly startedAt?: string;
+  /** ISO-8601 time it was closed; absent while it is open. */
+  readonly closedAt?: string;
 }
 
 /**
@@ -60,7 +62,10 @@ export interface LinkedChild extends LinkedIssue {
  * Kept as a name because the three lists on [`IssueLinks`] are three different
  * things and reading `LinkedIssue[]` for all of them would say they are not.
  */
-export type LinkedPr = LinkedIssue;
+export interface LinkedPr extends LinkedIssue {
+  /** ISO-8601 time it merged; absent when it did not. */
+  readonly mergedAt?: string;
+}
 
 export interface IssueLinks {
   /**

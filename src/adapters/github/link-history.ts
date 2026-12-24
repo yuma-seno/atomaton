@@ -48,6 +48,7 @@ export interface IssueFacts {
   title: string;
   state: string;
   stateReason?: string | null;
+  closedAt?: string | null;
   labels: readonly string[];
 }
 
@@ -85,7 +86,7 @@ const FIRST_PAGES = `
 fragment History on IssueOrPullRequest {
   __typename
   ... on Issue {
-    number title state stateReason
+    number title state stateReason closedAt
     labels(first: $labelLimit) { nodes { name } }
     linkEvents: timelineItems(first: $limit, itemTypes: [${LINK_EVENT_TYPES}]) { ${PAGE_INFO} ${EVENT_NODES} }
     comments(first: $limit) { ${PAGE_INFO} ${COMMENT_NODES} }
@@ -139,6 +140,7 @@ interface GqlHistory {
   title: string;
   state: string;
   stateReason?: string | null;
+  closedAt?: string | null;
   labels?: { nodes: { name: string }[] };
   linkEvents: Page<GqlEvent>;
   comments: Page<GqlComment>;
@@ -208,6 +210,7 @@ function shape(raw: GqlHistory, events: GqlEvent[], comments: GqlComment[]): Nod
       title: raw.title,
       state: raw.state,
       stateReason: raw.stateReason,
+      closedAt: raw.closedAt,
       labels: (raw.labels?.nodes ?? []).map((label) => label.name),
     },
     events: own,

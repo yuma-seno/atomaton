@@ -472,6 +472,7 @@ export function linkHistoryRule(
     title?: string;
     state?: string;
     stateReason?: string | null;
+    closedAt?: string;
     labels?: string[];
     comments?: { createdAt: string; body: string; author?: { __typename: string; login: string } }[];
     events?: unknown[];
@@ -495,6 +496,7 @@ export function linkHistoryRule(
             title: options.title ?? `issue ${issue}`,
             state: options.state ?? "OPEN",
             stateReason: options.stateReason ?? null,
+            closedAt: options.closedAt ?? null,
             labels: { nodes: (options.labels ?? []).map((name) => ({ name })) },
             linkEvents: page(options.events ?? (parent === null ? [] : [added])),
             comments: page(options.comments ?? []),
