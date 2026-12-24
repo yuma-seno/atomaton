@@ -81214,21 +81214,30 @@
     {
       "path": "sessions/issue-1872/engineer.json",
       "agent": "engineer",
-      "messages": 101,
-      "calls": 31,
+      "messages": 128,
+      "calls": 43,
       "failed": 2,
       "refused": 0,
-      "skills": [],
-      "reported": true,
+      "skills": [
+        "japanese"
+      ],
+      "reported": false,
       "tools": {
         "update_pr": 2,
         "merge_base_into_branch": 2,
-        "bash": 26,
-        "commit_and_push": 1
+        "bash": 29,
+        "commit_and_push": 1,
+        "get_issue": 1,
+        "get_issue_comments": 3,
+        "get_pr": 1,
+        "get_issue_family": 1,
+        "fetch": 1,
+        "load_skill": 1,
+        "request_close_issue": 1
       },
       "acts": {
         "edit": 8,
-        "other": 18
+        "other": 21
       },
       "runs": [
         {
@@ -81534,6 +81543,31 @@
             },
             "shell": {
               "bash": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T17:17:38Z",
+          "ended": "2026-12-24T17:18:35Z",
+          "seconds": 57,
+          "ended_because": "completed",
+          "messages": 128,
+          "compactions": 0,
+          "iterations": 7,
+          "server_calls": {
+            "github": {
+              "get_issue": 1,
+              "get_issue_comments": 3,
+              "get_issue_family": 1,
+              "get_pr": 1,
+              "request_close_issue": 1
+            },
+            "shell": {
+              "bash": 3
+            },
+            "web": {
+              "fetch": 1
             }
           },
           "loop_recoveries": 0
@@ -128350,6 +128384,19 @@
       ]
     },
     {
+      "path": "sessions/issue-2301/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
       "path": "sessions/issue-2307/atomaton.json",
       "agent": "atomaton",
       "messages": 24,
@@ -128395,8 +128442,8 @@
     {
       "path": "sessions/issue-2307/engineer.json",
       "agent": "engineer",
-      "messages": 32,
-      "calls": 14,
+      "messages": 50,
+      "calls": 20,
       "failed": 0,
       "refused": 0,
       "skills": [
@@ -128409,14 +128456,18 @@
         "read": 4,
         "grep": 2,
         "load_skill": 3,
-        "bash": 2,
+        "bash": 5,
         "edit": 1,
-        "commit_and_push": 1,
-        "create_pr": 1
+        "commit_and_push": 2,
+        "create_pr": 1,
+        "merge_base_into_branch": 1,
+        "update_pr": 1
       },
       "acts": {
-        "edit": 1,
-        "verify": 1
+        "edit": 2,
+        "verify": 1,
+        "other": 1,
+        "open": 1
       },
       "runs": [
         {
@@ -128439,6 +128490,26 @@
             },
             "shell": {
               "bash": 2
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T17:03:40Z",
+          "ended": "2026-12-24T17:18:24Z",
+          "seconds": 884,
+          "ended_because": "completed",
+          "messages": 50,
+          "compactions": 0,
+          "iterations": 6,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "merge_base_into_branch": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 3
             }
           },
           "loop_recoveries": 0
