@@ -638,14 +638,16 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
   const args = ["-E", "-n", "-H", "-I", "-r"];
   if (!a.case_sensitive) args.push("-i");
   if (a.context) args.push(`-C${a.context}`);
-  if (glob && !pathGlob) args.push(`--include=${glob}`);
+  // grep's --include and --exclude take `{a,b}` literally (#2307), so each alternative
+  // gets its own flag. Only these flags need it: Bun.Glob reads braces itself.
+  if (glob && !pathGlob) args.push(...Bun.$.braces(glob).map((one) => `--include=${one}`));
   // Both forms per pattern, because a caller writing `node_modules` means the
   // directory and one writing `*.min.js` means the files, and asking which they meant
   // is a round trip to learn something neither of them cares about. The path-glob
   // branch skips these flags on purpose: it applies the same names during its walk,
   // and a filter that can empty the set has to be the one that says so.
   if (!pathGlob) {
-    for (const skip of skips) {
+    for (const skip of skips.flatMap((one) => Bun.$.braces(one))) {
       args.push(`--exclude=${skip}`, `--exclude-dir=${skip}`);
     }
   }
