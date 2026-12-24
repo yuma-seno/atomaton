@@ -27,8 +27,9 @@
  *
  *   - `PATROL_ATTEMPT_LIMIT` restarts since progress (see `patrolRecords`), or
  *   - the request has hung for `PATROL_STALL_MS` without progress. This is what bounds the
- *     refusals that are not counted: a rate limit or a 5xx is GitHub saying "not now", so
- *     it is not an attempt, and the clock is what stops it being waited on for ever.
+ *     refusals that are not counted: a rate limit is GitHub saying "not now", so it is not
+ *     an attempt, and the clock is what stops it being waited on for ever. A
+ *     request that reaches it with no restart on record still gets one (`overdue`).
  */
 
 /** How many restarts one stranded request gets before a person is told. */
@@ -104,7 +105,8 @@ export type LeaveReason = "closed" | "stop-requested" | "stopped" | "human-comme
 export type PersonReason = "startup-failure" | "attempts" | "stalled";
 
 export type RestartDecision =
-  | { readonly action: "restart" }
+  /** `overdue`: past the stall limit and never restarted, so one try and then a person. */
+  | { readonly action: "restart"; readonly overdue?: true }
   | { readonly action: "leave"; readonly why: LeaveReason }
   | { readonly action: "person"; readonly why: PersonReason; readonly runUrl?: string };
 
@@ -118,6 +120,10 @@ export function restartDecision(facts: RestartFacts): RestartDecision {
     return { action: "person", why: "startup-failure", runUrl: facts.runOutcome.url };
   }
   if (facts.attempts >= PATROL_ATTEMPT_LIMIT) return { action: "person", why: "attempts" };
-  if (facts.askAgeMs >= PATROL_STALL_MS) return { action: "person", why: "stalled" };
+  // The age alone does not say anything was tried: the pass stands down while the quota is
+  // low, and the request ages through it.
+  if (facts.askAgeMs >= PATROL_STALL_MS) {
+    return facts.attempts === 0 ? { action: "restart", overdue: true } : { action: "person", why: "stalled" };
+  }
   return { action: "restart" };
 }

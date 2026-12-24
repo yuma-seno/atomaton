@@ -7,18 +7,22 @@
  */
 import { ghJson } from "./gh.ts";
 import { getDeferBelow } from "../runner/config.ts";
-import { parseCoreRateLimit, quotaLow } from "../../domain/delivery/api-usage.ts";
+import { parseCoreRateLimit, parseGraphqlRateLimit, quotaLow } from "../../domain/delivery/api-usage.ts";
 
 /** The reason to skip `what`, or undefined when it should run. */
 export function deferReason(what: string): string | undefined {
   const threshold = getDeferBelow();
   if (threshold === 0) return undefined;
-  let core;
+  let response: unknown;
   try {
-    core = parseCoreRateLimit(ghJson("api", "rate_limit"));
+    response = ghJson("api", "rate_limit");
   } catch {
     return undefined;
   }
-  if (core === null || !quotaLow(core, threshold)) return undefined;
-  return `${what} skipped: core.remaining=${core.remaining} is below api_quota.defer_below=${threshold} (resets ${new Date(core.reset * 1000).toISOString()})`;
+  for (const [name, bucket] of [["core", parseCoreRateLimit(response)], ["graphql", parseGraphqlRateLimit(response)]] as const) {
+    if (bucket !== null && quotaLow(bucket, threshold)) {
+      return `${what} skipped: ${name}.remaining=${bucket.remaining} is below api_quota.defer_below=${threshold} (resets ${new Date(bucket.reset * 1000).toISOString()})`;
+    }
+  }
+  return undefined;
 }

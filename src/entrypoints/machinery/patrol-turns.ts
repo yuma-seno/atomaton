@@ -19,6 +19,9 @@
  * Before the steps below, a `!stop` that did not take effect (`cancelUnstoppedRun`): the
  * job stops itself (`watch-for-stop.ts`), and this is the backup from outside.
  *
+ * So is an issue with no comment at all whose body calls an agent (`patrolUntakenIssue`):
+ * there is no thread for the steps below to read.
+ *
  *   1. Read the thread (`threadStandingOn`, the canonical read) and stop unless the ball
  *      is the machinery's. An agent's turn is a run's; a person's turn is nobody's to
  *      take.
@@ -88,8 +91,10 @@
  *
  * Three things reach a person without the count: a refusal that will repeat (a 403, 404 or 422,
  * a disabled workflow), a runner run that ended `startup_failure`, and a request that has hung
- * for six hours. The last is what bounds a refusal that is NOT counted — a rate limit or a 5xx
- * (`deferred`) is GitHub saying "not now", leaves no record and is tried again next pass.
+ * for six hours. The last is what bounds a refused agent restart that is NOT counted — a rate
+ * limit (`deferred`) is GitHub saying "not now", leaves no record and is tried again next
+ * pass. A 5xx or a timeout is deferred too, but a run may have started, so its marker stays
+ * and counts. A request that reaches the six hours with no restart on record gets one first.
  *
  * A person's decision after the request (a stop, a `stopped` ending, a cancelled run, a
  * comment) and a closed node leave the node alone: restarting would undo what somebody chose. The restart's own record mentions nobody; only the notice does.
@@ -192,6 +197,7 @@ import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { eventOf, newestEventEntry } from "../../domain/work/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
+import { agentNamedInBody } from "./resolve-entry-agent.ts";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
 import { rotatedForRun, visitUntil } from "../../domain/work/patrol-sweep.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
@@ -222,6 +228,7 @@ interface OpenNode {
   body?: string | null;
   created_at?: string;
   state?: string;
+  user?: { login?: string; type?: string } | null;
   /** Carried by the listing, so what the node wears costs no call of its own. */
   labels?: { name?: string }[];
   /** A turn's marks are comments, so a node with none has no turn on it. */
@@ -1086,7 +1093,9 @@ function strandedAsk(
   // between two reads, and a node whose state cannot be pinned down is not one to start.
   const entry = commentEntry(repo, number, ask);
   if (entry === undefined) return "skipped";
-  const agent = readers.requestedAgent(entry.body);
+  // A waiting request names its agent in the hand-off tag, which holds however the call
+  // line was spelled.
+  const agent = waiting?.addressee ?? readers.requestedAgent(entry.body);
   if (!agent) return "skipped";
   // A request starts a run only from the machinery or from somebody with write access
   // here. The entry points gate the same question in a job's `if:`
@@ -1173,6 +1182,36 @@ function expiredWaitingRequest(repo: string, number: number, runs: () => LiveRun
   return live.live ? "skipped" : request;
 }
 
+/** Longer than the entry workflow takes to post its marker. */
+const ENTRY_GRACE_MS = 10 * 60_000;
+
+/**
+ * An issue nobody has written on whose body calls an agent: the entry that should have
+ * started it left nothing, which is what a refused API call during routing looks like.
+ * Bounded by the stall limit so that old issues are never started out of the blue.
+ */
+function patrolUntakenIssue(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict | undefined {
+  if (node.pull_request !== undefined || node.comments !== 0 || node.user?.type === "Bot") return undefined;
+  const openedAt = Date.parse(node.created_at ?? "");
+  const age = Date.now() - openedAt;
+  if (!(age >= ENTRY_GRACE_MS && age < PATROL_STALL_MS)) return undefined;
+  const agent = agentNamedInBody(node.body ?? "");
+  const author = node.user?.login;
+  if (agent === undefined || !author || !authorCanWrite(repo, author)) return undefined;
+  const live = liveRunForNode(repo, node.number, undefined, runs());
+  if (!live.read || live.live || runOutcomeFor(runs(), node.number, openedAt) !== undefined) return "skipped";
+  const outcome = dispatchRunner({
+    context: `patrol #${node.number}`,
+    agent,
+    type: "issue",
+    number: node.number,
+    repo,
+    notify: author,
+  });
+  log(`#${node.number}: ${agent} from the issue body — ${outcome}`);
+  return outcome === "dispatched" ? "redispatched" : "skipped";
+}
+
 function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
@@ -1182,6 +1221,9 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
 
   const cancelled = cancelUnstoppedRun(repo, number, standing);
   if (cancelled !== undefined) return cancelled;
+
+  const untaken = patrolUntakenIssue(repo, node, runs);
+  if (untaken !== undefined) return untaken;
 
   // Whose turn the thread says it is, decided before anything is spent on the node. A
   // node whose last word gave the ball back to a person is nobody's to start: it is not a
@@ -1264,7 +1306,16 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   // A request that waits for a commit's checks is started by their validation alone, so the
   // validation is what is restarted: dispatching the agent here would start it on a commit
   // nothing has judged, and leave the validation free to start it again.
-  if (stranded.checks !== undefined) return patrolConditionedRequest(repo, number, standing, ask, stranded.checks);
+  const overdue = decision.overdue === true;
+  const stalled = (lastRefusal: string | undefined): Verdict =>
+    escalate({
+      repo, number, type, agent, attempts: records.attempts, ask, lastRefusal, reason: "stalled",
+      ...(standing.openClaim?.ask === ask && standing.openClaim.run > 0 ? { claimedRun: standing.openClaim.run } : {}),
+    }) ? "escalated" : "skipped";
+  if (stranded.checks !== undefined) {
+    const verdict = patrolConditionedRequest(repo, number, standing, ask, stranded.checks);
+    return overdue && verdict === "skipped" ? stalled(undefined) : verdict;
+  }
 
   // What GitHub printed if it refused this attempt, kept for the record and the escalation.
   let refusal: string | undefined;
@@ -1297,14 +1348,15 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   // `dispatched`, `unconfirmed` and `unidentified` are restarts: the patrol tried and no ending
   // came of it, which is what the limit counts. The thread having moved under the decision
   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
+  if (overdue && (outcome === "deferred" || outcome === "refused-unreadable")) return stalled(refusal);
   if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "refused-working-children") {
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }
-  // A refusal that can pass (a rate limit, a 5xx) is not a restart and leaves no record: the
-  // request stays as it is, and `PATROL_STALL_MS` is what ends the wait.
+  // A refusal that can pass (a rate limit, a 5xx) writes nothing more: the request stays as
+  // it is, and `dispatchRunner` has already decided whether the restart's marker may go.
   if (outcome === "deferred") {
-    log(`#${number}: GitHub refused for a reason that can pass, so this is not counted — ${refusal ?? "no text"}`);
+    log(`#${number}: GitHub refused for a reason that can pass, so this is left for the next pass — ${refusal ?? "no text"}`);
     return "skipped";
   }
   // A refusal GitHub will repeat is a person's to hear about now, not after two more tries.
