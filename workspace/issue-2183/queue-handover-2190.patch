@@ -1,0 +1,185 @@
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 77d906c2..318e7675 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -21,6 +21,7 @@
+  * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
+  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
+  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
++ * | `dispatchMergeQueue` | `check_run.completed`, which GitHub does not deliver for the check runs validation writes with its own token |
+  * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
+  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
+  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
+@@ -76,7 +77,8 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
+ import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
+-import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
++import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW,
++  MERGE_QUEUE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ 
+ // Every workflow name this module starts is a constant in
+ // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
+@@ -579,6 +581,16 @@ export function dispatchCi(repo: string, prHead: string, branch: string): boolea
+   return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
+ }
+ 
++/** Walk the queue of `base`, after an approved head got its verdict. */
++export function dispatchMergeQueue(repo: string, base: string): boolean {
++  return dispatchWorkflow(
++    `dispatchMergeQueue: walking the merge queue of ${base}`,
++    MERGE_QUEUE_WORKFLOW,
++    ["--repo", repo, "-f", `base=${base}`],
++    log,
++  );
++}
++
+ /**
+  * Take a newer template release onto this repository — the doing half of the
+  * machinery the notice serves (`scripts/update-atomaton.ts`).
+diff --git a/src/domain/delivery/shipped-workflows.ts b/src/domain/delivery/shipped-workflows.ts
+index f4712f51..13244a11 100644
+--- a/src/domain/delivery/shipped-workflows.ts
++++ b/src/domain/delivery/shipped-workflows.ts
+@@ -115,6 +115,12 @@ export const PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr
+  */
+ export const ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
+ 
++/**
++ * The approval merge queue of one base branch (#2190). Nothing on GitHub tells it that an
++ * approved head got its verdict, so validation starts it by name.
++ */
++export const MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
++
+ /** The update machinery, started by `!upgrade` and by the release that just landed. */
+ export const UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
+ 
+diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+index 1ac91d41..1f16436c 100644
+--- a/src/entrypoints/machinery/lib/merge-queue-ports.ts
++++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+@@ -12,6 +12,7 @@ import { agentResolver } from "../../../adapters/runner/agent-definitions.ts";
+ import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
+ import { mentionPrefix } from "../../../domain/work/mention.ts";
+ import { endingIdentity } from "../../tools/lib/turn-identity.ts";
++import { APPROVAL_CONTEXT, approvalOn } from "../../../domain/delivery/merge-queue.ts";
+ import type { OpenPull, QueuePorts } from "../merge-queue.ts";
+ import { applyTurnLabels } from "./turn-labels.ts";
+ 
+@@ -136,3 +137,21 @@ export function githubQueuePorts(repo: string, context: string): QueuePorts {
+     handToPerson,
+   };
+ }
++
++/**
++ * Whether the queue holds `head`: an approval on it that still counts. False when that
++ * cannot be read, so the caller carries on as it would without a queue.
++ */
++export function queueHolds(repo: string, number: number, base: string, head: string): boolean {
++  const ports = githubQueuePorts(repo, APPROVAL_CONTEXT);
++  try {
++    const statuses = ports.statuses(head);
++    if (statuses === undefined) return false;
++    // The thread is only read for a head that carries an approval at all.
++    if (approvalOn(statuses, { base, turnTakenAt: undefined }) === undefined) return false;
++    return approvalOn(statuses, { base, turnTakenAt: ports.turnTakenAt(number) }) !== undefined;
++  } catch (error) {
++    console.error(`could not read the approval of #${number}: ${(error as Error).message}`);
++    return false;
++  }
++}
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 01607dda..ebdf47c6 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -152,8 +152,9 @@ import {
+ } from "../../domain/work/pr-validation.ts";
+ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
++import { queueHolds } from "./lib/merge-queue-ports.ts";
+ import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
+-import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
++import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
+ import {
+   aboutHead,
+   findReusableCiRun,
+@@ -1684,8 +1685,15 @@ function main(): void {
+     // Red only: an ask that already ran on this commit is not started a second time.
+     ...(handled === undefined ? {} : { handledAtHead: handled }),
+   };
++  // A head the merge queue holds (#2190): the queue decides what follows, on green and on
++  // red, so this run starts nobody and lifts no wait. A person's command still gets its own
++  // answer, and a verdict with no conclusion is nothing the queue can act on.
++  const queued =
++    conclusion !== "" &&
++    !isTrue(values["asked-by-person"]) &&
++    queueHolds(repo, Number(values.number), baseRef, headSha);
+   let outcome = decideValidationOutcome(decisionInput);
+-  if (outcome.repair !== undefined) {
++  if (outcome.repair !== undefined && !queued) {
+     const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
+     // A request that did not land is not a call: the mention a person gets is the same
+     // verdict the pull request would have had without this exception.
+@@ -1700,7 +1708,7 @@ function main(): void {
+   // label written here would be the opposite of what the job then writes. Red is not
+   // the job's — the failure brief and its dispatch are unchanged.
+   const autoMerge = autoMergeMarkerKind(prBody) !== undefined && contextsPassed(outcome.verdict);
+-  if (autoMerge) {
++  if (autoMerge || queued) {
+     const { next: _dropped, ...unhanded } = outcome;
+     outcome = unhanded;
+   }
+@@ -1751,7 +1759,7 @@ function main(): void {
+   // Only a park: a verdict on a thread whose turn is already a person's has nothing to
+   // write off, and an ending posted there would be a new word about a settled node.
+   const parkRecord =
+-    owedToPerson(outcome, hold) && hold.kind === "parked"
++    !queued && owedToPerson(outcome, hold) && hold.kind === "parked"
+       ? (liftChecksPark({ repo, number: values.number ?? "", askId }) ?? "")
+       : "";
+ 
+@@ -1764,8 +1772,9 @@ function main(): void {
+   // taken here, with the ask as this validation's own identity; a verdict that started
+   // somebody carries no such clause to judge, and one that names no ask has no identity
+   // to judge against.
+-  const brief =
+-    outcome.handOver === undefined
++  const brief = queued
++    ? "CI did not pass on an approved head. The merge queue decides what happens next."
++    : outcome.handOver === undefined
+       ? outcome.summary
+       : failureBrief(
+           outcome.handOver,
+@@ -1887,6 +1896,9 @@ function main(): void {
+     });
+   }
+ 
++  // Last, because the queue reads the check runs and the holds written above.
++  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
++
+   writeStepOutput({
+     next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
+     // How the thread carries the request this verdict hands the turn to (#1230). The
+@@ -1916,7 +1928,7 @@ function main(): void {
+     // step output rather than something the label step re-derives, because the hold is
+     // read here and re-reading it after the dispatch step could see a thread this
+     // validation just changed.
+-    hand_to_person: !autoMerge && handsToPerson(outcome, hold),
++    hand_to_person: queueNotStarted || (!autoMerge && !queued && handsToPerson(outcome, hold)),
+     // Whether the `auto-merge` job takes this pull request: marked, and green.
+     auto_merge: autoMerge,
+     // The record this verdict wrote over the park it ended (#1347), so the label move
+diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
+index 2884b404..df493787 100644
+--- a/src/workflows/atomaton-validate-pr.wac.ts
++++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -680,7 +680,8 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+         group: "atomaton-validate-${{ inputs.number }}",
+         "cancel-in-progress": true,
+       },
+-      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
++      // `statuses: read` for the approval on the head (#2190). Never `write` here.
++      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write", statuses: "read" },
+       outputs: { auto_merge: validateStep.outputs.auto_merge },
+       // The verdict is the last word, so it waits for both stages — and runs whatever they
+       // concluded, because the one thing this job must never do is leave the pull request with
