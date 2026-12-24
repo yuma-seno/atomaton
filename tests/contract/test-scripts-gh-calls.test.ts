@@ -3,9 +3,10 @@
  * inherits it records its `gh` calls there -- the tests' fake ones included, which
  * put about 400 calls that never reached GitHub into each check's record (#2293).
  *
- * The test scripts drop it before `bun` starts. A preload that deletes it from
- * `process.env` is not enough: `Bun.spawn` without `env` still hands the child the
- * environment `bun` was started with.
+ * The test scripts empty it before `bun` starts, which the recording side reads as
+ * unset. Bun Shell runs that assignment itself on Windows, where `env` may not be on
+ * `PATH`. A preload that deletes it from `process.env` is not enough: `Bun.spawn`
+ * without `env` still hands the child the environment `bun` was started with.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -18,6 +19,6 @@ const { scripts } = JSON.parse(readFileSync(join(import.meta.dir, "../../package
 
 describe("the test scripts", () => {
   test.each(["test", "test:e2e"])("`%s` keeps the job's gh call file from the tests", (name) => {
-    expect(scripts[name]).toStartWith(`env -u ${GH_CALLS_FILE_ENV} bun test `);
+    expect(scripts[name]).toStartWith(`${GH_CALLS_FILE_ENV}= bun test `);
   });
 });
