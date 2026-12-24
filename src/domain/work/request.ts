@@ -49,6 +49,8 @@ export interface RequestEntry {
     readonly to?: RequestTarget;
     readonly checksSha?: string;
   };
+  /** `atomaton:dispatch`, without its take-back: an agent was asked to run on this node. */
+  readonly dispatches?: true;
   /** The comment id an `atomaton:dispatches` marker says it dispatched for. */
   readonly dispatchedFor?: number;
   /** The ask an `atomaton:took` claim took up. */
@@ -78,7 +80,11 @@ export function requestOf(entries: readonly RequestEntry[]): Request | undefined
   const addressee = command ?? entry.next;
   let state: RequestState = "waiting";
   for (const later of entries.slice(index + 1)) {
-    const next = stateAfter(later, entry.id, ended?.answers ?? 0);
+    // A wait on the subtree names no comment its dispatch could point back at (the
+    // aggregation's marker says `dispatches=self`), so any dispatch on the node ends it.
+    // Left waiting, the patrol reads an aggregation whose run never started as a wait on
+    // children that do not exist, and tells a person instead of restarting it (#2299).
+    const next = to === "subtree" && later.dispatches ? "handed-over" : stateAfter(later, entry.id, ended?.answers ?? 0);
     if (next !== undefined) state = next;
   }
   return {
