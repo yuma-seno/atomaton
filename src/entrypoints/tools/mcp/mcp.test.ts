@@ -5954,7 +5954,9 @@ describe("mcp/github.ts", () => {
               // The pull request delivers #300 and tags NO origin agent: nothing
               // re-invokes anything, so the merge closes the issue itself.
               { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
-              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+              // #9 waited for #300. It is already closed, so reading it is all the close does to it.
+              { match: ["api", "repos/owner/repo/issues/9"], stdout: JSON.stringify({ state: "closed" }) },
+              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:waiting-issue=9 -->" }) },
               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
               { match: ["issue", "close", "300"], stdout: "" },
             ]),
@@ -5965,6 +5967,8 @@ describe("mcp/github.ts", () => {
         expect(parsed).toMatchObject({ merged: true, parent_outcome: "closed" });
 
         const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+        // GitHub starts no `issues: closed` run for this close, so the tool settles the waiters.
+        expect(calls).toContainEqual(["api", "repos/owner/repo/issues/9"]);
         const report = calls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "250");
         expect(report, "a report on #300's parent #250").toBeDefined();
         const body = report?.[report.indexOf("--body") + 1] ?? "";
@@ -8065,6 +8069,51 @@ describe("mcp/atomaton.ts", () => {
         .toEqual({ commentId: "4242", node: "5" });
     } finally {
       removeTemp(dir);
+    }
+  });
+
+  // GitHub starts no `issues: closed` run for this close, so the tool resumes the waiter.
+  test("request_close_issue resumes the issue that was waiting for the closed one", async () => {
+    const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-waiter-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 2079, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "Fixed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_MACHINERY_ROOT: configDir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(5),
+            ...issueLinksGraphql(9),
+            { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
+            { match: ["api", "issues/5/comments"], stdout: "[]" },
+            { match: ["api", "issues/5"], stdout: JSON.stringify({ state: "closed", state_reason: "completed", body: "<!-- atomaton:waiting-issue=9 -->" }) },
+            { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+            { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+            { match: ["issue", "close"], stdout: "" },
+            linkHistoryRule(5, null),
+            linkHistoryRule(9, null),
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const started = calls.filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+      expect(started).toHaveLength(1);
+      expect(started[0]).toContain("number=9");
+    } finally {
+      removeTemp(dir);
+      removeTemp(configDir);
     }
   });
 

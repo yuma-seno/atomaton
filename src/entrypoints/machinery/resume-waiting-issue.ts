@@ -20,8 +20,9 @@
  * that one's close wakes it. One whose sub-issues are still working is refused by the
  * dispatch, and the close is noted on its thread.
  *
- * Not gated on who closed it: an environment issue is closed by an agent's merged pull
- * request about as often as by a person.
+ * Not gated on who closed it: agents close environment issues about as often as people do.
+ * A person's close starts the workflow that runs this; an agent's does not, so the closing
+ * tools call `resumeWaiters` themselves.
  *
  * Usage: resume-waiting-issue.ts --number N
  */
@@ -54,14 +55,14 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
     return false;
   }
   if (state.state !== "open") {
-    console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
+    console.error(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
     return true;
   }
   // Before the other work is looked at: a child or another environment issue finishing
   // later would otherwise wake the waiter into the same wall, and nobody would be told.
   if (reason !== "completed") {
     if (!parkedAwaiting(repo, waiting, closed)) {
-      console.log(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
+      console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
       return true;
     }
     const notify = resolveNotify(repo, waiting);
@@ -73,28 +74,28 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
     const header = turnHeader({ ended: "done", audience: "person", answers });
     if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return false;
     applyTurnLabels("with-person", repo, String(waiting));
-    console.log(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
+    console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
     return true;
   }
 
   // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
   if (heldFromAutoWake(repo, waiting)) {
-    console.log(`#${waiting} is held by another environment issue or by a person. Left alone.`);
+    console.error(`#${waiting} is held by another environment issue or by a person. Left alone.`);
     return true;
   }
 
   if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
-    console.log(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
+    console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
     return true;
   }
 
   const { agent } = getAgentIssueLauncher();
   if (agent === "") {
-    console.log(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
+    console.error(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
     return true;
   }
   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
-  console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);
+  console.error(`Resumed #${waiting} for #${closed}: ${outcome}`);
   // The directive is taken down with the refusal (#2073), and the close would then be on
   // no thread the waiting issue's next agent reads.
   if (outcome === "refused-working-children") {
@@ -111,35 +112,41 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
   return outcome !== "failed" && outcome !== "unconfirmed";
 }
 
-function main(): void {
-  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
-  if (!values.number) {
-    console.error("usage: resume-waiting-issue.ts --number N");
-    process.exit(2);
-  }
-  const repo = process.env.GITHUB_REPOSITORY ?? "";
-  const closed = Number(values.number);
-
+/**
+ * Settle everyone waiting for `closed`. `false` when one of them could not be.
+ *
+ * Also called by the tools that close an issue: a `GITHUB_TOKEN` close raises no
+ * `issues: closed`, so the workflow running this never starts for them. Dispatching that
+ * workflow instead would run its other jobs too, one of which stops the run on the issue.
+ */
+export function resumeWaiters(repo: string, closed: number): boolean {
   // Read from the API rather than the event payload, so a re-run decides on what the
   // issue is now.
   const read = ghRead("api", `repos/${repo}/issues/${closed}`);
   if (read.code !== 0) {
     console.error(`::error::Could not read #${closed}: ${(read.stderr || read.stdout).trim()}`);
-    process.exit(1);
+    return false;
   }
   const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
 
   // A comment counts only from the machinery and only on its first line: a person's
   // comment, or one that quotes the wire form, must not start an agent.
-  const fromComments = listComments(repo, closed)
-    .filter((c) => actorOfUserType(c.user?.type) !== "person")
-    .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
+  let fromComments;
+  try {
+    fromComments = listComments(repo, closed)
+      .filter((c) => actorOfUserType(c.user?.type) !== "person")
+      .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
+  } catch (error) {
+    // Not thrown: a tool calling this has already closed the issue and has its own work left.
+    console.error(`::error::Could not read who waits for #${closed}: ${(error as Error).message}`);
+    return false;
+  }
   const waiters = new Set(
     [WAITING_ISSUE_TAG.readProse(issue.body ?? ""), ...fromComments].filter((n) => n !== undefined),
   );
   if (waiters.size === 0) {
-    console.log(`#${closed} names no waiting issue. Nothing to do.`);
-    return;
+    console.error(`#${closed} names no waiting issue. Nothing to do.`);
+    return true;
   }
   let failed = false;
   for (const waiting of waiters) {
@@ -151,7 +158,16 @@ function main(): void {
       failed = true;
     }
   }
-  if (failed) process.exit(1);
+  return !failed;
+}
+
+function main(): void {
+  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
+  if (!values.number) {
+    console.error("usage: resume-waiting-issue.ts --number N");
+    process.exit(2);
+  }
+  if (!resumeWaiters(process.env.GITHUB_REPOSITORY ?? "", Number(values.number))) process.exit(1);
 }
 
 if (import.meta.main) main();
