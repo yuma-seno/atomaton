@@ -338,7 +338,7 @@ export type LastEnding =
  * format writes prose, not an ending), and where the body's fences are.
  *
  * With `--paginate`, `gh` writes one JSON document per page to the same stream, and
- * the splitting of those pages is `thread.ts`'s `listComments` — the one reader of
+ * the splitting of those pages is `comment-list.ts`'s `listComments` — the one reader of
  * "every comment on this node" (it used to be nine). A thread past 100 comments must
  * still name its ending. The reader throws on a failed read and this function answers
  * it as itself: that policy is this function's, the I/O is the reader's.

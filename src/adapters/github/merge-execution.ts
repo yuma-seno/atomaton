@@ -39,12 +39,14 @@
  */
 
 import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
+import { AUTO_MERGE_TAG } from "./tags.ts";
 import type { UpdateToken } from "./update-token.ts";
 import type { PullRequestRefs } from "./merge-signals.ts";
 import { mergeInputOn } from "./merge-standing.ts";
 import { dispatchCd } from "../actions/dispatch-targets.ts";
 import {
   autoMergeEligibility,
+  type AutoMergeEligibility,
   type AutoMergeFacts,
   type AutoMergeToken,
 } from "../../domain/delivery/auto-merge.ts";
@@ -221,7 +223,7 @@ export function machineryMayMerge(
     };
   }
   const eligibility = autoMergeEligibility({
-    body: refs.body,
+    markerKind: AUTO_MERGE_TAG.readProse(refs.body),
     authoredByBot: signals.authoredByAgent,
     headSha: refs.headRefOid,
     statuses: provenance,
@@ -234,6 +236,24 @@ export function machineryMayMerge(
     };
   }
   return { ok: true };
+}
+
+/**
+ * `autoMergeEligibility` for a caller holding no merge standing: the validation, asking
+ * whether a green pull request belongs to the merge job. The statuses are read only for a
+ * marked one.
+ */
+export function autoMergeEligibilityOn(
+  repo: string,
+  pull: { readonly body: string; readonly authoredByBot: boolean; readonly headSha: string },
+): AutoMergeEligibility {
+  const markerKind = AUTO_MERGE_TAG.readProse(pull.body);
+  return autoMergeEligibility({
+    markerKind,
+    authoredByBot: pull.authoredByBot,
+    headSha: pull.headSha,
+    statuses: markerKind === undefined ? [] : readProvenance(repo, pull.headSha),
+  });
 }
 
 /**

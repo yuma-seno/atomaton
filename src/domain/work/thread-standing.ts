@@ -265,6 +265,8 @@ export type SiblingsRead =
       readonly read: true;
       readonly children: readonly SiblingStanding[];
       readonly pullRequests: readonly SiblingStanding[];
+      /** Open environment issues the turn is parked on (`adapters/github/awaited-issues.ts`). */
+      readonly awaited?: readonly number[];
     }
   | { readonly source: "issue-tree"; readonly read: false; readonly why: string };
 

@@ -37,8 +37,10 @@ broken finishes this run and leaves the next one to meet it again.
 - Something the work needs in order to be verified or reproduced is not in this
   environment — a tool, a device, an emulator, a skill, an agent, a prompt. Do not
   settle for a weaker check in its place. File an environment issue with
-  `create_root_issue` with `defect: {source: "environment", kind: "missing"}`, pass
-  `waiting_issue` (this run's issue) when it cannot go on without it, report, and stop.
+  `create_root_issue` with `defect: {source: "environment", kind: "missing"}`. When this
+  run's issue cannot go on without it, commit and push what is worth keeping, then pass
+  `waiting_issue` (this run's issue): that call ends the run, so put what a reader needs
+  in the issue you file. Otherwise report, and stop.
 
 **The reason outlives the decision and cannot be recovered from the result.**
 
