@@ -33,6 +33,11 @@ const tree = (...children: number[]): FakeGhRule => ({
   }),
 });
 
+/** A request the machinery put down that no run took up. */
+const ASKED_THREAD = JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]);
+const thread = (number: number, stdout: string): FakeGhRule => ({ match: ["api", `issues/${number}/comments`], stdout });
+const runStatus = (status: string): FakeGhRule => ({ match: ["actions/runs/7"], stdout: JSON.stringify({ status }) });
+
 const open = (number: number): FakeGhRule => ({
   match: ["api", `issues/${number}`],
   notMatch: ["comments", "PATCH"],
@@ -109,6 +114,64 @@ describe("close-with-remove-branch.ts", () => {
     expect(r.deletes).toEqual([]);
     expect(r.closes).toEqual([]);
     expect(r.dispatches).toEqual([]);
+  });
+
+  describe("what a closed child's thread is left holding", () => {
+    const closedChild = (...first: FakeGhRule[]) =>
+      run([open(ROOT), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD)], "issue", [
+        linkHistoryRule(CHILD, ROOT, { state: "CLOSED" }),
+        ...first,
+      ]);
+
+    const expectClosed = (r: ReturnType<typeof run>) => {
+      expect(r.status).toBe(0);
+      expect(r.deletes).toHaveLength(1);
+      expect(r.closes).toHaveLength(1);
+    };
+    const expectUntouched = (r: ReturnType<typeof run>) => {
+      expect(r.deletes).toEqual([]);
+      expect(r.closes).toEqual([]);
+    };
+
+    test("a request no run took up does not refuse it", () => {
+      expectClosed(closedChild(thread(CHILD, ASKED_THREAD)));
+    });
+
+    test("nor does one on a pull request closed without merging", () => {
+      const PR = 809;
+      const listed = [{ number: PR, state: "CLOSED", labels: [], body: `<!-- atomaton:parent-issue=${ROOT} -->` }];
+      expectClosed(
+        run([open(ROOT), tree(), refs(ROOT, `atomaton/issue-${ROOT}`)], "issue", [
+          { match: ["pr", "list", `parent-issue=${ROOT}`], stdout: JSON.stringify(listed) },
+          thread(PR, ASKED_THREAD),
+        ]),
+      );
+    });
+
+    test("nor does the claim of a run that has finished", () => {
+      expectClosed(closedChild(thread(CHILD, RUNNING_THREAD), runStatus("completed")));
+    });
+
+    test("the claim of a run still going refuses it", () => {
+      const r = closedChild(thread(CHILD, RUNNING_THREAD), runStatus("in_progress"));
+      expect(r.status).toBe(0);
+      expect(r.said).toContain("!stop");
+      expect(r.said).toContain(`#${CHILD}`);
+      expectUntouched(r);
+    });
+
+    test("a run whose status cannot be read refuses it", () => {
+      const r = closedChild(thread(CHILD, RUNNING_THREAD), { match: ["actions/runs/7"], code: 1, stderr: "HTTP 403" });
+      expect(r.status).toBe(1);
+      expect(r.said).toContain("HTTP 403");
+      expectUntouched(r);
+    });
+
+    test("an open child with a request standing still refuses it", () => {
+      const r = run([open(ROOT), open(CHILD), tree(CHILD)], "issue", [thread(CHILD, ASKED_THREAD)]);
+      expect(r.said).toContain("!stop");
+      expectUntouched(r);
+    });
   });
 
   test("a branch that cannot be deleted leaves the issue open", () => {
