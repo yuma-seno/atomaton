@@ -9,7 +9,7 @@ import { parseCommentCommand } from "../../domain/work/comment-command.ts";
 import type { RequestEntry } from "../../domain/work/request.ts";
 import { agentResolver } from "../runner/agent-definitions.ts";
 import { authorCanWrite } from "./author-can-write.ts";
-import { AGENT_TAG, DISPATCHES_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
+import { AGENT_TAG, DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, HANDOVER_TAG, HOLD_TAG, NEXT_TAG, proseOnly, TOOK_TAG } from "./tags.ts";
 
 /** Who wrote a comment: what decides which half of it can make a request. */
 export interface RequestAuthor {
@@ -67,6 +67,7 @@ export function requestFieldsOf(
       : review === undefined
         ? {}
         : { ended: review }),
+    ...(DISPATCH_TAG.readProse(body) === undefined ? {} : { dispatches: true as const }),
     ...(dispatches?.kind === "comment" ? { dispatchedFor: dispatches.id } : {}),
     ...(took === undefined ? {} : { tookAsk: took.ask }),
     ...(handover === undefined ? {} : { wrappedAsk: handover.ask }),
