@@ -57,6 +57,8 @@ export interface DashboardDataPr {
   updatedAt: string;
   author?: Person;
   commenters: readonly Person[];
+  /** The newest comment a person wrote in the conversation, or `null`. */
+  lastHumanComment: HumanComment | null;
   agent?: string;
   /** The issue numbers the pull request names. */
   issues: readonly number[];
@@ -135,6 +137,7 @@ function prOf(pr: LinkedPr, repo: string): DashboardDataPr {
     updatedAt: pr.updatedAt,
     author: pr.author,
     commenters: pr.commenters,
+    lastHumanComment: pr.lastHumanComment ?? null,
     agent: pr.agent,
     issues: pr.issues,
   };
