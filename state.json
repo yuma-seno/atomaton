@@ -183,10 +183,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:13:46Z"
-      },
       "number": 10,
       "title": "セルフホステッドランナーの現実的な構成を決めてドキュメントにする",
       "labels": [],
@@ -197,7 +193,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -3008,10 +3004,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:41:45Z"
-      },
       "number": 390,
       "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
       "labels": [],
@@ -3022,7 +3014,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -3215,10 +3207,6 @@
       "parentNumber": 12
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:42:16Z"
-      },
       "number": 430,
       "title": "大きなファイルをエージェントに渡す一般経路の検討",
       "labels": [],
@@ -3234,7 +3222,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -15978,10 +15966,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T00:47:20Z"
-      },
       "number": 1759,
       "title": "実行環境の USER・LOGNAME・XDG_RUNTIME_DIR が別ユーザーのまま、rootless podman が動かない",
       "labels": [],
@@ -15998,7 +15982,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:39:10.848Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -16304,10 +16288,6 @@
       "parentNumber": 1785
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T07:58:47Z"
-      },
       "number": 1792,
       "title": "更新の通知から、PAT なしでもローカルで更新できるようにする（通知の書き方・update.ts・既定 all）",
       "labels": [],
@@ -16324,7 +16304,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -17155,10 +17135,6 @@
       "parentNumber": 1845
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:38:36Z"
-      },
       "number": 1866,
       "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
       "labels": [
@@ -17177,14 +17153,10 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:45:56Z"
-      },
       "number": 1867,
       "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
       "labels": [
@@ -17203,7 +17175,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -17247,10 +17219,6 @@
       "parentNumber": 1867
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:45:01Z"
-      },
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
       "labels": [
@@ -17269,7 +17237,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -17444,10 +17412,6 @@
       "parentNumber": 1799
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:00:29Z"
-      },
       "number": 1888,
       "title": "エージェントの出力の文に「ATOMA_LLM_ERROR」と「prompt is too long」が並ぶと、文脈切れと誤判定される",
       "labels": [
@@ -17466,7 +17430,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -17552,7 +17516,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 1898,
       "title": "読み手を requestOf 1 つにまとめる（ガード・dispatch・request-stop・patrol）",
       "labels": [
@@ -17567,7 +17530,7 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 1872,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
@@ -17936,10 +17899,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:30:53Z"
-      },
       "number": 1935,
       "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
       "labels": [
@@ -17957,7 +17916,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -17981,10 +17940,6 @@
       "parentNumber": 1935
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:43:13Z"
-      },
       "number": 1937,
       "title": "CD: リリースをまず 1 つの repo に取り込んで確かめ、通ってから他の repo へ配る",
       "labels": [
@@ -18005,7 +17960,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 1935,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
@@ -18098,10 +18053,6 @@
       "parentNumber": 1937
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:26:47Z"
-      },
       "number": 1946,
       "title": "release.yml の apply-to-self を prerelease の昇格まで待たせる",
       "labels": [
@@ -18120,15 +18071,11 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 1937,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:27:48Z"
-      },
       "number": 1947,
       "title": "promote-release.sh と publish の --prerelease、canary entry、docs",
       "labels": [
@@ -18146,7 +18093,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 1937,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
@@ -18325,10 +18272,6 @@
       "parentNumber": 1958
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:28:50Z"
-      },
       "number": 1961,
       "title": "deploy.on_tag に apply-self wave を足す（publish → canary → apply-self）",
       "labels": [
@@ -18346,7 +18289,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 1946,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
@@ -18474,10 +18417,6 @@
       "parentNumber": 1962
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:14:17Z"
-      },
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "labels": [
@@ -18490,7 +18429,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -18632,10 +18571,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:30:29Z"
-      },
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "labels": [],
@@ -18652,7 +18587,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -18676,10 +18611,6 @@
       "parentNumber": 1991
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-21T21:03:32Z"
-      },
       "number": 1995,
       "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
       "labels": [
@@ -18693,7 +18624,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 1991,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
@@ -18758,10 +18689,6 @@
       "parentNumber": 1991
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T01:37:14Z"
-      },
       "number": 1999,
       "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
       "labels": [
@@ -18775,7 +18702,7 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 1991,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
@@ -19019,10 +18946,6 @@
       "parentNumber": 1958
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T08:37:13Z"
-      },
       "number": 2037,
       "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
       "labels": [
@@ -19042,7 +18965,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 1958,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
@@ -19155,7 +19078,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2052,
       "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
       "labels": [
@@ -19174,7 +19096,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -19202,10 +19124,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:09:10Z"
-      },
       "number": 2054,
       "title": "claude-code でセッションを再開すると組み込みツール（Bash など）が有効になり、前後の文章が連結される",
       "labels": [
@@ -19223,7 +19141,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -19252,7 +19170,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2056,
       "title": "run が異常で終わったら、作業ツリーを退避用の枝に残し、次の run で展開する",
       "labels": [
@@ -19271,7 +19188,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:42:34.539Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -19317,10 +19234,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:06:01Z"
-      },
       "number": 2060,
       "title": "PR や子が動いている間も、親の Issue に「人の返事待ち」の札が付く",
       "labels": [],
@@ -19337,7 +19250,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -19365,10 +19278,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:58:09Z"
-      },
       "number": 2065,
       "title": "patrol: the jobless-runs notice keeps listing runs that have since completed",
       "labels": [],
@@ -19380,7 +19289,7 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -19478,10 +19387,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T00:23:28Z"
-      },
       "number": 2073,
       "title": "report_to_owner を消し、子が動いている間に親を起こさない",
       "labels": [],
@@ -19498,7 +19403,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:39:10.848Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -19526,13 +19431,12 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2076,
       "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
       "labels": [
         "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-24T06:58:13Z",
+      "updatedAt": "2026-12-24T09:46:38Z",
       "state": "OPEN",
       "author": {
         "login": "yuma-seno",
@@ -19545,7 +19449,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -19597,10 +19501,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-23T02:15:11Z"
-      },
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "labels": [
@@ -19619,7 +19519,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -19687,7 +19587,6 @@
       "parentNumber": 2076
     },
     {
-      "lastHumanComment": null,
       "number": 2084,
       "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
       "labels": [
@@ -19702,7 +19601,7 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 2076,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
@@ -20013,10 +19912,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:17:41Z"
-      },
       "number": 2109,
       "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
       "labels": [],
@@ -20033,7 +19928,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -20822,7 +20717,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2183,
       "title": "main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す",
       "labels": [
@@ -20836,7 +20730,7 @@
       },
       "commenters": [],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:42:34.539Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -20901,10 +20795,6 @@
       "parentNumber": 2183
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:23:34Z"
-      },
       "number": 2190,
       "title": "本体: 承認済みで遅れているだけの PR を、順番待ちの列で機械が取り込んでマージする",
       "labels": [
@@ -20925,15 +20815,11 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 2183,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-23T23:02:11Z"
-      },
       "number": 2195,
       "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
       "labels": [
@@ -20952,11 +20838,10 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:42:34.539Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2196,
       "title": "走っている run に !stop を出しても、道具の呼び出しが返らないと job の上限まで止まらない",
       "labels": [
@@ -20975,7 +20860,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:39:10.848Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -21031,10 +20916,6 @@
       "parentNumber": 2196
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:35:08Z"
-      },
       "number": 2202,
       "title": "engineer：既存の PR に push したら、最後の行に /reviewer を書いて終える決まりを目立つ位置に強める",
       "labels": [],
@@ -21051,7 +20932,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -21103,7 +20984,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2206,
       "title": "patrol の「6 時間以上起動できなかった」知らせが、断られたものでなく、済んだもとの依頼の agent を名指す",
       "labels": [
@@ -21122,7 +21002,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:39:10.848Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -21190,10 +21070,6 @@
       "parentNumber": 1886
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-23T22:36:52Z"
-      },
       "number": 2210,
       "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
       "labels": [],
@@ -21205,7 +21081,7 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:39:10.848Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -21233,10 +21109,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:44:33Z"
-      },
       "number": 2214,
       "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
       "labels": [
@@ -21255,7 +21127,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -21326,10 +21198,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:45:14Z"
-      },
       "number": 2234,
       "title": "create_root_issue が、道具の定義にない defect 引数を必須にしている",
       "labels": [
@@ -21348,7 +21216,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
@@ -21376,10 +21244,6 @@
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:29:25Z"
-      },
       "number": 2247,
       "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
       "labels": [],
@@ -21396,14 +21260,10 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:48:49Z"
-      },
       "number": 2255,
       "title": "sync_branch が detached の run に「commit_and_push も公開できない」と事実と違う返答をする",
       "labels": [],
@@ -21420,14 +21280,10 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T03:23:52Z"
-      },
       "number": 2259,
       "title": "PR 本文のコードブロックの中の auto-merge の印を本物と読み、Validate が人の /コマンドを消す",
       "labels": [
@@ -21446,11 +21302,10 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2262,
       "title": "悪意のある PR への守り：レビューを必須にし、エージェントが承認する",
       "labels": [],
@@ -21461,11 +21316,10 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2264,
       "title": "!resume が、run が始まる前に止められた子も起こし直す",
       "labels": [
@@ -21480,15 +21334,11 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentNumber": 2076,
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:38:07Z"
-      },
       "number": 2265,
       "title": "dashboardをHTML内で完結するようにする",
       "labels": [],
@@ -21505,14 +21355,10 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:14.970Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:17:43Z"
-      },
       "number": 2267,
       "title": "非公開リポジトリで、親が子を起動する前の読み 2 か所が {owner}/{repo} を埋めずに渡し、404 で子が起動しない",
       "labels": [],
@@ -21529,14 +21375,10 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:38:09Z"
-      },
       "number": 2274,
       "title": "dashboard の data.json に、Issue ごとの最後の人のコメント（lastHumanComment）を書く",
       "labels": [],
@@ -21553,17 +21395,16 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     },
     {
-      "lastHumanComment": null,
       "number": 2285,
       "title": "!close_with_remove_branch が、閉じた子（札なし・run なし）を「動いている」と読んで断る",
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2026-12-24T09:46:12Z",
+      "updatedAt": "2026-12-24T09:46:30Z",
       "state": "OPEN",
       "author": {
         "login": "yuma-seno",
@@ -21576,14 +21417,10 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-24T09:46:31.174Z",
-      "parentReadAt": "2026-12-24T09:39:10.848Z"
+      "readAt": "2026-12-24T09:46:53.663Z",
+      "parentReadAt": "2026-12-24T09:46:53.663Z"
     },
     {
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:37:11Z"
-      },
       "number": 2286,
       "title": "取り込みのたびに、エージェントが定義の差分を読み、各リポジトリの定義の直しを検討する",
       "labels": [],
@@ -21594,7 +21431,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-24T09:46:31.174Z",
+      "readAt": "2026-12-24T09:46:53.663Z",
       "parentReadAt": "2026-12-24T09:39:10.848Z"
     }
   ],
@@ -42644,7 +42481,7 @@
       "issues": [
         1946
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 1970,
@@ -43661,7 +43498,7 @@
       "issues": [
         2037
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2063,
@@ -43704,7 +43541,7 @@
       "issues": [
         2052
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2067,
@@ -43746,7 +43583,7 @@
       "issues": [
         2060
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2070,
@@ -43765,7 +43602,7 @@
       "issues": [
         2056
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2074,
@@ -43945,7 +43782,7 @@
       "issues": [
         2087
       ],
-      "readAt": "2026-12-24T09:39:10.848Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2104,
@@ -44039,7 +43876,7 @@
       "issues": [
         2109
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2113,
@@ -44150,7 +43987,7 @@
       "issues": [
         2084
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2126,
@@ -44207,7 +44044,7 @@
       "issues": [
         2123
       ],
-      "readAt": "2026-12-24T09:39:10.848Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2143,
@@ -44566,7 +44403,7 @@
       "issues": [
         2079
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2175,
@@ -44886,7 +44723,7 @@
       "issues": [
         2202
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2212,
@@ -44943,7 +44780,7 @@
       "issues": [
         2206
       ],
-      "readAt": "2026-12-24T09:39:10.848Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2216,
@@ -45000,7 +44837,7 @@
       "issues": [
         2060
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2220,
@@ -45315,7 +45152,7 @@
       "issues": [
         2190
       ],
-      "readAt": "2026-12-24T09:39:10.848Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2242,
@@ -45334,7 +45171,7 @@
       "issues": [
         2210
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2243,
@@ -45369,7 +45206,7 @@
       "issues": [
         2196
       ],
-      "readAt": "2026-12-24T09:42:34.539Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2245,
@@ -45393,7 +45230,7 @@
       "issues": [
         1898
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2246,
@@ -45428,7 +45265,7 @@
       "issues": [
         2195
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2249,
@@ -45449,7 +45286,7 @@
         }
       ],
       "issues": [],
-      "readAt": "2026-12-24T09:39:10.848Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2250,
@@ -45465,7 +45302,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:39:10.848Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2251,
@@ -45484,7 +45321,7 @@
       "issues": [
         2190
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2252,
@@ -45503,7 +45340,7 @@
       "issues": [
         1991
       ],
-      "readAt": "2026-12-24T09:42:34.539Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2253,
@@ -45522,7 +45359,7 @@
       "issues": [
         1999
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2254,
@@ -45538,7 +45375,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2256,
@@ -45557,7 +45394,7 @@
       "issues": [
         2190
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2257,
@@ -45576,7 +45413,7 @@
       "issues": [
         2255
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2258,
@@ -45592,7 +45429,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2260,
@@ -45611,7 +45448,7 @@
       "issues": [
         2259
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2261,
@@ -45627,7 +45464,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2263,
@@ -45646,7 +45483,7 @@
       "issues": [
         1888
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2266,
@@ -45665,7 +45502,7 @@
       "issues": [
         2264
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2268,
@@ -45684,7 +45521,7 @@
       "issues": [
         2265
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2269,
@@ -45700,7 +45537,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2270,
@@ -45719,7 +45556,7 @@
       "issues": [
         2065
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2271,
@@ -45740,7 +45577,7 @@
       "issues": [
         1872
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2272,
@@ -45759,7 +45596,7 @@
       "issues": [
         2267
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2273,
@@ -45778,7 +45615,7 @@
       "issues": [
         2076
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2275,
@@ -45797,7 +45634,7 @@
       "issues": [
         1991
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2276,
@@ -45816,7 +45653,7 @@
       "issues": [
         2259
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2277,
@@ -45835,7 +45672,7 @@
       "issues": [
         2274
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2278,
@@ -45854,7 +45691,7 @@
       "issues": [
         2247
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2279,
@@ -45870,7 +45707,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2280,
@@ -45889,7 +45726,7 @@
       "issues": [
         2079
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2281,
@@ -45905,7 +45742,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2282,
@@ -45921,7 +45758,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2283,
@@ -45943,7 +45780,7 @@
       ],
       "agent": "reviewer",
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2284,
@@ -45959,7 +45796,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2287,
@@ -45975,7 +45812,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     },
     {
       "number": 2288,
@@ -45993,7 +45830,7 @@
       "issues": [
         2285
       ],
-      "readAt": "2026-12-24T09:46:31.174Z"
+      "readAt": "2026-12-24T09:46:53.663Z"
     }
   ]
 }
