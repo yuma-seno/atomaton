@@ -10,6 +10,9 @@
  * - otherwise, or when that push fails: writes `gh-calls-<job>.json`, which the next
  *   step uploads as the artifact `gh-calls-<key>` for patrol to collect.
  *
+ * The record also holds each MCP tool's calls, from that file and from its untrusted
+ * sibling (`untrustedCallsFile`).
+ *
  * Exits 0 whatever happens: a measurement must not fail the job it measures.
  *
  * Needs env `ATOMATON_GH_CALLS_FILE` (the file every process of the job appends to),
@@ -26,7 +29,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readGhCallLines } from "../../adapters/github/gh-call-file.ts";
-import { buildGhCallRecord, GH_CALLS_FILE_ENV, ghCallRecordLine, type GhCallRecord } from "../../domain/record/gh-calls.ts";
+import { buildGhCallRecord, GH_CALLS_FILE_ENV, ghCallRecordLine, type GhCallRecord, untrustedCallsFile } from "../../domain/record/gh-calls.ts";
 import { callKey, callRecordPath } from "../../domain/record/metric-records.ts";
 import { commitDataChanges, type DataChanges } from "./lib/atomaton-data.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -118,8 +121,10 @@ function main(): void {
     options: { "out-dir": { type: "string" }, index: { type: "string" }, push: { type: "string" } },
   });
   try {
-    const lines = readGhCallLines(process.env[GH_CALLS_FILE_ENV] ?? "");
-    const record = buildGhCallRecord(lines, process.env, new Date().toISOString());
+    const file = process.env[GH_CALLS_FILE_ENV];
+    const lines = file ? readGhCallLines(file) : [];
+    const untrusted = file ? readGhCallLines(untrustedCallsFile(file)) : [];
+    const record = buildGhCallRecord(lines, process.env, new Date().toISOString(), untrusted);
     console.log(ghCallRecordLine(record));
     keepGhCallRecord(
       record,
