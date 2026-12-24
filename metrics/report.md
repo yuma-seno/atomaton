@@ -537,13 +537,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-23 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
-| 2026-12-23 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-23 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-23 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
-| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-24 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-24 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
+| 2026-12-24 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
+| 2026-12-24 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
+| 2026-12-24 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-24 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-24 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
 
 ## Never used
 
@@ -723,28 +723,47 @@ Skills never loaded:
 | Atomaton Patrol | `api repos/:repo/commits/e6b8f2e877eb7e3ce25117ceed0d9fcdd4b2efc9/check-runs` | 1 |
 | Atomaton Patrol | `api repos/:repo/compare/main...3a754113edb12da94b489ff60e7bb1493e80456d` | 1 |
 | Atomaton Patrol | `api repos/:repo/issues` | 1 |
-| **Atomaton Validate PR** | (all) | 843 |
-| Atomaton Validate PR | `pr view` | 104 |
+| **Atomaton Sub-Issue Closed** | (all) | 866 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/comments` | 765 |
+| Atomaton Sub-Issue Closed | `api graphql` | 49 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n` | 23 |
+| Atomaton Sub-Issue Closed | `pr list` | 10 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 4 |
+| Atomaton Sub-Issue Closed | `issue comment` | 2 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-1886` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-1957` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2053` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2054` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2071` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2072` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2095` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2102` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2140` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2178` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2203` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2204` | 1 |
+| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2211` | 1 |
+| **Atomaton Validate PR** | (all) | 835 |
+| Atomaton Validate PR | `pr view` | 103 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 93 |
 | Atomaton Validate PR | `run list` | 80 |
 | Atomaton Validate PR | `api graphql` | 68 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n` | 68 |
-| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 48 |
+| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 47 |
 | Atomaton Validate PR | `api repos/:repo/actions/runs/:n` | 36 |
-| Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 35 |
-| Atomaton Validate PR | `workflow run` | 32 |
+| Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 34 |
+| Atomaton Validate PR | `workflow run` | 31 |
 | Atomaton Validate PR | `api repos/:repo/actions/runs/:n/jobs` | 28 |
 | Atomaton Validate PR | `api repos/:repo/check-runs/:n` | 28 |
 | Atomaton Validate PR | `release download` | 26 |
-| Atomaton Validate PR | `api repos/:repo/check-runs` | 19 |
-| Atomaton Validate PR | `workflow view` | 19 |
+| Atomaton Validate PR | `api repos/:repo/check-runs` | 18 |
+| Atomaton Validate PR | `workflow view` | 18 |
 | Atomaton Validate PR | `api repos/:repo/issues/comments/:n` | 9 |
 | Atomaton Validate PR | `api repos/:repo/commits/07bbda99d52c1456a92962addc00afd405d5de28/check-runs` | 8 |
 | Atomaton Validate PR | `api repos/:repo/commits/1e12b8f2226e539a13b2820afe4e4665dd674ba5/check-runs` | 8 |
 | Atomaton Validate PR | `api repos/:repo/commits/05b59edf1e9ef60d060e75557d1514cc99305cc2/check-runs` | 6 |
 | Atomaton Validate PR | `api repos/:repo/commits/17a4777385aa48ed141041f67980f2ef87c5bcce/check-runs` | 6 |
 | Atomaton Validate PR | `api repos/:repo/commits/34e61addc043fca3f8db0e9ecd4b80084c94c80f/check-runs` | 6 |
-| Atomaton Validate PR | `api repos/:repo/commits/4ffe94462048b8d0a5bdb4e92d703587ad2fbe09/check-runs` | 6 |
 | Atomaton Validate PR | `api repos/:repo/commits/51cff499944af257b0044b7feac3df6e94750d53/check-runs` | 6 |
 | Atomaton Validate PR | `api repos/:repo/commits/a96fe9389dbd048fcfce7f1b01f47de3efc5b475/check-runs` | 6 |
 | Atomaton Validate PR | `api repos/:repo/commits/ed13082095ec45f9c3ebec9f9330d592ec1e690f/check-runs` | 6 |
@@ -756,6 +775,7 @@ Skills never loaded:
 | Atomaton Validate PR | `api repos/:repo/commits/0038fc72a2bb764f03e797ed5aeb7072b6519f93/check-runs` | 4 |
 | Atomaton Validate PR | `api repos/:repo/commits/168b2e1bc6ae2a1dd764608bfa2730411b60c447/check-runs` | 4 |
 | Atomaton Validate PR | `api repos/:repo/commits/2b28ce2ec1d0fe13a9fd8d9b9a21b8e85e2913d3/check-runs` | 4 |
+| Atomaton Validate PR | `api repos/:repo/commits/4ffe94462048b8d0a5bdb4e92d703587ad2fbe09/check-runs` | 4 |
 | Atomaton Validate PR | `api repos/:repo/commits/6b8c864bd121d7989fabc646ac7671957509596a/check-runs` | 4 |
 | Atomaton Validate PR | `api repos/:repo/commits/f7b166fa5263c0be9ade85e8f1d14284fd9a00d3/check-runs` | 4 |
 | Atomaton Validate PR | `api repos/:repo/compare/0ae2ab1941c58ce26d1e2651e4c3699015cdc3cd...07bbda99d52c1456a92962addc00afd405d5de28` | 4 |
@@ -829,25 +849,6 @@ Skills never loaded:
 | Atomaton PR Closed | `api repos/:repo/commits/480583a091c88fded56f68cb724816e72094dfda/check-runs` | 1 |
 | Atomaton PR Closed | `api repos/:repo/commits/b331bbc3c4eadbc3e0bb160e1e999218ef7a9931/check-runs` | 1 |
 | Atomaton PR Closed | `issue comment` | 1 |
-| **Atomaton Sub-Issue Closed** | (all) | 113 |
-| Atomaton Sub-Issue Closed | `api graphql` | 41 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/comments` | 24 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n` | 21 |
-| Atomaton Sub-Issue Closed | `pr list` | 9 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 4 |
-| Atomaton Sub-Issue Closed | `issue comment` | 2 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-1886` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2053` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2054` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2071` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2072` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2095` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2102` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2140` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2178` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2203` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2204` | 1 |
-| Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2211` | 1 |
 | **Atomaton Update** | (all) | 18 |
 | Atomaton Update | `api repos/:repo/issues/:n/comments` | 2 |
 | Atomaton Update | `pr list` | 2 |
@@ -877,7 +878,7 @@ Skills never loaded:
 | Atomaton New Release | `pr list` | 1 |
 | Atomaton New Release | `workflow run` | 1 |
 
-Total: 9596 calls.
+Total: 10341 calls.
 
 ### By hour
 
@@ -888,16 +889,13 @@ Total: 9596 calls.
 | 2026-12-23 21:00 | 129 | 12518 | 0 | Atomaton Validate PR: 2199, Atomaton Check: 5441, Atomaton Runner: 3529, Atomaton Patrol: 774, Atomaton PR Closed: 114, Atomaton Manual Comment: 407, Atomaton Deploy: 44, Atomaton Deploy Entry: 8, Atomaton New Release: 2 |
 | 2026-12-23 22:00 | 168 | 17210 | 721 | Atomaton Validate PR: 1079, Atomaton Manual Comment: 555, Atomaton Check: 8921, Atomaton Runner: 4857, Atomaton Patrol: 1550, Atomaton PR Closed: 163, Atomaton Deploy Entry: 7, Atomaton Deploy: 30, Atomaton Update: 19, Atomaton New Release: 3, Atomaton Sub-Issue Closed: 26 |
 | 2026-12-23 23:00 | 125 | 10695 | 1101 | Atomaton Validate PR: 937, Atomaton PR Closed: 140, Atomaton Manual Comment: 272, Atomaton Check: 4621, Atomaton Deploy: 24, Atomaton Runner: 3511, Atomaton Deploy Entry: 5, Atomaton Patrol: 1164, Atomaton New Release: 3, Atomaton Update: 18 |
-| 2026-12-24 00:00 | 27 | 152 | 8 | Atomaton Manual Comment: 28, Atomaton Sub-Issue Closed: 113, Atomaton PR Closed: 11 |
+| 2026-12-24 00:00 | 28 | 905 | 697 | Atomaton Manual Comment: 28, Atomaton Sub-Issue Closed: 866, Atomaton PR Closed: 11 |
 
 ### By run (latest 20)
 
 | run | workflow / job | endpoint | calls | 304 | core.used Δ | graphql.used Δ |
 | --- | --- | --- | --- | --- | --- | --- |
-| **51468925166#1** |  |  | 2 | 0 |  |  |
-| 51468925166 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 1 |  |  |  |
-| 51468925166 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 1 |  |  |  |
-| **51468891751#1** |  |  | 14 | 0 |  |  |
+| **51468891751#1** |  |  | 16 | 0 |  |  |
 | 51468891751 | Atomaton Sub-Issue Closed / branch-guard | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2211` | 1 |  |  |  |
 | 51468891751 | Atomaton Sub-Issue Closed / strip-turn-labels | `api repos/:repo/issues/:n` | 2 |  |  |  |
 | 51468891751 | Atomaton Sub-Issue Closed / strip-turn-labels | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 1 |  |  |  |
@@ -908,11 +906,19 @@ Total: 9596 calls.
 | 51468891751 | Atomaton Sub-Issue Closed / check | `api graphql` | 1 |  |  |  |
 | 51468891751 | Atomaton Sub-Issue Closed / resume-waiting | `api repos/:repo/issues/:n` | 1 |  |  |  |
 | 51468891751 | Atomaton Sub-Issue Closed / resume-waiting | `api repos/:repo/issues/:n/comments` | 1 |  |  |  |
+| 51468891751 | Atomaton Sub-Issue Closed / dashboard | `api graphql` | 2 |  |  |  |
 | **51468910982#1** |  |  | 2 | 0 |  |  |
 | 51468910982 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 1 |  |  |  |
 | 51468910982 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 1 |  |  |  |
-| **51468911668#1** |  |  | 1 | 0 |  |  |
+| **51468911668#1** |  |  | 11 | 0 |  |  |
 | 51468911668 | Atomaton Sub-Issue Closed / branch-guard | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2178` | 1 |  |  |  |
+| 51468911668 | Atomaton Sub-Issue Closed / resume-waiting | `api repos/:repo/issues/:n` | 1 |  |  |  |
+| 51468911668 | Atomaton Sub-Issue Closed / resume-waiting | `api repos/:repo/issues/:n/comments` | 1 |  |  |  |
+| 51468911668 | Atomaton Sub-Issue Closed / stop-run | `api graphql` | 3 |  |  |  |
+| 51468911668 | Atomaton Sub-Issue Closed / stop-run | `api repos/:repo/issues/:n/comments` | 2 |  |  |  |
+| 51468911668 | Atomaton Sub-Issue Closed / stop-run | `api repos/:repo/issues/:n` | 1 |  |  |  |
+| 51468911668 | Atomaton Sub-Issue Closed / stop-run | `pr list` | 1 |  |  |  |
+| 51468911668 | Atomaton Sub-Issue Closed / check | `api graphql` | 1 |  |  |  |
 | **51468936308#1** |  |  | 2 | 0 |  |  |
 | 51468936308 | Atomaton Manual Comment / parse | `api repos/:repo/issues/:n/comments` | 1 |  |  |  |
 | 51468936308 | Atomaton Manual Comment / parse | `api repos/:repo/issues/comments/:n` | 1 |  |  |  |
@@ -966,3 +972,5 @@ Total: 9596 calls.
 | 51468995271 | Atomaton Sub-Issue Closed / branch-guard | `api graphql` | 1 |  |  |  |
 | 51468995271 | Atomaton Sub-Issue Closed / branch-guard | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2054` | 1 |  |  |  |
 | 51468995271 | Atomaton Sub-Issue Closed / branch-guard | `issue comment` | 1 |  |  |  |
+| **51469007494#1** |  |  | 1 | 0 |  |  |
+| 51469007494 | Atomaton Sub-Issue Closed / branch-guard | `api repos/:repo/git/matching-refs/heads/atomaton/issue-1957` | 1 |  |  |  |
