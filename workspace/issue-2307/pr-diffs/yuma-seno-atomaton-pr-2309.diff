@@ -1,5 +1,5 @@
 diff --git a/src/entrypoints/tools/mcp/files.ts b/src/entrypoints/tools/mcp/files.ts
-index 81d0afc8d..43b67ec06 100644
+index 81d0afc8d4..43b67ec064 100644
 --- a/src/entrypoints/tools/mcp/files.ts
 +++ b/src/entrypoints/tools/mcp/files.ts
 @@ -638,14 +638,16 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
@@ -22,7 +22,7 @@ index 81d0afc8d..43b67ec06 100644
      }
    }
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index 495057b3b..7199f8c7c 100644
+index 495057b3ba..7199f8c7ca 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -10546,6 +10546,35 @@ describe("mcp/files.ts", () => {
