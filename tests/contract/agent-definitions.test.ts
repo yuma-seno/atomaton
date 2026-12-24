@@ -368,8 +368,15 @@ describe("a run ending on a pull request names who goes next", () => {
   });
 
   test("the engineer is told a push schedules nobody and to end with /reviewer", () => {
-    expect(engineer).toContain("A push to an existing pull request schedules nobody");
+    expect(engineer).toMatch(/A push to an existing pull request schedules\s+nobody/);
     expect(engineer).toContain("`/reviewer`");
     expect(engineer).toContain("held until CI finishes");
+  });
+
+  // Buried in a list further down, the rule was skipped by runs that pushed to an open pull request.
+  test("the engineer meets that rule first, with the ending that calls nobody named as wrong", () => {
+    const firstSection = engineer.split(/^## /m)[1];
+    expect(firstSection).toContain("A push to an existing pull request schedules\nnobody");
+    expect(firstSection).toContain("no `/reviewer` line is\nwrong");
   });
 });
