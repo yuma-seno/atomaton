@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildGhCallRecord, ghCallLine, ghCallRecordLine, hourLabel, lastHour, type GhCallRecord, renderGhCalls, usageByHour, usageByRun, type LimitReading } from "./gh-calls.ts";
+import { parseCallRecord } from "./metric-records.ts";
 
 const rec = (o: Partial<GhCallRecord>): GhCallRecord => ({
   runId: "1", attempt: "1", workflow: "wf", job: "j", at: "2026-01-01T10:10:00Z", counts: {}, ...o,
@@ -106,6 +107,64 @@ describe("buildGhCallRecord", () => {
   });
 });
 
+describe("by MCP tool", () => {
+  const env = { GITHUB_RUN_ID: "9", GITHUB_RUN_ATTEMPT: "1", GITHUB_WORKFLOW: "Runner", GITHUB_JOB: "agent" };
+  const at = "2026-01-01T00:30:00.000Z";
+  const now = new Date("2026-01-01T01:00:00.000Z");
+  const lines = [
+    ghCallLine({ toolCall: "s/quiet" }),
+    ghCallLine({ toolCall: "s/quiet" }),
+    ghCallLine({ toolCall: "s/quiet" }),
+    ghCallLine({ toolCall: "s/busy" }),
+    ghCallLine({ toolCall: "s/busy" }),
+    ghCallLine({ counts: { "api graphql": 2 }, tool: "s/busy" }),
+    ghCallLine({ counts: { "pr view": 1 }, tool: "s/busy" }),
+    ghCallLine({ counts: { "api rate_limit": 1 } }),
+  ];
+  /** The record as the report reads it back from the branch. */
+  const stored = (record: GhCallRecord) => parseCallRecord("9-1-agent", JSON.stringify(record))!;
+  const toolRows = (records: GhCallRecord[]) => {
+    const out = renderGhCalls(records, now);
+    return out.slice(out.indexOf("| tool | times called | API calls | per call | by endpoint |") + 2, out.indexOf("### Last hour, all runs") - 1);
+  };
+
+  test("each tool shows its calls, its API calls and their endpoints, the most API calls first", () => {
+    const record = stored(buildGhCallRecord(lines, env, at));
+    expect(toolRows([record, record])).toEqual([
+      "| `s/busy` | 4 | 6 | 1.5 | `api graphql` 4, `pr view` 2 |",
+      "| `s/quiet` | 6 | 0 | 0.0 |  |",
+    ]);
+  });
+  test("the untrusted file adds tool calls only, in rows apart from the job's own file", () => {
+    const untrusted = [
+      ghCallLine({ toolCall: "s/shell" }),
+      ghCallLine({ toolCall: "s/busy" }),
+      ghCallLine({ toolCall: "s/busy" }),
+      ghCallLine({ toolCall: "s/busy" }),
+      ghCallLine({ toolCall: "s/a|b" }),
+      ghCallLine({ counts: { forged: 99 }, tool: "s/shell", coreUsed: { end: 1 } }),
+      "null",
+    ];
+    const record = buildGhCallRecord(lines, env, at, untrusted);
+    // The same name in both files: the sub-run's calls stay, and the job's row is unchanged.
+    expect(toolRows([stored(record)])).toEqual([
+      "| `s/busy` | 2 | 3 | 1.5 | `api graphql` 2, `pr view` 1 |",
+      "| `s/busy@untrusted` | 3 | 0 | 0.0 |  |",
+      "| `s/quiet` | 3 | 0 | 0.0 |  |",
+      "| `s/shell@untrusted` | 1 | 0 | 0.0 |  |",
+    ]);
+    expect(record.counts.forged).toBeUndefined();
+    expect(record.coreUsed).toBeUndefined();
+  });
+  test("a record from before the tool field, or with a broken one, is still reported", () => {
+    const old = buildGhCallRecord([ghCallLine({ counts: { "pr view": 1 } })], env, at);
+    expect(renderGhCalls([stored(old)], now)).toContain("No tool call was recorded.");
+    const broken = stored({ ...old, tools: { "s/x": { calls: "many" } } as unknown as GhCallRecord["tools"] });
+    expect(broken.counts).toEqual({ "pr view": 1 });
+    expect(broken.tools).toBeUndefined();
+  });
+});
+
 describe("quotas", () => {
   const env = { GITHUB_RUN_ID: "1", GITHUB_RUN_ATTEMPT: "1", GITHUB_WORKFLOW: "wf", GITHUB_JOB: "j" };
   const reading = (at: string, remaining: number, o: Partial<LimitReading> = {}): LimitReading => ({
@@ -145,4 +204,3 @@ describe("quotas", () => {
     expect(row("2026-01-01 10:00")).toMatchObject({ "github.token core": "70 / 77", "ATOMATON_UPDATE_TOKEN graphql": "unknown" });
   });
 });
-

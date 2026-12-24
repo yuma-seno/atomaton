@@ -55,25 +55,55 @@ export interface GhCallRecord {
    * cannot say how much of it a job spent.
    */
   graphqlUsed?: { start?: number; end?: number };
+  /** `server/tool` -> what that MCP tool did. Absent when no tool was called. */
+  tools?: Record<string, ToolUsage>;
   /** The reading with the lowest `remaining` of each token and quota in each clock hour. Absent when none. */
   limits?: LimitReading[];
 }
 
+/** How often one MCP tool was called, and what it asked GitHub for while it ran. */
+export interface ToolUsage {
+  calls: number;
+  /** `endpointKey` -> number of calls. Also counted in the record's `counts`. */
+  counts: Record<string, number>;
+}
+
+/** Marks the row of a tool's calls that were read from the untrusted file. */
+export const UNTRUSTED_SUFFIX = "@untrusted";
+
+/**
+ * The shape of `server/tool`, without `UNTRUSTED_SUFFIX`. A name is rendered into the
+ * report, so nothing else is kept.
+ */
+export const TOOL_NAME = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
+
 /**
  * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` as each call is
  * made, `notModified` as each 304 comes back and `limits` when it reads `rate_limit`, and
- * `log-rate-limit.ts` writes `coreUsed`, `graphqlUsed` and `limits`; any may be absent.
+ * `log-rate-limit.ts` writes `coreUsed`, `graphqlUsed` and `limits`; any may be absent. An MCP
+ * server writes `toolCall` as a tool call arrives, and the `counts` made during it carry `tool`.
  */
 export interface GhCallLine {
   counts?: Record<string, number>;
   notModified?: number;
   coreUsed?: { start?: number; end?: number };
   graphqlUsed?: { start?: number; end?: number };
+  toolCall?: string;
+  tool?: string;
   limits?: LimitReading[];
 }
 
 /** The env name of the file every process in a job appends its `GhCallLine` to. */
 export const GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+
+/**
+ * Where a server that may not write the job's file leaves its tool calls: the servers on
+ * the untrusted uid can only read the run directory, and the runner opens this one file
+ * to them.
+ */
+export function untrustedCallsFile(file: string): string {
+  return `${file}.untrusted`;
+}
 
 /** One JSONL line. */
 export function ghCallLine(line: GhCallLine): string {
@@ -84,25 +114,27 @@ export function ghCallLine(line: GhCallLine): string {
  * Sum a job's JSONL lines into one record. A line that is not JSON is skipped: an
  * MCP process killed mid-write must not lose the rest of the job's counts. When
  * several lines carry the same side of `coreUsed` or `graphqlUsed`, the last one wins.
+ *
+ * `untrustedLines` can be written by any shell command of the run, so only tool calls
+ * are read from them, under a name ending in `UNTRUSTED_SUFFIX`: they cannot add to a row
+ * of the job's own file, and a sub-run's `files` calls are kept beside the parent's.
  */
 export function buildGhCallRecord(
   lines: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
   at: string,
+  untrustedLines: readonly string[] = [],
 ): GhCallRecord {
   const counts: Record<string, number> = {};
   const coreUsed: { start?: number; end?: number } = {};
   const graphqlUsed: { start?: number; end?: number } = {};
   const limits = new Map<string, LimitReading>();
   let notModified = 0;
-  for (const text of lines) {
-    if (text.trim() === "") continue;
-    let line: GhCallLine;
-    try {
-      line = JSON.parse(text) as GhCallLine;
-    } catch {
-      continue;
-    }
+  const tools: Record<string, ToolUsage> = {};
+  const toolUsage = (name: string): ToolUsage => (tools[name] ??= { calls: 0, counts: {} });
+  for (const line of parseLines(lines)) {
+    if (line.toolCall !== undefined) toolUsage(line.toolCall).calls += 1;
+    if (line.tool !== undefined) add(toolUsage(line.tool).counts, line.counts ?? {});
     for (const reading of line.limits ?? []) {
       const key = `${reading.token} ${reading.bucket} ${reading.at.slice(0, "YYYY-MM-DDTHH".length)}`;
       const kept = limits.get(key);
@@ -115,6 +147,9 @@ export function buildGhCallRecord(
     if (line.graphqlUsed?.start !== undefined) graphqlUsed.start = line.graphqlUsed.start;
     if (line.graphqlUsed?.end !== undefined) graphqlUsed.end = line.graphqlUsed.end;
   }
+  for (const { toolCall } of parseLines(untrustedLines)) {
+    if (typeof toolCall === "string" && TOOL_NAME.test(toolCall)) toolUsage(`${toolCall}${UNTRUSTED_SUFFIX}`).calls += 1;
+  }
   return {
     runId: env.GITHUB_RUN_ID ?? "",
     attempt: env.GITHUB_RUN_ATTEMPT ?? "",
@@ -126,7 +161,20 @@ export function buildGhCallRecord(
     ...(limits.size > 0 ? { limits: [...limits.values()] } : {}),
     ...(notModified > 0 ? { notModified } : {}),
     ...(Object.keys(graphqlUsed).length > 0 ? { graphqlUsed } : {}),
+    ...(Object.keys(tools).length > 0 ? { tools } : {}),
   };
+}
+
+/** The lines that are JSON objects. */
+function parseLines(lines: readonly string[]): GhCallLine[] {
+  return lines.flatMap((text) => {
+    try {
+      const line: unknown = JSON.parse(text);
+      return line !== null && typeof line === "object" ? [line as GhCallLine] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** Total calls in a record. */
@@ -269,6 +317,32 @@ function table(header: string[], rows: (string | number)[][]): string[] {
   ];
 }
 
+/** Over every record the report holds, since what to batch first is decided by the sum. */
+function toolTable(records: readonly GhCallRecord[]): string[] {
+  const tools: Record<string, ToolUsage> = {};
+  for (const r of records) {
+    for (const [name, used] of Object.entries(r.tools ?? {})) {
+      const sum = (tools[name] ??= { calls: 0, counts: {} });
+      sum.calls += used.calls;
+      add(sum.counts, used.counts);
+    }
+  }
+  const out = ["### By MCP tool, all records", ""];
+  const sorted = Object.entries(tools).sort(
+    ([a, x], [b, y]) => total(y.counts) - total(x.counts) || y.calls - x.calls || a.localeCompare(b),
+  );
+  if (sorted.length === 0) return [...out, "No tool call was recorded.", ""];
+  out.push(`A \`${UNTRUSTED_SUFFIX}\` row is counted from a file the run's shell commands can write.`, "");
+  const rows = sorted.map(([name, { calls, counts }]) => [
+    `\`${name}\``,
+    calls,
+    total(counts),
+    calls > 0 ? (total(counts) / calls).toFixed(1) : "",
+    sortedRows(counts).map(([key, n]) => `\`${key}\` ${n}`).join(", "),
+  ]);
+  return [...out, ...table(["tool", "times called", "API calls", "per call", "by endpoint"], rows), ""];
+}
+
 /** The quotas some call of this project spends, one column each. The update token never searches. */
 const QUOTA_COLUMNS: readonly (readonly [LimitToken, LimitBucket])[] = [
   ...LIMIT_BUCKETS.map((bucket) => ["github.token", bucket] as const),
@@ -324,6 +398,7 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
     return out;
   }
 
+  out.push(...toolTable(records));
   out.push("### Last hour, all runs", "");
   const recent = lastHour(records, now);
   const byWorkflow: Record<string, Record<string, number>> = {};
