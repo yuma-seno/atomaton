@@ -71,7 +71,7 @@
  * slot-renaming shell that exports a check's credentials runs after this step.
  */
 import { Step } from "@github-actions-workflow-ts/lib";
-import { CacheAction } from "./cache.ts";
+import { CacheAction, CacheRestoreAction } from "./cache.ts";
 import { TypedOutputsStep } from "./base.ts";
 import { scriptCommand, type MachineryTree } from "./script-call.ts";
 import { ref as planEnvironmentExtrasRef } from "../../entrypoints/machinery/plan-environment-extras.ts";
@@ -97,8 +97,16 @@ const PLAN_STEP_ID = "environment-extras";
  *
  * Fresh instances per call: a step object belongs to the job it is added to, and the plan
  * step's id is fixed, so a job includes this once.
+ *
+ * `restoreOnly` is for a job that runs a pull request's code: `actions/cache` saves when
+ * the job ends, so what that code left at the path would be stored under the key later
+ * runs -- ones holding secrets -- restore from.
  */
-export function environmentSetupSteps(tree: MachineryTree, selection: ExtrasSelection = {}): Step[] {
+export function environmentSetupSteps(
+  tree: MachineryTree,
+  selection: ExtrasSelection = {},
+  { restoreOnly = false }: { readonly restoreOnly?: boolean } = {},
+): Step[] {
   const plan = new TypedOutputsStep<"names" | "cache-paths" | "cache-key">(
     {
       name: "Plan the environment extras",
@@ -112,7 +120,8 @@ export function environmentSetupSteps(tree: MachineryTree, selection: ExtrasSele
     },
     ["names", "cache-paths", "cache-key"],
   );
-  const cache = new CacheAction({
+  const Cache = restoreOnly ? CacheRestoreAction : CacheAction;
+  const cache = new Cache({
     name: "Restore the environment extras' cache",
     if: `${plan.rawOutputs["cache-key"]} != ''`,
     with: { path: plan.outputs["cache-paths"], key: plan.outputs["cache-key"] },

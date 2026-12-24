@@ -97,11 +97,23 @@ export function dataCheckout(
   return new ActionsCheckoutV4({ name, with: at });
 }
 
+/**
+ * For a job that runs a pull request's code: `actions/checkout` otherwise leaves the
+ * token in the clone's `.git/config`, where that code can read it.
+ */
+export interface CheckoutCredentials {
+  readonly persistCredentials?: false;
+}
+
 /** The tree that decides what runs, beside a working tree that is something else. */
-export function machineryCheckout(): ActionsCheckoutV4 {
+export function machineryCheckout({ persistCredentials }: CheckoutCredentials = {}): ActionsCheckoutV4 {
   return new ActionsCheckoutV4({
     name: "Checkout the delivery machinery from the default branch",
-    with: { ref: DEFAULT_BRANCH_REF, path: MACHINERY_DIR },
+    with: {
+      ref: DEFAULT_BRANCH_REF,
+      path: MACHINERY_DIR,
+      ...(persistCredentials === false ? { "persist-credentials": false } : {}),
+    },
   });
 }
 
@@ -132,6 +144,6 @@ echo "machinery moved to ${MACHINERY_ABS}; the work tree holds only the reposito
  * `EXPORTED_MACHINERY` resolves against and a move without it fails the job at the
  * first script rather than here.
  */
-export function machinerySteps(): Step[] {
-  return [machineryCheckout(), machineryMovedStep()];
+export function machinerySteps(credentials: CheckoutCredentials = {}): Step[] {
+  return [machineryCheckout(credentials), machineryMovedStep()];
 }

@@ -81,9 +81,10 @@ export function scriptArrivalRun<TArgs>(
   const head = `$${policy.prHeadVar}`;
   const state = `${missing}; ${policy.reason}`;
   return [
-    // The root itself, because the measurement is made in the machinery's own clone:
-    // that clone is the one with credentials on its origin, and in the jobs whose
-    // working tree is the pull request it is the only one that is the machinery.
+    // The root itself, because the measurement is made in the machinery's own clone: in
+    // the jobs whose working tree is the pull request it is the only one that is the
+    // machinery. Where that clone keeps no token (a job running the pull request's
+    // code), a private repository cannot fetch here and the step fails closed.
     `MACHINERY="${machineryRoot(tree)}"`,
     `SCRIPT="$MACHINERY/${path}"`,
     // A git pathspec is relative to the repository, and this is that path: the script's

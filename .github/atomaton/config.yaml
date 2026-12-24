@@ -57,18 +57,20 @@ checks:
     # the tree again in every job to save nothing.
     - name: verify
       commands:
-        # The SOURCE, not the deployed copy. This repository builds the deliverable,
-        # so `.github/` here is the last release and lags every change by a deploy.
-        # A pull request that moves a script would otherwise fail its own check for
-        # naming a path that is correct and not yet deployed. An adopter has no such
-        # gap -- their tree is one release, whole -- so the shipped default in
+        # A script a check runs comes from `$ATOMATON_MACHINERY_ROOT`, the default
+        # branch: a relative path is the pull request's file, which an older branch does
+        # not have and any branch can rewrite. The bun flags stop bun reading the pull
+        # request's `bunfig.toml` and `.env` into that script.
+        #
+        # The SOURCE, not the deployed copy: `.github/` here is the last release and lags
+        # every change by a deploy. An adopter has no such gap, so the default in
         # src/content/config.yaml names the deployed path and this one does not.
-        - "bun run src/entrypoints/machinery/scan-secrets.ts"
+        - 'bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:-.}/src/entrypoints/machinery/scan-secrets.ts"'
         - "bun run typecheck"
         - "bun run synth"
         # What `synth` wrote is what ships; a workflow GitHub rejects must fail here,
         # not after release.
-        - "tests/workflow-lint/lint-workflows.sh"
+        - '"${ATOMATON_MACHINERY_ROOT:-.}/tests/workflow-lint/lint-workflows.sh"'
         - "bun run test"
 
   # your_workflow: ci.yml

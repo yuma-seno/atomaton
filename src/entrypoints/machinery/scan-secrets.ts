@@ -105,7 +105,12 @@ export interface ScanDeps {
 export function baseBranch(env: NodeJS.ProcessEnv, projectBase: () => BaseRead): BaseRead {
   const fromEvent = (env.GITHUB_BASE_REF ?? "").trim();
   if (fromEvent) return { known: true, branch: fromEvent };
-  return projectBase();
+  const project = projectBase();
+  // A check with no token cannot ask a private origin for its default branch, so the
+  // workflow hands the name in.
+  const fromWorkflow = (env.ATOMATON_DEFAULT_BRANCH ?? "").trim();
+  if (!project.known && fromWorkflow) return { known: true, branch: fromWorkflow };
+  return project;
 }
 
 /** The commits this branch adds, as a range gitleaks can be pointed at. */
@@ -126,10 +131,17 @@ export function branchRange(base: BaseRead, git: ScanDeps["git"]): RangeRead {
   // the work does not come from, and either found nothing or scanned the wrong commits.
   if (!base.known) return { known: false, why: base.why };
 
+  let tip = "FETCH_HEAD";
   if (git("fetch", "--quiet", "origin", base.branch).code !== 0) {
-    return { known: false, why: `could not fetch '${base.branch}' from origin, so there is no range to scan` };
+    // No token to fetch with: what the checkout brought will do, but only when it is the
+    // whole history. In a shallow one the range could stop short of the branch's commits.
+    tip = `refs/remotes/origin/${base.branch}`;
+    const complete = git("rev-parse", "--is-shallow-repository").stdout.trim() === "false";
+    if (!complete || git("rev-parse", "--verify", "--quiet", tip).code !== 0) {
+      return { known: false, why: `could not fetch '${base.branch}' from origin, so there is no range to scan` };
+    }
   }
-  const mergeBase = git("merge-base", "FETCH_HEAD", "HEAD");
+  const mergeBase = git("merge-base", tip, "HEAD");
   if (mergeBase.code !== 0 || !mergeBase.stdout.trim()) {
     return { known: false, why: `git found no merge base with '${base.branch}', so there is no range to scan` };
   }
