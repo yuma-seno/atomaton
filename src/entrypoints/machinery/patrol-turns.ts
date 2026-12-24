@@ -1066,7 +1066,11 @@ function strandedAsk(
 function contradictoryWait(repo: string, node: OpenNode): Request | "skipped" | undefined {
   const request = readRequest(repo, node.number);
   if (request === undefined || request.state !== "waiting" || request.to !== "subtree") return undefined;
-  const entry = listComments(repo, node.number).find((comment) => comment.id === request.ask);
+  const comments = listComments(repo, node.number);
+  const index = comments.findIndex((comment) => comment.id === request.ask);
+  // A command written since is a new request that replaces the wait (#2141, #2206).
+  if (replacedByCommand(repo, comments, index)) return undefined;
+  const entry = comments[index];
   // A validation's hold is an ending of the same shape that waits on no children; the passes
   // above own it.
   const body = entry?.body ?? "";
@@ -1090,6 +1094,14 @@ function patrolConditionedRequest(repo: string, number: number, standing: Readab
   return restartValidation(repo, number, standing, branch, { head, ask: String(ask) }) ?? "skipped";
 }
 
+/** Whether somebody with write access asked for an agent after the comment at `index`. */
+function replacedByCommand(repo: string, comments: ReturnType<typeof listComments>, index: number): boolean {
+  return comments
+    .slice(index + 1)
+    .map(shapeComment)
+    .some((comment) => comment.isHuman && readers.requestedAgent(comment.body) && authorCanWrite(repo, comment.authorLogin));
+}
+
 /**
  * The newest request when `requestOf` returns it as waiting for an agent, it is past the
  * stale-ask grace and no run for the node is live. `undefined` when no request qualifies,
@@ -1103,11 +1115,7 @@ function expiredWaitingRequest(repo: string, number: number, runs: () => LiveRun
   if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
   const comments = listComments(repo, number);
   const index = comments.findIndex((comment) => comment.id === request.ask);
-  const replaced = comments
-    .slice(index + 1)
-    .map(shapeComment)
-    .some((comment) => comment.isHuman && readers.requestedAgent(comment.body) && authorCanWrite(repo, comment.authorLogin));
-  if (replaced || !askExpired(comments[index]?.created_at, Date.now())) return undefined;
+  if (replacedByCommand(repo, comments, index) || !askExpired(comments[index]?.created_at, Date.now())) return undefined;
   const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read) return "skipped";
   return live.live ? "skipped" : request;

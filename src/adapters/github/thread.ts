@@ -923,7 +923,9 @@ export function wasLaunchedByAgentOn(repo: string, number: string | number): boo
  * its author it will not be acted on.
  */
 export function requestOutstandingOn(repo: string, number: string | number, excludeCommentId?: string | number): boolean {
-  return readThread(repo, number, excludeCommentId).shaped.waitingAsk !== undefined;
+  const { waitingAsk, events } = readThread(repo, number, excludeCommentId).shaped;
+  // A dispatch marker nobody has claimed yet makes no request, but its run is on the way.
+  return waitingAsk !== undefined || events[events.length - 1] === "asked";
 }
 
 /** What a dispatch learns from one read of the thread after posting its marker. */

@@ -358,10 +358,10 @@ describe("endingFromStanding", () => {
       expect(endingFromStanding(standing({ mergeSignals: red }), word()).ending.ended).toBe("awaiting-checks");
     });
 
-    test("a hand-off written before the checks have a result waits for them", () => {
+    test("a hand-off written before the checks have a result goes now", () => {
       const pending = merge({ checks: [{ name: "test", standing: "pending" }] });
       const handed = endingFromStanding(standing({ mergeSignals: pending }), word({ directive: addressed("reviewer") }));
-      expect(handed.ending.ended).toBe("awaiting-checks");
+      expect(handed.ending.ended).toBe("handed-off");
     });
 
     test("a pull request nobody could read waits for a validation to read it again", () => {

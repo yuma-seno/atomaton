@@ -1,5 +1,5 @@
 /**
- * request-path.test.ts — one thread carried through the four scripts that decide whether a
+ * request-path.test.ts — one thread carried through the four scripts that decide how often a
  * reviewer starts after an engineer's push: Post result comment → Decide how this turn ended
  * → Dispatch next agent → Validate PR.
  *
@@ -31,7 +31,7 @@ import {
 const REPO = "o/r";
 const PR = "7";
 const CI = DEFAULT_CI_WORKFLOW;
-/** The commit `commit_and_push` pushed, and the one CI then runs on. */
+/** The commit the engineer pushed, and the one CI then runs on. */
 const PUSHED = "abc123def4567890abcdef1234567890abcdef12";
 /** What the API still answers for the head in the seconds after the push. */
 const STALE_HEAD = "0000000000000000000000000000000000000001";
@@ -95,14 +95,11 @@ function postResultComment(thread: Thread, apiHead: string): void {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-path-post-"));
   try {
     writeFileSync(join(dir, "output.txt"), "Fixed the failing test.\n\n/reviewer\nPlease review the new commit.");
-    // The ops log is where `commit_and_push` recorded the sha it pushed: the value the
-    // request waits on, which the API's own answer for the head must not replace.
-    writeFileSync(join(dir, "ops.log"), JSON.stringify({ op: "commit_and_push", sha: PUSHED }) + "\n");
     const r = runWithFakeGh(
       scriptPath("post-result-comment.ts"),
       [
         "--number", PR, "--type", "pr", "--agent", "engineer", "--run-url", "http://example.com/run/42",
-        "--output", join(dir, "output.txt"), "--ops-log", join(dir, "ops.log"),
+        "--output", join(dir, "output.txt"),
         "--run-id", RUN_ID, "--ask", String(ASK_ID), "--outcome", "success",
       ],
       { env: { GITHUB_REPOSITORY: REPO }, rules: [...thread.rules(), ...pullRequestRules(apiHead)] },
@@ -131,29 +128,11 @@ function decideEnding(thread: Thread, apiHead: string): Record<string, string> {
   }
 }
 
-/**
- * The hand-off step, run as the runner runs it. The ending after a push names no agent to
- * dispatch (the request waits for the checks), so the runner skips this step; the cases
- * below run it anyway, with the answer GitHub gave, because what Validate PR does must not
- * depend on how a dispatch the ending did not need to make would have gone.
- */
-function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-request-outstanding"): RunWithFakeGhResult {
+/** The hand-off step, run as the runner runs it on the ending's `dispatch_to`. */
+function dispatchNextAgent(thread: Thread, situation: "accepted" | "rate-limited"): RunWithFakeGhResult {
   const configDir = makeConfigDir({});
   try {
-    // The request this dispatch serves is the thread's newest one, until another agent's
-    // hand-off lands after it: a request `requestOf` returns as waiting that this dispatch
-    // is not serving, so it loses to it. Both stay on the thread afterwards, as on GitHub.
     const served = thread.comments.at(-1)?.id;
-    if (situation === "another-request-outstanding") {
-      thread.add(
-        `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:next=reviewer -->\n<!-- atomaton:ended=waiting answers=0 run=1 to=agent when=checks@${PUSHED} -->`,
-        bot,
-      );
-      // Recent: a wait older than the stale-ask grace is no longer a request, and the
-      // dispatch goes ahead — the other outcome, which is not what this case is about.
-      // The standing-ask judgement reads the thread's command too, so every comment is recent.
-      for (const comment of thread.comments) comment.created_at = new Date().toISOString();
-    }
     const marker = thread.nextId;
     const read = [
       ...thread.comments,
@@ -227,6 +206,8 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
         "--head-tree", headTree, "--definitions-report", files["definitions-report"]!,
         "--update-report", files["update-overwrite-problems"]!, "--update-exempt", files["update-exempt"]!,
         "--asked-by-person", "true", "--timeout-seconds", "1",
+        // CI's last job names its run; a red run nobody names is run again instead of judged.
+        "--ci-run", "4242",
       ],
       {
         env: { GITHUB_OUTPUT: output, ATOMATON_MACHINERY_ROOT: configDir },
@@ -236,6 +217,7 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
           ...pullRequestRules(PUSHED),
           // The verdict's mirror check. Unanswered, its write is retried for over a minute.
           { match: ["POST", "check-runs"], stdout: "{}" },
+          { match: [`repos/${REPO}/actions/runs/4242`], stdout: JSON.stringify(ciRun) },
           { match: [`actions/workflows/${CI}/runs`], stdout: runs },
           { match: [`repos/${REPO}/commits/`], stdout: "2099-01-01T00:00:00Z" },
           { match: ["repos/o/r/issues/7"], stdout: "just a body" },
@@ -260,47 +242,42 @@ function engineerPushed(apiHead: string): Thread {
   return thread;
 }
 
+const workflowRuns = (r: RunWithFakeGhResult) => r.ghCalls.filter((call) => call[0] === "workflow" && call[1] === "run");
+
 describe("an engineer's push handed to the reviewer, through the four scripts", () => {
-  test("the head the API still shows is not what the request waits on: green starts the reviewer", () => {
-    const thread = engineerPushed(STALE_HEAD);
-    const ending = decideEnding(thread, STALE_HEAD);
-    // The turn is over, and nothing is dispatched yet: the reviewer waits for the checks.
-    expect(ending.ended).toBe("handed-off");
-    expect(ending.dispatch_to).toBe("");
+  for (const conclusion of ["success", "failure"] as const) {
+    test(`the reviewer is dispatched once in total, at once, and CI's ${conclusion} starts nobody`, () => {
+      const thread = engineerPushed(STALE_HEAD);
+      const ending = decideEnding(thread, STALE_HEAD);
+      expect(ending.ended).toBe("handed-off");
+      expect(ending.dispatch_to).toBe("reviewer");
+      expect(thread.comments.some((c) => c.body.includes("when=checks@"))).toBe(false);
 
-    const verdict = validate(thread, "success");
-    expect(verdict.out.next_agent).toBe("reviewer");
-    expect(verdict.out.next_claim_kind).toBe("comment");
-  }, 30_000);
+      const dispatched = dispatchNextAgent(thread, "accepted");
+      expect(workflowRuns(dispatched)).toHaveLength(1);
+      thread.absorb(dispatched.ghCalls);
 
-  test("a dispatch GitHub deferred leaves the request waiting, and green starts the reviewer", () => {
+      const verdict = validate(thread, conclusion);
+      // A verdict was reached: a parked validation would name nobody for another reason.
+      expect(verdict.out.conclusion).toBe(conclusion);
+      expect(verdict.out.next_agent).toBe("");
+    }, 30_000);
+  }
+
+  test("validation of the pushed commit does not pick up a dispatch GitHub deferred", () => {
     const thread = engineerPushed(PUSHED);
     const dispatched = dispatchNextAgent(thread, "rate-limited");
     expect(dispatched.stderr).toContain("Could not dispatch reviewer");
-    expect(dispatched.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+    expect(workflowRuns(dispatched)).toHaveLength(0);
     thread.absorb(dispatched.ghCalls);
 
-    expect(validate(thread, "success").out.next_agent).toBe("reviewer");
-  }, 30_000);
-
-  test("a dispatch refused for an outstanding request leaves the request waiting, and green starts the reviewer", () => {
-    const thread = engineerPushed(PUSHED);
-    const dispatched = dispatchNextAgent(thread, "another-request-outstanding");
-    expect(dispatched.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
-    thread.absorb(dispatched.ghCalls);
-
-    expect(validate(thread, "success").out.next_agent).toBe("reviewer");
-  }, 30_000);
-
-  test("red starts the engineer who pushed, not the reviewer", () => {
-    const thread = engineerPushed(STALE_HEAD);
-    expect(validate(thread, "failure").out.next_agent).toBe("engineer");
+    expect(validate(thread, "success").out.next_agent).toBe("");
   }, 30_000);
 });
 
 /**
  * A pull request `create_pr` opened: the validation hold, and in the same comment the request
- * naming the reviewer, the agent that opened it and the commit the checks are for.
+ * naming the reviewer and the commit the checks are for.
  */
 function openedPullRequest(reviewer: string | undefined): Thread {
   const thread = new Thread();
@@ -330,8 +307,8 @@ describe("a pull request opened with create_pr(reviewer=...), through Validate P
     expect(validate(thread, "success").out.next_agent).toBe("reviewer");
   }, 30_000);
 
-  test("red starts the agent that opened the pull request, not the reviewer", () => {
-    expect(validate(openedPullRequest("reviewer"), "failure").out.next_agent).toBe("engineer");
+  test("red starts the reviewer it named, not the agent that opened the pull request", () => {
+    expect(validate(openedPullRequest("reviewer"), "failure").out.next_agent).toBe("reviewer");
   }, 30_000);
 
   test("with nobody named, green starts nobody and gives the turn back over the hold", () => {
@@ -348,13 +325,13 @@ describe("a pull request opened with create_pr(reviewer=...), through Validate P
 
 describe("red repeated on the same commit, through Validate PR", () => {
   // A re-run of the same red verdict reads the same thread and must reach the same
-  // decision: the agent who pushed, claiming the same request — never the reviewer.
-  test("a second red on the same commit starts the same engineer for the same request", () => {
-    const thread = engineerPushed(PUSHED);
+  // decision: the named agent, claiming the same request.
+  test("a second red on the same commit starts the same reviewer for the same request", () => {
+    const thread = openedPullRequest("reviewer");
     const first = validate(thread, "failure");
     const second = validate(thread, "failure");
-    expect(first.out.next_agent).toBe("engineer");
-    expect(second.out.next_agent).toBe("engineer");
+    expect(first.out.next_agent).toBe("reviewer");
+    expect(second.out.next_agent).toBe("reviewer");
     expect(second.out.next_claim_id).toBe(first.out.next_claim_id);
   }, 60_000);
 });

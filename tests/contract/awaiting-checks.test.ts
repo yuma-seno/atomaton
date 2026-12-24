@@ -507,10 +507,9 @@ describe("the wiring in the generated workflows (#937)", () => {
   /**
    * The validation's half, and the clause that keeps it honest (#937 review).
    *
-   * `conclusion` is empty for all three verdicts that reached no CI answer —
-   * `no-conclusion`, `deliverable-invalid` and `dispatch-refused` — but only
-   * `no-conclusion` leaves nobody to run: the other two carry a next agent and the
-   * dispatch step above starts it. So the gate is the fact the notice claims — nobody
+   * `conclusion` is empty for the verdicts that reached no CI answer. One with a
+   * request carries a next agent and the dispatch step above starts it; only a
+   * `no-conclusion` with no request leaves nobody to run. So the gate is the fact the notice claims — nobody
    * was dispatched — as well as the empty conclusion, or a person is told "nothing is
    * running now" while a reviewer starts and `with-person` lands under a run that is
    * about to write `running`.
@@ -538,8 +537,8 @@ describe("the wiring in the generated workflows (#937)", () => {
     const validateStep = validator.find((step) => (step.run ?? "").includes("validate-pull-request.ts"));
     expect(validateStep?.id).toBe("validate");
 
-    // The `next_agent` clause is not decoration — the other two verdicts that reached no
-    // CI answer carry a next agent, and the dispatch step above them starts it.
+    // The `next_agent` clause is not decoration — a verdict that reached no CI answer
+    // still carries the request's agent, and the dispatch step above starts it.
     for (const verdict of ["deliverable-invalid", "dispatch-refused", "machinery-mismatch"] as const) {
       const outcome = decideValidationOutcome({
         conclusion: "",
@@ -552,9 +551,13 @@ describe("the wiring in the generated workflows (#937)", () => {
       expect(outcome.verdict, verdict).toBe(verdict);
       expect(outcome.next, verdict).toBeDefined();
     }
-    const noConclusion = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
-    expect(noConclusion.verdict).toBe("no-conclusion");
-    expect(noConclusion.next).toBeUndefined();
+    // No conclusion starts the agent a request names; only without one is nobody dispatched.
+    const requested = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
+    expect(requested.verdict).toBe("no-conclusion");
+    expect(requested.next).toBeDefined();
+    const unrequested = decideValidationOutcome({ conclusion: "", engineerAgent: ENGINEER });
+    expect(unrequested.verdict).toBe("no-conclusion");
+    expect(unrequested.next).toBeUndefined();
   });
 
   /**
