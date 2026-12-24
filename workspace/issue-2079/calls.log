@@ -1,0 +1,29 @@
+issue view 5 --repo owner/repo --json author
+api repos/owner/repo/git/matching-refs/heads/atomaton/issue-5
+api graphql -f query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {   repository(owner:$owner, name:$name) {     issueOrPullRequest(number:$number) {       __typename       ... on Issue {         subIssues(first:$limit) { nodes { number } }         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {           nodes { number title state merged body }         } 
+api graphql -f query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {   repository(owner:$owner, name:$name) {     n5: issueOrPullRequest(number: 5) { ...History }   } } fragment History on IssueOrPullRequest {   __typename   ... on Issue {     number title state stateReason     labels(first: $labelLimit) { nodes { name } }     linkEvents: timelineItems(first: $limit, itemTyp
+issue comment 5 --repo owner/repo --body <!-- atomaton:llm-context=include --> <!-- atomaton:ended=done answers=0 run=0 --> Atomaton: the agent on this issue considers its work complete.  Fixed.
+issue close 5 --repo owner/repo
+api repos/owner/repo/issues/5
+api repos/owner/repo/issues/5/comments --paginate
+api repos/owner/repo/issues/9
+api repos/owner/repo/issues/9/comments --paginate
+api repos/owner/repo/issues/9/comments --paginate
+api repos/owner/repo/issues/9/comments --method POST -f body=<!-- atomaton:llm-context=include --> <!-- atomaton:dispatch=atomaton --> <!-- atomaton:dispatches=self -->  <!-- atomaton:resumed-by=5 --> `atomaton` is asked to take up this issue again.  This issue was waiting for #5, which has been closed as completed. Check that the change it made is in place, then continue the work that was held. -
+api repos/owner/repo/issues/9
+api graphql -f query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {   repository(owner:$owner, name:$name) {     n9: issueOrPullRequest(number: 9) { ...History }   } } fragment History on IssueOrPullRequest {   __typename   ... on Issue {     number title state stateReason     labels(first: $labelLimit) { nodes { name } }     linkEvents: timelineItems(first: $limit, itemTyp
+api repos/owner/repo/issues/9/comments --paginate
+api graphql -f query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {   repository(owner:$owner, name:$name) {     issueOrPullRequest(number:$number) {       __typename       ... on Issue {         subIssues(first:$limit) { nodes { number } }         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {           nodes { number title state merged body }         } 
+api graphql -f query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {   repository(owner:$owner, name:$name) {     n9: issueOrPullRequest(number: 9) { ...History }   } } fragment History on IssueOrPullRequest {   __typename   ... on Issue {     number title state stateReason     labels(first: $labelLimit) { nodes { name } }     linkEvents: timelineItems(first: $limit, itemTyp
+api graphql -f query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {   repository(owner:$owner, name:$name) {     issueOrPullRequest(number:$number) {       __typename       ... on Issue {         subIssues(first:$limit) { nodes { number } }         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {           nodes { number title state merged body }         } 
+api graphql -f query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {   repository(owner:$owner, name:$name) {     n9: issueOrPullRequest(number: 9) { ...History }   } } fragment History on IssueOrPullRequest {   __typename   ... on Issue {     number title state stateReason     labels(first: $labelLimit) { nodes { name } }     linkEvents: timelineItems(first: $limit, itemTyp
+api repos/owner/repo/issues/9/comments --paginate
+api repos/owner/repo/issues/9/comments --paginate
+api repos/owner/repo/issues/9/comments --paginate
+api repos/owner/repo/issues/9/comments --paginate
+api repos/owner/repo/issues/9/comments --paginate
+api --method DELETE repos/owner/repo/issues/comments/900
+issue comment 9 --repo owner/repo --body Atomaton: `atomaton` was not started on #9, because the dispatch could not be confirmed.  What was about to happen: #5 was completed, so atomaton was asked to resume waiting issue #9.  The comment that records a dispatch could not be posted or was not visible in the thread, so the machinery could not tell whether another run had already been asked for. Star
+api graphql -f query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {   repository(owner:$owner, name:$name) {     issueOrPullRequest(number:$number) {       __typename       ... on Issue {         subIssues(first:$limit) { nodes { number } }         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {           nodes { number title state merged body }         } 
+api graphql -f query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {   repository(owner:$owner, name:$name) {     n5: issueOrPullRequest(number: 5) { ...History }   } } fragment History on IssueOrPullRequest {   __typename   ... on Issue {     number title state stateReason     labels(first: $labelLimit) { nodes { name } }     linkEvents: timelineItems(first: $limit, itemTyp
+api graphql -f query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) {   repository(owner:$owner, name:$name) {     n5: issueOrPullRequest(number: 5) { ...History }   } } fragment History on IssueOrPullRequest {   __typename   ... on Issue {     number title state stateReason     labels(first: $labelLimit) { nodes { name } }     linkEvents: timelineItems(first: $limit, itemTyp

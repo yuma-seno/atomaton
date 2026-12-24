@@ -1,0 +1,7 @@
+::warning::/tmp/atomaton-config-YPUIax/.github/atomaton/config.yaml: No agent definitions were found. `.github/atomaton/agent-definitions/*.md` is empty or missing.
+::warning::/tmp/atomaton-config-YPUIax/.github/atomaton/config.yaml: `agents.on_config_finding` is required in config.yaml. It names the agent a workflow starts when no issue or pull request can name one, so there is nothing to fall back to.
+::warning::/tmp/atomaton-config-YPUIax/.github/atomaton/config.yaml: `agents.on_agent_issue` is required in config.yaml. It names the agent a workflow starts when no issue or pull request can name one, so there is nothing to fall back to. Set it to `off` to start nobody.
+agents.on_agent_issue names no agent, so #9 was not resumed.
+closed: issue=#5 (bot-authored)
+issue #5 is not a sub-issue of anything, nothing to do
+#5 is not a tracked sub-issue; nothing to aggregate.
