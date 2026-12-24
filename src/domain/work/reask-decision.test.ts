@@ -16,6 +16,7 @@ import { decideReask } from "./reask-decision.ts";
 import { readRunRecord, type RunRecordReads } from "./run-record.ts";
 import { readThreadStanding } from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+import { requestReaderOf } from "./test-request-reader.ts";
 
 /** This run's id: the one the claim it wrote carries. */
 const RUN = "4242";
@@ -26,7 +27,7 @@ const RUN = "4242";
  * Only the claim is needed to reach the judgement: the ball is with an agent exactly
  * while a claim is open, so an entry naming one is the whole of "this run holds it".
  */
-const readers: TurnReaders = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: () => "",
   requestedAgent: () => "",
   isDispatchMarker: () => false,
@@ -42,6 +43,7 @@ const readers: TurnReaders = {
   machineryHold: () => undefined,
   dispatches: () => undefined,
 };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 /** The claim `claimOf` writes, as the shaping reads it. */
 const claim = (run: string, ask = 900): IdentifiedComment[] => [

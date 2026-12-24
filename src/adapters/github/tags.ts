@@ -295,7 +295,7 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number; head?: strin
  * Deliberately NOT an `atomaton:ended`. The turn's ending says how a TURN ended, and a
  * run that never claimed took none — writing `ended=done` for it said a turn had ended
  * under a run that took no turn, and the readers that fold endings agreed with that by
- * accident: `whoseTurn` read a return, `requestOutstanding` read a spent request,
+ * accident: the event readers saw a return and a spent request,
  * `shapedThread.holder` read a person, all of it one fact (this run claimed nothing)
  * dressed as another (an agent finished). The label and the thread then told the same
  * story for the wrong reason.
@@ -600,12 +600,11 @@ export interface MachineryHold {
   /** The run that wrote the hold, when it was written inside a run. */
   readonly run?: number;
   /**
-   * The agent `create_pr` named to review once the checks of `head` are in. A hold that
-   * names one IS the request for that review (`request-thread.ts`): the pull request's
-   * own thread has no ending comment, and the `/<agent>` line in the body is not read.
+   * Read only, from a hold written before the request moved to its own tags: the reviewer
+   * `create_pr` named. Nothing writes it (`request-fields.ts` says when it can go).
    */
   readonly next?: string;
-  /** The agent that opened the pull request: a red verdict gives the request back to it. */
+  /** Read only, beside `next`: the agent that opened the pull request. */
   readonly from?: string;
 }
 

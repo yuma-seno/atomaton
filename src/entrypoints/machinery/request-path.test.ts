@@ -140,14 +140,19 @@ function decideEnding(thread: Thread, apiHead: string): Record<string, string> {
 function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-request-outstanding"): RunWithFakeGhResult {
   const configDir = makeConfigDir({});
   try {
-    // Another agent's dispatch marker that nobody has claimed yet, ahead of this dispatch's own:
-    // a request outstanding on the node, which the marker is ordered against and loses to.
-    // It stays on the thread afterwards, as it would on GitHub.
+    // The request this dispatch serves is the thread's newest one, until another agent's
+    // hand-off lands after it: a request `requestOf` returns as waiting that this dispatch
+    // is not serving, so it loses to it. Both stay on the thread afterwards, as on GitHub.
+    const served = thread.comments.at(-1)?.id;
     if (situation === "another-request-outstanding") {
-      // Recent: an ask older than the lock's patience is judged dead and settled, and the
+      thread.add(
+        `<!-- atomaton:agent=atomaton -->\n<!-- atomaton:next=reviewer -->\n<!-- atomaton:ended=waiting answers=0 run=1 to=agent when=checks@${PUSHED} -->`,
+        bot,
+      );
+      // Recent: a wait older than the stale-ask grace is no longer a request, and the
       // dispatch goes ahead — the other outcome, which is not what this case is about.
-      thread.add("<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=engineer -->", bot);
-      thread.comments.at(-1)!.created_at = new Date().toISOString();
+      // The standing-ask judgement reads the thread's command too, so every comment is recent.
+      for (const comment of thread.comments) comment.created_at = new Date().toISOString();
     }
     const marker = thread.nextId;
     const read = [
@@ -168,7 +173,7 @@ function dispatchNextAgent(thread: Thread, situation: "rate-limited" | "another-
       scriptPath("dispatch-agent.ts"),
       [
         "--agent", "reviewer", "--number", PR, "--type", "pr", "--repo", REPO, "--run-id", RUN_ID,
-        "--ask", String(thread.comments.at(-1)?.id), "--fulfils", String(thread.comments.at(-1)?.id),
+        "--ask", String(served), "--fulfils", String(served),
         "--context", "the engineer handed off",
       ],
       { cwd: configDir, rules },
@@ -229,6 +234,8 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
           ...thread.rules(),
           // The API has caught up by the time CI has run: the head is the pushed commit.
           ...pullRequestRules(PUSHED),
+          // The verdict's mirror check. Unanswered, its write is retried for over a minute.
+          { match: ["POST", "check-runs"], stdout: "{}" },
           { match: [`actions/workflows/${CI}/runs`], stdout: runs },
           { match: [`repos/${REPO}/commits/`], stdout: "2099-01-01T00:00:00Z" },
           { match: ["repos/o/r/issues/7"], stdout: "just a body" },
@@ -292,13 +299,17 @@ describe("an engineer's push handed to the reviewer, through the four scripts", 
 });
 
 /**
- * A pull request `create_pr` opened: its thread holds the validation hold the tool wrote,
- * which names the reviewer, the agent that opened it and the commit the checks are for.
+ * A pull request `create_pr` opened: the validation hold, and in the same comment the request
+ * naming the reviewer, the agent that opened it and the commit the checks are for.
  */
 function openedPullRequest(reviewer: string | undefined): Thread {
   const thread = new Thread();
+  const request =
+    reviewer === undefined
+      ? ""
+      : `<!-- atomaton:agent=engineer -->\n<!-- atomaton:next=${reviewer} -->\n<!-- atomaton:ended=waiting answers=0 run=0 to=agent when=checks@${PUSHED} -->\n`;
   thread.add(
-    `${HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42, ...(reviewer === undefined ? {} : { next: reviewer, from: "engineer" }) })}\nAtomaton: CI is running on this pull request; the result routes what happens next.`,
+    `${HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42 })}\n${request}Atomaton: CI is running on this pull request; the result routes what happens next.`,
     bot,
   );
   return thread;
@@ -311,6 +322,12 @@ describe("a pull request opened with create_pr(reviewer=...), through Validate P
     expect(verdict.out.next_agent).toBe("reviewer");
     expect(verdict.out.next_claim_kind).toBe("comment");
     expect(verdict.out.next_claim_id).toBe(String(thread.comments[0]!.id));
+  }, 30_000);
+
+  test("a hold written with next= before the upgrade still starts its reviewer on green", () => {
+    const thread = new Thread();
+    thread.add(HOLD_TAG.write({ head: PUSHED, ask: ASK_ID, run: 42, next: "reviewer", from: "engineer" }), bot);
+    expect(validate(thread, "success").out.next_agent).toBe("reviewer");
   }, 30_000);
 
   test("red starts the agent that opened the pull request, not the reviewer", () => {
@@ -327,4 +344,17 @@ describe("a pull request opened with create_pr(reviewer=...), through Validate P
     const verdict = validate(openedPullRequest("reviewer"), "success");
     expect(verdict.posted.some((body) => ENDED_TAG.readProse(body) !== undefined)).toBe(false);
   }, 30_000);
+});
+
+describe("red repeated on the same commit, through Validate PR", () => {
+  // A re-run of the same red verdict reads the same thread and must reach the same
+  // decision: the agent who pushed, claiming the same request — never the reviewer.
+  test("a second red on the same commit starts the same engineer for the same request", () => {
+    const thread = engineerPushed(PUSHED);
+    const first = validate(thread, "failure");
+    const second = validate(thread, "failure");
+    expect(first.out.next_agent).toBe("engineer");
+    expect(second.out.next_agent).toBe("engineer");
+    expect(second.out.next_claim_id).toBe(first.out.next_claim_id);
+  }, 60_000);
 });

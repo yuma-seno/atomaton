@@ -15,9 +15,11 @@ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env
 import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
-import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
+import { turnEvents, runComing } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
 import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
+import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 
 /**
  * Point this server's `gh` at the fake, and leave the real one unusable.
@@ -1173,6 +1175,23 @@ describe("mcp/github.ts", () => {
       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
       expect(JSON.parse(response.result.content[0].text).validation_dispatched).toBe(true);
 
+      // What the thread says from here: a request for the named reviewer, waiting on the
+      // head's checks, which the hold alone would not say.
+      const posted = readFileSync(log, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as string[])
+        .flatMap((argv) => argv.filter((arg) => arg.startsWith("body=") && arg.includes("atomaton:hold=validation")));
+      expect(posted).toHaveLength(1);
+      const comment = { id: 9, body: posted[0]!.slice("body=".length) };
+      const head = HOLD_TAG.readProse(comment.body)?.head;
+      expect(head).toBeDefined();
+      expect(waitingForChecks(requestOf([requestEntryOfBody(comment.id, comment.body, false)]), head!)).toMatchObject({
+        ask: comment.id,
+        to: "agent",
+        addressee: "reviewer",
+        sender: "engineer",
+      });
       const entries = opsLog(dir);
       const parked = entries.filter((entry) => entry.op === "dispatch-elsewhere");
       expect(parked).toHaveLength(1);
@@ -6480,7 +6499,7 @@ describe("mcp/github.ts", () => {
       // The ask comes before the report, because it is the sentence the reader acts on.
       expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
       expect(readers.ending(body)).toBe("returned");
-      expect(whoseTurn(turnEvents(["/engineer", body], readers))).toBe("person");
+      expect(runComing(turnEvents(["/engineer", body], readers))).toBe(false);
     } finally {
       removeTemp(dir);
     }
@@ -7547,9 +7566,9 @@ describe("mcp/atomaton.ts", () => {
             // Listed before the state rule, whose `["api", "issues"]` is a substring
             // of these paths too.
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
-            // The thread read: a person already asked for an agent. The marker (555)
+            // The thread read: a request for an agent is already waiting. The marker (555)
             // is present, which is the freshness probe -- the read has caught up.
-            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }, { id: 1, body: "/engineer" }]) },
+            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }, { id: 1, body: "<!-- atomaton:ended=handoff answers=0 run=1 to=agent -->", user: { type: "Bot" } }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
             { match: ["api", "DELETE"] },
             { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
@@ -7659,7 +7678,7 @@ describe("mcp/atomaton.ts", () => {
       // The parked turn stays with the machinery (#208, 案1): a person's comment made
       // while the children run is an interruption the guard removes, not a turn the
       // person holds.
-      expect(await whoseTurn(turnEvents(["/atomaton", body], readers))).toBe("agent");
+      expect(runComing(turnEvents(["/atomaton", body], readers))).toBe(true);
     } finally {
       removeTemp(dir);
     }

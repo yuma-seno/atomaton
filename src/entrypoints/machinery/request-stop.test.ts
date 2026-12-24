@@ -8,14 +8,45 @@ import {
   stopRequestedNotice,
   strandedAskExit,
   strandedAskNotice,
+  withdrawalNotice,
 } from "./request-stop.ts";
+import { requestOf, type RequestEntry } from "../../domain/work/request.ts";
+import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { COMMENT_READBACK_RULES, commentWrites, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
-import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+import { ENDED_TAG, HANDOVER_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
-import { shapedThread } from "../../domain/work/thread.ts";
+import { runComing, shapedThread, verdictHold } from "../../domain/work/thread.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
+
+describe("withdrawalNotice", () => {
+  // After a stop no reader takes the request for a wait: the notice points at the
+  // request's own comment, which is what moves it to `withdrawn`.
+  test("moves the request it answers out of waiting", () => {
+    const ask: RequestEntry = { id: 501, ended: { verb: "waiting", answers: 500, to: "subtree" } };
+    expect(requestOf([ask])?.state).toBe("waiting");
+    const notice = withdrawalNotice(501);
+    const withdrawal: RequestEntry = { id: 502, ...requestFieldsOf(notice) };
+    expect(requestOf([ask, withdrawal])?.state).toBe("withdrawn");
+  });
+
+  // The readers of the holder fold turn events rather than `requestOf`, so the notice has
+  // to end the wait for them too.
+  test("after a stop no reader of the thread sees a wait", () => {
+    const shaped = shapedThread(
+      [
+        { id: 501, body: "/engineer", isHuman: true },
+        { id: 502, body: withdrawalNotice(501), isHuman: false },
+      ],
+      readers,
+    );
+    expect(shaped.agentTurn).toBe(false);
+    expect(shaped.holder).toBe("person");
+    expect(runComing(shaped.events)).toBe(false);
+    expect(verdictHold(shaped.events, shaped.openClaim)).toEqual({ kind: "with-person" });
+  });
+});
 
 describe("request-stop.ts", () => {
   // The notice IS the request: the running job polls for this tag. A notice that
@@ -524,7 +555,6 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
 
   /** A person's stop outranks the machinery's own waits, whether or not a run is alive. */
   describe("releases what the machinery was waiting on", () => {
-    const HOLD = { id: 600, body: `${HOLD_TAG.write({ head: "abc1234" })}\n\nWaiting for CI.`, created_at: minutesAgo(30), user: { type: "Bot" } };
     const RECORD = { id: "g1", sha: "abc1234", by: "atomaton", reds: 0, tasks: [{ issue: 10, agent: "engineer" }] };
     const GATE = { id: 601, body: `${LAUNCH_GATE_TAG.write(RECORD)}\n\nwaiting`, created_at: minutesAgo(30), user: { type: "Bot" } };
 
@@ -547,7 +577,7 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     // The jobs endpoint answers zero; the stop must not depend on it.
     test("a queued validation run with no jobs does not keep the launch record", () => {
       const jobless = { match: ["api", "actions/runs/7/jobs"], stdout: JSON.stringify({ total_count: 0, jobs: [] }) };
-      const r = stop([HOLD, GATE], [{ databaseId: 7, displayTitle: "validate #987", status: "queued" }], { overrides: [jobless] });
+      const r = stop([GATE], [{ databaseId: 7, displayTitle: "validate #987", status: "queued" }], { overrides: [jobless] });
       expect(r.status).toBe(0);
       const bodies = posted(r);
       const done = bodies.find((body) => LAUNCH_GATE_DONE_TAG.readProse(body) !== undefined);
@@ -587,8 +617,10 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop(PARKED, []);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    expect(bodies).toHaveLength(2);
+    // The receipt, the park's ending, and the withdrawal of the waiting request.
+    expect(bodies).toHaveLength(3);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(HANDOVER_TAG.has(bodies[1] ?? "")).toBe(false);
     // #1339: the sentence names the agent the parked run was, read off the thread, so the
     // person is given the command that starts work again rather than told to guess it.
@@ -613,8 +645,10 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     const r = stop(anonymous, []);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    expect(bodies).toHaveLength(2);
+    // The receipt, the park's ending, and the withdrawal of the waiting request.
+    expect(bodies).toHaveLength(3);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(bodies[1]).toContain("came back to you");
     expect(bodies[1]).not.toContain("Comment `/");
   });
@@ -760,8 +794,10 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
     const r = stop(held);
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    expect(bodies).toHaveLength(2);
+    // The receipt, the park's ending, and the withdrawal of the waiting request.
+    expect(bodies).toHaveLength(3);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(moved(r)).toContain("atomaton/waiting-for-person");
     expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
   });
@@ -852,8 +888,9 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     // read, so the "claimed in the window" case below puts a claim on it that the
     // before never saw; a handback judged on a reused listing never reads it. The fifth
     // is the holding read the receipt's own sentence is written from (#1051). The sixth
-    // is the release every stop makes whatever it finds: the launch-gate record's read.
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(6);
+    // is the release every stop makes whatever it finds: the launch-gate record's read. The
+    // sixth is the request read the withdrawal is decided from.
+    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
@@ -968,8 +1005,10 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     );
     expect(r.status).toBe(0);
     const bodies = posted(r);
-    expect(bodies).toHaveLength(2);
+    // The receipt, the park's ending, and the withdrawal of the waiting request.
+    expect(bodies).toHaveLength(3);
     expect(ENDED_TAG.readProse(bodies[1] ?? "")).toEqual({ verb: "stopped", answers: ASK, run: 0 });
+    expect(ENDED_TAG.readProse(bodies[2] ?? "")).toMatchObject({ verb: "stopped", run: 0 });
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 });

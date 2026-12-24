@@ -33,6 +33,7 @@
  * script's `ref`, and the machinery scripts are bundled one per file — so the shared
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
+import { requestFieldsOf } from "./request-fields.ts";
 import { gh, ghRead, mustSucceed, splitConcatenatedJson } from "./gh.ts";
 import {
   AGENT_TAG,
@@ -62,11 +63,9 @@ import {
   askSuperseded,
   latestRequest,
   newestEventEntry,
-  requestOutstanding,
   shapedThread,
-  threadHold,
+  verdictHold,
   wasLaunched,
-  whoseTurn,
   type IdentifiedComment,
   type LatestRequest,
   type ResolvedRequest,
@@ -74,7 +73,6 @@ import {
   type ThreadEntry,
   type ThreadHold,
   type TurnEvent,
-  type TurnHolder,
   type TurnReaders,
 } from "../../domain/work/thread.ts";
 import type { ThreadHolder } from "../../domain/work/handover.ts";
@@ -122,6 +120,8 @@ function claimOf(body: string): { ask: number; run: number } | undefined {
  * lost.
  */
 export const readers: TurnReaders = {
+  request: requestFieldsOf,
+  now: Date.now,
   // The ending is the tag that means "how this run ended". `handoff` and `waiting` are
   // the two that leave the ball somewhere other than a person; `stopped`/`limit`/`done`
   // all give the node back, and end the turn the same way. `refused` gives it back too
@@ -281,7 +281,7 @@ export interface RunWatchThread {
   dated: DatedComment[];
   /** The same comments as thread entries, carrying who wrote them and when. */
   entries: WatchComment[];
-  /** The shaped thread's turn events, oldest first — `requestOutstanding`'s input. */
+  /** The shaped thread's turn events, oldest first — what the watch reads a stuck ask from. */
   events: TurnEvent[];
 }
 
@@ -290,7 +290,7 @@ export interface RunWatchThread {
  *
  * The watch asks three questions of the same listing — whether an ending is
  * missing (`needsEnding`, over the dated bodies), whether the thread is stuck at
- * an ask (`requestOutstanding`, over the shaped events), and whether the watched
+ * an ask (over the shaped events), and whether the watched
  * run took the turn (`tookTurn`, over the shaped entries). Reading the thread once
  * per question would triple a watch's API calls and let the answers disagree as
  * the thread moves; one read returns all three views, shaped once.
@@ -589,6 +589,15 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s
   return "";
 }
 
+/**
+ * Whether a `waiting` ending waits for checks rather than for a subtree. Read from the
+ * writer, not the word (#937, #965): `post-result-comment`'s hold is a result comment, and
+ * `create_pr`'s request on a pull request is none but names its head (`when=checks@`).
+ */
+function isCheckWait(body: string): boolean {
+  return isResultComment(body) || ENDED_TAG.readProse(body)?.checksSha !== undefined;
+}
+
 /** The newest `waiting` ending's time and the ask it holds open — a park's own record. */
 function newestWaiting<T extends DatedEntry>(
   entries: readonly T[],
@@ -597,11 +606,7 @@ function newestWaiting<T extends DatedEntry>(
     const entry = entries[index]!;
     if (entry.quoted) continue;
     const ended = ENDED_TAG.readProse(entry.body);
-    // `awaitingChecks` is read from the writer, not the word (#937, #965): the same
-    // `waiting` verb is a park when a session-ending tool wrote it and a validation's
-    // hold when `post-result-comment` wrote it, and only the latter carries
-    // `atomaton:changed` beside the agent tag.
-    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isResultComment(entry.body) };
+    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isCheckWait(entry.body) };
   }
   return undefined;
 }
@@ -626,18 +631,14 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
   // names the resume the person is actually waiting for, so they are answered separately.
   const awaitingChecks = lock.park?.awaitingChecks === true;
   const parked = lock.park !== undefined && !awaitingChecks;
-  // The guard's rule is the holder, and the holder is the union (#965): the agent while a
-  // claim is open, the machinery while a request of its own stands unclaimed, and a person
-  // otherwise. Only `person` keeps the comment — every other holder is a turn its author
-  // would race. Before #965 this was `holder === "agent" || whoseTurn`, where the shaping's
-  // holder answered for the claim and the event rule for the rest; the shaping now answers
-  // both, from the one walk, so there is nothing left for a second rule to disagree with.
+  // The guard's rule is `agentTurn`: a claim is open, or `requestOf` says the newest request
+  // waits for an agent inside the stale-ask grace. The notice's `holder` is only what it names.
   //
   // Read-after-write lag: the comment being judged is newer than the listing, so it has no
   // position of its own. Judge it as the latest arrival — whose turn the whole listed
   // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
   if (listed === undefined)
-    return { removed: shaped.holder !== "person", parked, awaitingChecks, holder: shaped.holder, lock };
+    return { removed: shaped.agentTurn, parked, awaitingChecks, holder: shaped.holder, lock };
   return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
 }
 
@@ -690,7 +691,7 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
   }
   const park = comments[ending];
   if (park === undefined) return neither;
-  const awaitingChecks = isResultComment(park.body);
+  const awaitingChecks = isCheckWait(park.body);
   for (let index = ending + 1; index < comments.length; index += 1) {
     const entry = comments[index]!;
     if (entry.quoted) continue;
@@ -861,7 +862,7 @@ export function runInFlight(
 ): boolean {
   const shaped = readComments(repo, number);
   if (options.merged === true) return shaped.holder === "agent";
-  return shaped.holder === "agent" || whoseTurn(shaped.events) === "agent";
+  return shaped.holder !== "person";
 }
 
 /**
@@ -922,7 +923,7 @@ export function wasLaunchedByAgentOn(repo: string, number: string | number): boo
  * its author it will not be acted on.
  */
 export function requestOutstandingOn(repo: string, number: string | number, excludeCommentId?: string | number): boolean {
-  return requestOutstanding(readThread(repo, number, excludeCommentId).shaped.events);
+  return readThread(repo, number, excludeCommentId).shaped.waitingAsk !== undefined;
 }
 
 /** What a dispatch learns from one read of the thread after posting its marker. */
@@ -1003,6 +1004,8 @@ export function checkDispatchMarker(
   number: string | number,
   markerId: string | number,
   peersWith?: (body: string, at: string) => boolean,
+  /** The request this dispatch is serving: waiting is not outstanding when it is the one waiting. */
+  servedAsk?: number,
 ): MarkerCheck {
   const comments = listComments(repo, number);
 
@@ -1015,9 +1018,14 @@ export function checkDispatchMarker(
   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
   return {
     markerVisible,
-    outstanding: requestOutstanding(shapedThread(entries, readers).events),
+    outstanding: waitingOther(shapedThread(entries, readers).waitingAsk, servedAsk),
     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
   };
+}
+
+/** Whether a request other than the one being served is waiting. */
+function waitingOther(waiting: number | undefined, served: number | undefined): boolean {
+  return waiting !== undefined && waiting !== served;
 }
 
 /** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */
@@ -1146,7 +1154,7 @@ export interface ThreadRequest {
    */
   newestRequest?: ResolvedRequest;
   /**
-   * Where the ball sits when the verdict lands — `threadHold`, from the same walk.
+   * Where the ball sits when the verdict lands — `verdictHold`, from the same walk.
    * This is what decides whether the verdict's dispatch may start at all: a call
    * waiting for it (`free`, or the park that promised the machinery would collect)
    * may be fulfilled; a run in flight, a chain already started, or a turn handed to
@@ -1184,11 +1192,10 @@ export function readThreadRequest(repo: string, number: string | number): Thread
 /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
 function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
   const { body, entries, shaped } = readThread(repo, number);
-  const hold = holdHealed(repo, number, shaped);
+  const { hold, released } = holdHealed(repo, number, shaped);
   // A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
   // written under it, so the request is read from the thread with nothing dropped: shaped
   // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
-  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
   const comments = released ? entries : shaped.comments;
   const newest = latestRequest(body, comments, forAgent, released);
   const heldFrom = heldHandOffAuthor(comments, newest);
@@ -1263,7 +1270,7 @@ export function latestRequestOn(
  *
  * ## Why the thread's answer is not the last word
  *
- * `threadHold` reads "a run holds an open claim" off the thread, and that is the
+ * `verdictHold` reads "a run holds an open claim" off the thread, and that is the
  * truth about who TOOK the turn and nothing about who is still there. A run killed
  * by its job — cancelled, the runner lost, a timeout — leaves the claim standing,
  * and the claim then reads as "in flight" forever: the guard heals itself (it asks
@@ -1294,9 +1301,9 @@ function holdHealed(
   repo: string,
   number: string | number,
   shaped: ShapedThread<DatedEntry>,
-): ThreadHold {
-  const hold = threadHold(shaped.events, shaped.openClaim);
-  if (hold.kind !== "in-flight" && hold.kind !== "parked") return hold;
+): { hold: ThreadHold; released: boolean } {
+  const hold = verdictHold(shaped.events, shaped.openClaim);
+  if (hold.kind !== "in-flight" && hold.kind !== "parked") return { hold, released: false };
 
   // The lock facts from the SAME read — `lockOf` folds what `shapedThread` already
   // walked — plus the two outside reads the verdict needs. A claim without a run id
@@ -1320,5 +1327,5 @@ function holdHealed(
     nowMs: Date.now(),
   });
   // `undetermined` is not an answer, and the side that starts nothing stays.
-  return verdict === "release" ? { kind: "free" } : hold;
+  return verdict === "release" ? { hold: { kind: "free" }, released: true } : { hold, released: false };
 }

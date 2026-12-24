@@ -15,9 +15,10 @@ import { projectTurnLabels } from "./turn-labels.ts";
 import { PATROL_ATTEMPT_LIMIT, type RestartFacts } from "./patrol-restart.ts";
 import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+import { requestReaderOf } from "./test-request-reader.ts";
 
 /** The readers, stubbed to the vocabulary `thread-standing.test.ts` reads. */
-const readers: TurnReaders = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: (body) => {
     if (body.startsWith("WAITING")) return "waiting";
     if (body.startsWith("HANDOFF")) return "handed-off";
@@ -51,6 +52,7 @@ const readers: TurnReaders = {
   },
   dispatches: () => undefined,
 };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const entry = (id: number, body: string, over: { human?: boolean } = {}): IdentifiedComment => ({
   id,
