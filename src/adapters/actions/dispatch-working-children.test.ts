@@ -52,6 +52,8 @@ interface Opts {
   thread?: unknown[];
   childThread?: unknown[];
   childrenUnreadable?: boolean;
+  /** Name no repository, as a parent starting a child does. */
+  noRepo?: boolean;
   /** Rules ahead of the defaults, for a deeper or differently linked tree. */
   extra?: FakeGhRule[];
 }
@@ -69,7 +71,7 @@ console.log(dispatchRunner({
   agent: "reviewer",
   type: "${type}",
   number: ${number},
-  repo: "owner/repo",
+  ${opts.noRepo ? "" : `repo: "owner/repo",`}
   ${opts.markerCommentId === undefined ? "" : `markerCommentId: ${opts.markerCommentId},`}
   ${opts.ask === undefined ? "" : `ask: ${opts.ask},`}
   ${opts.resumedByPerson ? "resumedByPerson: true," : ""}
@@ -216,4 +218,15 @@ test("a merged child a person started holds the parent while its run is going", 
   });
   expect(r.outcome, r.stderr).toBe("refused-busy");
   expect(started(r.ghCalls)).toBe(false);
+});
+
+// `gh run list --repo` sends `{owner}/{repo}` as written and GitHub answers 404 (#2267), so
+// the reads before a start have to name the repository even when the caller did not.
+test("a start that names no repository reads the tree and the child's runs under the real one", () => {
+  const r = dispatch({ noRepo: true, resumedByPerson: true, env: { GITHUB_REPOSITORY: "owner/repo" } });
+  expectDispatched(r);
+  const listings = r.ghCalls.filter((c) => c[0] === "run" && c[1] === "list");
+  expect(listings.length).toBeGreaterThan(0);
+  for (const call of listings) expect(call[call.indexOf("--repo") + 1]).toBe("owner/repo");
+  expect(r.ghCalls.filter((c) => c.some((a) => a.startsWith("repos/{owner}")))).toEqual([]);
 });
