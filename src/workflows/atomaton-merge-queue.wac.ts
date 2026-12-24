@@ -6,13 +6,11 @@ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ref as mergeQueueRef } from "../entrypoints/machinery/merge-queue.ts";
 
-// The approval merge queue (#2190): walks the queue of one base branch. Nothing starts it yet.
+// The merge queue (#2190): walks the queue of one base branch. `merge_pr`, a validation of a
+// queued head and the patrol start it.
 //
-// Holds `statuses: write`, as only the release and update workflows do besides: the approval is
-// a commit status, and the workflow token's login is what tells it from a forged one.
-//
-// No job here records a first approval. Every agent run dispatches as the same login, so a
-// dispatched job cannot tell a reviewer from any other agent.
+// `statuses: read` only: the queue's record is a mark on the pull request's thread, and a second
+// writer of commit statuses would weaken what the provenance status proves.
 
 const advanceStep = new TypedOutputsStep(
   {
@@ -44,5 +42,5 @@ export const atomatonMergeQueue = new Workflow("atomaton-merge-queue", {
       },
     },
   },
-  permissions: { contents: "write", issues: "write", "pull-requests": "write", checks: "read", actions: "write", statuses: "write" },
+  permissions: { contents: "write", issues: "write", "pull-requests": "write", checks: "read", actions: "write", statuses: "read" },
 }).addJobs([advance]);

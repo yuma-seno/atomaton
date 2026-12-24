@@ -129,6 +129,38 @@ describe("merge queue", () => {
     ]);
   });
 
+  test("behind a head that is waiting on CI, the next one is neither updated nor merged", async () => {
+    const merged: BaseMerge = { kind: "merged", sha: sha(9), parents: [sha(1)] };
+    const { ports, log, records } = fake(2, { 1: ["behind"], 2: ["behind"] }, merged);
+    await advance(ports, "main");
+    await advance(ports, "main");
+    expect(log).toEqual(["validate 1"]);
+    expect(records.get(2)).toHaveLength(1);
+  });
+
+  test("a base that moves while CI runs is merged in again, and the pull request still merges", async () => {
+    const blockers: Record<number, BlockerKind[]> = { 1: ["behind"] };
+    const answer: BaseMerge = { kind: "merged", sha: sha(8), parents: [sha(1)] };
+    const { ports, log, pulls } = fake(1, blockers, answer);
+    await advance(ports, "main");
+    blockers[1] = ["behind"];
+    await advance({ ...ports, mergeBase: () => ({ kind: "merged", sha: sha(9), parents: [pulls.get(1)!.head] }) }, "main");
+    delete blockers[1];
+    await advance(ports, "main");
+    expect(log).toEqual(["validate 1", "validate 1", "merge 1", "after 1"]);
+  });
+
+  test("a parent's branch is queued and merged the same way as the default branch", async () => {
+    const base = "atomaton/issue-1";
+    const { ports, log, pulls, records } = fake(1);
+    pulls.set(1, { ...pulls.get(1)!, base });
+    records.set(1, [{ kind: "entered", head: sha(1), base, approvedAt: 1 }]);
+    await advance(ports, "main");
+    expect(log).toEqual([]);
+    await advance(ports, base);
+    expect(log).toEqual(["merge 1", "after 1"]);
+  });
+
   test("a conflict is not carried", async () => {
     const { ports, log, records, notes } = fake(2, { 1: ["behind"] });
     await advance(ports, "main");
