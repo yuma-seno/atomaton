@@ -252,7 +252,7 @@ function opening(opts: {
 /**
  * The hold, in the words the wait it actually is needs (#965).
  *
- * A park resumes when the children finish, an agent hands back when its run ends, the
+ * A park ends when what is under the node closes, an agent hands back when its run ends, the
  * machinery hands back when the run it asked for takes the turn, and a validation hands
  * back when its checks conclude. One sentence for all of them would tell somebody to wait
  * for something that is not what they are waiting for.
@@ -267,8 +267,9 @@ const STOP_HINT = "To take the turn back yourself, comment `!stop`.";
 function holdWait(standing: Standing): string {
   if (standing.parked)
     return (
-      "this issue's run is waiting for its sub-issues to finish. Nothing here reaches anyone before then, " +
-      "so please comment again once they are done and the parent has resumed."
+      "this issue's run is waiting for the sub-issues and pull requests under it to close. Nothing here reaches " +
+      "anyone while it waits, and it may not start again by itself: a sub-issue nobody has started has to be " +
+      "started on its own thread."
     );
   if (standing.awaitingChecks)
     return (

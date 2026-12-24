@@ -423,7 +423,7 @@ function main(): void {
       const anchor = refusalHandover(repo, number, refusalEnding);
       // Read after the poll, at the judgment: closure is the label phase's own bend
       // here (#352), so it is not read as this handover's stand-down.
-      const standing = threadStandingOn({ repo, number, nodeClosed: false });
+      const standing = threadStandingOn({ repo, number, nodeClosed: false, siblings: true });
       const verdict = handbackStands({ standing, checksScope: "none", anchor });
       if (verdict.stands) {
         applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, values.repo ?? "", String(number));

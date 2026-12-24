@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
-import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_REQUEST_NOTICE, STOP_TAG } from "../../adapters/github/tags.ts";
+import { unstoppedRunBody } from "./patrol-turns.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 
 /**
@@ -88,6 +89,29 @@ describe("report-cancelled-run.ts", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("closes the claim on a thread holding a `!stop` receipt and the patrol's notice of its cancel", () => {
+    const bot = (id: number, body: string) => ({ id, body, created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } });
+    const [command] = JSON.parse(standingThread.stdout) as unknown[];
+    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [
+        {
+          ...standingThread,
+          stdout: JSON.stringify([
+            command,
+            bot(56, "<!-- atomaton:took=55 run=4359 -->\nAtomaton: claimed this turn."),
+            bot(57, `${STOP_TAG.write("requested")}\n${STOP_REQUEST_NOTICE}`),
+            bot(58, unstoppedRunBody("owner/repo", 4359)),
+          ]),
+        },
+        endingPost(),
+        openNode,
+      ],
+    });
+    expect(r.status).toBe(0);
+    expect(ENDED_TAG.readProse(bodyOf(r))).toEqual({ verb: "stopped", answers: 55, run: 4359 });
   });
 
   test("turns red when the comment does not land — the log is the only record left", () => {

@@ -374,12 +374,12 @@ function posted(calls: readonly (readonly string[])[]): string[] {
 
 describe("escalationBody without a refusal text", () => {
   test("says GitHub gave no reason and points at the dispatch workflow", () => {
-    const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" });
+    const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900 });
     expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
   });
 
   test("for a validation says no verdict reached the head commit", () => {
-    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice" });
+    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice", ask: 900 });
     expect(body).toContain("no validation verdict reached the head commit");
   });
 });
@@ -437,7 +437,7 @@ describe("the patrol's notice to a person gives the turn back", () => {
 
   for (const [name, recordFailed] of [["after the attempts ran out", false], ["after an unrecorded attempt", true]] as const) {
     test(`${name}, nothing is left asking for a run`, () => {
-      const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", recordFailed, answers: 900 });
+      const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900, recordFailed, answers: 900 });
       const shaped = shapedThread([request, { id: 1001, body, isHuman: false }], readers);
       expect(shaped.holder).toBe("person");
       expect(requestOutstanding(shaped.events)).toBe(false);
@@ -477,7 +477,7 @@ describe("patrolRecords", () => {
   });
 
   test("the notice's own ending does not give the chain a fresh budget", () => {
-    const notice = entry(5, escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", answers: 900 }));
+    const notice = entry(5, escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900, answers: 900 }));
     expect(patrolRecords([redispatch(2), redispatch(3), redispatch(4), notice])).toEqual({ attempts: 3, escalated: true });
   });
 
@@ -2086,11 +2086,96 @@ describe("a person's request whose run died before taking it", () => {
     expect(dispatches(r.ghCalls)[0]).toContain("engineer");
   });
 
+  // #2206: an earlier request was taken up and ended waiting for CI, so the command after it
+  // is the one the pass restarts and, past the stall limit, names.
+  const afterWaitingEngineer = (commandHours: number) => [
+    markerVisible(),
+    marker(880, "engineer", 13),
+    { ...marker(881, "engineer", 12.9), body: "<!-- atomaton:took=880 run=42 -->" },
+    ending(882, "waiting", 880, 12.8),
+    comment(900, "/reviewer", commandHours),
+  ];
+  const afterCommand = (commandHours: number) => {
+    const claimRunOver = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
+    const reviewerFailed = {
+      match: ["run", "list"],
+      stdout: JSON.stringify([
+        { databaseId: 8, displayTitle: "reviewer on #5", status: "completed", conclusion: "failure", createdAt: hoursAgo(commandHours - 0.1), url: "https://example.test/runs/8" },
+      ]),
+    };
+    return run(PASS, rules(afterWaitingEngineer(commandHours), [claimRunOver, reviewerFailed]));
+  };
+
+  test("a command within the stall limit, after a request that ended waiting, is re-dispatched", () => {
+    const r = afterCommand(3);
+    expect(dispatches(r.ghCalls)).toHaveLength(1);
+    expect(dispatches(r.ghCalls)[0]).toContain("reviewer");
+    expect(markersPosted(r.ghCalls).join("\n")).toContain("atomaton:dispatches=900");
+    expect(escalationOf(r)).toBeUndefined();
+  });
+
+  test("a command past the stall limit, after a request that ended waiting, is the one the notice names", () => {
+    const r = afterCommand(PATROL_STALL_MS / 3_600_000 + 1);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    const notice = escalationOf(r);
+    expect(notice).toContain("`reviewer` has been needed");
+    expect(notice).toContain("[this comment](#issuecomment-900)");
+    expect(notice).toContain("logs of the patrol's runs");
+    expect(notice).not.toContain("GitHub gave no reason");
+    expect(notice).not.toContain("engineer");
+  });
+
   test("after three re-dispatches a person is mentioned", () => {
     const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
     const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
     expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(escalationOf(r)).toContain("@alice");
+  });
+});
+
+describe("a `!stop` that did not take effect", () => {
+  const receipt = (minutes: number) => ({
+    id: 910,
+    body: `<!-- atomaton:stop=requested -->\nAtomaton: stop requested.`,
+    user: { type: "Bot" },
+    created_at: hoursAgo(minutes / 60),
+  });
+  const claim = {
+    id: 900,
+    body: "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:took=900 run=42 -->\nAtomaton: `reviewer` starting.",
+    user: { type: "Bot" },
+    created_at: hoursAgo(1),
+  };
+  const runRead = (status: string, startedHours = 1): FakeGhRule => ({
+    match: ["api", "actions/runs/42"],
+    stdout: JSON.stringify({ status, run_started_at: hoursAgo(startedHours) }),
+  });
+  const cancels = (calls: readonly (readonly string[])[]) => calls.filter((c) => c[0] === "run" && c[1] === "cancel");
+
+  test("cancels the claim's run alone and says so on the thread", () => {
+    // Another run is listed for the node, as a validation would be.
+    const other: FakeGhRule = {
+      match: ["run", "list"],
+      stdout: JSON.stringify([{ databaseId: 43, status: "in_progress", displayTitle: "#5", createdAt: hoursAgo(1) }]),
+    };
+    const r = run(PASS, rules([claim, receipt(20)], [runRead("in_progress"), other, { match: ["run", "cancel"] }]));
+    expect(r.status).toBe(0);
+    expect(cancels(r.ghCalls).map((c) => c[2])).toEqual(["42"]);
+    const [body = ""] = posted(r.ghCalls);
+    expect(body).toContain("`!stop` did not take effect");
+    expect(body).not.toContain("atomaton:ended");
+    expect(body.split("\n").some((line) => line.startsWith("/"))).toBe(false);
+  });
+
+  test.each([
+    ["the stop is younger than 15 minutes", [claim, receipt(10)], runRead("in_progress")],
+    ["the stop is older than the run", [claim, receipt(90)], runRead("in_progress")],
+    ["the run is over", [claim, receipt(20)], runRead("completed")],
+    ["a person only quoted the tag", [claim, { ...receipt(20), user: { type: "User" } }], runRead("in_progress")],
+  ])("cancels nothing when %s", (_name, comments, read) => {
+    const r = run(PASS, rules(comments, [read]));
+    expect(r.status).toBe(0);
+    expect(cancels(r.ghCalls)).toEqual([]);
   });
 });
 

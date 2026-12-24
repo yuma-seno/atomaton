@@ -46,7 +46,6 @@ import { dispatchCd } from "../actions/dispatch-targets.ts";
 import {
   autoMergeEligibility,
   type AutoMergeFacts,
-  type AutoMergeParams,
   type AutoMergeToken,
 } from "../../domain/delivery/auto-merge.ts";
 import {
@@ -76,11 +75,6 @@ export interface MergeRequest {
    * the deploy — is a type error rather than a silent no-event merge.
    */
   token?: UpdateToken;
-  /**
-   * What the auto-merge kinds need from the caller (`domain/delivery/auto-merge.ts`).
-   * Absent allows no file, so a machinery merge without it is refused rather than open.
-   */
-  autoMerge?: AutoMergeParams;
   /**
    * What to do when a read fails hard enough that no verdict is possible. Injected
    * rather than imported so each caller keeps ownership: an MCP server turns it into a
@@ -155,7 +149,6 @@ export function executeMerge(request: MergeRequest): MergeExecution {
       verdict,
       refs,
       readProvenance(repo, refs.headRefOid),
-      request.autoMerge ?? { releasePaths: [] },
       token === undefined ? "workflow" : "update",
     );
     if (!permission.ok) {
@@ -205,7 +198,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
  * Whether the machinery may merge this pull request at all.
  *
  * Eligibility is `autoMergeEligibility`'s (marker kind, bot author, the provenance status
- * on the head, the kind's files); this adds the two things only a merge has: a standing
+ * on the head); this adds the two things only a merge has: a standing
  * that could be read, and the credential the kind prescribes. The merge must be made with
  * the token the kind names, so a release cannot be merged as the update's personal token
  * nor the other way round.
@@ -217,7 +210,6 @@ export function machineryMayMerge(
   signals: MergeStanding | undefined,
   refs: PullRequestRefs,
   provenance: AutoMergeFacts["statuses"],
-  params: AutoMergeParams,
   mergingAs: AutoMergeToken,
 ): { ok: true } | { ok: false; detail: string } {
   if (signals === undefined) {
@@ -228,16 +220,12 @@ export function machineryMayMerge(
         "could not be read — so whether it is one of them is unknown",
     };
   }
-  const eligibility = autoMergeEligibility(
-    {
-      body: refs.body,
-      authoredByBot: signals.authoredByAgent,
-      changedPaths: refs.changedPaths,
-      headSha: refs.headRefOid,
-      statuses: provenance,
-    },
-    params,
-  );
+  const eligibility = autoMergeEligibility({
+    body: refs.body,
+    authoredByBot: signals.authoredByAgent,
+    headSha: refs.headRefOid,
+    statuses: provenance,
+  });
   if (!eligibility.ok) return eligibility;
   if (eligibility.token !== mergingAs) {
     return {

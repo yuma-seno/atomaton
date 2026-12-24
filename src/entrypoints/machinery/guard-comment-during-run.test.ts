@@ -401,10 +401,9 @@ describe("guard-comment-during-run.ts", () => {
     }
   });
 
-  // #208, 案1: a parked node holds the turn too, and the notice names the resume
-  // moment — "the agents working under it" — rather than a run the person would
-  // wait for in vain.
-  test("a comment on a parked node is removed, and the notice names the resume moment", () => {
+  // #208, #2060: a parked node holds the turn too. What it waits on may never close by
+  // itself, so the notice says how to get out and promises no resume.
+  test("a comment on a parked node is removed, and the notice says what it waits on and how to get out", () => {
     const configDir = makeConfigDir({});
     try {
       const body = "one more thing while the children run";
@@ -429,8 +428,9 @@ describe("guard-comment-during-run.ts", () => {
       expect(r.status).toBe(0);
       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
       const notice = noticeOf(r.ghCalls);
-      expect(notice).toContain("waiting for its sub-issues to finish");
-      expect(notice).toContain("the parent has resumed");
+      expect(notice).toContain("waiting for the sub-issues and pull requests under it to close");
+      expect(notice).toContain("may not start again by itself");
+      expect(notice).toContain("a sub-issue nobody has started has to be started on its own thread");
       expect(notice).toContain("`!stop`");
     } finally {
       rmSync(configDir, { recursive: true, force: true });
