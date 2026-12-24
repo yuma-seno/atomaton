@@ -144,8 +144,8 @@ export function agentBudget(
  * the route — so a run that did only that has moved its OWN work nowhere, and counting it
  * as progress would let a chain of amendments run unbounded while the issue it was
  * started for stood still. The cost of leaving it out is that a run which did only that
- * is recorded as having changed nothing, and `manage-dispatch-loop.ts` counts it towards
- * the no-progress limit.
+ * is recorded as having changed nothing, and `manage-dispatch-loop.ts` counts its
+ * hand-off towards the chain's limits.
  */
 export function changedSoFar(opsLogPath: string | undefined): boolean {
   if (!opsLogPath) return false;

@@ -20,7 +20,7 @@ import { ref as saveAgentSessionRef } from "../../entrypoints/machinery/save-age
 import { runCredentialEnv, secretSlotEnv } from "../actions/secret-slots.ts";
 import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
 import { buildContextStep } from "./context.ts";
-import { CREDENTIALS_FILE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
+import { CREDENTIALS_FILE, RESCUE_NOTE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
 import { fetchEventsStep, notifyStep } from "./preflight.ts";
 import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./prepare.ts";
 import { atomatonRunEnv, runAgentStep } from "./run-agent.ts";
@@ -231,7 +231,7 @@ fi
 # that log. Skipping this on the failure path left the output unwritten, and
 # "Post result comment" read an unwritten \`changed\` as NO -- so a run that did the
 # work and then crashed was recorded as one that changed nothing, which is also the
-# input the no-progress limit counts from the thread.
+# input the hand-off limits read from the thread.
 ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "run-dir": `${RUN_DIR}`,
   "ending-invalid": "\${ENDING_INVALID}",
@@ -377,7 +377,7 @@ export const postResultCommentStep = new TypedOutputsStep(
       // an earlier run's conclusion. See `lastAgentText`.
       "messages-before": buildContextStep.outputs.messages_before,
       // Written into the comment, because that is where the next run reads it:
-      // the no-progress limit counts consecutive runs from the thread rather than
+      // the hand-off limits count from the thread rather than
       // from a counter -- see domain/work/progress.ts.
       changed: finishStep.outputs.changed,
       "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
@@ -390,6 +390,7 @@ export const postResultCommentStep = new TypedOutputsStep(
       session: `${RUN_DIR}/session.json`,
       output: `${RUN_DIR}/atomaton_output.txt`,
       "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+      "rescue-note": RESCUE_NOTE,
       // Where a session-ending tool recorded the comment this run ended on, when
       // one did. Read only when the output is empty, and it is the ONE evidence
       // that something already spoke for this run: where it exists the footer is
@@ -497,6 +498,7 @@ export const reportCancelledStep = new TypedOutputsStep({
     ask: "\${ASK}",
     "run-id": "\${RUN_ID}",
     cancelled: "\${CANCELLED}",
+    "rescue-note": RESCUE_NOTE,
   })}\n`,
   // `comment_id` is the anchor the release step names on a cancellation: the ending
   // this run wrote, which the label move rides behind. The result step publishes the

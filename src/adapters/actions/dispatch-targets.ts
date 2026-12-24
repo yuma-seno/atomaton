@@ -61,10 +61,10 @@ import {
   DISPATCHES_TAG,
   HOLD_TAG,
   RESUMED_BY_TAG,
-  VALIDATION_REFUSED_TAG,
   withLLMContext,
 } from "../../adapters/github/tags.ts";
 import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
+import { validationRefusalLines } from "../github/validation-refusal.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
 import { notifyWorkflowChanges } from "./workflow-change-notice.ts";
@@ -219,16 +219,12 @@ export function dispatchPrValidation(
   // one comment per attempt).
   const body = withLLMContext(
     "exclude",
-    [
-      ...(options.head === undefined ? [] : [VALIDATION_REFUSED_TAG.write(options.head)]),
-      "",
+    validationRefusalLines(
+      options.head,
       `Atomaton: GitHub refused to start CI for this pull request (${result.rejection}, ${result.attempts} attempt(s)). ` +
         `Started by: ${context}.`,
-      "",
-      "```text",
-      result.cause.replaceAll("```", "'''"),
-      "```",
-    ].join("\n"),
+      result.cause,
+    ).join("\n"),
   );
   if (!commentOn(repo, prNumber, body)) {
     log(`${context}: WARN the refusal could not be recorded on the pull request`);

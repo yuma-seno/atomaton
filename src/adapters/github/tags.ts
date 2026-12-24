@@ -707,16 +707,16 @@ export const LAUNCH_GATE_DONE_TAG = makeCompoundTag<LaunchGateDoneFields>(
 export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 
 /**
- * The record that GitHub refused to start CI for a pull request's head commit; the value is
- * the head's sha.
+ * Why a pull request's head commit got no validation; the value is the head's sha.
  *
- * Written by `dispatchPrValidation` once, after its retries are spent, so the reason (a rate
- * limit, a permission) is on the thread where a person or the patrol can read it — the ops
- * log is a runner-local file that is gone when the job ends.
+ * Written by `dispatchPrValidation` when GitHub refused to start the validation, and by
+ * `lib/validation-failure.ts` when a validation ran and failed before any verdict, so the
+ * reason (a rate limit, a permission) is on the thread where a person or the patrol can read
+ * it — a job's log and the ops log are gone or unread.
  *
- * Like `PATROL_TAG`, it must not be a turn event: the comment carries no `/agent` line and no
- * dispatch marker, so the thread fold reads it as no event at all. The patrol uses it only as
- * an escalation anchor.
+ * The tag itself is no turn event. A comment from `dispatchPrValidation` carries no other
+ * marker, so the thread fold reads it as nothing. A validation's failure report may also end
+ * the turn (`ENDED_TAG`), which is what hands the pull request to a person.
  */
 export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{7,64}");
 
@@ -875,7 +875,7 @@ export function isQuotation(body: string): boolean {
 }
 
 /**
- * Whether a body is an agent's RESULT comment — the thing the no-progress count walks.
+ * Whether a body is an agent's RESULT comment — the thing the hand-off count walks.
  *
  * `atomaton:agent` says which agent wrote a body, and that is no longer the same
  * question (#354). Since a turn comment that PARKS the node carries the tag too, the
@@ -887,10 +887,9 @@ export function isQuotation(body: string): boolean {
  *     turn is PARKED and its work is under it, not handed to the next agent on it
  *     (`domain/work/thread.ts`)
  *
- * The no-progress count asks which runs reported changing nothing. A parked turn is
- * not one of those: it is a decomposition progressing, and a long orchestration parks
- * once per batch. Counted as a run that changed nothing, a batch of parks would reach
- * the limit with an escalation about an agent loop that was not happening.
+ * The hand-off count asks which runs passed the node on. A parked turn is not one of
+ * those: it is a decomposition progressing, and counted as one it could reach a limit
+ * with an escalation about an agent loop that was not happening.
  *
  * A quotation is not a result comment either, for the reason `isQuotation` gives.
  *
@@ -898,8 +897,8 @@ export function isQuotation(body: string): boolean {
  *
  * A turn that ends `awaiting-checks` holds the node for the checks its merge needed,
  * and its own result comment says `waiting` — the same word a park uses, because it is
- * the same fact for every other reader. Excluded here, it is a run the no-progress count never sees: a
- * wait that keeps re-arming itself would spin past the only ceiling the chain has. What tells the two apart is the writer, not a
+ * the same fact for every other reader. Excluded here, it is a run the hand-off count never sees: a
+ * wait that keeps re-arming itself would spin past the chain's limits. What tells the two apart is the writer, not a
  * second vocabulary: `post-result-comment` writes `atomaton:changed` beside the agent
  * tag and the park's turn comment does not.
  */
