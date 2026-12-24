@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T08:28:15.791Z",
+  "generatedAt": "2026-12-24T08:29:05.753Z",
   "fullReadAt": "2026-12-24T07:39:51.969Z",
   "truncated": [],
   "issues": [
@@ -3219,8 +3219,8 @@
               "number": 1947,
               "title": "promote-release.sh と publish の --prerelease、canary entry、docs",
               "url": "https://github.com/yuma-seno/atomaton/issues/1947",
-              "state": "open",
-              "subtreeState": "open",
+              "state": "done",
+              "subtreeState": "done",
               "labels": [
                 "atomaton/sub-issue"
               ],
@@ -3240,7 +3240,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-24T08:27:48Z",
+              "updatedAt": "2026-12-24T08:28:22Z",
               "prs": []
             },
             {
@@ -3290,7 +3290,7 @@
                     "done": 0,
                     "total": 0
                   },
-                  "updatedAt": "2026-12-24T08:28:09Z",
+                  "updatedAt": "2026-12-24T08:28:51Z",
                   "prs": []
                 }
               ],
@@ -3471,10 +3471,10 @@
             }
           ],
           "progress": {
-            "done": 4,
+            "done": 5,
             "total": 5
           },
-          "updatedAt": "2026-12-24T08:12:33Z",
+          "updatedAt": "2026-12-24T08:28:23Z",
           "prs": []
         },
         {
@@ -43857,7 +43857,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-24T08:13:06Z",
       "author": {
