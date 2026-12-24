@@ -173,9 +173,7 @@ update:
     all
 
 
-# When a chain of runs stops and asks a person.
 chain:
-  after_runs_without_change: 2      # runs that pushed, opened and merged nothing
   # State one run leaves for the next. Change only on a name collision.
   labels:
     in_progress: atomaton/in-progress
@@ -196,16 +194,6 @@ chain:
 patrol:
   # `on` (default) or `off`.
   mode: on
-
-
-# How a release changes the version -- the one step that differs per repository.
-# Unset, the release workflow refuses and names this key. The command runs in the
-# release workflow on the default branch, with no token, and receives
-# patch|minor|major as $1; it may change only the files in `paths`.
-# release:
-#   bump:
-#     command: "./scripts/bump-version.sh"
-#     paths: ["package.json"]
 
 
 # The agents a workflow starts when no issue or pull request can name one.

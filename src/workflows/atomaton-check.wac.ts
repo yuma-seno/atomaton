@@ -1,7 +1,7 @@
 import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
+import { countGhCallLine, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import {
   COMMANDS_VAR,
   matrixJob,
@@ -262,7 +262,7 @@ const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string
   PLAN_JOB,
   {
     "runs-on": runsOn("default"),
-    "timeout-minutes": 5,
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     permissions: { contents: "read" },
     outputs: {
       ...(Object.fromEntries(
@@ -449,6 +449,8 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     "timeout-minutes": 30,
     permissions: { contents: "read" },
     machinery: EXPORTED_MACHINERY,
+    // Runs the end-to-end suite of the tree under test, as this user; see `DefinedJobProps.keptReads`.
+    keptReads: false,
     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
   },
   [
@@ -573,7 +575,7 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
     needs: [planChecksJob, ...waveJobs, toolsJob],
     if: JobCondition.always(),
     "runs-on": runsOn("default"),
-    "timeout-minutes": 5,
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // `issues: read` is for the launch record on the parent's thread. A public repository
     // answers that read without it; a private one refuses it, and the held launch stayed held.
     permissions: { contents: "read", issues: "read" },
@@ -601,6 +603,7 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
         run: [
           'parent=""',
           'if [ -n "${PR_HEAD}" ]; then',
+          `  ${countGhCallLine(["api", "repos/o/r/commits/:sha/branches-where-head"])}`,
           '  parent=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${PR_HEAD}/branches-where-head" \\',
           // stderr goes to a file so that a notice `gh` prints on success cannot end up in `parent`.
           `    --jq '[.[].name | select(test("^atomaton/issue-[0-9]+$")) | ltrimstr("atomaton/issue-")] | .[0] // ""' 2>"\${RUNNER_TEMP}/launch-parent.err") || {`,

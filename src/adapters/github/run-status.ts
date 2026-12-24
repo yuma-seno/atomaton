@@ -80,6 +80,8 @@ export interface RunStateRead {
   conclusion: string;
   /** GitHub's `created_at` for the run, "" when unread or absent. */
   createdAt: string;
+  /** GitHub's `run_started_at`: this attempt's start, which a re-run moves and `created_at` does not. */
+  startedAt?: string;
   /** Why the read did not answer; "" when it did. */
   why: string;
 }
@@ -91,7 +93,7 @@ export function readRunState(repo: string, runId: number): RunStateRead {
     const why = (read.stderr || read.stdout || `gh exited ${read.code}`).trim().split("\n")[0] ?? "";
     return { read: false, status: "", conclusion: "", createdAt: "", why };
   }
-  let body: { status?: unknown; conclusion?: unknown; created_at?: unknown };
+  let body: { status?: unknown; conclusion?: unknown; created_at?: unknown; run_started_at?: unknown };
   try {
     body = JSON.parse(read.stdout || "{}") as typeof body;
   } catch {
@@ -105,7 +107,8 @@ export function readRunState(repo: string, runId: number): RunStateRead {
   if (status === "") return { read: false, status: "", conclusion: "", createdAt: "", why: "the run read returned no status" };
   const conclusion = typeof body.conclusion === "string" ? body.conclusion.trim() : "";
   const createdAt = typeof body.created_at === "string" ? body.created_at.trim() : "";
-  return { read: true, status, conclusion, createdAt, why: "" };
+  const startedAt = typeof body.run_started_at === "string" ? body.run_started_at.trim() : undefined;
+  return { read: true, status, conclusion, createdAt, startedAt, why: "" };
 }
 
 /** GitHub's own answer for one run, as whether the run is over. */

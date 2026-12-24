@@ -27,8 +27,9 @@
  *
  * It is a background process inside the step that runs the agent. Exiting non-zero
  * would say the run failed, and "GitHub returned a 502 while we were polling" is not
- * a failed run. A poll that cannot answer is treated as "no stop yet", which is the
- * answer that lets work continue.
+ * a failed run. A poll that cannot answer lets work continue, and is kept apart from
+ * "no stop yet": failures in a row are logged, or a watcher that never reads the
+ * thread looks exactly like a quiet one.
  *
  * Usage:
  *   watch-for-stop.ts --number N --stop-file PATH --since ISO8601 [--interval-seconds N]
@@ -129,8 +130,8 @@ export function stopRequested(comments: StopComment[], since: Date): boolean {
  * after the first page sat on a page nobody fetched, and the run continued to its
  * time limit.
  *
- * `false` when the read fails, which is this watcher's whole failure policy: the next
- * poll asks again, and a 502 while polling is not a failed run.
+ * A read that fails answers `unreadable` with why, never a throw: the next poll asks
+ * again, and a 502 while polling is not a failed run.
  *
  * Exported for its test: the paging and the failure answer are the two things here that
  * are invisible from the loop that calls it.
@@ -140,31 +141,58 @@ export function stopRequestedSince(
   number: string,
   since: Date,
   memory: { etag?: string } = {},
-): boolean {
+): StopReading {
   const url = `repos/${repo}/issues/${number}/comments?per_page=100&since=${encodeURIComponent(since.toISOString())}`;
   try {
     // `-i` because the ETag is a response header. A 304 is answered without a body, and
     // is the whole point: an unchanged thread is the common poll, and a conditional
     // request that answers 304 is not charged to the rate limit (see #1648).
     const conditional = memory.etag === undefined ? [] : ["-H", `If-None-Match: ${memory.etag}`];
-    const { stdout } = gh("api", "-i", ...conditional, url);
+    const { stdout, stderr } = gh("api", "-i", ...conditional, url);
     // The exit code is not read: `gh` exits non-zero for a 304, which is an answer here.
     const response = parseHttpResponse(stdout);
-    if (response === null) return false;
-    if (response.status === 304) return false;
-    if (response.status !== 200) return false;
+    if (response === null) return unreadable(stderr.trim() || "no HTTP response");
+    if (response.status === 304) return { state: "none" };
+    if (response.status !== 200) return unreadable(`HTTP ${response.status}`);
 
     const page = JSON.parse(response.body) as StopComment[];
     // The ETag covers page one only. A full page means newer comments may sit on a page
     // whose change this ETag cannot see, so such a poll is never skipped.
     if (page.length >= 100) {
       delete memory.etag;
-      return stopRequested(ghPaginated<StopComment>("api", url), since);
+      return reading(stopRequested(ghPaginated<StopComment>("api", url), since));
     }
     if (response.etag !== undefined) memory.etag = response.etag;
-    return stopRequested(page, since);
-  } catch {
-    return false;
+    return reading(stopRequested(page, since));
+  } catch (error) {
+    return unreadable(error instanceof Error ? error.message : String(error));
+  }
+}
+
+export type StopReading = { state: "stop" } | { state: "none" } | { state: "unreadable"; reason: string };
+
+const reading = (stop: boolean): StopReading => ({ state: stop ? "stop" : "none" });
+const unreadable = (reason: string): StopReading => ({ state: "unreadable", reason });
+
+/** Poll until a read finds a stop, saying so when reads keep failing. */
+export async function pollUntilStopped(
+  read: () => StopReading,
+  wait: () => Promise<unknown>,
+  log: (line: string) => void,
+): Promise<void> {
+  let failures = 0;
+  for (;;) {
+    await wait();
+    const answer = read();
+    if (answer.state === "unreadable") {
+      failures += 1;
+      // One failure is noise the next poll repairs; a run of them is not.
+      if (failures >= 2) log(`could not read the thread ${failures} times in a row: ${answer.reason}`);
+      continue;
+    }
+    if (failures >= 2) log(`reading the thread again after ${failures} failures`);
+    failures = 0;
+    if (answer.state === "stop") return;
   }
 }
 
@@ -204,15 +232,15 @@ async function main(): Promise<void> {
   console.error(`Watching #${values.number} for a stop request since ${since.toISOString()}`);
 
   const memory: { etag?: string } = {};
-  for (;;) {
-    await Bun.sleep(intervalMs);
-    if (!stopRequestedSince(repo, String(values.number), since, memory)) continue;
-    // Content, not an empty file: a person reading the run's directory afterwards
-    // should find out why the run stopped without having to know what the path means.
-    writeFileSync(values["stop-file"], `stop requested on #${values.number}\n`);
-    console.error(`Stop request found; wrote ${values["stop-file"]}`);
-    return;
-  }
+  await pollUntilStopped(
+    () => stopRequestedSince(repo, String(values.number), since, memory),
+    () => Bun.sleep(intervalMs),
+    (line) => console.error(line),
+  );
+  // Content, not an empty file: a person reading the run's directory afterwards
+  // should find out why the run stopped without having to know what the path means.
+  writeFileSync(values["stop-file"], `stop requested on #${values.number}\n`);
+  console.error(`Stop request found; wrote ${values["stop-file"]}`);
 }
 
 if (import.meta.main) await main();

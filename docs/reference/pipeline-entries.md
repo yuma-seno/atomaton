@@ -74,7 +74,7 @@ deploy:
       commands: ["./scripts/release.sh publish"]
 ```
 
-`timeout_minutes` is that entry's job ceiling. What a plan can use is lower than 360 per entry, because something waits for the whole plan: a wait lasts at most 330 minutes, spent as each wave's slowest entry plus 15 minutes of queue per wave. One wave can hold an entry of up to 315 minutes; two waves of 30 minutes leave 240 minutes of entry time between them. A plan that does not fit is refused where it is written.
+`timeout_minutes` is that entry's job ceiling. For `checks.jobs`, what a plan can use is lower than 360 per entry, because something waits for the whole plan: a wait lasts at most 330 minutes, spent as each wave's slowest entry plus 15 minutes of queue per wave. One wave can hold an entry of up to 315 minutes; two waves of 30 minutes leave 240 minutes of entry time between them. A plan that does not fit is refused where it is written. Nothing waits for a deployment plan, so only the per-entry limit applies to `deploy`.
 
 A list that never mentions `wave` is one wave, so everything in it runs at once. Deployments used to run in declared order; a list whose order matters has to say so with `wave`.
 
@@ -105,4 +105,4 @@ That works for an entry in any of the three lists. `on_demand` exists so a rollb
 bun run .github/atomaton-runtime/scripts/validate-deliverable.ts --root .
 ```
 
-Unknown keys, a `wave` above 5 or with a gap, a `timeout_minutes` out of range, an `on_tag` entry without `tags` and a plan that outlasts the wait are reported by this command, as they are by the required check on a pull request.
+Unknown keys, a `wave` above 5 or with a gap, a `timeout_minutes` out of range, an `on_tag` entry without `tags` and a `checks.jobs` plan that outlasts the wait are reported by this command, as they are by the required check on a pull request.
