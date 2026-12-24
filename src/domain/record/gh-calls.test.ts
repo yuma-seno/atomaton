@@ -135,18 +135,24 @@ describe("by MCP tool", () => {
       "| `s/quiet` | 6 | 0 | 0.0 |  |",
     ]);
   });
-  test("the untrusted file adds tool calls only, and none to a tool the job's file has", () => {
+  test("the untrusted file adds tool calls only, in rows apart from the job's own file", () => {
     const untrusted = [
       ghCallLine({ toolCall: "s/shell" }),
+      ghCallLine({ toolCall: "s/busy" }),
+      ghCallLine({ toolCall: "s/busy" }),
       ghCallLine({ toolCall: "s/busy" }),
       ghCallLine({ toolCall: "s/a|b" }),
       ghCallLine({ counts: { forged: 99 }, tool: "s/shell", coreUsed: { end: 1 } }),
       "null",
     ];
     const record = buildGhCallRecord(lines, env, at, untrusted);
-    expect(record.tools?.["s/shell"]).toEqual({ calls: 1, counts: {} });
-    expect(record.tools?.["s/busy"]?.calls).toBe(2);
-    expect(Object.keys(record.tools!).sort()).toEqual(["s/busy", "s/quiet", "s/shell"]);
+    // The same name in both files: the sub-run's calls stay, and the job's row is unchanged.
+    expect(toolRows([stored(record)])).toEqual([
+      "| `s/busy` | 2 | 3 | 1.5 | `api graphql` 2, `pr view` 1 |",
+      "| `s/busy@untrusted` | 3 | 0 | 0.0 |  |",
+      "| `s/quiet` | 3 | 0 | 0.0 |  |",
+      "| `s/shell@untrusted` | 1 | 0 | 0.0 |  |",
+    ]);
     expect(record.counts.forged).toBeUndefined();
     expect(record.coreUsed).toBeUndefined();
   });

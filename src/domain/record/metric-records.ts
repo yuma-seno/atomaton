@@ -21,7 +21,7 @@
  * | `metrics/ledger/<YYYY-MM-DD>.json`  | the patrol only     | both of the above     |
  * | `metrics/collect-state.json`        | the patrol only     | -                     |
  */
-import { type GhCallRecord, TOOL_NAME } from "./gh-calls.ts";
+import { type GhCallRecord, TOOL_NAME, UNTRUSTED_SUFFIX } from "./gh-calls.ts";
 import type { TokenRecord } from "./metrics.ts";
 
 export const LEDGER_DIR = "metrics/ledger";
@@ -166,7 +166,8 @@ function toolUsages(value: unknown): GhCallRecord["tools"] {
   if (!isObject(value)) return undefined;
   const tools: NonNullable<GhCallRecord["tools"]> = {};
   for (const [name, used] of Object.entries(value)) {
-    if (!TOOL_NAME.test(name) || !isObject(used)) continue;
+    const bare = name.endsWith(UNTRUSTED_SUFFIX) ? name.slice(0, -UNTRUSTED_SUFFIX.length) : name;
+    if (!TOOL_NAME.test(bare) || !isObject(used)) continue;
     const { calls, counts } = used;
     if (!isCount(calls) || !isObject(counts) || !Object.values(counts).every(isCount)) continue;
     tools[name] = { calls, counts: counts as Record<string, number> };

@@ -59,7 +59,7 @@ describe("serveMcpServer's record of tool calls", () => {
     mkdirSync(file);
     await callTools(file, dir);
     const untrusted = readFileSync(untrustedCallsFile(file), "utf8").split("\n");
-    expect(Object.keys(buildGhCallRecord([], {}, "t", untrusted).tools!).sort()).toEqual(["fixture/fast", "fixture/none", "fixture/slow"]);
+    expect(Object.keys(buildGhCallRecord([], {}, "t", untrusted).tools!).sort()).toEqual(["fixture/fast@untrusted", "fixture/none@untrusted", "fixture/slow@untrusted"]);
     rmSync(dir, { recursive: true, force: true });
   });
 });

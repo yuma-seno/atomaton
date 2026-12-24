@@ -37,7 +37,13 @@ export interface ToolUsage {
   counts: Record<string, number>;
 }
 
-/** The shape of `server/tool`. A name is rendered into the report, so nothing else is kept. */
+/** Marks the row of a tool's calls that were read from the untrusted file. */
+export const UNTRUSTED_SUFFIX = "@untrusted";
+
+/**
+ * The shape of `server/tool`, without `UNTRUSTED_SUFFIX`. A name is rendered into the
+ * report, so nothing else is kept.
+ */
 export const TOOL_NAME = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 
 /**
@@ -78,7 +84,8 @@ export function ghCallLine(line: GhCallLine): string {
  * several lines carry the same side of `coreUsed` or `graphqlUsed`, the last one wins.
  *
  * `untrustedLines` can be written by any shell command of the run, so only tool calls
- * are read from them, and none for a tool the job's own file already has.
+ * are read from them, under a name ending in `UNTRUSTED_SUFFIX`: they cannot add to a row
+ * of the job's own file, and a sub-run's `files` calls are kept beside the parent's.
  */
 export function buildGhCallRecord(
   lines: readonly string[],
@@ -102,9 +109,8 @@ export function buildGhCallRecord(
     if (line.graphqlUsed?.start !== undefined) graphqlUsed.start = line.graphqlUsed.start;
     if (line.graphqlUsed?.end !== undefined) graphqlUsed.end = line.graphqlUsed.end;
   }
-  const trusted = new Set(Object.keys(tools));
   for (const { toolCall } of parseLines(untrustedLines)) {
-    if (typeof toolCall === "string" && TOOL_NAME.test(toolCall) && !trusted.has(toolCall)) toolUsage(toolCall).calls += 1;
+    if (typeof toolCall === "string" && TOOL_NAME.test(toolCall)) toolUsage(`${toolCall}${UNTRUSTED_SUFFIX}`).calls += 1;
   }
   return {
     runId: env.GITHUB_RUN_ID ?? "",
@@ -287,6 +293,7 @@ function toolTable(records: readonly GhCallRecord[]): string[] {
     ([a, x], [b, y]) => total(y.counts) - total(x.counts) || y.calls - x.calls || a.localeCompare(b),
   );
   if (sorted.length === 0) return [...out, "No tool call was recorded.", ""];
+  out.push(`A \`${UNTRUSTED_SUFFIX}\` row is counted from a file the run's shell commands can write.`, "");
   const rows = sorted.map(([name, { calls, counts }]) => [
     `\`${name}\``,
     calls,
