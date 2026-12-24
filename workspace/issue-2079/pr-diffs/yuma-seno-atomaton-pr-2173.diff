@@ -1,8 +1,8 @@
 diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
-index 4cadff738a..75f79afd9f 100644
+index f48654b6c5..5f85427644 100644
 --- a/src/adapters/actions/dispatch-targets.ts
 +++ b/src/adapters/actions/dispatch-targets.ts
-@@ -77,6 +77,8 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
+@@ -74,6 +74,8 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
  import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
  import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
  import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
@@ -11,7 +11,7 @@ index 4cadff738a..75f79afd9f 100644
  
  // Every workflow name this module starts is a constant in
  // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
-@@ -380,6 +382,16 @@ export function dispatchPostMergeAgent(
+@@ -378,6 +380,16 @@ export function dispatchPostMergeAgent(
    agent: string,
    notify?: string,
  ): DispatchOutcome {
@@ -25,11 +25,11 @@ index 4cadff738a..75f79afd9f 100644
 +    // it and says so on the thread (#2106).
 +    if (readTargetState(subIssueNum, repo).known) return "refused-busy";
 +  }
-   return dispatchDirective(repo, subIssueNum, agent, {
-     context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
-     // The tag the merged pull request carries, when it carried one: that is the person
+   // The tag the merged pull request carries, when it carried one: that is the person
+   // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
+   // is what this always used and what a pull request opened without the tag still gets.
 diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
-index 795fe6d107..53198860c7 100644
+index a07a661187..82132ef7ae 100644
 --- a/src/adapters/aggregation.test.ts
 +++ b/src/adapters/aggregation.test.ts
 @@ -415,6 +415,22 @@ describe("aggregation.ts dispatch gate", () => {
@@ -56,7 +56,7 @@ index 795fe6d107..53198860c7 100644
      const { kind, ghCalls } = runGate([
        ...subIssues(11),
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index 5fa64b46d6..a431fd2236 100644
+index c39545a876..29953da622 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
 @@ -37,6 +37,7 @@
@@ -94,7 +94,7 @@ index 5fa64b46d6..a431fd2236 100644
    }
  }
  export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
-@@ -430,6 +442,14 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
+@@ -429,6 +441,14 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
      return stoppedParentNotice(opts, standing.standingStop.id);
    }
  
@@ -284,7 +284,7 @@ index c083007f1e..f1aeae9052 100644
  
  /** How many children and pull requests to ask for. Past this the reader is not reading, they are scrolling. */
 diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
-index 56447fd0cc..88a3c8004b 100644
+index 85928dd6af..3343f71ae3 100644
 --- a/src/adapters/github/node-lock.test.ts
 +++ b/src/adapters/github/node-lock.test.ts
 @@ -578,7 +578,8 @@ describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
@@ -298,18 +298,19 @@ index 56447fd0cc..88a3c8004b 100644
          `lockAbandoned("o/r", 42, ` +
            `{ claim: { ask: 55, run: 900, at: ${JSON.stringify(parkedAt)} }, ` +
 diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
-index bd2ca10eee..ed08e2d1e9 100644
+index 2211d04e75..b32579137d 100644
 --- a/src/adapters/github/tags.ts
 +++ b/src/adapters/github/tags.ts
-@@ -405,12 +405,19 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
-  * Read when the environment issue closes, to resume the waiting one.
+@@ -413,6 +413,8 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
+  * added to an issue that already existed. Read when the environment issue closes, to resume the waiting one.
   */
  export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
 +/** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
 +export const AWAITS_TAG = numericTag("awaits");
  /**
-  * On the comment that resumes a waiting issue: the environment issue whose close wrote it.
-  * Its presence on the thread is what keeps a second close of the same issue from
+  * On the first line of a defect report's body: its key, `<source>/<kind>`
+  * (`domain/work/filed-issue.ts`). A later report with the same key is added to this issue.
+@@ -424,6 +426,11 @@ export const DEFECT_TAG = stringTag("defect", "[A-Za-z0-9_.-]+/[a-z_]+");
   * resuming the waiter twice.
   */
  export const RESUMED_BY_TAG = numericTag("resumed-by");
@@ -322,7 +323,7 @@ index bd2ca10eee..ed08e2d1e9 100644
  export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
  /** Which agent originally created a PR (for post-merge/rejection re-invocation). */
 diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
-index bf06232897..ed6bff297a 100644
+index bcc51f6853..609f5aa7b0 100644
 --- a/src/adapters/github/thread.ts
 +++ b/src/adapters/github/thread.ts
 @@ -33,7 +33,8 @@
@@ -426,42 +427,43 @@ index 1c8959ed32..7c256fea1e 100644
   * still name its ending. The reader throws on a failed read and this function answers
   * it as itself: that policy is this function's, the I/O is the reader's.
 diff --git a/src/content/agent-definitions/atomaton.md b/src/content/agent-definitions/atomaton.md
-index e1bc328ab5..7ef8f01421 100644
+index b1ff50e5f2..22d2a3aa87 100644
 --- a/src/content/agent-definitions/atomaton.md
 +++ b/src/content/agent-definitions/atomaton.md
 @@ -121,7 +121,7 @@ When the issue is a new project with no application yet, load `project-bootstrap
  
- A defect found in the code of a tree you own is yours to decide: fix it in this issue, or file it as a child with `create_sub_issue`. A defect a child reports arrives as a comment on this thread through `report_to_owner`; do not answer it with `create_root_issue`, which is for the tools and the environment only.
+ A defect found in the code of a tree you own is yours to decide: fix it in this issue, or file it as a child with `create_sub_issue`. Do not answer it with `create_root_issue`, which is for the tools and the environment only.
  
--Never accept "this environment does not have it" as a premise of a decomposition — a tool, device, emulator, skill, agent or prompt the work needs to be verified. File an environment issue first with `create_root_issue`, and keep every child that needs it waiting: pass `waiting_issue` (the waiting issue's number) so the waiting issue is resumed when the environment issue closes as completed. The environment issue's deliverable is a change under `.github/atomaton/**`, which a person merges; hand it to `engineer` knowing that.
-+Never accept "this environment does not have it" as a premise of a decomposition — a tool, device, emulator, skill, agent or prompt the work needs to be verified. File an environment issue first with `create_root_issue`, and do not launch a child that needs it: pass `waiting_issue` (this run's own issue). That call ends your run, and you are resumed when the environment issue closes as completed, so launch the children then. The environment issue's deliverable is a change under `.github/atomaton/**`, which a person merges; hand it to `engineer` knowing that.
+-Never accept "this environment does not have it" as a premise of a decomposition — a tool, device, emulator, skill, agent or prompt the work needs to be verified. File an environment issue first with `create_root_issue` (`defect: {source: "environment", kind: "missing"}`), and keep every child that needs it waiting: pass `waiting_issue` (the waiting issue's number) so the waiting issue is resumed when the environment issue closes as completed. The environment issue's deliverable is a change under `.github/atomaton/**`, which a person merges; hand it to `engineer` knowing that.
++Never accept "this environment does not have it" as a premise of a decomposition — a tool, device, emulator, skill, agent or prompt the work needs to be verified. File an environment issue first with `create_root_issue` (`defect: {source: "environment", kind: "missing"}`), and do not launch a child that needs it: pass `waiting_issue` (this run's own issue). That call ends your run, and you are resumed when the environment issue closes as completed, so launch the children then. The environment issue's deliverable is a change under `.github/atomaton/**`, which a person merges; hand it to `engineer` knowing that.
  
  Repository setup gaps such as a missing Atomaton label are not product decisions and must not change the decomposition. `create_sub_issue` provisions the required sub-issue label. If a creation call fails, read the tool error, correct the call when possible, and retry the child creation. Never replace a multi-child plan with a partial `/engineer` handoff on the root issue.
  
 diff --git a/src/content/prompt-template.md b/src/content/prompt-template.md
-index 71f5332fb3..62fc784726 100644
+index 24a9ca9356..39fd384613 100644
 --- a/src/content/prompt-template.md
 +++ b/src/content/prompt-template.md
-@@ -37,8 +37,9 @@ broken finishes this run and leaves the next one to meet it again.
+@@ -37,8 +37,10 @@ broken finishes this run and leaves the next one to meet it again.
  - Something the work needs in order to be verified or reproduced is not in this
    environment — a tool, a device, an emulator, a skill, an agent, a prompt. Do not
    settle for a weaker check in its place. File an environment issue with
--  `create_root_issue`, pass `waiting_issue` (this run's issue) when it cannot go on
--  without it, report, and stop.
-+  `create_root_issue`. When this run's issue cannot go on without it, commit and push
-+  what is worth keeping, then pass `waiting_issue` (this run's issue): that call ends
-+  the run, so put what a reader needs in the issue you file. Otherwise report, and stop.
+-  `create_root_issue` with `defect: {source: "environment", kind: "missing"}`, pass
+-  `waiting_issue` (this run's issue) when it cannot go on without it, report, and stop.
++  `create_root_issue` with `defect: {source: "environment", kind: "missing"}`. When this
++  run's issue cannot go on without it, commit and push what is worth keeping, then pass
++  `waiting_issue` (this run's issue): that call ends the run, so put what a reader needs
++  in the issue you file. Otherwise report, and stop.
  
  **The reason outlives the decision and cannot be recovered from the result.**
  
 diff --git a/src/content/skills/engineering/environment/SKILL.md b/src/content/skills/engineering/environment/SKILL.md
-index 3984ecb98b..da5ce6d332 100644
+index 9f270aa9b8..5ae77c267a 100644
 --- a/src/content/skills/engineering/environment/SKILL.md
 +++ b/src/content/skills/engineering/environment/SKILL.md
 @@ -38,10 +38,13 @@ The thing to fix is not only CI — prompts, agent definitions and skills under
  a weaker check; fix the environment.
  
- **File an environment issue.** `create_root_issue` is for the tools and the environment only; a defect in the code of the tree you work in goes to its owner with `report_to_owner`, not to a parentless issue. Call `create_root_issue` for the gap, and pass
+ **File an environment issue.** `create_root_issue` is for the tools and the environment only; a defect in the code of the tree you work in goes in your report on your own issue or pull request, with the turn left to a person, not into a parentless issue. Call `create_root_issue` for the gap with `defect: {source: "environment", kind: "missing"}`, and pass
 -`waiting_issue` (the number of the issue you are working on) when your issue
 -cannot go on without it. Say what is missing, what it is needed for, and where it
 -belongs. When the environment issue is closed as completed, the machinery comments
@@ -477,37 +479,77 @@ index 3984ecb98b..da5ce6d332 100644
  Why an issue rather than a fix on your own branch: a sub-issue's branch merges into
  its parent's, so a change there reaches the default branch only when the whole tree
 diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
-index d13a70724d..aefc6fd2f9 100644
+index 7d694e0353..74616c5212 100644
 --- a/src/domain/work/thread-standing.ts
 +++ b/src/domain/work/thread-standing.ts
-@@ -312,6 +312,8 @@ export type SiblingsRead =
+@@ -265,6 +265,8 @@ export type SiblingsRead =
        readonly read: true;
        readonly children: readonly SiblingStanding[];
-       readonly pullRequests: readonly LinkedPullStanding[];
+       readonly pullRequests: readonly SiblingStanding[];
 +      /** Open environment issues the turn is parked on (`adapters/github/awaited-issues.ts`). */
 +      readonly awaited?: readonly number[];
      }
    | { readonly source: "issue-tree"; readonly read: false; readonly why: string };
  
+diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
+index 958417c8ef..83e416410f 100644
+--- a/src/domain/work/turn-labels.test.ts
++++ b/src/domain/work/turn-labels.test.ts
+@@ -69,13 +69,13 @@ const closed: Child = { state: "done" };
+ /** A standing over a fixed thread, with the run's liveness read or left out. */
+ const standing = (
+   thread: readonly IdentifiedComment[] | undefined,
+-  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; children?: readonly Child[]; pullRequests?: readonly Child[] } = {},
++  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; children?: readonly Child[]; pullRequests?: readonly Child[]; awaited?: readonly number[] } = {},
+ ): ThreadStanding =>
+   readThreadStanding({
+     readers,
+     thread: () => thread,
+     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
+-    ...(over.children === undefined && over.pullRequests === undefined
++    ...(over.children === undefined && over.pullRequests === undefined && over.awaited === undefined
+       ? {}
+       : {
+           siblings: () => ({
+@@ -83,6 +83,7 @@ const standing = (
+             read: true as const,
+             children: (over.children ?? []).map((c, i) => ({ number: 100 + i, ...c })),
+             pullRequests: (over.pullRequests ?? []).map((c, i) => ({ number: 200 + i, ...c })),
++            ...(over.awaited === undefined ? {} : { awaited: over.awaited }),
+           }),
+         }),
+     ...(over.liveness === "not-asked"
+@@ -296,5 +297,11 @@ describe("projectTurnLabels", () => {
+         expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "with-person" });
+       });
+     }
++
++    test("an open environment issue it waits for keeps the turn running, with nothing open under it", () => {
++      const work = { children: [closed], awaited: [13] };
++      expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "running" });
++      expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "running" });
++    });
+   });
+ });
 diff --git a/src/domain/work/turn-labels.ts b/src/domain/work/turn-labels.ts
-index 1606ae6e72..4c2113259f 100644
+index b381fc48d7..1a874bb9a9 100644
 --- a/src/domain/work/turn-labels.ts
 +++ b/src/domain/work/turn-labels.ts
-@@ -239,6 +239,9 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
+@@ -237,6 +237,9 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
   */
  function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
    const siblings = standing?.readable === true ? standing.siblings : undefined;
 +  if (siblings?.read === true && (siblings.awaited?.length ?? 0) > 0) {
 +    return { write: true, phase: "running", why: "the turn is parked on an open environment issue, not on a person" };
 +  }
-   if (siblings?.read === true && siblings.children.some(childStillWorking)) {
-     return { write: true, phase: "running", why: "a child an agent launched is still working under this node, so the turn waits on it, not on a person (#1850)" };
+   if (siblings?.read === true && openUnder(siblings) > 0) {
+     return { write: true, phase: "running", why: "work is still open under this node, so the turn waits on it, not on a person (#1850, #2060)" };
    }
 diff --git a/src/domain/work/turn-standing.test.ts b/src/domain/work/turn-standing.test.ts
-index 383b4b58cf..a7a3a0f845 100644
+index a108370fec..2c5eff9810 100644
 --- a/src/domain/work/turn-standing.test.ts
 +++ b/src/domain/work/turn-standing.test.ts
-@@ -308,6 +308,12 @@ describe("endingFromStanding", () => {
+@@ -268,6 +268,12 @@ describe("endingFromStanding", () => {
        expect(ended.heldByOpenWork).toBe(false);
      });
  
@@ -521,21 +563,40 @@ index 383b4b58cf..a7a3a0f845 100644
        expect(endingFromStanding(standing(), word()).heldByOpenWork).toBe(false);
      });
 diff --git a/src/domain/work/turn-standing.ts b/src/domain/work/turn-standing.ts
-index 1bb2c2ff8e..e63a55e0bc 100644
+index b612f16102..3e501e8e5a 100644
 --- a/src/domain/work/turn-standing.ts
 +++ b/src/domain/work/turn-standing.ts
-@@ -245,5 +245,5 @@ function openUnderOf(standing: ThreadStanding): { launchedOpenUnder?: number; op
-   const working = siblings.children.filter(
-     (child) => child.state === "open" && childStillWorking(child),
-   ).length;
--  return { launchedOpenUnder: pullRequests + working };
-+  return { launchedOpenUnder: pullRequests + working + (siblings.awaited?.length ?? 0) };
+@@ -248,5 +248,5 @@ function openUnderOf(standing: ThreadStanding): { openUnder?: number; openUnderU
+   const siblings = standing.siblings;
+   if (siblings === undefined) return {};
+   if (!siblings.read) return { openUnderUnread: true };
+-  return { openUnder: openUnder(siblings) };
++  return { openUnder: openUnder(siblings) + (siblings.awaited?.length ?? 0) };
  }
+diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
+index a6040781ee..1a1ed2ca84 100644
+--- a/src/entrypoints/machinery/dispatch-agent.test.ts
++++ b/src/entrypoints/machinery/dispatch-agent.test.ts
+@@ -502,11 +502,11 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
+     expect(r.status).toBe(1);
+     expect(r.stderr).toContain("never became visible");
+     // Read → judge → write (#1066): the poll's `listingReads` reads, the read that
+-    // confirms the record, and then the judgment's own — the label move follows the LAST
+-    // one. The count is what a reused listing cannot produce: judged on the poll's
++    // confirms the record, and then the judgment's own two (the turn, and what the node
++    // waits for) — the label move follows the LAST one. The count is what a reused listing cannot produce: judged on the poll's
+     // listing, the newer word in the test below would never be seen.
+     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+-    expect(threadReads).toHaveLength(10);
++    expect(threadReads).toHaveLength(11);
+     expect(threadReadPrecedes(r.ghCalls, isLabelAdd)).toBe(true);
+     expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
 diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
-index d6e4094445..b43dea5cd4 100644
+index 3ac6ad346e..f83dcb9f96 100644
 --- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
 +++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
-@@ -153,6 +153,18 @@ describe("dispatch-post-merge.ts", () => {
+@@ -180,6 +180,18 @@ describe("dispatch-post-merge.ts", () => {
      expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
    });
  
@@ -554,21 +615,27 @@ index d6e4094445..b43dea5cd4 100644
    test("with work under the issue running, says so on the thread and keeps the aggregate job down", () => {
      const r = run(BODY, [
        { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
-diff --git a/src/entrypoints/machinery/dispatch-post-merge.ts b/src/entrypoints/machinery/dispatch-post-merge.ts
-index 9fa0251b7c..829d7d38fb 100644
---- a/src/entrypoints/machinery/dispatch-post-merge.ts
-+++ b/src/entrypoints/machinery/dispatch-post-merge.ts
-@@ -109,7 +109,7 @@ function main(): void {
-       if (outcome === "refused-busy") {
-         // `reinvoked` stands the aggregate job down, and it has to here too: nothing
-         // judged this issue, so it is not to be reported upward as finished.
--        say(`Work under #${handoff.parentIssue} is running, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
-+        say(`#${handoff.parentIssue} is busy or waiting, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
-         writeStepOutput({ reinvoked: true });
-       } else if (outcome === "refused-unreadable") {
-         say(`The state of #${handoff.parentIssue} could not be read, so ${addresseeName(handoff.agent)} was not started; the parent is not aggregated.`);
+@@ -240,14 +252,14 @@ describe("dispatch-post-merge.ts", () => {
+     expect(notice.join(" ")).toContain("comment `/engineer`");
+   }, 30_000);
+ 
+-  // The request lands and the ordering check's read (the third of this thread) fails: the
+-  // dispatch takes the comment back and answers `refused-outstanding`, so the notice is all
+-  // that is left.
++  // The request lands and the ordering check's read (the fourth of this thread: the wait
++  // check reads it first) fails: the dispatch takes the comment back and answers
++  // `refused-outstanding`, so the notice is all that is left.
+   test("when the thread cannot be read after the request, says so there and fails", () => {
+     const r = run(BODY, [
+       ...unlinkedIssue(17),
+       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+-      { match: ["api", "issues/17/comments", "--paginate"], attempt: 3, code: 1, stderr: "HTTP 422: no" },
++      { match: ["api", "issues/17/comments", "--paginate"], attempt: 4, code: 1, stderr: "HTTP 422: no" },
+       { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "x", user: { type: "Bot" } }]) },
+       { match: ["api", "issues/comments/555", "--method", "DELETE"] },
+       { match: ["issue", "comment"] },
 diff --git a/src/entrypoints/machinery/lib/thread-standing.test.ts b/src/entrypoints/machinery/lib/thread-standing.test.ts
-index 2f725c0c5c..52325360da 100644
+index a5bbc504c5..93333be158 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.test.ts
 +++ b/src/entrypoints/machinery/lib/thread-standing.test.ts
 @@ -256,6 +256,7 @@ describe("threadStandingOn", () => {
@@ -577,33 +644,33 @@ index 2f725c0c5c..52325360da 100644
        read: true,
 +      awaited: [],
        children: [
-         { number: 8, state: "open", launched: true, reported: false, merged: false },
-         { number: 9, state: "done", launched: false, reported: true, merged: false },
+         { number: 8, state: "open" },
+         { number: 9, state: "done" },
 diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
-index 3a1c9b05f3..cf747c5192 100644
+index a3ee2bae8e..5a6cc7cbb9 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.ts
 +++ b/src/entrypoints/machinery/lib/thread-standing.ts
-@@ -33,6 +33,7 @@
-  *     posted its report here, and `mergedPullRequestOf` for whether its own pull request
-  *     merged — the three facts `childStillWorking` folds (#1278, #1283).
+@@ -31,6 +31,7 @@
+  *   - `siblings` — `issueLinks`, for the children and pull requests under the node and
+  *     whether each is open.
   */
 +import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
  import { issueLinks } from "../../../adapters/github/issue-links.ts";
  import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
  import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
-@@ -185,6 +186,7 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
+@@ -198,6 +199,7 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
    return {
      source: "issue-tree",
      read: true,
 +    awaited: awaitedOpenOn(repo, parent),
-     children: links.children.map((child) => ({
-       number: child.number,
-       state: child.state,
+     children: links.children.map((child) => ({ number: child.number, state: child.state })),
+     // The pull requests attached under the node, which a turn parks on just as it parks
+     // on a child (`create_pr` waits on what it opened, #1145 review).
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 0cc8191852..553b23a221 100644
+index cced66d86d..922e4cf725 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -1117,6 +1117,24 @@ describe("patrol-turns.ts", () => {
+@@ -1119,6 +1119,24 @@ describe("patrol-turns.ts", () => {
     * that no verdict will ever end — open children included. Past a validation's start-up
     * window with no run for the node, the pass hands it to a person.
     */
@@ -629,16 +696,16 @@ index 0cc8191852..553b23a221 100644
      const comments = [marker(900, "reviewer", 3), validationHold(902, 1)];
      const r = run(PASS, rules(comments));
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.test.ts b/src/entrypoints/machinery/resume-waiting-issue.test.ts
-index dae6670c35..d8914c6074 100644
+index feac0133bf..9504c0c72f 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.test.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.test.ts
 @@ -14,7 +14,8 @@ function run(rules: FakeGhRule[]) {
      const r = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "40"], { cwd: configDir, rules });
      const posts = r.ghCalls.filter((c) => c.includes("--method") && c.some((a) => a.includes("issues/9/comments")));
      const dispatched = r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run");
--    return { status: r.status, posts, dispatched };
+-    return { status: r.status, posts, dispatched, calls: r.ghCalls };
 +    const calls = r.ghCalls.map((c) => c.join(" ")).join("\n");
-+    return { status: r.status, posts, dispatched, calls };
++    return { status: r.status, posts, dispatched, calls, ghCalls: r.ghCalls };
    } finally {
      removeTemp(configDir);
    }
@@ -647,8 +714,8 @@ index dae6670c35..d8914c6074 100644
    { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
    { match: ["api", "issues/9/comments"], stdout: JSON.stringify([...comments, { id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
 -  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open" }) },
-+  // Wearing the label the handover writes, so the move reads back as landed.
-+  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/waiting-for-person" }] }) },
++  // Wearing the label a parked waiter wears, so a handover is a label write the calls show.
++  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }) },
    { match: ["workflow", "run"] },
 +  // #9 has no children, so nothing of its own is still working.
 +  { match: ["api", "graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null, subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
@@ -658,7 +725,7 @@ index dae6670c35..d8914c6074 100644
  ];
  
  describe("resume-waiting-issue.ts", () => {
-@@ -43,13 +50,76 @@ describe("resume-waiting-issue.ts", () => {
+@@ -43,13 +50,65 @@ describe("resume-waiting-issue.ts", () => {
      expect(r.dispatched).toBe(false);
    });
  
@@ -723,25 +790,23 @@ index dae6670c35..d8914c6074 100644
 +    expect(r.calls).not.toContain("atomaton/waiting-for-person");
 +  });
 +
-+  test("a waiter recorded on the thread by a later filing is resumed too", () => {
-+    const later = { id: 7, body: "Filed again.\n\n<!-- atomaton:waiting-issue=9 -->", user: { type: "Bot" } };
-+    const r = run([
-+      issue("Environment defect.", "completed"),
-+      { match: ["api", "issues/40/comments"], stdout: JSON.stringify([later]) },
-+      ...waiter(),
-+    ]);
-+    expect(r.status).toBe(0);
-+    expect(r.dispatched).toBe(true);
-+  });
-+
    test("no tag starts nothing", () => {
      const r = run([issue("Environment defect.", "completed"), ...waiter()]);
      expect(r.status).toBe(0);
+@@ -89,7 +148,7 @@ describe("resume-waiting-issue.ts", () => {
+     ]);
+     expect(r.status).toBe(0);
+     expect(r.dispatched).toBe(false);
+-    const notes = r.calls.filter((c) => c.join(" ").includes("sub-issues here are still working"));
++    const notes = r.ghCalls.filter((c) => c.join(" ").includes("sub-issues here are still working"));
+     expect(notes).toHaveLength(1);
+     expect(notes[0]!.join(" ")).toContain("atomaton:resumed-by=40");
+   });
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
-index b998ecdf49..55d98a4259 100644
+index 2bb330fa64..8cf9dd58dd 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.ts
-@@ -1,19 +1,23 @@
+@@ -1,7 +1,7 @@
  #!/usr/bin/env bun
  /**
 - * resume-waiting-issue.ts — an environment issue was completed, so the issue that
@@ -750,16 +815,15 @@ index b998ecdf49..55d98a4259 100644
 + * are started again, or handed to a person.
   *
   * `create_root_issue` takes `waiting_issue` and writes `WAITING_ISSUE_TAG` into the new
-- * issue's body. When that issue closes, this reads the tag back. Nothing else records
-- * the edge: it is not a parent link, so no aggregation sees it.
-+ * issue's body, or onto its thread when the issue already existed. When that issue closes,
-+ * this reads the tags back. Nothing else records the edge: it is not a parent link, so no
-+ * aggregation sees it.
+  * issue's body — or, when the report was added to an issue that already existed, onto the
+@@ -9,13 +9,16 @@
+  * closes, this reads the tags back. Nothing else records the edge: it is not a parent
+  * link, so no aggregation sees it.
   *
 - * Does nothing, and exits 0, when:
 - *   - the issue closed as anything but `completed` -- not planned means the environment
 - *     was NOT fixed, and resuming would send the waiter into the same wall;
-- *   - the body carries no tag;
+- *   - neither the body nor a comment of the machinery's carries the tag;
 - *   - the waiting issue is no longer open;
 - *   - the waiter's thread already carries `RESUMED_BY_TAG` for this issue. A reopen and
 - *     a second close would otherwise resume it twice.
@@ -770,25 +834,25 @@ index b998ecdf49..55d98a4259 100644
 + * into the same wall: a waiter still parked on it is handed to a person, whatever else it
 + * waits for, and `UNFIXED_TAG` keeps the machinery from waking it afterwards.
 + *
-+ * On `completed`, a waiter that still waits on another environment issue, or on a child, is
-+ * left alone: that one's close wakes it, and waking it now would run a parent beside its
-+ * child.
++ * On `completed`, a waiter that still waits on another environment issue is left alone:
++ * that one's close wakes it. One whose sub-issues are still working is refused by the
++ * dispatch, and the close is noted on its thread.
   *
   * Not gated on who closed it: an environment issue is closed by an agent's merged pull
   * request about as often as by a person.
-@@ -22,12 +26,18 @@
+@@ -24,14 +27,18 @@
   */
  import { parseArgs } from "node:util";
  import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
 +import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
-+import { commentOn } from "../../adapters/github/comments.ts";
+ import { commentOn } from "../../adapters/github/comments.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
  import { ghRead } from "../../adapters/github/gh.ts";
--import { RESUMED_BY_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
+-import { RESUMED_BY_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 -import { listComments } from "../../adapters/github/thread.ts";
 +import { resolveNotify } from "../../adapters/github/notify.ts";
-+import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
-+import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG } from "../../adapters/github/tags.ts";
-+import { listComments, openClaimOn, readAskState } from "../../adapters/github/thread.ts";
++import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
  import { readTargetState } from "../../adapters/github/target-state.ts";
 +import { turnHeader } from "../../adapters/github/turn-comment.ts";
  import { getAgentIssueLauncher } from "../../adapters/runner/config.ts";
@@ -797,26 +861,61 @@ index b998ecdf49..55d98a4259 100644
  
  export interface ResumeWaitingIssueArgs {
    number: string | number;
-@@ -35,6 +45,65 @@ export interface ResumeWaitingIssueArgs {
+@@ -39,55 +46,40 @@ export interface ResumeWaitingIssueArgs {
  
  export const ref = defineScript<ResumeWaitingIssueArgs>(import.meta.url);
  
-+/** Every issue recorded as waiting for `closed`: the filing's own, and later duplicates'. */
-+function waitersOf(repo: string, closed: number, body: string): number[] {
-+  // A thread's shaped read drops a person's tags, so only the machinery adds a waiter.
-+  const bodies = [body, ...readAskState(repo, closed).comments.filter((c) => !c.quoted).map((c) => c.body)];
-+  const named = bodies.map((text) => WAITING_ISSUE_TAG.readProse(text)).filter((n) => n !== undefined);
-+  return [...new Set(named)];
-+}
-+
+-function main(): void {
+-  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
+-  if (!values.number) {
+-    console.error("usage: resume-waiting-issue.ts --number N");
+-    process.exit(2);
+-  }
+-  const repo = process.env.GITHUB_REPOSITORY ?? "";
+-  const closed = Number(values.number);
+-
+-  // Read from the API rather than the event payload, so a re-run decides on what the
+-  // issue is now.
+-  const read = ghRead("api", `repos/${repo}/issues/${closed}`);
+-  if (read.code !== 0) {
+-    console.error(`::error::Could not read #${closed}: ${(read.stderr || read.stdout).trim()}`);
+-    process.exit(1);
+-  }
+-  const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
+-
+-  if (issue.state_reason !== "completed") {
+-    console.log(`#${closed} was not closed as completed (${issue.state_reason ?? "no reason"}). Nothing to resume.`);
+-    return;
+-  }
+-  // A comment counts only from the machinery and only on its first line: a person's
+-  // comment, or one that quotes the wire form, must not start an agent.
+-  const fromComments = listComments(repo, closed)
+-    .filter((c) => actorOfUserType(c.user?.type) !== "person")
+-    .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
+-  const waiters = new Set(
+-    [WAITING_ISSUE_TAG.readProse(issue.body ?? ""), ...fromComments].filter((n) => n !== undefined),
+-  );
+-  if (waiters.size === 0) {
+-    console.log(`#${closed} names no waiting issue. Nothing to resume.`);
+-    return;
+-  }
+-
+-  let failed = false;
+-  for (const waiting of waiters) failed = !resume(repo, waiting, closed) || failed;
+-  if (failed) process.exit(1);
+-}
+-
+-/** Start the agent on one waiting issue. False when it should have started and may not have. */
+-function resume(repo: string, waiting: number, closed: number): boolean {
 +/** Resume one waiter, or hand it to a person. `false` when it could not be done. */
 +function settle(repo: string, closed: number, reason: string, waiting: number): boolean {
-+  const state = readTargetState(waiting, repo);
-+  if (!state.known) {
-+    console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
-+    return false;
-+  }
-+  if (state.state !== "open") {
+   const state = readTargetState(waiting, repo);
+   if (!state.known) {
+     console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
+     return false;
+   }
+   if (state.state !== "open") {
+-    console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to resume.`);
 +    console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
 +    return true;
 +  }
@@ -841,64 +940,45 @@ index b998ecdf49..55d98a4259 100644
 +  }
 +
 +  // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
-+  if (heldFromAutoWake(repo, waiting) || countOpenSiblings({ repo, parent: waiting }) > 0) {
-+    console.log(`#${waiting} is held by other work or by a person. Left alone.`);
-+    return true;
-+  }
-+
-+  if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
-+    console.log(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
-+    return true;
-+  }
-+  const { agent } = getAgentIssueLauncher();
-+  if (agent === "") {
-+    console.log(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
-+    return true;
-+  }
-+  const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
-+  console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);
-+  return outcome !== "failed" && outcome !== "unconfirmed";
-+}
-+
- function main(): void {
-   const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
-   if (!values.number) {
-@@ -53,39 +122,22 @@ function main(): void {
++  if (heldFromAutoWake(repo, waiting)) {
++    console.log(`#${waiting} is held by another environment issue or by a person. Left alone.`);
+     return true;
    }
-   const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
  
--  if (issue.state_reason !== "completed") {
--    console.log(`#${closed} was not closed as completed (${issue.state_reason ?? "no reason"}). Nothing to resume.`);
--    return;
--  }
--  const waiting = WAITING_ISSUE_TAG.readProse(issue.body ?? "");
--  if (waiting === undefined) {
--    console.log(`#${closed} names no waiting issue. Nothing to resume.`);
--    return;
--  }
--
--  const state = readTargetState(waiting, repo);
--  if (!state.known) {
--    console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
--    process.exit(1);
--  }
--  if (state.state !== "open") {
--    console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to resume.`);
--    return;
--  }
--
--  if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
--    console.log(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
-+  const waiters = waitersOf(repo, closed, issue.body ?? "");
-+  if (waiters.length === 0) {
+@@ -119,4 +111,47 @@ function resume(repo: string, waiting: number, closed: number): boolean {
+   return outcome !== "failed" && outcome !== "unconfirmed";
+ }
+ 
++function main(): void {
++  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
++  if (!values.number) {
++    console.error("usage: resume-waiting-issue.ts --number N");
++    process.exit(2);
++  }
++  const repo = process.env.GITHUB_REPOSITORY ?? "";
++  const closed = Number(values.number);
++
++  // Read from the API rather than the event payload, so a re-run decides on what the
++  // issue is now.
++  const read = ghRead("api", `repos/${repo}/issues/${closed}`);
++  if (read.code !== 0) {
++    console.error(`::error::Could not read #${closed}: ${(read.stderr || read.stdout).trim()}`);
++    process.exit(1);
++  }
++  const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
++
++  // A comment counts only from the machinery and only on its first line: a person's
++  // comment, or one that quotes the wire form, must not start an agent.
++  const fromComments = listComments(repo, closed)
++    .filter((c) => actorOfUserType(c.user?.type) !== "person")
++    .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
++  const waiters = new Set(
++    [WAITING_ISSUE_TAG.readProse(issue.body ?? ""), ...fromComments].filter((n) => n !== undefined),
++  );
++  if (waiters.size === 0) {
 +    console.log(`#${closed} names no waiting issue. Nothing to do.`);
-     return;
-   }
--
--  const { agent } = getAgentIssueLauncher();
--  if (agent === "") {
--    console.log(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
--    return;
++    return;
++  }
 +  let failed = false;
 +  for (const waiting of waiters) {
 +    // One waiter's failed read must not strand the rest.
@@ -908,41 +988,38 @@ index b998ecdf49..55d98a4259 100644
 +      console.error(`::error::Could not settle waiting issue #${waiting}: ${(error as Error).message}`);
 +      failed = true;
 +    }
-   }
--  const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
--  console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);
--  if (outcome === "failed" || outcome === "unconfirmed") process.exit(1);
++  }
 +  if (failed) process.exit(1);
- }
- 
++}
++
  if (import.meta.main) main();
 diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
-index 7b60da7071..2cfd1dce64 100644
+index 56460f77f4..7607022764 100644
 --- a/src/entrypoints/tools/mcp/github.ts
 +++ b/src/entrypoints/tools/mcp/github.ts
-@@ -98,7 +98,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+@@ -127,7 +127,7 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
    }),
    defineMcpTool({
      name: "create_root_issue",
--    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
-+    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): that goes to the tree's owner with report_to_owner, which makes no issue. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. An open issue that already carries the same title is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number; no other is accepted). THAT CALL ENDS THE SESSION: the issue starts waiting as it would for a child, so `commit_and_push` anything worth keeping first and do not plan further work after it. Closed as completed, the machinery comments on the waiting issue and starts an agent on it again; closed any other way, it is handed to a person. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the title.",
+-    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number): once the new issue is closed as completed the machinery comments on the waiting issue and starts an agent on it again, and a close as not planned starts nothing. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
++    description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number; no other is accepted). THAT CALL ENDS THE SESSION: the issue starts waiting as it would for a child, so `commit_and_push` anything worth keeping first and do not plan further work after it. Closed as completed, the machinery comments on the waiting issue and starts an agent on it again; closed any other way, it is handed to a person. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
      schema: ROOT_ISSUE_ARGS_SCHEMA,
      handler: createRootIssue,
-   }),
+     // Zod's `defect: Required` does not say that `null` is an answer.
 diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
-index 53b6718b5e..3e24033caf 100644
+index 99188c2b6b..0a0ad2e8dd 100644
 --- a/src/entrypoints/tools/mcp/lib/github/issues.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
 @@ -18,11 +18,13 @@ import { conclusionComment } from "../../../../../domain/work/close-request.ts";
  import { readTargetState } from "../../../../../adapters/github/target-state.ts";
  import { remainingIssueBranches } from "../../../../../adapters/github/remaining-branches.ts";
  import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
--import { PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+-import { DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 -import { endingIdentity } from "../../../lib/turn-identity.ts";
 +import { postTurnComment, postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
-+import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
-+import { AWAITS_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
++import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 +import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
++import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
  import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
  import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
 -import { positiveInt, z } from "../../../../../adapters/mcp/mcp-tool.ts";
@@ -950,7 +1027,7 @@ index 53b6718b5e..3e24033caf 100644
  import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
  import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
  import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
-@@ -110,7 +112,7 @@ function refuseTurnLabels(labels: readonly string[], what: string): void {
+@@ -116,7 +118,7 @@ function refuseTurnLabels(labels: readonly string[], what: string): void {
    );
  }
  
@@ -959,7 +1036,7 @@ index 53b6718b5e..3e24033caf 100644
    const title = a.title;
  
    // A pull request run does not create sub-issues. It reviews or fixes one pull
-@@ -385,7 +387,7 @@ export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>):
+@@ -391,7 +393,7 @@ export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>):
   * no tree. Refusing there and creating here is the same behaviour with the destination
   * named.
   */
@@ -968,34 +1045,48 @@ index 53b6718b5e..3e24033caf 100644
    const title = a.title;
    const labels = a.labels ?? [];
  
-@@ -416,6 +418,9 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+@@ -422,6 +424,8 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
  
    refuseTurnLabels(labels, "A root issue");
  
 +  const waiting = a.waiting_issue;
 +  if (waiting !== undefined) refuseForeignWaiter(waiting);
-+
-   // Before anything is created. Two agents finding one defect used to file it twice,
-   // and each filing now starts a run — so the duplicate check is what keeps that one
-   // defect and one run. `null` is a search that could not be read, and the report is
-@@ -424,13 +429,14 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
-   const duplicate = findOpenIssueWithTitle(REPO, title);
+   const defectKey = a.defect === null ? undefined : checkedDefectKey(a.defect);
+   if (a.path !== null) refuseDeliveredCopy(a.path, title, a.body ?? "");
  
+@@ -432,18 +436,20 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+   // refusal here would be a tool failure wearing the second one's clothes.
+   const sameDefect = defectKey === undefined ? 0 : findOpenIssueWithDefect(REPO, defectKey);
+   if (sameDefect !== null && sameDefect > 0) {
++    if (sameDefect === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
+     // No run: the issue that carries this key has had its own.
+     return linkToExisting(sameDefect, title, body, {
+       filedBy: "create_root_issue",
+       start: false,
+       defectKey,
+-      waiting: a.waiting_issue,
++      waiting,
+     });
+   }
+ 
+   const duplicate = findOpenIssueWithTitle(REPO, title);
    if (duplicate !== null && duplicate > 0) {
--    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true });
+-    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting: a.waiting_issue });
 +    if (duplicate === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
 +    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
    }
+   const unchecked = duplicate === null || sameDefect === null;
  
-   // The tag is how the close of this issue finds the one waiting for it
+@@ -451,7 +457,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
    // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
    // argument files a body byte-identical to before.
--  const filedBody = a.waiting_issue === undefined ? body : `${body}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
-+  const filedBody = waiting === undefined ? body : `${body}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
+   const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
+-  const filedBody = a.waiting_issue === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
++  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
    const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
    for (const l of labels) cmd.push("--label", l);
  
-@@ -439,6 +445,8 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+@@ -460,6 +466,8 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
    const num = Number(stdout.trim().split("/").pop());
    if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
  
@@ -1004,7 +1095,7 @@ index 53b6718b5e..3e24033caf 100644
    const autoStart = startAgentOn(num);
  
    logOp("create_root_issue", {
-@@ -451,7 +459,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+@@ -472,7 +480,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
    // result JSON should not have to infer "created as a root" from a missing field --
    // and the one-line note says it in words, since having no parent is what was asked
    // for rather than a link that failed.
@@ -1013,8 +1104,8 @@ index 53b6718b5e..3e24033caf 100644
      number: num,
      url: stdout.trim(),
      parent: null,
-@@ -459,7 +467,82 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
-     ...(duplicate === null ? { duplicate_check: "unreadable" as const } : {}),
+@@ -480,7 +488,82 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+     ...(unchecked ? { duplicate_check: "unreadable" as const } : {}),
      ...(autoStart === undefined ? {} : { auto_start: autoStart }),
      note: "Created as a root issue: it has no parent, by design rather than because a link failed.",
 +  }, waiting, wait);
@@ -1096,36 +1187,25 @@ index 53b6718b5e..3e24033caf 100644
  }
  
  /**
-@@ -592,8 +675,8 @@ function linkToExisting(
-   number: number,
+@@ -637,7 +720,7 @@ function linkToExisting(
    title: string,
    body: string,
--  found: { filedBy: string; start: boolean },
+   found: { filedBy: string; start: boolean; defectKey?: string; waiting?: number },
 -): string {
-+  found: { filedBy: string; start: boolean; waiting?: number },
 +): McpToolResult {
-   const comment = [
-     `Filed again by an agent, under a title this issue already carries.`,
-     "",
-@@ -601,6 +684,8 @@ function linkToExisting(
-     "nothing new — a second issue would have been a second run on one report. The body the",
-     "second filing would have carried is below.",
-     ...(body ? ["", "---", "", withoutTags(body)] : []),
-+    // A second waiter is recorded here, where the close of this issue reads all of them.
-+    ...(found.waiting === undefined ? [] : ["", WAITING_ISSUE_TAG.write(found.waiting)]),
-   ].join("\n");
-   const posted = commentOnDetailed(REPO, number, comment);
-   if (!posted.ok) {
-@@ -611,6 +696,8 @@ function linkToExisting(
+   const same = found.defectKey === undefined ? "this title" : `the defect key \`${found.defectKey}\``;
+   const waiting = found.waiting === number ? undefined : found.waiting;
+   const origin = reportedFromLine(reportingRun());
+@@ -664,6 +747,8 @@ function linkToExisting(
    // request is already outstanding there, which is the ordinary case for a defect some
    // earlier filing already started a run on -- and that refusal is reported, not worked
    // around.
 +  // Parked only once the waiter is on record, or nothing would ever resume it.
-+  const wait = found.waiting !== undefined && posted.ok ? enterWait(found.waiting, number) : undefined;
++  const wait = waiting !== undefined && posted.ok ? enterWait(waiting, number) : undefined;
    const autoStart = found.start ? startAgentOn(number) : undefined;
  
    logOp(found.filedBy, {
-@@ -619,7 +706,7 @@ function linkToExisting(
+@@ -672,7 +757,7 @@ function linkToExisting(
      duplicate_of: number,
      ...(autoStart === undefined ? {} : { auto_started: autoStart }),
    });
@@ -1134,33 +1214,33 @@ index 53b6718b5e..3e24033caf 100644
      number,
      url: `https://github.com/${REPO}/issues/${number}`,
      created: false,
-@@ -633,7 +720,7 @@ function linkToExisting(
+@@ -686,7 +771,7 @@ function linkToExisting(
          `report could NOT be posted on it as a comment (${(posted.stderr || posted.stdout).trim().slice(0, 300) || "gh exited non-zero and said nothing"}), ` +
          "so it reached nobody. Call this again with the same title and body to retry the comment; the " +
          "issue is not filed twice.",
 -  });
-+  }, found.waiting, wait);
++  }, waiting, wait);
  }
  
  /**
 diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
-index da9b1d0cc0..07ef02a855 100644
+index 37432af106..47c834c432 100644
 --- a/src/entrypoints/tools/mcp/lib/github/merge.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
-@@ -133,7 +133,7 @@ export async function mergePr(): Promise<string> {
-           parent_issue: handoff.parentIssue,
-           parent_outcome: "busy",
-           ...stackedMerge,
--          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, or could not be read. The reason is on its thread.`,
-+          note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: work under it is running, it is waiting for an environment issue, or one of those could not be read. Its thread says which.`,
-         });
-       }
-       if (outcome === "refused-unreadable") {
+@@ -140,7 +140,7 @@ export async function mergePr(): Promise<string> {
+       // Nothing judged the merge, so closing here would complete an issue nobody looked at.
+       const [parentOutcome, why] =
+         outcome === "refused-busy"
+-          ? ["busy", "work under it is running, or could not be read. The reason is on its thread."]
++          ? ["busy", "work under it is running, it is waiting for an environment issue, or one of those could not be read. The reason is on its thread."]
+           : outcome === "refused-unreadable"
+             ? ["unreadable", "its state could not be read. How to start it is on its thread, unless that write failed too."]
+             : ["not-started", `the start answered \`${outcome}\`. Say so in your report, because the write to its thread may have failed too.`];
 diff --git a/src/entrypoints/tools/mcp/lib/github/plumbing.ts b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-index 30b78635cc..62a2f3362f 100644
+index b42e054307..0f16a3f76c 100644
 --- a/src/entrypoints/tools/mcp/lib/github/plumbing.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/plumbing.ts
-@@ -314,9 +314,10 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
+@@ -343,9 +343,10 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
      .positive()
      .optional()
      .describe(
@@ -1175,7 +1255,7 @@ index 30b78635cc..62a2f3362f 100644
  });
  
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index e6a0ea7a51..f84a8a92a4 100644
+index 7566660e6d..17238b6f8f 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
 @@ -4184,7 +4184,7 @@ describe("mcp/github.ts", () => {
@@ -1198,7 +1278,7 @@ index e6a0ea7a51..f84a8a92a4 100644
 +        const log = join(dir, `${name}.log`);
 +        const r = await sendRequest(
 +          "github.ts",
-+          { jsonrpc: "2.0", id: 53, method: "tools/call", params: { name: "create_root_issue", arguments: { title: "A defect", body: "It fails.", waiting_issue: waiting } } },
++          { jsonrpc: "2.0", id: 53, method: "tools/call", params: { name: "create_root_issue", arguments: { path: null, defect: null, title: "A defect", body: "It fails.", waiting_issue: waiting } } },
 +          {
 +            ...fakeGhSeam(),
 +            TYPE: "issue",
@@ -1239,6 +1319,26 @@ index e6a0ea7a51..f84a8a92a4 100644
      test("a configured agent is started on the new issue, told where it came from", async () => {
        const dir = mkdtempSync(join(tmpdir(), "atomaton-root-start-"));
        const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+@@ -4679,8 +4724,17 @@ describe("mcp/github.ts", () => {
+       });
+ 
+       test("a waiting issue is carried onto the comment", async () => {
+-        const r = await file({ ...second, waiting_issue: 7 }, open({ number: 2099, body: KEYED }));
+-        expect(r.commented?.split("\n")[0]).toBe("<!-- atomaton:waiting-issue=7 -->");
++        // The run's own issue: the only one `waiting_issue` accepts.
++        const r = await file({ ...second, waiting_issue: 2095 }, open({ number: 2099, body: KEYED }));
++        expect(r.commented?.split("\n")[0]).toBe("<!-- atomaton:waiting-issue=2095 -->");
++      });
++
++      test("a run whose own issue carries the key is refused rather than left waiting for itself", async () => {
++        const r = await file({ ...second, waiting_issue: 2095 }, open({ number: 2095, body: KEYED }));
++        expect(r.isError).toBe(true);
++        expect(r.text).toContain("waiting for itself");
++        expect(r.commented).toBeUndefined();
++        expect(r.created).toBeUndefined();
+       });
+ 
+       test("a comment that could not be posted is reported", async () => {
 diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
 index aac94ee826..3f6cd8a7ec 100644
 --- a/tests/contract/comment-read-sites.test.ts
