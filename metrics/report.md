@@ -10,7 +10,7 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 2,238 | 2.1% | 45 | 4,724 | 6 | 8.0 |
+| Last 7 days | 2,237 | 2.1% | 45 | 4,724 | 6 | 8.0 |
 | Last 30 days | 4,827 | 3.3% | 93 | 5,108 | 9 | 10.0 |
 | Last year | 5,661 | 4.1% | 114 | 10,246 | 9 | 11.0 |
 | All time | 5,661 | 4.1% | 114 | 10,246 | 9 | 11.0 |
@@ -28,9 +28,9 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 ## Last 7 days
 
-834 sessions.
+833 sessions.
 
-**Ran to an end without a report:** 193 of 823 sessions whose last run the core recorded as `completed` — 23.5%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 193 of 822 sessions whose last run the core recorded as `completed` — 23.5%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
 **739,065,712 tokens** over 1,240 runs that reported them, **99.4% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
@@ -39,13 +39,13 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 354,968 | 1,323,135 | 3,600,761 | 9,592,390 | 739,065,712 |
-| messages per session | 52 | 144 | 279 | 345 | 57,566 |
+| messages per session | 52 | 144 | 279 | 345 | 57,552 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `engineer` | 282 | 33.8% |
-| `reviewer` | 280 | 33.6% |
-| `atomaton` | 203 | 24.3% |
+| `engineer` | 282 | 33.9% |
+| `reviewer` | 279 | 33.5% |
+| `atomaton` | 203 | 24.4% |
 | `architect` | 69 | 8.3% |
 
 **Refused** is the machinery saying no — a denylist, an allowlist, a hook. A guard working is not a tool breaking, and a reader cannot act on the two the same way, so they are counted apart. **Failed** is everything else that came back as an error, by string match, so it is an estimate.
@@ -53,9 +53,9 @@ What is left over is not the same as work delivered. `completed` is the core say
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 7,593 | 331 | 118 | 4.4% |
-| `read` | 4,158 | 101 | 3 | 2.4% |
-| `grep` | 2,720 | 220 | 7 | 8.1% |
-| `check_merge_readiness` | 881 | 43 | 1 | 4.9% |
+| `read` | 4,157 | 101 | 3 | 2.4% |
+| `grep` | 2,719 | 220 | 7 | 8.1% |
+| `check_merge_readiness` | 880 | 43 | 1 | 4.9% |
 | `edit` | 720 | 17 | 0 | 2.4% |
 | `get_issue_comments` | 600 | 17 | 1 | 2.8% |
 | `commit_and_push` | 577 | 64 | 1 | 11.1% |
@@ -71,8 +71,8 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `get_workflow_run` | 244 | 9 | 3 | 3.7% |
 | `delegate` | 239 | 1 | 0 | 0.4% |
 | `get_job_log` | 238 | 10 | 1 | 4.2% |
-| `get_check_runs` | 193 | 12 | 0 | 6.2% |
 | `merge_pr` | 193 | 2 | 0 | 1% |
+| `get_check_runs` | 192 | 12 | 0 | 6.3% |
 | `fetch` | 174 | 7 | 0 | 4% |
 | `get_branch` | 171 | 5 | 1 | 2.9% |
 | `write` | 152 | 3 | 0 | 2% |
@@ -537,13 +537,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-23 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
-| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
-| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
-| 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
+| 2026-12-24 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-24 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
+| 2026-12-24 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
+| 2026-12-24 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
+| 2026-12-24 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-24 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-24 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
 
 ## Never used
 
