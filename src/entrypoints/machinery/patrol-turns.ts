@@ -1068,8 +1068,6 @@ function contradictoryWait(repo: string, node: OpenNode): Request | "skipped" | 
   if (request === undefined || request.state !== "waiting" || request.to !== "subtree") return undefined;
   const comments = listComments(repo, node.number);
   const index = comments.findIndex((comment) => comment.id === request.ask);
-  // A command written since is a new request that replaces the wait (#2141, #2206).
-  if (replacedByCommand(repo, comments, index)) return undefined;
   const entry = comments[index];
   // A validation's hold is an ending of the same shape that waits on no children; the passes
   // above own it.
@@ -1094,20 +1092,11 @@ function patrolConditionedRequest(repo: string, number: number, standing: Readab
   return restartValidation(repo, number, standing, branch, { head, ask: String(ask) }) ?? "skipped";
 }
 
-/** Whether somebody with write access asked for an agent after the comment at `index`. */
-function replacedByCommand(repo: string, comments: ReturnType<typeof listComments>, index: number): boolean {
-  return comments
-    .slice(index + 1)
-    .map(shapeComment)
-    .some((comment) => comment.isHuman && readers.requestedAgent(comment.body) && authorCanWrite(repo, comment.authorLogin));
-}
-
 /**
  * The newest request when `requestOf` returns it as waiting for an agent, it is past the
- * stale-ask grace and no run for the node is live. `undefined` when no request qualifies,
- * and when somebody with write access has asked for an agent since: that command replaces
- * the request, and the dispatch hold's judgement below is the one that reads commands
- * (#2141, #2206). `"skipped"` when the run listing did not answer, because a failed listing
+ * stale-ask grace and no run for the node is live. A person's command is a request like any
+ * other, so a newer one is what this returns (#2141, #2206). `undefined` when no request
+ * qualifies. `"skipped"` when the run listing did not answer, because a failed listing
  * is not an empty one.
  */
 function expiredWaitingRequest(repo: string, number: number, runs: () => LiveRunListing): Request | "skipped" | undefined {
@@ -1115,7 +1104,7 @@ function expiredWaitingRequest(repo: string, number: number, runs: () => LiveRun
   if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
   const comments = listComments(repo, number);
   const index = comments.findIndex((comment) => comment.id === request.ask);
-  if (replacedByCommand(repo, comments, index) || !askExpired(comments[index]?.created_at, Date.now())) return undefined;
+  if (!askExpired(comments[index]?.created_at, Date.now())) return undefined;
   const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read) return "skipped";
   return live.live ? "skipped" : request;
@@ -1402,7 +1391,7 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
   // No turn label and no comment: nothing ever started here, and there is nothing to strip.
   if (worn.length === 0 && node.comments === 0) return;
   try {
-    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs() });
+    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs(), siblings: true });
     // Judged only where the pass could restart: a request nobody can take up. A restart this
     // pass has just made leaves a fresh marker, which `strandedAsk` does not call stranded,
     // so the node reads as running.

@@ -38,7 +38,7 @@ import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
 import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
-import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
+import { requestFieldsOf } from "../../../adapters/github/request-fields.ts";
 import { STOP_TAG } from "../../../adapters/github/tags.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
@@ -119,8 +119,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
       ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
       : {}),
     request: (facts: ThreadFacts) =>
-      requestOf(facts.comments.map((c) => requestEntryOfBody(c.id, c.body, c.isHuman))),
-    ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, Number(number)) } : {}),
+      requestOf(facts.comments.map((c) => ({ id: c.id, ...requestFieldsOf(c.body, c, source.repo) }))),
   });
 }
 

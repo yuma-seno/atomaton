@@ -117,7 +117,7 @@ export interface TurnReaders {
    * What a machinery comment says about a request (`requestOf`'s fields, without the id).
    * A person's comment makes none and never reaches this.
    */
-  request: (body: string) => Omit<RequestEntry, "id">;
+  request: (body: string, author: { readonly isHuman: boolean; readonly login?: string | undefined }) => Omit<RequestEntry, "id">;
   /** The clock, in epoch milliseconds: the stale-ask grace is measured against it. */
   now: () => number;
   /**
@@ -801,7 +801,7 @@ export function shapedThread<T extends ThreadEntry>(
     kept.push(entry);
     if (!entry.quoted) {
       const id = entry.id ?? kept.length;
-      requests.push({ id, ...(entry.isHuman ? {} : readers.request(entry.body)) });
+      requests.push({ id, ...readers.request(entry.body, { isHuman: entry.isHuman, login: entry.authorLogin }) });
       ats.set(id, entry.at ?? "");
       // Claims and their answers move the state in the same walk that shapes the
       // thread, so a reader of the shaped comments and the holder can never

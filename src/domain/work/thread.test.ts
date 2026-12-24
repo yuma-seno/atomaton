@@ -180,6 +180,11 @@ describe("shapedThread", () => {
   // a run that is coming: the dispatch went out when the command was read, and a comment
   // landing between the two would be kept now and act as an interruption of the run that
   // then claims it. The person is told whose turn it is instead.
+  test("a person's comment after an unclaimed command is removed (#965)", () => {
+    expect(bodies([human("/engineer"), human("wait, actually")])).toEqual(["/engineer"]);
+    expect(shapedThread([human("/engineer"), human("wait, actually")], readers).agentTurn).toBe(true);
+  });
+
   test("a person's comment while a hand-off waits for an agent is removed", () => {
     const thread = [machineAt("RESULT handoff"), humanAt("wait, actually")];
     const shaped = shapedThread(thread, readers);
@@ -187,8 +192,7 @@ describe("shapedThread", () => {
     expect(shaped.agentTurn).toBe(true);
   });
 
-  // A person's own command is not a request `requestOf` reads, so it does not hold the
-  // turn by itself; the dispatch that answers it is what makes a request.
+  // The hold records that a validation started. It is not a request, so it holds no turn.
   test("the machinery's hold alone is not a request, so a comment after it is kept", () => {
     const shaped = shapedThread([machine("HOLD"), human("one more thing")], readers);
     expect(shaped.comments.map((entry) => entry.body)).toEqual(["HOLD", "one more thing"]);
@@ -231,11 +235,11 @@ describe("shapedThread", () => {
     expect(
       bodies([
         human("/engineer"),
-        machine("CLAIM 5 RUN 7"),
-        machine("RESULT done ANSWERS 5"),
+        machine("CLAIM 1 RUN 7"),
+        machine("RESULT done ANSWERS 1"),
         human("/reviewer"),
       ]),
-    ).toEqual(["/engineer", "CLAIM 5 RUN 7", "RESULT done ANSWERS 5", "/reviewer"]);
+    ).toEqual(["/engineer", "CLAIM 1 RUN 7", "RESULT done ANSWERS 1", "/reviewer"]);
   });
 
   // An ending that answers a DIFFERENT ask does not close this claim: the walk
@@ -1097,7 +1101,7 @@ describe("askStanding", () => {
  */
 describe("a handover that never completed", () => {
   const asked = human("/engineer");
-  const record = machine("WRAPPED 5 RUN 7");
+  const record = machine("WRAPPED 1 RUN 7");
   const thread = [asked, record];
 
   test("it is a turn event of its own — not the turn's ending", () => {

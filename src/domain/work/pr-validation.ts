@@ -299,22 +299,19 @@ function handTo(request: ValidationRequest | undefined, agent: Addressee | undef
 /**
  * The one request a verdict starts.
  *
- * `recorded` is the request the machinery wrote on the thread. A `/<agent>` line a person or
- * the pull request's body wrote is in no record, so it arrives as `written`: it is taken when
- * there is no record, or when it is a comment newer than the record. `written` counts only
- * while the thread has not moved past it (`hold`): a line older than a hand-back was overruled
- * by it, and one under a working run is that run's to answer.
+ * `recorded` is the request the machinery wrote for this commit's checks. `written` is a
+ * `/<agent>` line that waits for no checks -- a person's comment, or the pull request's
+ * body -- and counts only when there is no such record and the thread has not moved past
+ * it (`hold`): a line older than a hand-back was overruled by it, and one under a working
+ * run is that run's to answer.
  */
 export function requestToStart(
   recorded: ValidationRequest | undefined,
-  written: ResolvedRequest | undefined,
+  written: ValidationRequest | undefined,
   hold: ThreadHold,
 ): ValidationRequest | undefined {
-  if (written === undefined || (hold.kind !== "free" && hold.kind !== "parked")) return recorded;
-  const newer =
-    recorded === undefined ||
-    (written.claim.kind === "comment" && recorded.claim.kind === "comment" && written.claim.id > recorded.claim.id);
-  return newer ? { claim: written.claim, to: "agent", addressee: written.agent } : recorded;
+  if (recorded !== undefined) return recorded;
+  return hold.kind === "free" || hold.kind === "parked" ? written : undefined;
 }
 
 /**

@@ -1945,6 +1945,24 @@ describe("patrol-turns.ts", () => {
     expect(removedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
   });
 
+  // The children are what says it, not the thread: its last ending is a plain `done`.
+  test("a parent with an open child is not given waiting-for-person by the sweep", () => {
+    const r = run(
+      PASS,
+      rulesForNodes([
+        {
+          number: 5,
+          comments: [marker(900, "engineer", 3), ending(901, "done", 900, 2)],
+          open: { subIssues: [7] },
+          wearing: ["atomaton/in-progress"],
+        },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
+    expect(removedLabels(r.ghCalls)).not.toContain("atomaton/in-progress");
+  });
+
   /**
    * A node nobody ever started on: the sweep must not put a turn label on it, and takes
    * off what an earlier sweep put there.

@@ -6,11 +6,16 @@ import type { RequestEntry } from "./request.ts";
 import type { TurnReaders } from "./thread.ts";
 
 export function requestReaderOf(stubs: Omit<TurnReaders, "request" | "now">): TurnReaders["request"] {
-  return (body) => {
+  return (body, author) => {
+    if (author.isHuman) {
+      const command = stubs.requestedAgent(body);
+      return command === "" ? {} : { command };
+    }
     const ending = stubs.ending(body);
     const answers = stubs.answeredAsk(body) ?? 0;
     const dispatched = stubs.dispatches(body);
     const claim = stubs.claim(body);
+    const wrapped = /^WRAPPED (\d+)/.exec(body);
     const ended: RequestEntry["ended"] =
       ending === "handed-off"
         ? { verb: "handoff", answers, to: "agent" }
@@ -23,6 +28,7 @@ export function requestReaderOf(stubs: Omit<TurnReaders, "request" | "now">): Tu
       ...(ended === undefined ? {} : { ended }),
       ...(dispatched?.kind === "comment" ? { dispatchedFor: dispatched.id } : {}),
       ...(claim === undefined ? {} : { tookAsk: claim.ask }),
+      ...(wrapped === null ? {} : { wrappedAsk: Number(wrapped[1]) }),
     };
   };
 }

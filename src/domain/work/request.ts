@@ -6,8 +6,8 @@
  * into a `RequestEntry` and this module only folds them.
  *
  * A request is made by an ending comment (`ended=handoff` / `ended=waiting`, or any
- * ending carrying `to=`). Its state then moves only on later comments that point at that
- * ending's comment id with `answers=`: a dispatch marker or a claim hands it over, a
+ * ending carrying `to=`) or by a person's `/<agent>` comment. Its state then moves only on
+ * later comments that point at that comment's id with `answers=`: a dispatch marker or a claim hands it over, a
  * `refused` or `done` ending gives it back, a `stopped` ending withdraws it.
  */
 
@@ -28,6 +28,8 @@ export interface Request {
   readonly state: RequestState;
   /** The agent that wrote the ending comment, when it carries an agent tag. */
   readonly sender?: string;
+  /** A person's `/<agent>` comment made it. No ending starts such a request. */
+  readonly command?: true;
   /** The id of the ending comment that made the request: what later comments answer. */
   readonly ask: number;
 }
@@ -37,6 +39,8 @@ export interface RequestEntry {
   readonly id: number;
   /** `atomaton:agent` — the agent that wrote the comment. */
   readonly agent?: string;
+  /** The agent a person's `/<agent>` comment names, when that person may start a run. */
+  readonly command?: string;
   /** `atomaton:next` — the agent a hand-off names. */
   readonly next?: string;
   readonly ended?: {
@@ -49,6 +53,8 @@ export interface RequestEntry {
   readonly dispatchedFor?: number;
   /** The ask an `atomaton:took` claim took up. */
   readonly tookAsk?: number;
+  /** The ask an `atomaton:handover` record says its run died without claiming (#847). */
+  readonly wrappedAsk?: number;
 }
 
 /**
@@ -66,24 +72,28 @@ export function requestOf(entries: readonly RequestEntry[]): Request | undefined
   if (index < 0) return undefined;
 
   const entry = entries[index]!;
-  const ended = entry.ended!;
-  const to = ended.to ?? legacyTarget(ended.verb);
+  const { command } = entry;
+  const ended = entry.ended;
+  const to = command !== undefined ? "agent" : (ended!.to ?? legacyTarget(ended!.verb));
+  const addressee = command ?? entry.next;
   let state: RequestState = "waiting";
   for (const later of entries.slice(index + 1)) {
-    const next = stateAfter(later, entry.id, ended.answers);
+    const next = stateAfter(later, entry.id, ended?.answers ?? 0);
     if (next !== undefined) state = next;
   }
   return {
     to,
-    ...(to === "agent" && entry.next !== undefined ? { addressee: entry.next } : {}),
-    when: ended.checksSha === undefined ? { kind: "none" } : { kind: "checks", sha: ended.checksSha },
+    ...(to === "agent" && addressee !== undefined ? { addressee } : {}),
+    when: ended?.checksSha === undefined ? { kind: "none" } : { kind: "checks", sha: ended.checksSha },
     state,
+    ...(command === undefined ? {} : { command: true as const }),
     ...(entry.agent === undefined ? {} : { sender: entry.agent }),
     ask: entry.id,
   };
 }
 
 function makesRequest(entry: RequestEntry): boolean {
+  if (entry.command !== undefined) return true;
   const ended = entry.ended;
   if (ended === undefined) return false;
   return ended.to !== undefined || ended.verb === "handoff" || ended.verb === "waiting";
@@ -105,6 +115,7 @@ function legacyTarget(verb: string): RequestTarget {
 /** The state a comment moves the request `ask` to, or undefined when it does not answer it. */
 function stateAfter(entry: RequestEntry, ask: number, answered: number): RequestState | undefined {
   if (entry.dispatchedFor === ask || entry.tookAsk === ask) return "handed-over";
+  if (entry.wrappedAsk === ask) return "returned";
   // A release written over a parked wait names the claim the parking run still holds, which
   // is the ask the waiting ending answered, not the ending itself.
   if (entry.ended?.verb === "done" && (entry.ended.answers === ask || (answered > 0 && entry.ended.answers === answered))) {

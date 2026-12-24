@@ -662,16 +662,16 @@ describe("an update pull request whose CI is red", () => {
 
 describe("requestToStart", () => {
   const recorded: ValidationRequest = { claim: { kind: "comment", id: 10 }, to: "person" };
-  const written = (id: number) => ({ agent: addressed("reviewer")!, claim: { kind: "comment" as const, id } });
+  const written: ValidationRequest = { claim: { kind: "comment", id: 11 }, to: "agent", addressee: addressed("reviewer")! };
 
-  test("takes a written command newer than the record, and leaves an older one", () => {
-    expect(requestToStart(recorded, written(11), { kind: "free" })).toMatchObject({ claim: { id: 11 }, to: "agent" });
-    expect(requestToStart(recorded, written(9), { kind: "free" })).toBe(recorded);
+  test("takes the record over a written line, and the line when there is no record", () => {
+    expect(requestToStart(recorded, written, { kind: "free" })).toBe(recorded);
+    expect(requestToStart(undefined, written, { kind: "free" })).toBe(written);
   });
 
-  test("starts no written command the thread has moved past", () => {
+  test("starts no written line the thread has moved past", () => {
     for (const kind of ["in-flight", "with-person", "unreadable"] as const) {
-      expect(requestToStart(undefined, written(11), { kind }), kind).toBeUndefined();
+      expect(requestToStart(undefined, written, { kind }), kind).toBeUndefined();
     }
   });
 });

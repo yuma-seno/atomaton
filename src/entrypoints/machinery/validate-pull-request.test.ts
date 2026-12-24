@@ -1516,7 +1516,7 @@ jobs:
    * the take-down checks the author, the body and the thread itself.
    */
   describe("the ask a verdict dispatches nobody for", () => {
-    const COMMAND = (id: number) => ({ id, body: "/reviewer", user: { type: "User" } });
+    const COMMAND = (id: number) => ({ id, body: "/reviewer", user: { type: "User", login: "mocha" } });
 
     /** The ask's own comment as the API answers one by id, and the DELETE that follows. */
     const askRules = (id: number): FakeGhRule[] => [
@@ -1524,6 +1524,7 @@ jobs:
       // path answers a DELETE on that path as well.
       { match: ["api", "--method", "DELETE"], stdout: "" },
       { match: ["api", `repos/o/r/issues/comments/${id}`], stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }) },
+      { match: ["collaborators/mocha/permission"], stdout: "write" },
     ];
 
     const removed = (calls: string[][]): boolean => calls.some((call) => call.includes("DELETE"));

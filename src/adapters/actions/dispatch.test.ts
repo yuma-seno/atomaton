@@ -1161,9 +1161,25 @@ console.log(outcome);
   /** The dispatch's own run: in progress, and titled with the node it sits on. */
   const OWN_RUN = listing({ id: 900, title: "reviewer on #400", status: "in_progress" });
 
-  // A dispatch is held only by a request `requestOf` returns as waiting, and a person's
-  // command is not one: it goes ahead and leaves the command for the claim to sweep.
-  test("a person's command is not an outstanding request, so the dispatch goes and leaves it", () => {
+  /** Only somebody who may write has a command that is a request. */
+  const WRITER = { match: ["collaborators/alice/permission"], stdout: "write" };
+
+  test("a person's command still inside the grace holds the dispatch", () => {
+    const asked = { id: 300, body: "/engineer", user: { type: "User", login: "alice" }, created_at: ago(5) };
+    const { outcome, ghCalls } = runHandoff({
+      target: 400,
+      state: "open",
+      thread: [asked],
+      env: { GITHUB_RUN_ID: "900" },
+      beforeDispatch: [WRITER, ...listings({ runner: OWN_RUN }), askRead(300, asked.body, "User")],
+    });
+    expect(outcome).toBe("refused-outstanding");
+    expect(ghCalls.some((call) => call[0] === "workflow")).toBe(false);
+  });
+
+  // Past the grace a request holds nothing, a person's command like any other: the dispatch
+  // goes and leaves the command for the claim to sweep.
+  test("an expired command holds no dispatch, so the dispatch goes and leaves it", () => {
     const dead = { id: 300, body: "/engineer", user: { type: "User" }, created_at: ago(70) };
     const { outcome, ghCalls } = runHandoff({
       target: 400,
@@ -1405,9 +1421,8 @@ console.log(outcome);
     expect(ghCalls.some((call) => call[0] === "issue" && call[1] === "comment")).toBe(false);
   });
 
-  test("a command with a run for the node queued no longer refuses the dispatch", () => {
-    // Only `requestOf` holds a dispatch now. A queued run is the claim path's to keep
-    // apart (`lockOf`), not the outstanding rule's.
+  test("an expired command does not refuse the dispatch over a queued run", () => {
+    // A queued run is the claim path's to keep apart (`lockOf`), not the outstanding rule's.
     const dead = { id: 300, body: "/engineer", user: { type: "User" }, created_at: ago(70) };
     const { outcome, ghCalls } = runHandoff({
       target: 400,

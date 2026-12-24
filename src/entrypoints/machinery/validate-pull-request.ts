@@ -1619,23 +1619,31 @@ function validate(values: Record<string, string | undefined>): void {
   // the run's own `awaiting-checks` result. The failure brief's sentence and the take-down of
   // a command no run is coming for are judged against it.
   const askId = Number((values.ask ?? "").trim());
-  let waiting: Request | undefined;
+  let asked: Request | undefined;
   try {
-    waiting = waitingForChecks(readRequest(repo, values.number ?? ""), headSha);
+    asked = readRequest(repo, values.number ?? "");
   } catch (e) {
     log(`could not read the thread for the request this verdict would advance: ${(e as Error).message}`);
   }
-  // The `/<agent>` line a person or the body wrote, which no record carries.
-  let written: ThreadRequest | undefined;
+  // A person's command is on the same record. The pull request's body is not a comment, so
+  // its `/<agent>` line is read apart.
+  let latest: ThreadRequest | undefined;
   try {
-    written = latestRequestOn(repo, values.number ?? "", resolver, true);
+    latest = latestRequestOn(repo, values.number ?? "", resolver, true);
   } catch (e) {
-    log(`could not read the thread for a command this verdict would start: ${(e as Error).message}`);
+    log(`could not read the thread for whose turn a written command would be starting in: ${(e as Error).message}`);
   }
+  const waiting = waitingForChecks(asked, headSha);
+  const command = asked?.command === true && asked.state === "waiting" ? asked : undefined;
+  const inBody = latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
   const request = requestToStart(
     waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
-    written?.newestRequest,
-    written?.hold ?? { kind: "unreadable" },
+    command !== undefined
+      ? validationRequestOf(command, resolver)
+      : inBody === undefined
+        ? undefined
+        : { claim: inBody.claim, to: "agent", addressee: inBody.agent },
+    latest?.hold ?? { kind: "unreadable" },
   );
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
   // verdict is mostly decided, and an empty read only means the origin agent is unknown and
