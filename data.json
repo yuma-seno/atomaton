@@ -1,11 +1,41 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T16:51:45.917Z",
+  "generatedAt": "2026-12-24T16:52:40.264Z",
   "fullReadAt": "2026-12-24T16:37:38.494Z",
-  "runNumber": "4390",
+  "runNumber": "488",
   "truncated": [],
   "issues": [
+    {
+      "number": 2310,
+      "title": "engineer の Tests first と reviewer のテストだけの PR の決まりが、新しいモジュールを作る変更で両立しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2310",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T16:52:38Z",
+      "prs": []
+    },
     {
       "number": 2196,
       "title": "走っている run に !stop を出しても、道具の呼び出しが返らないと job の上限まで止まらない",
@@ -1190,35 +1220,6 @@
       ]
     },
     {
-      "number": 2310,
-      "title": "engineer の Tests first と reviewer のテストだけの PR の決まりが、新しいモジュールを作る変更で両立しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2310",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T16:50:31Z",
-      "prs": []
-    },
-    {
       "number": 2307,
       "title": "files の grep が、/ を含まない glob の波かっこ（*.{ts,sql}）を展開せず No match になる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2307",
@@ -1254,9 +1255,9 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "FAILURE",
           "labels": [],
-          "updatedAt": "2026-12-24T16:37:30Z",
+          "updatedAt": "2026-12-24T16:52:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
