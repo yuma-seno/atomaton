@@ -536,13 +536,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-24 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-24 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
-| 2026-12-24 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-24 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-24 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-24 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
-| 2026-12-24 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
+| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
@@ -564,8 +564,8 @@ Skills never loaded:
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Check** | (all) | 4238 |
-| Atomaton Check | `run list` | 1534 |
+| **Atomaton Check** | (all) | 4233 |
+| Atomaton Check | `run list` | 1533 |
 | Atomaton Check | `api repos/:repo/issues/:n/comments` | 1090 |
 | Atomaton Check | `api graphql` | 357 |
 | Atomaton Check | `api repos/:repo/issues/:n` | 260 |
@@ -575,13 +575,12 @@ Skills never loaded:
 | Atomaton Check | `pr list` | 80 |
 | Atomaton Check | `api repos/:repo/collaborators` | 70 |
 | Atomaton Check | `issue create` | 70 |
-| Atomaton Check | `workflow run` | 31 |
 | Atomaton Check | `api repos/:repo/rules/branches/main` | 30 |
-| Atomaton Check | `pr view` | 22 |
+| Atomaton Check | `workflow run` | 30 |
+| Atomaton Check | `pr view` | 21 |
 | Atomaton Check | `api repos/:repo/collaborators/alice/permission` | 20 |
 | Atomaton Check | `api repos/:repo/collaborators/denied/permission` | 20 |
 | Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 11 |
-| Atomaton Check | `api repos/:repo/pulls/:n/files` | 11 |
 | Atomaton Check | `api rate_limit` | 10 |
 | Atomaton Check | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 10 |
 | Atomaton Check | `api repos/:repo/collaborators/bob/permission` | 10 |
@@ -589,6 +588,7 @@ Skills never loaded:
 | Atomaton Check | `api repos/:repo/collaborators/gone/permission` | 10 |
 | Atomaton Check | `api repos/:repo/collaborators/outsider/permission` | 10 |
 | Atomaton Check | `api repos/:repo/issues/comments/:n` | 10 |
+| Atomaton Check | `api repos/:repo/pulls/:n/files` | 10 |
 | Atomaton Check | `issue close` | 10 |
 | Atomaton Check | `issue comment` | 10 |
 | Atomaton Check | `release download` | 10 |
@@ -599,7 +599,6 @@ Skills never loaded:
 | Atomaton Check | `api repos/:repo/commits/52d3bd7bca9595fadbfc674d1b64f3fc34558d67/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/5e1f5c2c7dbc31998da86cda3dbc988bdf6be4d5/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/6d8e3b42120df9c61997ad4011526be0628bc015/check-runs` | 1 |
-| Atomaton Check | `api repos/:repo/commits/8019f2fef0a1a76eaf3c07c139fd25484a2f3a53/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/a8ad208f29db261ec1017ed7957cdae5f4ca2a40/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/b0df72d5af7b8805625c4378cc240300df62b4fd/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/bae58bfcb0d7fca84c613df4246720e1d51c3c82/check-runs` | 1 |
@@ -805,7 +804,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 1 |
 | Atomaton Deploy Entry | `workflow run` | 1 |
 
-Total: 8067 calls.
+Total: 8062 calls.
 
 ### By hour
 
