@@ -45,6 +45,7 @@ import { posix } from "node:path";
 import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
 import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
 import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
+import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
 import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
 import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
 import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
@@ -1090,6 +1091,7 @@ function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): CloseOutcome {
   const { code, stdout, stderr } = gh("issue", "close", String(num), "--repo", REPO);
   if (code) mcpFail(stderr || stdout);
   logOp("close_issue", { number: num, closed: true });
+  resumeWaiters(REPO, num);
   return "closed";
 }
 

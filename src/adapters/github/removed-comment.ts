@@ -55,6 +55,7 @@
  * quoting a comment still on the page would show it twice.
  */
 import { gh, ghRead } from "./gh.ts";
+import { resolveRepoSlug } from "./repo-slug.ts";
 import { commentOn } from "./comments.ts";
 import { actorOfUserType } from "./actor.ts";
 import { ENDED_TAG, HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
@@ -290,7 +291,7 @@ export function closeAsk(opts: {
   // deleting a claimed request would take the thread's record of work that started.
   let standing: AskStanding;
   try {
-    standing = askStanding(readAskState(repo || "{owner}/{repo}", opts.number).comments, readers, opts.askId);
+    standing = askStanding(readAskState(repo || resolveRepoSlug() || "{owner}/{repo}", opts.number).comments, readers, opts.askId);
   } catch (e) {
     log(`the thread on #${opts.number} could not be read, so comment #${opts.askId} was kept: ${e}`);
     return "kept";

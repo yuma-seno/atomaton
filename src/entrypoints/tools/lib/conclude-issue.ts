@@ -21,6 +21,7 @@ import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { reportSubIssueToParent } from "../../../adapters/github/sub-issue-report.ts";
 import { endingIdentity } from "./turn-identity.ts";
+import { resumeWaiters } from "../../machinery/resume-waiting-issue.ts";
 import type { GhIssueAuthor } from "../../../adapters/github/wire-types.ts";
 
 export interface ConcludeIssueResult {
@@ -241,6 +242,7 @@ export async function concludeIssue(
     const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
     mustSucceed(posted, `comment on issue #${issue}`);
     mustSucceed(gh("issue", "close", String(issue), "--repo", repo), `close issue #${issue}`);
+    resumeWaiters(repo, issue);
     commentId = commentIdFromUrl(posted.stdout);
     console.error(`closed: issue=#${issue} (bot-authored)`);
   }
