@@ -77,6 +77,11 @@ export interface MergeRequest {
    */
   token?: UpdateToken;
   /**
+   * The only head that may be merged, for a caller acting on something recorded on one
+   * commit. A pull request found at another head is refused, whatever its verdict.
+   */
+  expectedHead?: string;
+  /**
    * What the auto-merge kinds need from the caller (`domain/delivery/auto-merge.ts`).
    * Absent allows no file, so a machinery merge without it is refused rather than open.
    */
@@ -106,6 +111,8 @@ export interface MergeExecution {
   refs: PullRequestRefs;
   readiness: MergeReadiness;
   stage: "not-ready" | "refused" | "merged";
+  /** Set on a refusal because the head is not `expectedHead`. */
+  headMoved?: true;
   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
   detail: string;
   /**
@@ -145,6 +152,12 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   const { standing, declared, refs } = mergeInputOn(repo, number, request.throwOnFailure);
   const verdict = verdictOn(standing);
   const readiness = decideMergeReadiness(standing, declared, actor);
+  // Ahead of the verdict, which would be about a commit the caller did not ask for.
+  if (request.expectedHead !== undefined && refs.headRefOid !== request.expectedHead) {
+    const detail = `#${number} is at ${refs.headRefOid}, not ${request.expectedHead}`;
+    log(`refusing #${number} (as ${actor}): ${detail}`);
+    return { standing, declared, refs, readiness, stage: "refused", headMoved: true, detail };
+  }
   if (!readiness.ready) {
     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
     return { standing, declared, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };

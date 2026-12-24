@@ -27,6 +27,7 @@
  * | `dispatchAgentOnOwnerReport` | `issue_comment.created`, which GitHub does not deliver for the report `report_to_owner` posts on the owner's thread with the run's own token |
  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
+ * | `dispatchReturnedPullRequest` | `issue_comment.created`, which GitHub does not deliver for the comment the merge queue gives a pull request back with |
  * | `dispatchRunner` (`dispatch.ts`) | every hand-off from one agent to the next |
  * | CI, in `validate-pull-request.ts` | `pull_request.opened` again — the one stand-in that cannot live here, because it has to recognise the run it started |
  *
@@ -970,6 +971,17 @@ export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: 
       `\`${agent}\` is asked to take up this issue again.\n\n` +
       `This issue was waiting for #${waitedFor}, which has been closed as completed. ` +
       "Check that the change it made is in place, then continue the work that was held.",
+  });
+}
+
+/** The merge queue gives a pull request back to the agent that opened it. The directive is the comment on it. */
+export function dispatchReturnedPullRequest(repo: string, number: number, agent: string, why: string): DispatchOutcome {
+  return dispatchDirective(repo, number, agent, {
+    context: `#${number} left the merge queue, so ${agent} was asked to take it up again`,
+    directive:
+      `Atomaton: this pull request left the merge queue (${why}). Its approval is withdrawn. ` +
+      "Fix it, so that it can be reviewed again.",
+    type: "pr",
   });
 }
 
