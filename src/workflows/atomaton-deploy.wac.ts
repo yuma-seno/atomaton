@@ -88,9 +88,8 @@ import { ref as planDeployRef } from "../entrypoints/machinery/plan-deploy.ts";
 // The two halves land together. The entry workflow and these inputs are one release,
 // applied by one update pull request, so a repository is never left with this workflow
 // stopped and no entry file to start it: before the update the old file still listens
-// for a push, and after it the entry does. `dispatchCd` covers the one caller that runs
-// a source tree newer than the tree the default branch has applied -- `release.yml`, in
-// the minutes between its own merge and the update (see `deployDispatch`).
+// for a push, and after it the entry does. `dispatchCd` asks which inputs the default
+// branch's copy declares before naming them (see `deployDispatch`).
 //
 // Schedules are absent on purpose: a cron expression can only be written in `on:`,
 // so it cannot come from configuration, and a fixed daily cron that checks the time
