@@ -3,7 +3,8 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { AUTO_MERGE_KINDS, autoMergeMarkerKind, PROVENANCE_CONTEXT } from "../../src/domain/delivery/auto-merge.ts";
+import { AUTO_MERGE_TAG } from "../../src/adapters/github/tags.ts";
+import { AUTO_MERGE_KINDS, PROVENANCE_CONTEXT } from "../../src/domain/delivery/auto-merge.ts";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 /**
@@ -161,7 +162,7 @@ describe("opening the release pull request", () => {
     expect(r.ghCalls[1]).toContain(`repos/o/r/statuses/${sha} `);
     expect(r.ghCalls[1]).toContain("state=success");
     expect(r.ghCalls[1]).toContain(`context=${PROVENANCE_CONTEXT} `);
-    const kind = autoMergeMarkerKind(readFileSync(join(r.root, "body.md"), "utf8"));
+    const kind = AUTO_MERGE_TAG.readProse(readFileSync(join(r.root, "body.md"), "utf8"));
     expect(kind).toBe("release");
     expect(AUTO_MERGE_KINDS[kind ?? ""], "merged with the workflow's own token").toBe("workflow");
     expect(readFileSync(join(r.root, "output"), "utf8")).toBe("pr=7\nbranch=release/v1.2.4\n");

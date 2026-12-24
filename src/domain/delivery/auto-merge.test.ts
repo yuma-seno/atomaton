@@ -14,13 +14,13 @@ const status = (state = "success", creator: string | undefined = PROVENANCE_CREA
 });
 
 const release = (over: Partial<AutoMergeFacts> = {}): AutoMergeFacts => ({
-  body: "<!-- atomaton:auto-merge=release -->",
+  markerKind: "release",
   authoredByBot: true,
   headSha: SHA,
   statuses: [status()],
   ...over,
 });
-const update = (over: Partial<AutoMergeFacts> = {}) => release({ body: "<!-- atomaton:auto-merge=update -->", ...over });
+const update = (over: Partial<AutoMergeFacts> = {}) => release({ markerKind: "update", ...over });
 
 describe("autoMergeEligibility", () => {
   test("a vouched release merges with the workflow token, whatever files it changes", () => {
@@ -51,8 +51,8 @@ describe("autoMergeEligibility", () => {
     refused(release({ statuses: [{ ...status(), creator: undefined }] }), "who wrote"));
   test("unreadable statuses are refused", () => refused(release({ statuses: undefined }), "could not be read"));
   test("an unknown marker kind is refused", () =>
-    refused(release({ body: "<!-- atomaton:auto-merge=deploy -->" }), "`deploy`"));
+    refused(release({ markerKind: "deploy" }), "`deploy`"));
   test("an inherited property name is not a kind", () =>
-    refused(release({ body: "<!-- atomaton:auto-merge=constructor -->" }), "`constructor`"));
-  test("no marker is refused", () => refused(release({ body: "" }), "no `atomaton:auto-merge"));
+    refused(release({ markerKind: "constructor" }), "`constructor`"));
+  test("no marker is refused", () => refused(release({ markerKind: undefined }), "no `atomaton:auto-merge"));
 });

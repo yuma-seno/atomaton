@@ -111,7 +111,7 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
-import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
@@ -227,7 +227,7 @@ export function updateBody(report: UpdateReport): string {
   const { plan } = report;
   const differences = plan.localDifferences.length;
   const lines: string[] = [
-    "<!-- atomaton:auto-merge=update -->",
+    AUTO_MERGE_TAG.write("update"),
     differences === 0
       ? `Taking ${plan.target} onto this tree overwrote the machinery — the runtime, the workflows and the ` +
           `release ledger — with the release's own files. Nothing of this repository's stood in the way on ` +
@@ -1077,7 +1077,8 @@ function main(): void {
   // only vouches for the pull request: the provenance status says this workflow wrote
   // the head, and it is written only on a verdict that merges (`updateMergeVerdict`:
   // nothing of this repository's was replaced, and the green covers the tree). A verdict
-  // that does not merge leaves no status, so the job refuses and a person merges.
+  // that does not merge leaves no status, so validation does not take the pull request for
+  // the job's and a person merges.
   const decision = updateMergeVerdict({ localDifferences, checks });
   let merging = false;
   if (!decision.merge) {
