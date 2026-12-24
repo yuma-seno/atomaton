@@ -1,56 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T02:13:45.842Z",
+  "generatedAt": "2026-12-24T02:14:42.358Z",
   "fullReadAt": "2026-12-24T01:43:31.366Z",
-  "runNumber": "4174",
+  "runNumber": "4176",
   "truncated": [],
   "issues": [
-    {
-      "number": 2210,
-      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T02:11:10Z",
-      "prs": [
-        {
-          "number": 2242,
-          "title": "「変化なし」の上限をなくし、同じ2者の往復を止める上限に置き換える",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2242",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T02:11:15Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2210
-          ]
-        }
-      ]
-    },
     {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
@@ -2715,7 +2670,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T02:13:14Z",
+          "updatedAt": "2026-12-24T02:13:53Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3446,6 +3401,51 @@
           "agent": "reviewer",
           "issues": [
             1867
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2210,
+      "title": "「変化なし」の上限（chain.after_runs_without_change）が実際のスレッドで効いていない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2210",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T02:14:26Z",
+      "prs": [
+        {
+          "number": 2242,
+          "title": "「変化なし」の上限をなくし、同じ2者の往復を止める上限に置き換える",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2242",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T02:11:15Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2210
           ]
         }
       ]
@@ -43375,9 +43375,9 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "NONE",
+      "checks": "PENDING",
       "labels": [],
-      "updatedAt": "2026-12-24T02:12:20Z",
+      "updatedAt": "2026-12-24T02:14:41Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
