@@ -216,8 +216,8 @@ describe("the agent step's exit, and the flag that says whose failure it was", (
     const arm = code.indexOf('if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]');
     const write = code.indexOf('echo "atoma_failed=true" >> "$GITHUB_OUTPUT"');
     for (const [at, what] of [
-      // Every exit reaches read-run-ending, which writes an ending for 0 and 2 and, for
-      // a failure, only when the log says the prompt was too long.
+      // Every exit reaches read-run-ending, which writes an ending for 0, 2 and a
+      // person's stop, and none for a failure.
       [code.indexOf('if [ -n "$EXIT_CODE" ]'), "the ending read, for every exit"],
       [arm, "the unhandled-failure arm"],
       [write, "the atoma_failed write"],
