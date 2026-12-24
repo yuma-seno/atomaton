@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T05:40:32.382Z",
+  "generatedAt": "2026-12-24T05:41:23.988Z",
   "fullReadAt": "2026-12-24T04:40:48.226Z",
-  "runNumber": "2122",
+  "runNumber": "4243",
   "truncated": [],
   "issues": [
     {
@@ -2176,7 +2176,7 @@
         "done": 7,
         "total": 7
       },
-      "updatedAt": "2026-12-24T05:40:04Z",
+      "updatedAt": "2026-12-24T05:40:51Z",
       "prs": [
         {
           "number": 2252,
@@ -2516,11 +2516,13 @@
           "title": "親が子を起動する前の読みで、リポジトリ名を埋めてから gh に渡す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2272",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T05:29:36Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T05:40:45Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3151,7 +3153,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T05:35:59Z",
+          "updatedAt": "2026-12-24T05:41:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3248,13 +3250,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T05:39:44Z",
+          "updatedAt": "2026-12-24T05:40:50Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2265
           ]
