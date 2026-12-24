@@ -10,10 +10,10 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Last 7 days | 2,885 | 5.1% | 82 | 4,724 | 8 | 9.0 |
-| Last 30 days | 5,706 | 4.5% | 101 | 5,108 | 9 | 10.0 |
-| Last year | 6,540 | 5.1% | 119 | 10,246 | 10 | 11.0 |
-| All time | 6,540 | 5.1% | 119 | 10,246 | 10 | 11.0 |
+| Last 7 days | 2,886 | 5.1% | 82 | 4,724 | 8 | 9.0 |
+| Last 30 days | 5,707 | 4.5% | 101 | 5,108 | 9 | 10.0 |
+| Last year | 6,541 | 5.1% | 119 | 10,246 | 10 | 11.0 |
+| All time | 6,541 | 5.1% | 119 | 10,246 | 10 | 11.0 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 6,209 |
+| `completed` | 6,210 |
 | `failed` | 185 |
 | `context_limit` | 105 |
 | `stopped` | 41 |
@@ -39,7 +39,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 405,304 | 1,500,416 | 4,218,727 | 9,592,390 | 891,030,312 |
-| messages per session | 67 | 147 | 283 | 345 | 68,486 |
+| messages per session | 67 | 147 | 283 | 345 | 68,494 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -52,7 +52,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 8,784 | 376 | 137 | 4.3% |
+| `bash` | 8,785 | 376 | 137 | 4.3% |
 | `read` | 5,381 | 98 | 3 | 1.8% |
 | `grep` | 3,178 | 256 | 7 | 8.1% |
 | `check_merge_readiness` | 1,046 | 41 | 2 | 3.9% |
@@ -60,7 +60,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `load_skill` | 670 | 13 | 1 | 1.9% |
 | `edit` | 645 | 10 | 0 | 1.6% |
 | `commit_and_push` | 642 | 65 | 4 | 10.1% |
-| `merge_base_into_branch` | 499 | 63 | 9 | 12.6% |
+| `merge_base_into_branch` | 500 | 63 | 9 | 12.6% |
 | `create_pr` | 470 | 119 | 2 | 25.3% |
 | `get_issue` | 463 | 5 | 0 | 1.1% |
 | `get_pr` | 436 | 9 | 1 | 2.1% |
@@ -109,7 +109,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `edit` | 1,551 | 17.7% |
 | `open` | 657 | 7.5% |
 | `search` | 404 | 4.6% |
-| `verify` | 217 | 2.5% |
+| `verify` | 218 | 2.5% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
@@ -136,7 +136,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 574,908 | 2,823,411 | 9,217,315 | 35,882,108 | 3,198,612,291 |
-| messages per session | 85 | 218 | 337 | 598 | 218,764 |
+| messages per session | 85 | 218 | 337 | 598 | 218,772 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -150,7 +150,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 37,919 | 1,051 | 576 | 2.8% |
+| `bash` | 37,920 | 1,051 | 576 | 2.8% |
 | `read` | 23,324 | 252 | 20 | 1.1% |
 | `grep` | 12,073 | 383 | 26 | 3.2% |
 | `edit` | 5,865 | 141 | 1 | 2.4% |
@@ -169,7 +169,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `request_close_issue` | 665 | 8 | 0 | 1.2% |
 | `glob` | 644 | 3 | 1 | 0.5% |
 | `list` | 633 | 6 | 0 | 0.9% |
-| `merge_base_into_branch` | 596 | 75 | 9 | 12.6% |
+| `merge_base_into_branch` | 597 | 75 | 9 | 12.6% |
 | `search_issues` | 574 | 1 | 0 | 0.2% |
 | `merge_pr` | 554 | 4 | 0 | 0.7% |
 | `get_pr_reviews` | 503 | 1 | 0 | 0.2% |
@@ -211,7 +211,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `edit` | 4,635 | 12.2% |
 | `search` | 2,993 | 7.9% |
 | `open` | 1,872 | 4.9% |
-| `verify` | 1,248 | 3.3% |
+| `verify` | 1,249 | 3.3% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
@@ -244,7 +244,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 631,513 | 3,221,104 | 11,220,302 | 73,718,100 | 4,333,057,383 |
-| messages per session | 89 | 234 | 397 | 731 | 272,325 |
+| messages per session | 89 | 234 | 397 | 731 | 272,333 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -258,7 +258,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 46,496 | 1,223 | 699 | 2.6% |
+| `bash` | 46,497 | 1,223 | 699 | 2.6% |
 | `read` | 29,816 | 286 | 20 | 1% |
 | `grep` | 17,054 | 495 | 46 | 2.9% |
 | `edit` | 8,098 | 179 | 1 | 2.2% |
@@ -280,7 +280,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `request_close_issue` | 777 | 9 | 0 | 1.2% |
 | `search_issues` | 708 | 1 | 3 | 0.1% |
 | `merge_pr` | 625 | 4 | 0 | 0.6% |
-| `merge_base_into_branch` | 601 | 75 | 9 | 12.5% |
+| `merge_base_into_branch` | 602 | 75 | 9 | 12.5% |
 | `get_pr_reviews` | 595 | 1 | 0 | 0.2% |
 | `search_code` | 475 | 0 | 2 | 0% |
 | `list_workflow_runs` | 443 | 21 | 1 | 4.7% |
@@ -355,7 +355,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `edit` | 5,308 | 11.4% |
 | `search` | 3,530 | 7.6% |
 | `open` | 2,145 | 4.6% |
-| `verify` | 1,495 | 3.2% |
+| `verify` | 1,496 | 3.2% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
@@ -398,7 +398,7 @@ Neither figure covers 134 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 631,513 | 3,221,104 | 11,220,302 | 73,718,100 | 4,333,057,383 |
-| messages per session | 85 | 230 | 396 | 731 | 272,946 |
+| messages per session | 85 | 230 | 396 | 731 | 272,954 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -413,7 +413,7 @@ Neither figure covers 134 sessions with no run record at all — without one, ne
 
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
-| `bash` | 46,496 | 1,223 | 699 | 2.6% |
+| `bash` | 46,497 | 1,223 | 699 | 2.6% |
 | `read` | 29,816 | 286 | 20 | 1% |
 | `grep` | 17,054 | 495 | 46 | 2.9% |
 | `edit` | 8,098 | 179 | 1 | 2.2% |
@@ -435,7 +435,7 @@ Neither figure covers 134 sessions with no run record at all — without one, ne
 | `request_close_issue` | 777 | 9 | 0 | 1.2% |
 | `search_issues` | 708 | 1 | 3 | 0.1% |
 | `merge_pr` | 625 | 4 | 0 | 0.6% |
-| `merge_base_into_branch` | 601 | 75 | 9 | 12.5% |
+| `merge_base_into_branch` | 602 | 75 | 9 | 12.5% |
 | `get_pr_reviews` | 595 | 1 | 0 | 0.2% |
 | `search_code` | 475 | 0 | 2 | 0% |
 | `list_workflow_runs` | 443 | 21 | 1 | 4.7% |
@@ -510,7 +510,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `edit` | 5,308 | 11.4% |
 | `search` | 3,530 | 7.6% |
 | `open` | 2,145 | 4.6% |
-| `verify` | 1,495 | 3.2% |
+| `verify` | 1,496 | 3.2% |
 
 | skill | loads | share |
 | --- | ---: | ---: |
@@ -544,13 +544,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-24 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-24 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
-| 2026-12-24 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-24 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-24 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-24 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
-| 2026-12-24 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
+| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
@@ -674,12 +674,12 @@ Skills never loaded:
 | Atomaton Validate PR | `issue comment` | 4 |
 | Atomaton Validate PR | `api repos/:repo/commits/c7907b0ec215e9b7be05111242f4554cb16d9b2e/check-runs` | 2 |
 | Atomaton Validate PR | `api repos/:repo/commits/fa47f9e262356e1fcef4aa2ba1705799cc8d7c7f/check-runs` | 2 |
-| **Atomaton Manual Comment** | (all) | 201 |
+| **Atomaton Manual Comment** | (all) | 199 |
 | Atomaton Manual Comment | `api graphql` | 59 |
-| Atomaton Manual Comment | `api repos/:repo/issues/:n/comments` | 54 |
+| Atomaton Manual Comment | `api repos/:repo/issues/:n/comments` | 53 |
 | Atomaton Manual Comment | `run list` | 28 |
 | Atomaton Manual Comment | `api repos/:repo/issues/:n` | 16 |
-| Atomaton Manual Comment | `api repos/:repo/issues/comments/:n` | 9 |
+| Atomaton Manual Comment | `api repos/:repo/issues/comments/:n` | 8 |
 | Atomaton Manual Comment | `api repos/:repo/pulls/:n/files` | 4 |
 | Atomaton Manual Comment | `workflow run` | 4 |
 | Atomaton Manual Comment | `api repos/:repo/actions/runs/:n` | 3 |
@@ -714,7 +714,7 @@ Skills never loaded:
 | Atomaton Deploy | `api repos/:repo/git/matching-refs/tags` | 2 |
 | Atomaton Deploy | `api repos/:repo/rules/branches/main` | 1 |
 
-Total: 2153 calls.
+Total: 2151 calls.
 
 ### By hour
 
