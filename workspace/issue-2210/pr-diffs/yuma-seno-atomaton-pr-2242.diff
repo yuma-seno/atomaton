@@ -26,7 +26,7 @@ index 8a45b51b7a..e4735b6dc7 100644
  - **No token or spend ceiling.** Chain length is not capped, and nothing limits tokens. Use your provider's spend limit for a hard cap.
  
 diff --git a/docs/reference/config.md b/docs/reference/config.md
-index b23abf11bc..dff381a88d 100644
+index 6837cb1359..c5f8f90a09 100644
 --- a/docs/reference/config.md
 +++ b/docs/reference/config.md
 @@ -31,7 +31,6 @@ This is the same check that runs as the required check on an agent's pull reques
@@ -37,7 +37,7 @@ index b23abf11bc..dff381a88d 100644
  | `chain.labels.in_progress` | `atomaton/in-progress` | a label name |
  | `chain.labels.waiting_for_person` | `atomaton/waiting-for-person` | a label name |
  | `chain.labels.waiting_for_retry` | `atomaton/waiting-for-retry` | a label name |
-@@ -201,11 +200,7 @@ Which newer releases are noticed. `marked` notices only releases whose notes car
+@@ -199,11 +198,7 @@ Which newer releases are noticed. `marked` notices only releases whose notes car
  
  ## `chain`
  
@@ -46,7 +46,7 @@ index b23abf11bc..dff381a88d 100644
 -### `chain.after_runs_without_change`
 -
 -How many consecutive runs may push no commit, open no pull request and merge none before a person is asked. Default `2`; `0` means the default. One run that changes nothing is ordinary (a question answered, an investigation reported), so this never cuts short a long piece of real work.
-+What one run leaves for the next. When a chain of runs stops and asks a person is not configurable ([cost limits](../concepts/security.md#cost-limits)).
++What one run leaves for the next. When a chain of runs stops and asks a person is not configurable ([cost limits](../concepts/security.md#cost-limits)). An `after_runs_without_change` line left from an earlier release is ignored with a warning, and can be deleted.
  
  ### `chain.labels`
  
@@ -114,11 +114,53 @@ index 2b3bcc6225..499490687f 100644
   * second vocabulary: `post-result-comment` writes `atomaton:changed` beside the agent
   * tag and the park's turn comment does not.
   */
+diff --git a/src/adapters/runner/config.test.ts b/src/adapters/runner/config.test.ts
+index d16928cac3..237b69cb3d 100644
+--- a/src/adapters/runner/config.test.ts
++++ b/src/adapters/runner/config.test.ts
+@@ -185,6 +185,18 @@ console.log(JSON.stringify({
+     }
+   });
+ 
++  test("warns about a removed setting and reports no problem for it", () => {
++    const root = tree(`chain:\n  after_runs_without_change: 2\n`);
++    try {
++      const r = inChild(root, "config.loadConfig(); console.log(JSON.stringify(config.configProblemsFound()));");
++      expect(r.status, r.stderr).toBe(0);
++      expect(r.stdout).not.toContain("after_runs_without_change");
++      expect(r.stderr).toMatch(/::warning::.*after_runs_without_change.*no longer reads/);
++    } finally {
++      removeTemp(root);
++    }
++  });
++
+   /**
+    * The reachable one-throw failure the boundary used to hide.
+    *
 diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
-index 16a2854d90..1c12983f44 100644
+index 16a2854d90..22f26fda37 100644
 --- a/src/adapters/runner/config.ts
 +++ b/src/adapters/runner/config.ts
-@@ -601,17 +601,6 @@ export function getWorkflowName(kind: WorkflowKind, fallback?: DispatchableWorkf
+@@ -12,7 +12,7 @@ import { type CheckExtras, resolveChecks } from "../../domain/delivery/check-job
+ import { resolveExtras } from "../../domain/delivery/environment-extras.ts";
+ import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES, waitFor } from "../../domain/delivery/wave-plan.ts";
+ import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
+-import { configProblems, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
++import { configProblems, configWarnings, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
+ import { resolveMergeGates, type MergeGatesResolution } from "../../domain/delivery/merge-gates.ts";
+ import type {
+   AtomatonConfig,
+@@ -222,7 +222,8 @@ export function loadConfig(): AtomatonConfig {
+     agentNames: agentNamesIn(machineryPath(AGENT_DEFINITIONS_DIR)),
+     workflowFiles: workflowFilesIn(machineryPath(WORKFLOWS_DIR)),
+   });
+-  for (const problem of problems) console.error(`::warning::${read.path}: ${problem}`);
++  // The warnings are printed beside the problems and kept out of `found`: nobody has to act on them.
++  for (const line of [...problems, ...configWarnings(read.config)]) console.error(`::warning::${read.path}: ${line}`);
+   found = problems;
+   loaded = { config };
+   return config;
+@@ -601,17 +602,6 @@ export function getWorkflowName(kind: WorkflowKind, fallback?: DispatchableWorkf
    return fallback ?? null;
  }
  
@@ -137,7 +179,7 @@ index 16a2854d90..1c12983f44 100644
   * How many times one piece of work may rebuild its environment.
   *
 diff --git a/src/content/config.yaml b/src/content/config.yaml
-index 264d6287fa..6b6f0e3b02 100644
+index 9093756805..cd66782657 100644
 --- a/src/content/config.yaml
 +++ b/src/content/config.yaml
 @@ -173,9 +173,7 @@ update:
@@ -151,7 +193,7 @@ index 264d6287fa..6b6f0e3b02 100644
    labels:
      in_progress: atomaton/in-progress
 diff --git a/src/domain/delivery/declared-config.ts b/src/domain/delivery/declared-config.ts
-index 1b2c1c6aaf..bea42410e2 100644
+index 88b596802b..2611fb0752 100644
 --- a/src/domain/delivery/declared-config.ts
 +++ b/src/domain/delivery/declared-config.ts
 @@ -235,9 +235,8 @@ export interface AtomatonConfig {
@@ -165,8 +207,47 @@ index 1b2c1c6aaf..bea42410e2 100644
      /**
       * State one run leaves for the next, not presentation.
       *
+diff --git a/src/domain/delivery/deliverable-integrity.test.ts b/src/domain/delivery/deliverable-integrity.test.ts
+index 08e9238a4a..656be87cd1 100644
+--- a/src/domain/delivery/deliverable-integrity.test.ts
++++ b/src/domain/delivery/deliverable-integrity.test.ts
+@@ -14,6 +14,7 @@ import {
+   configDeclaration,
+   configProblems,
+   knownConfigKeys,
++  configWarnings,
+ } from "./deliverable-integrity.ts";
+ import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
+ 
+@@ -313,3 +314,26 @@ describe("names that have to resolve to a file", () => {
+     expect(problemsFor({ ...SOUND, update: {} })).toEqual([]);
+   });
+ });
++
++describe("a removed setting", () => {
++  const config = { chain: { after_runs_without_change: 2 } };
++  const unknown = (declaration: ConfigDeclaration) =>
++    configProblems({ config, agentNames: [], workflowFiles: [], declaration }).filter((p) =>
++      p.includes("after_runs_without_change"),
++    );
++
++  test("is a warning and not a problem", () => {
++    expect(unknown(DEPLOYED_CONFIG_DECLARATION)).toEqual([]);
++    expect(configWarnings(config)).toEqual([
++      "`chain.after_runs_without_change` in config.yaml is a setting Atomaton no longer reads. The line can be deleted.",
++    ]);
++    expect(configWarnings({ chain: {} })).toEqual([]);
++    expect(knownConfigKeys()).not.toContain("chain.after_runs_without_change");
++  });
++
++  // The previous release's validator has only the published key tree to go by.
++  test("stays in the published declaration", () => {
++    const published = readConfigDeclaration(JSON.parse(JSON.stringify(configDeclaration("v1.0.0"))));
++    expect(published?.schema.children?.chain?.children).toHaveProperty("after_runs_without_change");
++  });
++});
 diff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts
-index a60f5cea9e..cf44005d32 100644
+index d89474b562..336e9cde2d 100644
 --- a/src/domain/delivery/deliverable-integrity.ts
 +++ b/src/domain/delivery/deliverable-integrity.ts
 @@ -128,7 +128,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
@@ -177,6 +258,56 @@ index a60f5cea9e..cf44005d32 100644
          // The names come from `CHAIN_LABELS`, which is also what
          // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
          // project add its own, which is why this level is one the compiler cannot
+@@ -162,6 +161,40 @@ const CONFIG_SCHEMA: ConfigSchema = {
+   },
+ };
+ 
++/**
++ * Settings that were removed: still accepted, and only warned about.
++ *
++ * An adopter's `config.yaml` is never rewritten by an update, so a removed key stays in it,
++ * and reporting it as unknown would fail their pull requests over a line that does nothing.
++ */
++const RETIRED_CONFIG_KEYS = ["chain.after_runs_without_change"] as const;
++
++/**
++ * The key tree a release publishes: the live keys and the retired ones.
++ *
++ * The retired ones have to be IN the tree rather than a list beside it, because an update
++ * pull request can be judged by the previous release's validator reading this release's
++ * declaration, and that validator knows only the tree.
++ */
++function publishedSchema(): ConfigSection {
++  const schema = structuredClone(CONFIG_SCHEMA) as ConfigSection;
++  for (const path of RETIRED_CONFIG_KEYS) {
++    const names = path.split(".");
++    const leaf = names.pop()!;
++    let section = schema;
++    for (const name of names) section = section.children![name]!;
++    (section.children as Record<string, ConfigSection | null>)[leaf] = null;
++  }
++  return schema;
++}
++
++/** What is worth telling the owner of a `config.yaml` without failing anything over it. */
++export function configWarnings(config: unknown): string[] {
++  return RETIRED_CONFIG_KEYS.filter((path) => isRecord(config) && valueAt(config, path) !== undefined).map(
++    (path) => `\`${path}\` in config.yaml is a setting Atomaton no longer reads. The line can be deleted.`,
++  );
++}
++
+ /**
+  * Every key the schema recognises, as dotted paths, with `*` for a level where
+  * any name is legal.
+@@ -281,7 +314,7 @@ export function configDeclaration(version?: string): ConfigDeclaration {
+   ];
+   return {
+     ...(version === undefined ? {} : { version }),
+-    schema: CONFIG_SCHEMA,
++    schema: publishedSchema(),
+     values,
+     requiredAgents: REQUIRED_AGENT_KEYS,
+     alternatives: alternativeSections(CONFIG_SCHEMA),
 diff --git a/src/domain/work/comment-command.ts b/src/domain/work/comment-command.ts
 index a4107ad4fb..efb38d5115 100644
 --- a/src/domain/work/comment-command.ts
@@ -899,6 +1030,70 @@ index cc9548c5b9..1fcdd355a3 100644
     */
    test("changed reads the ops log, whatever ended the run", () => {
      expect(run({ ops: '{"op":"commit_and_push","sha":"abc"}\n' }).outputs.changed).toBe("true");
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index 4efe5e913d..6a2bd9d84c 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -334,7 +334,8 @@ export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
+ 
+ /**
+  * What the target release's rules find wrong in this tree's `config.yaml`: a key the release
+- * no longer reads, a value outside a closed set.
++ * does not know, a value outside a closed set. A removed setting is not one of them
++ * (`configWarnings`): its line does no harm, so the update neither lists nor deletes it.
+  *
+  * Absent when there is none — unlike the definitions' diff, a warning with nothing to say
+  * is noise. `config.yaml` is the project's own and is never rewritten here, so this section
+diff --git a/src/entrypoints/machinery/validate-deliverable.test.ts b/src/entrypoints/machinery/validate-deliverable.test.ts
+index 3758c5c708..591dd3cec3 100644
+--- a/src/entrypoints/machinery/validate-deliverable.test.ts
++++ b/src/entrypoints/machinery/validate-deliverable.test.ts
+@@ -368,4 +368,23 @@ describe("the script, run as a pull request's job runs it", () => {
+     expect(proc.exitCode).toBe(1);
+     expect(readFileSync(report, "utf8")).toContain("`tools.servers` may not be named builtin —");
+   });
++
++  // Exit 1 here is the missing models.yaml; the removed setting adds nothing to the report.
++  test("a removed setting is warned about and is not a problem", () => {
++    const deployed = JSON.parse(readFileSync(".github/atomaton-release.json", "utf8")).version;
++    const root = tree(JSON.stringify({ version: deployed }));
++    const atomaDir = join(root, ".github", "atomaton");
++    mkdirSync(join(atomaDir, "agent-definitions"), { recursive: true });
++    writeFileSync(join(atomaDir, "agent-definitions", "a.md"), "---\nname: a\ndescription: d\n---\nbody\n");
++    writeFileSync(join(atomaDir, "config.yaml"), "chain:\n  after_runs_without_change: 2\n");
++    const report = join(root, "report.txt");
++    const proc = Bun.spawnSync({
++      cmd: ["bun", join(import.meta.dir, "validate-deliverable.ts"), "--root", root, "--report", report],
++      env: hermeticEnv(),
++      stdout: "pipe",
++      stderr: "pipe",
++    });
++    expect(readFileSync(report, "utf8")).not.toContain("after_runs_without_change");
++    expect(proc.stdout.toString()).toMatch(/::warning::.*after_runs_without_change.*no longer reads/);
++  });
+ });
+diff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts
+index 516c1db293..40df948c1f 100644
+--- a/src/entrypoints/machinery/validate-deliverable.ts
++++ b/src/entrypoints/machinery/validate-deliverable.ts
+@@ -101,7 +101,7 @@ import { join } from "node:path";
+ import { parseArgs } from "node:util";
+ import { readConfigFile } from "../../adapters/runner/config.ts";
+ import { agentNamesIn, workflowFilesIn } from "../../adapters/runner/deliverable-facts.ts";
+-import { DEPLOYED_CONFIG_DECLARATION, configProblems } from "../../domain/delivery/deliverable-integrity.ts";
++import { DEPLOYED_CONFIG_DECLARATION, configProblems, configWarnings } from "../../domain/delivery/deliverable-integrity.ts";
+ import { readConfigDeclaration, type ConfigDeclaration } from "../../domain/delivery/declared-config.ts";
+ import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
+ import { releaseFiles } from "./lib/release-files.ts";
+@@ -529,6 +529,8 @@ export function collect(
+       problems.push(`${configFile} is not valid YAML: ${config.reason}`);
+     }
+     if (config.status === "read" && config.config !== undefined) {
++      // Not problems: a warning fails no check.
++      for (const warning of configWarnings(config.config)) console.log(`::warning::${configFile}: ${warning}`);
+       problems.push(
+         ...configProblems({
+           config: config.config,
 diff --git a/src/workflows/runner/inputs.ts b/src/workflows/runner/inputs.ts
 index 70ebce3b9e..adb2d94989 100644
 --- a/src/workflows/runner/inputs.ts
@@ -926,10 +1121,10 @@ index 64e0127e6e..d6554a1d76 100644
  
  // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
 diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
-index 3c90be22ef..8921036abe 100644
+index 0be88ca9bc..8f0a609ea9 100644
 --- a/src/workflows/runner/report.ts
 +++ b/src/workflows/runner/report.ts
-@@ -230,7 +230,7 @@ fi
+@@ -231,7 +231,7 @@ fi
  # that log. Skipping this on the failure path left the output unwritten, and
  # "Post result comment" read an unwritten \`changed\` as NO -- so a run that did the
  # work and then crashed was recorded as one that changed nothing, which is also the
@@ -938,7 +1133,7 @@ index 3c90be22ef..8921036abe 100644
  ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
    "run-dir": `${RUN_DIR}`,
    "ending-invalid": "\${ENDING_INVALID}",
-@@ -375,7 +375,7 @@ export const postResultCommentStep = new TypedOutputsStep(
+@@ -377,7 +377,7 @@ export const postResultCommentStep = new TypedOutputsStep(
        // an earlier run's conclusion. See `lastAgentText`.
        "messages-before": buildContextStep.outputs.messages_before,
        // Written into the comment, because that is where the next run reads it:
