@@ -82,7 +82,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
    * nobody.
    *
    * Both halves are the thread's next reader's input. `waiting` is what makes
-   * `threadHold` read the node as parked — a person is not holding it, so a green
+   * `verdictHold` read the node as parked — a person is not holding it, so a green
    * verdict may dispatch the agent this pull request names. And the mention is the
    * notification budget: "no agent will be automatically executed next" is false
    * while the machinery holds the node for the checks it armed.
@@ -96,7 +96,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       output: "The required check `test` has not finished, so this merge cannot be decided.",
     };
     const body = buildCommentBody(args);
-    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
+    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
     expect(body).not.toContain("handoff");
     expect(body).not.toContain("@octocat");
     expect(makesCompletionMention(args)).toBe(false);
@@ -131,17 +131,41 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(handedOff).toContain("<!-- atomaton:ended=handoff");
     expect(handedOff).not.toContain("@octocat");
 
-    // Before the checks land the hand-off is held, but the report still carries the call.
-    const held = buildCommentBody({
-      agent: "reviewer",
+    // No push: no condition, whatever the head's checks read.
+    expect(handedOff).toContain("to=agent -->");
+    expect(handedOff).not.toContain("when=");
+  });
+
+  /** A hand-off is never held: whatever the checks read, the comment carries no condition. */
+  test.each([
+    ["checks not landed", CHECKS_NOT_LANDED],
+    ["checks landed", CHECKS_LANDED],
+  ])("a hand-off is written with to=agent and no condition (%s)", (_name, mergeSignals) => {
+    const body = buildCommentBody({
+      agent: "engineer",
       notify: "octocat",
-      standing: standingOf({ mergeSignals: CHECKS_NOT_LANDED }),
-      directive: addressed("engineer"),
+      standing: standingOf({ mergeSignals }),
+      directive: addressed("reviewer"),
       runUrl: "http://example.com/run/1",
-      output: "Three defects.\n\n/engineer",
+      output: "Ready.\n\n/reviewer",
     });
-    expect(held).toContain("<!-- atomaton:ended=waiting");
-    expect(held).toContain("\n/engineer");
+    expect(body).toContain("<!-- atomaton:ended=handoff answers=0 run=0 to=agent -->");
+    expect(body).toContain("\n/reviewer");
+  });
+
+  test("a park and a checks wait write to=subtree; a plain finish writes no request", () => {
+    expect(
+      buildCommentBody({
+        agent: "engineer",
+        isPullRequest: false,
+        standing: standingOf({ siblings: openChildren(1) }),
+        runUrl: "http://example.com/run/1",
+        output: "Started.",
+      }),
+    ).toContain("ended=waiting answers=0 run=0 to=subtree -->");
+    expect(buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." })).not.toContain(
+      " to=",
+    );
   });
 
   /**
@@ -2779,7 +2803,7 @@ describe("post-result-comment.ts on a hard crash", () => {
       expect(r.status, r.stderr).toBe(0);
       const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
       const body = postedBody(posted);
-      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 -->");
+      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
       // The tag is `waiting` and the sentence agrees with it: a park neither mentions the
       // person nor claims that nothing runs next, and it does not ask the handover
       // judgment — a judgment that could stand the ending down would leave the thread
@@ -3172,7 +3196,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.post, "the park is written").toHaveLength(1);
-    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 -->");
+    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 to=subtree -->");
   });
 
   /** The verdict yields to a claimed run, so a conclusion cannot make this one yield back (#2211). */

@@ -43,7 +43,9 @@ const rows: [string, Record<string, unknown>[]][] = [
   ],
   [
     "died after a hand-off started it",
-    [bot(ended("handoff", 41, 9), 40), request, bot(claim, 56)],
+    // The marker names the hand-off it dispatched (`dispatches=`), as production's does: the
+    // request is then handed over, so the run's death, not the old request, decides the turn.
+    [bot(ended("handoff", 41, 9), 40), bot(`<!-- atomaton:dispatches=40 -->\n${request.body}`, ASK), bot(claim, 56)],
   ],
 ];
 

@@ -1024,7 +1024,7 @@ describe("the aggregation scenes of #1196", () => {
    * about. So "peer" means "young enough to still be carrying its dispatch", and a marker
    * past that window falls to the standing-ask judgement, which passes it and dispatches.
    */
-  test("a peer marker no run ever came for is passed, and the parent is still woken", () => {
+  test("a peer marker no run ever came for does not stand the parent down", () => {
     const hoursAgo = new Date(Date.now() - 120 * 60_000).toISOString();
     const { kind, ghCalls } = runGate([
       ...NO_SIBLINGS,
@@ -1042,7 +1042,7 @@ describe("the aggregation scenes of #1196", () => {
     expect(dispatched(ghCalls)).toBe(true);
     expect(
       ghCalls.some((c) => c[0] === "issue" && c[1] === "comment"),
-      "and nothing says no run is coming, newer than the marker that starts one (#2095)",
+      "a marker is not a request `requestOf` returns, so there is nothing to write off",
     ).toBe(false);
   }, 15_000);
 
