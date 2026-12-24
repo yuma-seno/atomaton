@@ -666,7 +666,7 @@ function listCheckRuns(repo: string, headSha: string, name: string): ListedCheck
 /**
  * Send one check-run write — a `POST` that creates it or a `PATCH` that moves the one
  * already there — retrying a failed write after each of `writeBackoffSeconds`. Returns
- * whether it landed.
+ * GitHub's refusal, or "" where the write landed.
  *
  * Transport only: what goes in the body is the caller's, and a creation's body is built
  * by `mirrorCheckRunBody` so the marker identifying it cannot be left out.
@@ -691,7 +691,7 @@ function sendCheckRun(
   verb: "POST" | "PATCH",
   path: string,
   fields: CheckRunFields,
-): boolean {
+): string {
   const send = () =>
     gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
 
@@ -707,10 +707,10 @@ function sendCheckRun(
       `::error::could not write the required check "${name}" on ${headSha.slice(0, 7)}: ` +
         `${written.stderr || written.stdout}`,
     );
-    return false;
+    return written.stderr || written.stdout || "gh said nothing";
   }
   log(verb === "PATCH" ? `updated check "${name}" as ${conclusion}` : `wrote check "${name}" as ${conclusion}`);
-  return true;
+  return "";
 }
 
 /**
@@ -772,7 +772,7 @@ export function mirrorNames(requiredContexts: readonly string[]): string[] {
  * stuck by the old behaviour is repaired by the next validation rather than needing a
  * new push, which is what makes this fix reach the commits it is about.
  */
-function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): boolean {
+function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): string {
   const listed = listCheckRuns(repo, headSha, name);
   // Which of these runs is this repository's to write. The identification is not this
   // script's rule to hold: `standing-verdict.ts` is where a mirror is told apart from a
@@ -799,11 +799,11 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
         ...recorded,
       }),
     );
-    return landed.every(Boolean);
+    return landed.find(Boolean) ?? "";
   }
   if (mirrors.length > 0) {
     log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
-    return true;
+    return "";
   }
 
   return sendCheckRun(
@@ -822,9 +822,9 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
 
 /**
  * Write the pending wait on the head's mirror, creating one where there is none. Returns
- * whether it landed.
+ * GitHub's refusal, or "" where it landed.
  */
-function recordCiWait(repo: string, headSha: string, summary: string): boolean {
+function recordCiWait(repo: string, headSha: string, summary: string): string {
   const mirrors = mirrorCheckRuns(listCheckRuns(repo, headSha, CHECK_JOB_NAME) ?? []);
   if (mirrors.length === 0) {
     return sendCheckRun(
@@ -849,7 +849,7 @@ function recordCiWait(repo: string, headSha: string, summary: string): boolean {
         pendingMirrorOutput(run.output?.title || "CI: waiting", summary),
       ),
     )
-    .every(Boolean);
+    .find(Boolean) ?? "";
 }
 
 /**
@@ -1048,9 +1048,10 @@ function runCiAndWait(
       since,
       ...(run === undefined ? {} : { run }),
     });
-    if (!recordCiWait(repo, headSha, summary)) {
+    const refusal = recordCiWait(repo, headSha, summary);
+    if (refusal) {
       // Nothing could resume this validation.
-      throw new ValidationFailed("the record that resumes it after CI could not be written", "The run's log has the refusal.");
+      throw new ValidationFailed("the record that resumes it after CI could not be written", refusal);
     }
     return { conclusion: "", runId: run ?? 0, runStatus: "in_progress", runUrl: "", refused: "", parked: true };
   };
@@ -1335,7 +1336,7 @@ function liftChecksPark(args: { repo: string; number: string; askId: number }): 
   return posted.id ?? undefined;
 }
 
-/** Why this run stops before any verdict; `main` reports it on the pull request. */
+/** Why this run fails; `main` reports it on the pull request. */
 class ValidationFailed extends Error {
   constructor(
     why: string,
@@ -1389,7 +1390,7 @@ function main(): void {
     const failed = error instanceof ValidationFailed ? error : undefined;
     const why = failed ? failed.message : "the validation script stopped on an unexpected error";
     const cause = failed ? failed.detail : String((error as Error).stack ?? error);
-    log(`::error::cannot validate: ${why}: ${cause}`);
+    log(`::error::validation failed: ${why}: ${cause}`);
     const reported = reportValidationFailure({
       repo: values.repo ?? "",
       number: values.number ?? "",
@@ -1780,10 +1781,10 @@ function validate(values: Record<string, string | undefined>): void {
   // a stacked pull request's included, where the required list is empty and nothing
   // would otherwise be written anywhere readable from the head (#910).
   const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
-  // Every name is attempted; whether all of them landed decides the exit code at the end.
-  const mirrorsLanded = mirrorNames(requiredContexts)
+  // Every name is attempted; a refusal fails the run at the end.
+  const mirrorRefusal = mirrorNames(requiredContexts)
     .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
-    .every(Boolean);
+    .find(Boolean);
 
   // The hold markers this pull request was being validated under (#965), taken back before
   // the brief is posted.
@@ -1974,7 +1975,8 @@ function validate(values: Record<string, string | undefined>): void {
   // Red only now, with everything above written: a run that ends green while the head
   // carries no required check is how #1987 hid a rate limit. The outputs and comments are
   // already out, so the failure costs the steps gated on a green step, not the record.
-  if (!mirrorsLanded) process.exitCode = 1;
+  // Those steps are what would have started somebody, so the turn goes to a person.
+  if (mirrorRefusal) throw new ValidationFailed("the required check could not be written", mirrorRefusal);
 }
 
 if (import.meta.main) main();

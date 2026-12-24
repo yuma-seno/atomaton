@@ -1010,7 +1010,7 @@ jobs:
     expect(v.stderr).toContain("::error::");
     expect(v.stderr).toContain(`could not read ${CI} at the default branch`);
     expect(v.comments).toHaveLength(1);
-    expect(v.comments[0]).toContain("was not validated");
+    expect(v.comments[0]).toContain("validation of this pull request failed");
     expect(v.ghCalls.some((call) => call.includes("POST") && call.join(" ").includes("check-runs"))).toBe(false);
     expect(v.out).toEqual({ failure_reported: "true" });
   }, WAIT);
@@ -2555,13 +2555,13 @@ jobs:
     }, WAIT);
   });
 
-  describe("a validation that reaches no verdict (#2195)", () => {
+  describe("a validation that fails (#2195)", () => {
     const RULES = "repos/o/r/rules/branches/main";
     const RATE_LIMITED = "gh: API rate limit exceeded for installation (HTTP 403)";
     const FORBIDDEN = "gh: Resource not accessible by integration (HTTP 403)";
     const refusing = (stderr: string): FakeGhRule => ({ match: [RULES], code: 1, stderr });
     const ruleReads = (calls: string[][]): number => calls.filter((call) => call.includes(RULES)).length;
-    const report = (bodies: string[]): string | undefined => bodies.find((body) => body.includes("was not validated"));
+    const report = (bodies: string[]): string | undefined => bodies.find((body) => body.includes("validation of this pull request failed"));
     const person = (id: number, body: string) => ({ id, body, user: { type: "User" } });
     /** `create_pr`'s end: the turn is the machinery's, waiting on the checks. */
     const waiting = {
@@ -2598,6 +2598,21 @@ jobs:
       expect(ruleReads(v.ghCalls)).toBe(1);
       expect(report(v.comments)).toContain(FORBIDDEN);
     });
+
+    test("a required check that cannot be written is quoted and the turn goes to a person, green verdict or not", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        exit: 1,
+        thread: [waiting],
+        extraRules: [{ match: ["POST", "check-runs"], code: 1, stderr: RATE_LIMITED }, ...readable],
+      });
+      expect(v.out.failure_reported).toBe("true");
+      const body = report(v.comments) ?? "";
+      expect(body).toContain("the required check could not be written");
+      expect(body).toContain(RATE_LIMITED);
+      expect(body).toContain("atomaton:ended=done");
+      expect(judgedByGuard([waiting, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")], 701).removed).toBe(false);
+    }, WAIT);
 
     test("a report that cannot be posted is an error, and the workflow's step is left to try", () => {
       const v = runValidation({

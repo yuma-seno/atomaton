@@ -1,5 +1,5 @@
 /**
- * validation-failure.ts — a validation that ended without a verdict says why on the pull
+ * validation-failure.ts — a validation that failed says why on the pull
  * request and hands the turn to a person (#2195). Without this the hold, a parked turn or a
  * person's command stays the machinery's with nothing running, and the guard takes down the
  * comment that would start it again.
@@ -53,7 +53,8 @@ export function reportValidationFailure(failure: ValidationFailure): boolean {
   const lines = [
     ...validationRefusalLines(
       head,
-      `Atomaton: this pull request was not validated: ${why}. No verdict was reached.` +
+      // Says nothing about a verdict: some failures come after one.
+      `Atomaton: the validation of this pull request failed: ${why}.` +
         (run === "" ? "" : ` [The run](https://github.com/${repo}/actions/runs/${run}) has the log.`),
       cause,
     ),

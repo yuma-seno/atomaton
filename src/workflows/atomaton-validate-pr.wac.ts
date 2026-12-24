@@ -893,8 +893,9 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
       // start it.
       new TypedOutputsStep({
         name: "Hand the node back: the validation failed",
-        // A verdict or a parked wait is already somebody's next move, whatever failed after it.
-        if: `always() && job.status == 'failure' && ${validateStep.rawOutputs.failure_reported} != 'true' && ${validateStep.rawOutputs.conclusion} == '' && ${validateStep.rawOutputs.parked} != 'true'`,
+        // Not after a parked wait, which CI's end resumes. A verdict is no such promise: the
+        // step that acts on it may be the one that failed.
+        if: `always() && job.status == 'failure' && ${validateStep.rawOutputs.failure_reported} != 'true' && ${validateStep.rawOutputs.parked} != 'true'`,
         shell: "bash",
         env: {
           GH_TOKEN: "${{ github.token }}",
