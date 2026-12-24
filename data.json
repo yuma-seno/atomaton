@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T16:37:55.749Z",
-  "fullReadAt": "2026-12-24T15:38:33.857Z",
-  "runNumber": "4386",
+  "generatedAt": "2026-12-24T16:37:38.494Z",
+  "fullReadAt": "2026-12-24T16:37:38.494Z",
   "truncated": [],
   "issues": [
     {
@@ -252,7 +251,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T13:52:26Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2043
@@ -300,7 +302,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T08:15:18Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2042
@@ -348,7 +353,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-22T12:59:48Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2034
@@ -518,7 +526,10 @@
                       "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                     }
                   ],
-                  "lastHumanComment": null,
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-21T17:02:36Z"
+                  },
                   "agent": "atomaton",
                   "issues": [
                     1963
@@ -693,7 +704,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T22:01:25Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1960
@@ -858,7 +872,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T20:08:07Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2199
@@ -1010,7 +1027,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-24T03:38:58Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2084
@@ -1215,7 +1235,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-20T19:18:27Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1868
@@ -1435,7 +1458,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T05:30:28Z"
+          },
           "agent": "reviewer",
           "issues": [
             2079
@@ -1563,7 +1589,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T03:41:40Z"
+          },
           "agent": "engineer",
           "issues": [
             2052
@@ -1723,7 +1752,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T01:40:10Z"
+          },
           "agent": "reviewer",
           "issues": [
             2056
@@ -1830,7 +1862,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T23:38:07Z"
+          },
           "agent": "reviewer",
           "issues": [
             2206
@@ -1882,7 +1917,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T22:34:03Z"
+          },
           "agent": "engineer",
           "issues": [
             2123
@@ -2264,7 +2302,10 @@
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
-                  "lastHumanComment": null,
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-21T14:02:31Z"
+                  },
                   "agent": "reviewer",
                   "issues": [
                     1945
@@ -2325,7 +2366,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T10:56:45Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1938
@@ -2378,7 +2422,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T10:56:44Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1936
@@ -2660,7 +2707,10 @@
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
-                  "lastHumanComment": null,
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-21T13:12:46Z"
+                  },
                   "agent": "engineer",
                   "issues": [
                     1910
@@ -2761,7 +2811,10 @@
                       "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                     }
                   ],
-                  "lastHumanComment": null,
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-21T02:50:57Z"
+                  },
                   "agent": "reviewer",
                   "issues": [
                     1901
@@ -2844,7 +2897,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-24T03:32:35Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1898
@@ -2892,7 +2948,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T04:46:39Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1899
@@ -3012,7 +3071,10 @@
                       "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                     }
                   ],
-                  "lastHumanComment": null,
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-20T22:01:47Z"
+                  },
                   "agent": "reviewer",
                   "issues": [
                     1878
@@ -3065,7 +3127,10 @@
                       "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                     }
                   ],
-                  "lastHumanComment": null,
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-20T20:55:16Z"
+                  },
                   "agent": "reviewer",
                   "issues": [
                     1877
@@ -3148,7 +3213,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T00:46:26Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1874
@@ -3602,7 +3670,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-24T02:06:42Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2190
@@ -3674,7 +3745,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T20:11:11Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2189
@@ -3890,7 +3964,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T17:02:37Z"
+              },
               "agent": "engineer",
               "issues": [
                 1995
@@ -3940,7 +4017,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-24T03:16:08Z"
+              },
               "agent": "engineer",
               "issues": [
                 1999
@@ -3988,7 +4068,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T14:46:01Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2047
@@ -4036,7 +4119,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-22T05:32:43Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1998
@@ -4084,7 +4170,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-22T02:35:05Z"
+              },
               "agent": "engineer",
               "issues": [
                 1996
@@ -4137,7 +4226,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T22:49:03Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1997
@@ -4185,7 +4277,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T17:06:19Z"
+              },
               "agent": "engineer",
               "issues": [
                 1994
@@ -4262,7 +4357,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T00:01:36Z"
+          },
           "issues": [
             1991
           ]
@@ -4287,7 +4385,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-22T07:30:29Z"
+          },
           "agent": "reviewer",
           "issues": [
             1991
@@ -4888,7 +4989,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T02:09:56Z"
+          },
           "agent": "reviewer",
           "issues": [
             2202
@@ -4946,7 +5050,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T18:27:37Z"
+          },
           "issues": [
             2060
           ]
@@ -4966,7 +5073,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T00:38:27Z"
+          },
           "agent": "reviewer",
           "issues": [
             2060
@@ -5014,7 +5124,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T01:30:26Z"
+          },
           "agent": "reviewer",
           "issues": [
             2210
@@ -5072,7 +5185,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T22:33:21Z"
+          },
           "agent": "reviewer",
           "issues": [
             1759
@@ -5167,7 +5283,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T21:13:44Z"
+          },
           "agent": "reviewer",
           "issues": [
             2073
@@ -5220,7 +5339,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T22:39:25Z"
+          },
           "agent": "engineer",
           "issues": [
             2167
@@ -5278,7 +5400,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T22:57:59Z"
+          },
           "agent": "reviewer",
           "issues": [
             1957
@@ -5373,7 +5498,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T22:12:46Z"
+          },
           "agent": "reviewer",
           "issues": [
             2140
@@ -5431,7 +5559,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T23:08:42Z"
+          },
           "agent": "reviewer",
           "issues": [
             2095
@@ -5484,7 +5615,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T22:21:55Z"
+          },
           "agent": "reviewer",
           "issues": [
             2053
@@ -5616,7 +5750,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T02:24:04Z"
+              },
               "issues": [
                 2087
               ]
@@ -5750,7 +5887,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T14:22:24Z"
+          },
           "agent": "reviewer",
           "issues": [
             2102
@@ -5808,7 +5948,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T14:46:03Z"
+          },
           "agent": "reviewer",
           "issues": [
             2178
@@ -5986,7 +6129,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T18:19:29Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2208
@@ -6117,7 +6263,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T20:19:24Z"
+          },
           "agent": "reviewer",
           "issues": [
             2072
@@ -6138,7 +6287,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T09:26:54Z"
+          },
           "agent": "reviewer",
           "issues": [
             2072
@@ -6183,7 +6335,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T22:06:39Z"
+          },
           "agent": "reviewer",
           "issues": [
             2223
@@ -6241,7 +6396,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-22T18:51:49Z"
+          },
           "agent": "reviewer",
           "issues": [
             2046
@@ -6329,7 +6487,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T11:41:44Z"
+          },
           "agent": "reviewer",
           "issues": [
             2048
@@ -6374,7 +6535,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T18:45:31Z"
+          },
           "agent": "reviewer",
           "issues": [
             2163
@@ -6419,7 +6583,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T22:23:55Z"
+          },
           "agent": "reviewer",
           "issues": [
             2125
@@ -6548,7 +6715,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T18:10:08Z"
+          },
           "agent": "reviewer",
           "issues": [
             2080
@@ -6601,7 +6771,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T18:29:35Z"
+          },
           "agent": "reviewer",
           "issues": [
             2198
@@ -6653,7 +6826,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T13:22:18Z"
+          },
           "agent": "reviewer",
           "issues": [
             2093
@@ -6830,7 +7006,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T13:22:21Z"
+          },
           "agent": "engineer",
           "issues": [
             2106
@@ -6966,7 +7145,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T11:24:11Z"
+          },
           "agent": "reviewer",
           "issues": [
             2030
@@ -7019,7 +7201,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T10:42:37Z"
+          },
           "agent": "reviewer",
           "issues": [
             2075
@@ -7071,7 +7256,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T01:59:01Z"
+          },
           "agent": "reviewer",
           "issues": [
             2105
@@ -8004,7 +8192,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-23T01:58:59Z"
+          },
           "agent": "reviewer",
           "issues": [
             2077
@@ -8179,7 +8370,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-20T17:55:47Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1864
@@ -8390,7 +8584,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-21T02:11:34Z"
+          },
           "agent": "reviewer",
           "issues": [
             1845
@@ -9201,7 +9398,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-22T00:15:39Z"
+              },
               "agent": "reviewer",
               "issues": [
                 2017
@@ -9459,7 +9659,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-21T20:28:56Z"
+          },
           "agent": "reviewer",
           "issues": [
             2007
@@ -9885,7 +10088,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-21T14:02:35Z"
+          },
           "agent": "reviewer",
           "issues": [
             1954
@@ -9933,7 +10139,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-21T14:02:34Z"
+          },
           "agent": "reviewer",
           "issues": [
             1956
@@ -10283,7 +10492,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-21T07:03:33Z"
+          },
           "agent": "engineer",
           "issues": [
             1926
@@ -10771,7 +10983,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-20T21:19:55Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1861
@@ -10819,7 +11034,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-20T14:01:02Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1820
@@ -10875,7 +11093,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-20T12:07:53Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1821
@@ -11123,7 +11344,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-21T01:55:39Z"
+          },
           "agent": "reviewer",
           "issues": [
             1799
@@ -11237,7 +11461,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-20T20:03:28Z"
+          },
           "agent": "reviewer",
           "issues": [
             1875
@@ -11925,7 +12152,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-20T11:26:55Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1831
@@ -12940,7 +13170,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-19T12:04:37Z"
+          },
           "agent": "reviewer",
           "issues": [
             1740
@@ -13635,7 +13868,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-18T19:10:46Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1713
@@ -14160,7 +14396,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-19T01:33:51Z"
+          },
           "issues": [
             1401
           ]
@@ -14370,7 +14609,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-18T15:29:31Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1597
@@ -14576,7 +14818,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-18T05:33:00Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1647
@@ -14989,7 +15234,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-18T13:53:42Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1693
@@ -16657,7 +16905,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-17T15:21:27Z"
+          },
           "agent": "reviewer",
           "issues": [
             1585
@@ -17049,7 +17300,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-17T19:01:16Z"
+          },
           "agent": "engineer",
           "issues": [
             1604
@@ -17341,7 +17595,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-17T14:03:18Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1579
@@ -17394,7 +17651,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-17T12:08:43Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1580
@@ -17477,7 +17737,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-17T14:03:12Z"
+          },
           "agent": "reviewer",
           "issues": [
             1600
@@ -17860,7 +18123,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-16T14:47:48Z"
+          },
           "agent": "reviewer",
           "issues": [
             1500
@@ -18262,7 +18528,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-17T01:38:19Z"
+          },
           "agent": "reviewer",
           "issues": [
             1529
@@ -18566,7 +18835,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-16T21:00:33Z"
+          },
           "agent": "reviewer",
           "issues": [
             1528
@@ -18835,7 +19107,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-16T09:47:33Z"
+              },
               "agent": "engineer",
               "issues": [
                 1496
@@ -19741,7 +20016,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-15T11:57:19Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1438
@@ -19794,7 +20072,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-15T10:13:02Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1437
@@ -20535,7 +20816,10 @@
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
-                  "lastHumanComment": null,
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-15T03:57:46Z"
+                  },
                   "agent": "reviewer",
                   "issues": [
                     1408
@@ -20853,7 +21137,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-15T06:36:13Z"
+          },
           "agent": "engineer",
           "issues": [
             1425
@@ -21329,7 +21616,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-13T16:17:53Z"
+          },
           "agent": "reviewer",
           "issues": [
             1324
@@ -21387,7 +21677,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-13T19:26:16Z"
+          },
           "agent": "reviewer",
           "issues": [
             1326
@@ -21536,7 +21829,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-13T18:17:05Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1333
@@ -21667,7 +21963,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-13T22:15:46Z"
+          },
           "agent": "reviewer",
           "issues": [
             1328
@@ -21920,7 +22219,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-13T19:46:08Z"
+          },
           "agent": "reviewer",
           "issues": [
             1351
@@ -22071,7 +22373,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-14T11:40:26Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1376
@@ -22370,7 +22675,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-14T12:05:47Z"
+          },
           "agent": "atomaton",
           "issues": [
             1367
@@ -22957,7 +23265,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-13T12:49:46Z"
+          },
           "agent": "reviewer",
           "issues": [
             1318
@@ -23495,7 +23806,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-13T03:26:30Z"
+          },
           "agent": "reviewer",
           "issues": [
             1297
@@ -24258,7 +24572,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-11T12:33:01Z"
+          },
           "agent": "reviewer",
           "issues": [
             1192
@@ -24563,7 +24880,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-11T00:53:05Z"
+              },
               "agent": "atomaton",
               "issues": [
                 1210
@@ -25317,7 +25637,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-10T14:05:21Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1149
@@ -25370,7 +25693,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-09T19:39:01Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1145
@@ -25762,7 +26088,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-11T00:53:07Z"
+          },
           "agent": "reviewer",
           "issues": [
             1233
@@ -25815,7 +26144,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-10T14:59:48Z"
+          },
           "agent": "reviewer",
           "issues": [
             1185
@@ -25926,7 +26258,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-10T16:39:31Z"
+          },
           "agent": "reviewer",
           "issues": [
             1197
@@ -26031,7 +26366,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-10T16:09:40Z"
+          },
           "agent": "reviewer",
           "issues": [
             1190
@@ -26103,7 +26441,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-10T17:19:11Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1227
@@ -26234,7 +26575,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-10T20:19:23Z"
+          },
           "agent": "reviewer",
           "issues": [
             1193
@@ -26348,7 +26692,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-10T21:49:27Z"
+          },
           "agent": "reviewer",
           "issues": [
             1229
@@ -26597,7 +26944,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-10T14:44:40Z"
+          },
           "agent": "reviewer",
           "issues": [
             1156
@@ -26940,7 +27290,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-09T18:50:30Z"
+          },
           "agent": "reviewer",
           "issues": [
             1157
@@ -27176,7 +27529,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-09T01:16:04Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1127
@@ -27229,7 +27585,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-09T00:44:29Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1128
@@ -27277,7 +27636,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-08T20:03:07Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1124
@@ -27408,7 +27770,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-09T04:29:06Z"
+          },
           "agent": "reviewer",
           "issues": [
             1123
@@ -27466,7 +27831,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-09T00:45:52Z"
+          },
           "agent": "reviewer",
           "issues": [
             1115
@@ -27626,7 +27994,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-09T00:46:56Z"
+          },
           "agent": "reviewer",
           "issues": [
             1105
@@ -27790,7 +28161,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-08T16:43:51Z"
+          },
           "agent": "reviewer",
           "issues": [
             621
@@ -28097,7 +28471,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-08T08:27:39Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1070
@@ -28150,7 +28527,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-08T04:59:12Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1068
@@ -28663,7 +29043,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-08T08:27:40Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1061
@@ -29770,7 +30153,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-07T10:49:48Z"
+          },
           "agent": "reviewer",
           "issues": [
             1028
@@ -29823,7 +30209,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-06T17:21:03Z"
+          },
           "agent": "reviewer",
           "issues": [
             1011
@@ -30142,7 +30531,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-06T17:21:02Z"
+              },
               "agent": "reviewer",
               "issues": [
                 1001
@@ -30439,7 +30831,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-06T11:25:50Z"
+          },
           "agent": "reviewer",
           "issues": [
             994
@@ -30492,7 +30887,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-06T10:32:21Z"
+          },
           "agent": "reviewer",
           "issues": [
             996
@@ -30595,7 +30993,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-05T17:00:52Z"
+          },
           "agent": "reviewer",
           "issues": [
             967
@@ -30768,7 +31169,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-05T02:32:33Z"
+              },
               "agent": "reviewer",
               "issues": [
                 985
@@ -30851,7 +31255,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-04T23:35:16Z"
+          },
           "agent": "reviewer",
           "issues": [
             978
@@ -30904,7 +31311,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-04T23:10:08Z"
+          },
           "agent": "reviewer",
           "issues": [
             972
@@ -31041,7 +31451,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-04T22:29:33Z"
+          },
           "agent": "reviewer",
           "issues": [
             961
@@ -31125,7 +31538,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-04T21:47:58Z"
+          },
           "agent": "reviewer",
           "issues": [
             965
@@ -31305,7 +31721,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-04T08:34:23Z"
+          },
           "agent": "reviewer",
           "issues": [
             958
@@ -31411,7 +31830,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-11-30T20:06:39Z"
+              },
               "agent": "reviewer",
               "issues": [
                 752
@@ -31464,7 +31886,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-01T09:42:38Z"
+              },
               "agent": "reviewer",
               "issues": [
                 793
@@ -31638,7 +32063,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-01T06:59:14Z"
+          },
           "agent": "atomaton",
           "issues": [
             736
@@ -31901,7 +32329,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T18:30:02Z"
+          },
           "agent": "reviewer",
           "issues": [
             933
@@ -32023,7 +32454,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-03T12:21:58Z"
+              },
               "agent": "reviewer",
               "issues": [
                 853
@@ -32076,7 +32510,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-03T05:09:20Z"
+              },
               "agent": "reviewer",
               "issues": [
                 852
@@ -32269,7 +32706,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T12:21:53Z"
+          },
           "agent": "reviewer",
           "issues": [
             844
@@ -32375,7 +32815,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T07:28:02Z"
+          },
           "agent": "reviewer",
           "issues": [
             832
@@ -32500,7 +32943,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-03T05:09:15Z"
+              },
               "agent": "reviewer",
               "issues": [
                 847
@@ -32530,7 +32976,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T07:28:01Z"
+          },
           "agent": "atomaton",
           "issues": [
             829
@@ -32609,7 +33058,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T09:03:03Z"
+          },
           "agent": "reviewer",
           "issues": [
             821
@@ -32757,7 +33209,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T08:32:59Z"
+          },
           "agent": "reviewer",
           "issues": [
             835
@@ -32836,7 +33291,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T08:33:02Z"
+          },
           "agent": "reviewer",
           "issues": [
             826
@@ -32894,7 +33352,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T05:46:14Z"
+          },
           "agent": "reviewer",
           "issues": [
             846
@@ -32941,7 +33402,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T05:09:21Z"
+          },
           "agent": "reviewer",
           "issues": [
             846
@@ -33146,7 +33610,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T08:33:07Z"
+          },
           "agent": "reviewer",
           "issues": [
             919
@@ -33218,7 +33685,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-03T05:35:55Z"
+              },
               "agent": "reviewer",
               "issues": [
                 854
@@ -33271,7 +33741,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-03T05:09:23Z"
+              },
               "agent": "reviewer",
               "issues": [
                 855
@@ -33354,7 +33827,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T05:09:30Z"
+          },
           "agent": "reviewer",
           "issues": [
             842
@@ -33483,7 +33959,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-03T05:09:25Z"
+              },
               "agent": "reviewer",
               "issues": [
                 857
@@ -33566,7 +34045,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T06:04:50Z"
+          },
           "agent": "reviewer",
           "issues": [
             833
@@ -33619,7 +34101,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T05:28:55Z"
+          },
           "agent": "reviewer",
           "issues": [
             828
@@ -33770,7 +34255,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T05:09:13Z"
+          },
           "agent": "reviewer",
           "issues": [
             838
@@ -33828,7 +34316,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T05:09:17Z"
+          },
           "agent": "reviewer",
           "issues": [
             836
@@ -33878,7 +34369,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-03T05:09:24Z"
+          },
           "agent": "reviewer",
           "issues": [
             849
@@ -34148,7 +34642,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-02T17:50:41Z"
+          },
           "agent": "reviewer",
           "issues": [
             894
@@ -34965,7 +35462,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-02T03:35:51Z"
+          },
           "agent": "reviewer",
           "issues": [
             811
@@ -35023,7 +35523,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-01T17:32:08Z"
+          },
           "agent": "reviewer",
           "issues": [
             813
@@ -35102,7 +35605,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-01T18:09:24Z"
+          },
           "agent": "reviewer",
           "issues": [
             807
@@ -35536,7 +36042,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-01T04:18:27Z"
+          },
           "agent": "reviewer",
           "issues": [
             766
@@ -36922,7 +37431,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-11-30T02:31:30Z"
+              },
               "agent": "reviewer",
               "issues": [
                 715
@@ -37053,7 +37565,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-30T03:47:59Z"
+          },
           "agent": "reviewer",
           "issues": [
             712
@@ -37718,7 +38233,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-11-28T15:46:16Z"
+              },
               "agent": "reviewer",
               "issues": [
                 676
@@ -37945,7 +38463,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-28T15:19:52Z"
+          },
           "agent": "reviewer",
           "issues": [
             674
@@ -38055,7 +38576,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-28T12:24:18Z"
+          },
           "agent": "reviewer",
           "issues": [
             658
@@ -38134,7 +38658,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-28T11:43:22Z"
+          },
           "agent": "reviewer",
           "issues": [
             655
@@ -38244,7 +38771,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-28T11:31:15Z"
+          },
           "agent": "reviewer",
           "issues": [
             659
@@ -38324,7 +38854,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-28T11:27:47Z"
+          },
           "agent": "reviewer",
           "issues": [
             653
@@ -38976,7 +39509,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-26T16:12:43Z"
+          },
           "agent": "reviewer",
           "issues": [
             614
@@ -39034,7 +39570,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-26T15:42:37Z"
+          },
           "agent": "reviewer",
           "issues": [
             604
@@ -39060,7 +39599,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-25T18:43:16Z"
+          },
           "agent": "reviewer",
           "issues": [
             604
@@ -39232,7 +39774,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-23T16:27:39Z"
+          },
           "agent": "reviewer",
           "issues": [
             600
@@ -39290,7 +39835,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-23T10:09:46Z"
+          },
           "agent": "reviewer",
           "issues": [
             597
@@ -39348,7 +39896,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-23T05:16:45Z"
+          },
           "agent": "reviewer",
           "issues": [
             594
@@ -39406,7 +39957,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-23T04:45:43Z"
+          },
           "agent": "reviewer",
           "issues": [
             593
@@ -39464,7 +40018,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-23T03:52:44Z"
+          },
           "agent": "reviewer",
           "issues": [
             590
@@ -39522,7 +40079,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-22T15:23:52Z"
+          },
           "agent": "reviewer",
           "issues": [
             583
@@ -39686,7 +40246,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-22T10:44:12Z"
+          },
           "agent": "reviewer",
           "issues": [
             578
@@ -39949,7 +40512,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-11-15T05:06:06Z"
+              },
               "agent": "reviewer",
               "issues": [
                 561
@@ -39979,7 +40545,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-15T13:08:35Z"
+          },
           "agent": "atomaton",
           "issues": [
             218
@@ -40052,7 +40621,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-14T05:10:11Z"
+          },
           "agent": "reviewer",
           "issues": [
             547
@@ -40184,7 +40756,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-13T14:46:37Z"
+          },
           "agent": "reviewer",
           "issues": [
             542
@@ -40237,7 +40812,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-13T11:54:54Z"
+          },
           "agent": "engineer",
           "issues": [
             489
@@ -40258,7 +40836,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-13T09:37:26Z"
+          },
           "agent": "atomaton",
           "issues": [
             489
@@ -40279,7 +40860,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-13T04:31:32Z"
+          },
           "agent": "reviewer",
           "issues": [
             489
@@ -40686,7 +41270,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-08T23:53:49Z"
+          },
           "agent": "reviewer",
           "issues": [
             492
@@ -40866,7 +41453,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-08T07:21:47Z"
+          },
           "agent": "engineer",
           "issues": [
             417
@@ -41235,7 +41825,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-07T04:22:04Z"
+          },
           "agent": "reviewer",
           "issues": [
             458
@@ -41315,7 +41908,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-11-07T04:52:53Z"
+              },
               "agent": "reviewer",
               "issues": [
                 462
@@ -41449,7 +42045,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-11-07T06:02:55Z"
+          },
           "agent": "reviewer",
           "issues": [
             441
@@ -43648,7 +44247,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-10-25T07:46:15Z"
+              },
               "agent": "reviewer",
               "issues": [
                 345
@@ -44502,7 +45104,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-23T15:25:17Z"
+          },
           "agent": "reviewer",
           "issues": [
             285
@@ -45107,7 +45712,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-22T12:04:24Z"
+          },
           "agent": "reviewer",
           "issues": [
             252
@@ -45234,7 +45842,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-22T01:34:58Z"
+          },
           "agent": "reviewer",
           "issues": [
             263
@@ -45345,7 +45956,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-22T02:53:12Z"
+          },
           "agent": "atomaton",
           "issues": [
             267
@@ -45398,7 +46012,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-22T00:03:18Z"
+          },
           "agent": "reviewer",
           "issues": [
             260
@@ -45648,7 +46265,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-21T12:27:45Z"
+          },
           "agent": "atomaton",
           "issues": [
             236
@@ -45928,7 +46548,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-19T17:26:42Z"
+          },
           "agent": "reviewer",
           "issues": [
             237
@@ -46344,7 +46967,10 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-10-16T16:56:05Z"
+              },
               "agent": "reviewer",
               "issues": [
                 196
@@ -46549,7 +47175,10 @@
               "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
             }
           ],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-17T04:58:38Z"
+          },
           "agent": "reviewer",
           "issues": [
             164
@@ -47069,7 +47698,10 @@
             "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
           },
           "commenters": [],
-          "lastHumanComment": null,
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-10-06T14:48:40Z"
+          },
           "issues": [
             25
           ]
@@ -47607,7 +48239,10 @@
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "lastHumanComment": null,
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-09-28T01:14:48Z"
+              },
               "agent": "reviewer",
               "issues": [
                 17
@@ -48419,7 +49054,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T18:25:18Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48502,7 +49140,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T14:46:08Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48526,7 +49167,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T14:12:23Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48550,7 +49194,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T13:42:22Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48592,7 +49239,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T11:19:13Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48652,7 +49302,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T08:00:20Z"
+      },
       "issues": []
     },
     {
@@ -48770,7 +49423,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-22T12:06:33Z"
+      },
       "issues": []
     },
     {
@@ -48816,7 +49472,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-22T03:46:20Z"
+      },
       "issues": []
     },
     {
@@ -48857,7 +49516,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-24T19:27:52Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48881,7 +49543,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-24T23:58:50Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48905,7 +49570,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-25T08:51:01Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48929,7 +49597,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-11-07T03:31:47Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48953,7 +49624,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-11-14T10:55:13Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -48977,7 +49651,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-11-14T18:00:51Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49001,7 +49678,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-11-14T16:34:37Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49025,7 +49705,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-11-21T15:17:18Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49049,7 +49732,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-11-28T18:33:32Z"
+      },
       "agent": "atomaton",
       "issues": []
     },
@@ -49073,7 +49759,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-11-30T03:30:34Z"
+      },
       "agent": "atomaton",
       "issues": []
     },
@@ -49097,7 +49786,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-01T15:17:40Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49121,7 +49813,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-01T14:03:43Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49145,7 +49840,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-02T06:41:12Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49169,7 +49867,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-04T06:01:52Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49193,7 +49894,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-04T06:17:17Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49235,7 +49939,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-04T08:22:30Z"
+      },
       "issues": []
     },
     {
@@ -49258,7 +49965,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-04T23:22:14Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49323,7 +50033,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-05T17:00:54Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49347,7 +50060,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-05T01:02:18Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -49471,7 +50187,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-07T08:58:55Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -50037,7 +50756,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-19T06:19:12Z"
+      },
       "issues": []
     },
     {
@@ -50391,7 +51113,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-21T07:45:45Z"
+      },
       "issues": []
     },
     {
@@ -50524,7 +51249,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-19T23:01:52Z"
+      },
       "issues": []
     },
     {
@@ -50547,7 +51275,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-19T18:03:38Z"
+      },
       "issues": []
     },
     {
@@ -50662,7 +51393,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-19T02:03:42Z"
+      },
       "issues": []
     },
     {
@@ -50772,7 +51506,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-17T20:22:43Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -50796,7 +51533,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-17T20:22:34Z"
+      },
       "issues": []
     },
     {
@@ -51006,7 +51746,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-14T18:01:59Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -51095,7 +51838,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-13T14:05:02Z"
+      },
       "agent": "engineer",
       "issues": []
     },
@@ -51257,7 +52003,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-10T13:57:10Z"
+      },
       "issues": []
     },
     {
@@ -51280,7 +52029,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-10T13:57:06Z"
+      },
       "issues": []
     },
     {
@@ -51367,7 +52119,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-04T06:22:29Z"
+      },
       "issues": []
     },
     {
@@ -51390,7 +52145,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-04T06:22:26Z"
+      },
       "issues": []
     },
     {
@@ -51454,7 +52212,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-03T00:05:23Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -53153,7 +53914,10 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-11-06T17:18:32Z"
+      },
       "issues": []
     },
     {
@@ -53770,7 +54534,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-24T17:28:54Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -53830,7 +54597,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-24T15:53:52Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -53890,7 +54660,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-24T13:06:05Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -53950,7 +54723,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-24T12:16:31Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -53974,7 +54750,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-24T07:43:04Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -54016,7 +54795,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-24T06:51:01Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -54094,7 +54876,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-23T11:25:26Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -54118,7 +54903,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-23T11:14:14Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -54160,7 +54948,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-23T10:49:38Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -54202,7 +54993,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-23T09:49:00Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -54244,7 +55038,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-22T17:30:30Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -54286,7 +55083,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-22T16:32:56Z"
+      },
       "agent": "reviewer",
       "issues": []
     },
@@ -54310,7 +55110,10 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-22T16:01:03Z"
+      },
       "issues": []
     },
     {
@@ -54400,7 +55203,10 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-17T05:04:22Z"
+      },
       "issues": []
     },
     {
@@ -54976,7 +55782,10 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-12T04:23:06Z"
+      },
       "issues": []
     },
     {
@@ -55138,7 +55947,10 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-10-07T00:52:20Z"
+      },
       "issues": []
     },
     {
