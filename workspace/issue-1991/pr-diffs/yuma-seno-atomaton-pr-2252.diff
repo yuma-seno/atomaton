@@ -1,0 +1,1281 @@
+diff --git a/.github/atomaton/scripts/bump-version.sh b/.github/atomaton/scripts/bump-version.sh
+index dceafae9b3..5c4a959434 100755
+--- a/.github/atomaton/scripts/bump-version.sh
++++ b/.github/atomaton/scripts/bump-version.sh
+@@ -2,9 +2,8 @@
+ #
+ # bump-version.sh — bump `version` in package.json by patch, minor or major.
+ #
+-# Declared as `release.bump.command`; the release workflow passes the bump as $1
+-# and checks afterwards that only package.json changed. It prints nothing the
+-# caller relies on: tag-release.sh reads the merged file.
++# It changes that one line and prints nothing the caller relies on: tag-release.sh reads
++# the merged file.
+ #
+ # A prerelease suffix is dropped by minor and major, and kept by patch, which moves
+ # the last segment (`0.3.0-rc.1` -> `0.3.0-rc.2`).
+diff --git a/docs/reference/config.md b/docs/reference/config.md
+index b23abf11bc..6837cb1359 100644
+--- a/docs/reference/config.md
++++ b/docs/reference/config.md
+@@ -39,8 +39,6 @@ This is the same check that runs as the required check on an agent's pull reques
+ | `chain.labels.launched` | `atomaton/launched` | a label name |
+ | `patrol.mode` | `on` | `on`, `off` |
+ | `api_quota.defer_below` | `200` | a number ≥ 0; `0` never defers |
+-| `release.bump.command` | unset | a non-empty command |
+-| `release.bump.paths` | unset | a non-empty list of file paths |
+ | `agents.on_config_finding` | `engineer` | an agent name; required |
+ | `agents.on_agent_issue` | `atomaton` | an agent name, or `off`; required |
+ | `tools.secrets` | `[]` | list of secret names |
+@@ -219,24 +217,6 @@ Whether the half-hourly pass may re-dispatch a turn nobody is taking up: an agen
+ 
+ `off` does not stop the patrol's `dashboard` job, which reads every issue again about once an hour to keep the [issue tree dashboard](../concepts/issue-tree.md#the-dashboard) right. It writes only the `atomaton-dashboard` branch.
+ 
+-## `release`
+-
+-### `release.bump`
+-
+-How your repository changes its version, the only part of a release that differs between repositories. Unset (the default), the release workflow refuses and names this key.
+-
+-```yaml
+-release:
+-  bump:
+-    command: "./.github/atomaton/scripts/bump-version.sh"   # receives patch|minor|major as $1
+-    paths: ["package.json"]                                   # the only files it may change
+-```
+-
+-- `command` runs in the release workflow on a checkout of the default branch, with no token. It receives `patch`, `minor` or `major` as `$1`. There is no contract for printing the version: whatever needs the new version reads the merged file.
+-- `paths` lists the only files the command may change. After it runs, the workflow compares the changed files with `paths` and fails if anything else changed, or if nothing did. The merge gate checks the same list on the release pull request.
+-- Both are required once `release.bump` is set; an empty `command` or a `paths` that is not a non-empty list is reported by the check on your pull request, naming the key.
+-- The release pull request is opened by the workflow, so the repository setting "Allow GitHub Actions to create and approve pull requests" must be enabled.
+-
+ ## `api_quota`
+ 
+ ### `api_quota.defer_below`
+diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
+index 474e872338..d5b2652c6b 100644
+--- a/src/adapters/github/merge-execution.test.ts
++++ b/src/adapters/github/merge-execution.test.ts
+@@ -91,9 +91,6 @@ const CHILD_VIEW = {
+   body: "<!-- atomaton:auto-merge=update -->\n",
+ };
+ 
+-/** What the update machinery passes: its own final verdict, which allowed this merge. */
+-const UPDATE_ALLOWED = { releasePaths: [], update: { merge: true, why: "" } };
+-
+ /** The provenance status on either head the child's merge is asked about. */
+ const CHILD_STATUSES = ["abc123", "def456"].map((sha) => ({
+   match: [`commits/${sha}/statuses`],
+@@ -138,7 +135,7 @@ interface Answer {
+ 
+ function run(
+   rules: unknown[],
+-  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown },
++  request: { actor: "agent" | "machinery"; token?: string },
+   env: Record<string, string>,
+ ): Answer {
+   const script = `
+@@ -151,7 +148,6 @@ function run(
+         number: 7,
+         actor: request.actor,
+         ...(request.token ? { token: request.token } : {}),
+-        ...(request.autoMerge ? { autoMerge: request.autoMerge } : {}),
+         throwOnFailure: (message) => { throw new Error(message); },
+       });
+       answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind) };
+@@ -293,8 +289,7 @@ describe("executeMerge", () => {
+   };
+   const VOUCHED = { context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } };
+   const STATUS_OK = { match: ["commits/abc123/statuses"], stdout: JSON.stringify([VOUCHED]) };
+-  const RELEASE_ALLOWED = { releasePaths: ["package.json"] };
+-  const RELEASE_FILES = { match: ["pulls/7/files"], stdout: "[\"modified\",\"package.json\",\"\"]" };
++  const RELEASE_FILES = { match: ["pulls/7/files"], stdout: "[\"modified\",\"src/anything.ts\",\"\"]" };
+   const withoutFiles = READY_READS.filter((rule) => !rule.match.includes("pulls/7/files"));
+ 
+   test("the machinery merges a marked release pull request the Actions bot vouched for", () => {
+@@ -309,7 +304,7 @@ describe("executeMerge", () => {
+           { match: ["pr", "merge"], stdout: "" },
+           { match: ["git/refs/heads/"], stdout: "" },
+         ],
+-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
++        { actor: "machinery" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       expect(answer.ok, answer.error).toBe(true);
+@@ -343,7 +338,7 @@ describe("executeMerge", () => {
+           { match: ["git/refs/heads/"], stdout: "" },
+           { match: ["workflow"], stdout: "" },
+         ],
+-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
++        { actor: "machinery" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       expect(answer.stage, answer.detail).toBe("merged");
+@@ -364,7 +359,7 @@ describe("executeMerge", () => {
+           { match: ["pr", "merge"], stdout: "" },
+           { match: ["workflow"], stdout: "" },
+         ],
+-        { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED },
++        { actor: "machinery", token: "update-token" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       expect(answer.stage, answer.detail).toBe("merged");
+@@ -386,7 +381,7 @@ describe("executeMerge", () => {
+           STATUS_OK,
+           { match: ["pr", "merge"], stdout: "" },
+         ],
+-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
++        { actor: "machinery" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       expect(answer.ok, answer.error).toBe(true);
+@@ -409,7 +404,7 @@ describe("executeMerge", () => {
+           STATUS_OK,
+           { match: ["pr", "merge"], stdout: "" },
+         ],
+-        { actor: "machinery", token: "update-token", autoMerge: RELEASE_ALLOWED },
++        { actor: "machinery", token: "update-token" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       expect(answer.stage).toBe("refused");
+@@ -431,7 +426,7 @@ describe("executeMerge", () => {
+           { match: ["commits/abc123/statuses"], code: 1, stdout: "" },
+           { match: ["pr", "merge"], stdout: "" },
+         ],
+-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
++        { actor: "machinery" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       expect(answer.stage).toBe("refused");
+@@ -454,7 +449,7 @@ describe("executeMerge", () => {
+           { match: ["pr", "merge"], stdout: "" },
+           { match: ["git/refs/heads/"], stdout: "" },
+         ],
+-        { actor: "machinery", autoMerge: RELEASE_ALLOWED },
++        { actor: "machinery" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       return { ...answer, merged: merged(calls()) };
+@@ -506,7 +501,7 @@ describe("executeMerge", () => {
+           ...CHILD_READS_WITHOUT_CHECK,
+           { match: ["pr", "merge"], stdout: "" },
+         ],
+-        { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED },
++        { actor: "machinery", token: "update-token" },
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+       expect(answer.ok, answer.error).toBe(true);
+@@ -540,7 +535,7 @@ describe("executeMerge", () => {
+       { match: ["pr", "merge"], stdout: "" },
+     ];
+     try {
+-      const first = run(rules, { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED }, {
++      const first = run(rules, { actor: "machinery", token: "update-token" }, {
+         ATOMATON_MACHINERY_ROOT: configDir,
+         FAKE_GH_LOG: log,
+       });
+@@ -548,7 +543,7 @@ describe("executeMerge", () => {
+       expect(first.blockers).toEqual(["checks-failing"]);
+       expect(merged(calls())).toBe(false);
+ 
+-      const second = run(rules, { actor: "machinery", token: "update-token", autoMerge: UPDATE_ALLOWED }, {
++      const second = run(rules, { actor: "machinery", token: "update-token" }, {
+         ATOMATON_MACHINERY_ROOT: configDir,
+         FAKE_GH_LOG: log,
+       });
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index f31cf6904c..af3b05290d 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -46,7 +46,6 @@ import { dispatchCd } from "../actions/dispatch-targets.ts";
+ import {
+   autoMergeEligibility,
+   type AutoMergeFacts,
+-  type AutoMergeParams,
+   type AutoMergeToken,
+ } from "../../domain/delivery/auto-merge.ts";
+ import {
+@@ -76,11 +75,6 @@ export interface MergeRequest {
+    * the deploy — is a type error rather than a silent no-event merge.
+    */
+   token?: UpdateToken;
+-  /**
+-   * What the auto-merge kinds need from the caller (`domain/delivery/auto-merge.ts`).
+-   * Absent allows no file, so a machinery merge without it is refused rather than open.
+-   */
+-  autoMerge?: AutoMergeParams;
+   /**
+    * What to do when a read fails hard enough that no verdict is possible. Injected
+    * rather than imported so each caller keeps ownership: an MCP server turns it into a
+@@ -155,7 +149,6 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+       verdict,
+       refs,
+       readProvenance(repo, refs.headRefOid),
+-      request.autoMerge ?? { releasePaths: [] },
+       token === undefined ? "workflow" : "update",
+     );
+     if (!permission.ok) {
+@@ -205,7 +198,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+  * Whether the machinery may merge this pull request at all.
+  *
+  * Eligibility is `autoMergeEligibility`'s (marker kind, bot author, the provenance status
+- * on the head, the kind's files); this adds the two things only a merge has: a standing
++ * on the head); this adds the two things only a merge has: a standing
+  * that could be read, and the credential the kind prescribes. The merge must be made with
+  * the token the kind names, so a release cannot be merged as the update's personal token
+  * nor the other way round.
+@@ -217,7 +210,6 @@ export function machineryMayMerge(
+   signals: MergeStanding | undefined,
+   refs: PullRequestRefs,
+   provenance: AutoMergeFacts["statuses"],
+-  params: AutoMergeParams,
+   mergingAs: AutoMergeToken,
+ ): { ok: true } | { ok: false; detail: string } {
+   if (signals === undefined) {
+@@ -228,16 +220,12 @@ export function machineryMayMerge(
+         "could not be read — so whether it is one of them is unknown",
+     };
+   }
+-  const eligibility = autoMergeEligibility(
+-    {
+-      body: refs.body,
+-      authoredByBot: signals.authoredByAgent,
+-      changedPaths: refs.changedPaths,
+-      headSha: refs.headRefOid,
+-      statuses: provenance,
+-    },
+-    params,
+-  );
++  const eligibility = autoMergeEligibility({
++    body: refs.body,
++    authoredByBot: signals.authoredByAgent,
++    headSha: refs.headRefOid,
++    statuses: provenance,
++  });
+   if (!eligibility.ok) return eligibility;
+   if (eligibility.token !== mergingAs) {
+     return {
+diff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts
+index 5da2cf6680..cd851d8216 100644
+--- a/src/adapters/github/merge-signals.test.ts
++++ b/src/adapters/github/merge-signals.test.ts
+@@ -84,7 +84,7 @@ const REST_OF_THE_READS = [
+ interface Answer {
+   ok: boolean;
+   error?: string;
+-  refs?: { headRefName: string; baseRefName: string; headRefOid: string; body: string; changedPaths: string[] | undefined };
++  refs?: { headRefName: string; baseRefName: string; headRefOid: string; body: string };
+   verdict?: string;
+   evidence?: { mergeStateStatus: string; state: string };
+   isOpen?: boolean;
+@@ -169,7 +169,6 @@ describe("how gatherMergeSignals reads one pull request", () => {
+         baseRefName: "main",
+         headRefOid: "abc123",
+         body: PR_VIEW.body,
+-        changedPaths: [],
+       });
+       // Asked twice, which is the whole point: the failure was outlasted rather than
+       // handed to the caller.
+diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
+index 70c77c5dcb..ccbec4ac06 100644
+--- a/src/adapters/github/merge-signals.ts
++++ b/src/adapters/github/merge-signals.ts
+@@ -67,13 +67,11 @@ export interface PullRequestRefs {
+    */
+   headRefOid: string;
+   /**
+-   * What the pull request says of itself and which files it changes, from the same read
+-   * as the verdict. The one caller is `merge-execution.ts`, for the machinery's
++   * What the pull request says of itself, from the same read as the verdict. The one caller is `merge-execution.ts`, for the machinery's
+    * auto-merge eligibility (`domain/delivery/auto-merge.ts`); nothing in the verdict
+-   * reads them. `changedPaths` is undefined when the list could not be read.
++   * reads it.
+    */
+   body: string;
+-  changedPaths: string[] | undefined;
+ }
+ 
+ interface PullRequestView {
+@@ -711,7 +709,6 @@ export function gatherMergeSignals(
+       baseRefName,
+       headRefOid: sha,
+       body: view.body ?? "",
+-      changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path),
+     },
+     headVerdictWritten,
+   };
+diff --git a/src/content/config.yaml b/src/content/config.yaml
+index 264d6287fa..9093756805 100644
+--- a/src/content/config.yaml
++++ b/src/content/config.yaml
+@@ -198,16 +198,6 @@ patrol:
+   mode: on
+ 
+ 
+-# How a release changes the version -- the one step that differs per repository.
+-# Unset, the release workflow refuses and names this key. The command runs in the
+-# release workflow on the default branch, with no token, and receives
+-# patch|minor|major as $1; it may change only the files in `paths`.
+-# release:
+-#   bump:
+-#     command: "./scripts/bump-version.sh"
+-#     paths: ["package.json"]
+-
+-
+ # The agents a workflow starts when no issue or pull request can name one.
+ #
+ # Almost every run is started by something that already knows who it wants: a
+diff --git a/src/domain/delivery/auto-merge.test.ts b/src/domain/delivery/auto-merge.test.ts
+index 2c7b074c34..9ab9a02492 100644
+--- a/src/domain/delivery/auto-merge.test.ts
++++ b/src/domain/delivery/auto-merge.test.ts
+@@ -4,7 +4,6 @@ import {
+   PROVENANCE_CONTEXT,
+   PROVENANCE_CREATOR,
+   type AutoMergeFacts,
+-  type AutoMergeParams,
+ } from "./auto-merge.ts";
+ 
+ const SHA = "abc123";
+@@ -17,55 +16,34 @@ const status = (state = "success", creator: string | undefined = PROVENANCE_CREA
+ const release = (over: Partial<AutoMergeFacts> = {}): AutoMergeFacts => ({
+   body: "<!-- atomaton:auto-merge=release -->",
+   authoredByBot: true,
+-  changedPaths: ["package.json"],
+   headSha: SHA,
+   statuses: [status()],
+   ...over,
+ });
+-const update = (over: Partial<AutoMergeFacts> = {}) =>
+-  release({ body: "<!-- atomaton:auto-merge=update -->", changedPaths: [".github/workflows/x.yml", "a.ts"], ...over });
+-
+-const params: AutoMergeParams = { releasePaths: ["package.json"], update: { merge: true, why: "" } };
++const update = (over: Partial<AutoMergeFacts> = {}) => release({ body: "<!-- atomaton:auto-merge=update -->", ...over });
+ 
+ describe("autoMergeEligibility", () => {
+-  test("a release inside release.bump.paths merges with the workflow token", () => {
+-    expect(autoMergeEligibility(release(), params)).toEqual({ ok: true, kind: "release", token: "workflow" });
+-  });
+-
+-  test("an update with nothing to restore and no dropped check merges with the update token", () => {
+-    expect(autoMergeEligibility(update(), params)).toEqual({ ok: true, kind: "update", token: "update" });
+-  });
+-
+-  test("an update the final verdict held back is refused with its reason", () => {
+-    const held = { releasePaths: [], update: { merge: false, why: "2 path(s) were replaced" } };
+-    const answer = autoMergeEligibility(update(), held);
+-    expect(answer.ok).toBe(false);
+-    expect(!answer.ok && answer.detail).toContain("2 path(s) were replaced");
++  test("a vouched release merges with the workflow token, whatever files it changes", () => {
++    expect(autoMergeEligibility(release())).toEqual({ ok: true, kind: "release", token: "workflow" });
+   });
+ 
+-  test("an update with no final verdict given is refused", () => {
+-    expect(autoMergeEligibility(update(), { releasePaths: [] }).ok).toBe(false);
++  test("a vouched update merges with the update token", () => {
++    expect(autoMergeEligibility(update())).toEqual({ ok: true, kind: "update", token: "update" });
+   });
+ 
+-  const refused = (facts: AutoMergeFacts, why: string, p: AutoMergeParams = params) => {
+-    const answer = autoMergeEligibility(facts, p);
++  const refused = (facts: AutoMergeFacts, why: string) => {
++    const answer = autoMergeEligibility(facts);
+     expect(answer.ok).toBe(false);
+     expect(!answer.ok && answer.detail).toContain(why);
+   };
+ 
+   test("a person-authored marked pull request is refused", () => refused(release({ authoredByBot: false }), "not opened by a bot"));
+-  test("a marked release touching other files is refused", () =>
+-    refused(release({ changedPaths: ["package.json", ".github/x.yml"] }), ".github/x.yml"));
+-  test("a release that changes nothing is refused", () => refused(release({ changedPaths: [] }), "no file"));
+-  test("a release whose files could not be read is refused", () =>
+-    refused(release({ changedPaths: undefined }), "could not be read"));
+-  test("a release with no release.bump.paths is refused", () => refused(release(), "not set", { releasePaths: [] }));
+   test("a missing status is refused", () => refused(release({ statuses: [] }), "no successful"));
+   test("a status that is not success is refused", () =>
+     refused(release({ statuses: [status("pending")] }), "no successful"));
+   test("the newest status of the context decides", () => {
+     refused(release({ statuses: [status("failure"), status()] }), "no successful");
+-    expect(autoMergeEligibility(release({ statuses: [status(), status("failure")] }), params).ok).toBe(true);
++    expect(autoMergeEligibility(release({ statuses: [status(), status("failure")] })).ok).toBe(true);
+   });
+   test("a status created by another login is refused", () =>
+     refused(release({ statuses: [status("success", "engineer")] }), "written by `engineer`"));
+diff --git a/src/domain/delivery/auto-merge.ts b/src/domain/delivery/auto-merge.ts
+index 42ee722061..82cf207d6e 100644
+--- a/src/domain/delivery/auto-merge.ts
++++ b/src/domain/delivery/auto-merge.ts
+@@ -1,8 +1,8 @@
+ /**
+  * auto-merge.ts — which pull requests the machinery may merge without a person.
+  *
+- * The machinery's merges skip the person-merger half of the gate on purpose (the release
+- * bumps `package.json`, the update rewrites `.github/**`), so what bounds them is the pull
++ * The machinery's merges skip the person-merger half of the gate on purpose (a release
++ * bumps a version, the update rewrites `.github/**`), so what bounds them is the pull
+  * request: it must be one the machinery marked for its own merge, and one an agent could
+  * not have produced.
+  *
+@@ -14,13 +14,10 @@
+  *
+  * Eligible only when ALL hold: the body carries a marker whose kind is in
+  * `AUTO_MERGE_KINDS`; the author is a bot; the head SHA carries the provenance status from
+- * `PROVENANCE_CREATOR`; and the kind's own file check passes. CI green on the head is
+- * `decideMergeReadiness`'s, asked before this.
++ * `PROVENANCE_CREATOR`. CI green on the head is `decideMergeReadiness`'s, asked before
++ * this.
+  */
+ 
+-import { pathClaimedBy } from "./path-patterns.ts";
+-import type { MergeDecision } from "../machinery/final-verdict.ts";
+-
+ /** The commit status that says the release or update job wrote this head. */
+ export const PROVENANCE_CONTEXT = "atomaton/auto-merge";
+ 
+@@ -37,20 +34,10 @@ export function autoMergeMarkerKind(body: string): string | undefined {
+ /** Which credential the kind merges with: the workflow's own, or the update's personal token. */
+ export type AutoMergeToken = "workflow" | "update";
+ 
+-/** What the caller knows that the pull request cannot say about itself. */
+-export interface AutoMergeParams {
+-  /** `release.bump.paths`: the only files a release pull request may change. */
+-  readonly releasePaths: readonly string[];
+-  /** The update's `updateMergeVerdict`: nothing to restore, no dropped `checks` entry. */
+-  readonly update?: MergeDecision;
+-}
+-
+ /** The pull request, as the eligibility reads it. */
+ export interface AutoMergeFacts {
+   readonly body: string;
+   readonly authoredByBot: boolean;
+-  /** Every changed path, or undefined when the list could not be read. */
+-  readonly changedPaths: readonly string[] | undefined;
+   readonly headSha: string;
+   /**
+    * `headSha`'s commit statuses, newest first, or undefined when they could not be read.
+@@ -59,30 +46,13 @@ export interface AutoMergeFacts {
+   readonly statuses?: readonly { context: string; state: string; creator: string | undefined }[];
+ }
+ 
+-interface AutoMergeKind {
+-  readonly token: AutoMergeToken;
+-  /** Why the files do not qualify, or "" when they do. */
+-  readonly filesProblem: (facts: AutoMergeFacts, params: AutoMergeParams) => string;
+-}
+-
+-export const AUTO_MERGE_KINDS: Readonly<Record<string, AutoMergeKind>> = {
+-  release: {
+-    token: "workflow",
+-    filesProblem: ({ changedPaths }, { releasePaths }) => {
+-      if (changedPaths === undefined) return "the changed files could not be read";
+-      if (releasePaths.length === 0) return "`release.bump.paths` is not set";
+-      if (changedPaths.length === 0) return "it changes no file";
+-      const outside = changedPaths.filter((path) => !pathClaimedBy(path, releasePaths));
+-      return outside.length === 0 ? "" : `it changes files outside \`release.bump.paths\`: ${outside.join(", ")}`;
+-    },
+-  },
+-  update: {
+-    token: "update",
+-    filesProblem: (_facts, { update }) => {
+-      if (update === undefined) return "no final verdict was given for the update";
+-      return update.merge ? "" : update.why;
+-    },
+-  },
++/**
++ * No kind carries a file check: the job that writes the provenance status has judged the
++ * files of the head it vouches for, and a push drops the status.
++ */
++export const AUTO_MERGE_KINDS: Readonly<Record<string, AutoMergeToken>> = {
++  release: "workflow",
++  update: "update",
+ };
+ 
+ export type AutoMergeEligibility =
+@@ -90,7 +60,7 @@ export type AutoMergeEligibility =
+   | { ok: false; detail: string };
+ 
+ /** The refusing condition, in a sentence a person reads off the pull request. */
+-export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergeParams): AutoMergeEligibility {
++export function autoMergeEligibility(facts: AutoMergeFacts): AutoMergeEligibility {
+   const refuse = (why: string): AutoMergeEligibility => ({
+     ok: false,
+     detail: `the machinery merges only a pull request marked for auto-merge and proven by its own job: ${why}`,
+@@ -98,8 +68,8 @@ export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergePar
+ 
+   const kindName = autoMergeMarkerKind(facts.body);
+   if (kindName === undefined) return refuse("the body carries no `atomaton:auto-merge=<kind>` marker");
+-  const kind = Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
+-  if (kind === undefined) return refuse(`the marker kind \`${kindName}\` is not one the machinery merges`);
++  const token = Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
++  if (token === undefined) return refuse(`the marker kind \`${kindName}\` is not one the machinery merges`);
+ 
+   if (!facts.authoredByBot) return refuse("it was not opened by a bot");
+ 
+@@ -115,7 +85,5 @@ export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergePar
+     return refuse(`the \`${PROVENANCE_CONTEXT}\` status was written by \`${status.creator}\`, not \`${PROVENANCE_CREATOR}\``);
+   }
+ 
+-  const problem = kind.filesProblem(facts, params);
+-  if (problem !== "") return refuse(problem);
+-  return { ok: true, kind: kindName, token: kind.token };
++  return { ok: true, kind: kindName, token };
+ }
+diff --git a/src/domain/delivery/declared-config.ts b/src/domain/delivery/declared-config.ts
+index 1b2c1c6aaf..88b596802b 100644
+--- a/src/domain/delivery/declared-config.ts
++++ b/src/domain/delivery/declared-config.ts
+@@ -263,20 +263,6 @@ export interface AtomatonConfig {
+     mode?: PatrolMode;
+   };
+ 
+-  /**
+-   * How a release changes the version, the one part that differs per repository.
+-   * Unset means the release workflow refuses and names this key. See
+-   * `docs/reference/config.md`.
+-   */
+-  release?: {
+-    bump?: {
+-      /** Run with `patch`, `minor` or `major` as `$1`. */
+-      command?: string;
+-      /** The only files the command may change; the merge gate checks the same list. */
+-      paths?: string[];
+-    };
+-  };
+-
+   /**
+    * What to do when the token's remaining API quota is low. See
+    * `docs/reference/config.md`.
+diff --git a/src/domain/delivery/deliverable-integrity.test.ts b/src/domain/delivery/deliverable-integrity.test.ts
+index cbd77ca5dd..08e9238a4a 100644
+--- a/src/domain/delivery/deliverable-integrity.test.ts
++++ b/src/domain/delivery/deliverable-integrity.test.ts
+@@ -44,26 +44,6 @@ const facts = (config: unknown, declaration?: ConfigDeclaration) => ({
+ 
+ const problemsFor = (config: unknown, declaration?: ConfigDeclaration) => configProblems(facts(config, declaration));
+ 
+-describe("release.bump", () => {
+-  const withBump = (bump: unknown) => problemsFor({ ...SOUND, release: { bump } });
+-
+-  test("unset, or well-formed, reports nothing", () => {
+-    expect(problemsFor(SOUND)).toEqual([]);
+-    expect(withBump({ command: "./bump.sh", paths: ["package.json"] })).toEqual([]);
+-  });
+-
+-  test("an empty command, or paths that are not a non-empty list, name the key", () => {
+-    expect(withBump({ command: "", paths: ["package.json"] })).toEqual(["`release.bump.command` must be a non-empty command."]);
+-    expect(withBump({ command: "x", paths: "package.json" })).toEqual(["`release.bump.paths` must be a non-empty list of file paths."]);
+-    expect(withBump({ command: "x", paths: [] })).toHaveLength(1);
+-    expect(withBump("x")).toEqual(["`release.bump` must be a mapping with `command` and `paths`."]);
+-  });
+-
+-  test("a misspelled key is reported as unknown", () => {
+-    expect(withBump({ command: "x", paths: ["a"], path: ["b"] }).length).toBeGreaterThan(0);
+-  });
+-});
+-
+ describe("a sound deliverable", () => {
+   test("reports nothing", () => {
+     expect(problemsFor(SOUND)).toEqual([]);
+diff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts
+index a60f5cea9e..d89474b562 100644
+--- a/src/domain/delivery/deliverable-integrity.ts
++++ b/src/domain/delivery/deliverable-integrity.ts
+@@ -140,9 +140,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
+     // `update`: whether `on`/`off` is one of the modes is a rule about the value.
+     patrol: { children: { mode: null } },
+     api_quota: { children: { defer_below: null } },
+-    // `command` and `paths` are checked for shape by `configProblems` below: the
+-    // rule is about the value, not about the key's name.
+-    release: { children: { bump: { children: { command: null, paths: null } } } },
+     // The agents a workflow starts when no thread can name one. Enumerated rather
+     // than `anyName`, because each key is a specific workflow's decision and a
+     // misspelled one would silently start nobody -- the failure this whole module
+@@ -520,27 +517,6 @@ export function configProblems(facts: DeliverableFacts): string[] {
+     }
+   }
+ 
+-  // ── release.bump ─────────────────────────────────────────────────────────
+-  //
+-  // Unset is valid (the release workflow refuses and names the key). Set, both
+-  // halves are required: a command with no `paths` could change anything, and
+-  // `paths` with no command changes nothing.
+-  const release = isRecord(config.release) ? config.release : {};
+-  if (release.bump !== undefined) {
+-    const bump = isRecord(release.bump) ? release.bump : undefined;
+-    if (bump === undefined) {
+-      problems.push("`release.bump` must be a mapping with `command` and `paths`.");
+-    } else {
+-      if (typeof bump.command !== "string" || bump.command.trim() === "") {
+-        problems.push("`release.bump.command` must be a non-empty command.");
+-      }
+-      const paths = bump.paths;
+-      if (!Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== "string" || p.trim() === "")) {
+-        problems.push("`release.bump.paths` must be a non-empty list of file paths.");
+-      }
+-    }
+-  }
+-
+   // ── labels ───────────────────────────────────────────────────────────────
+   //
+   // A label configured as "" is applied as "" and matched as "", so a filter on it
+diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
+index 6b0e46c7bf..9310fb1e0e 100644
+--- a/src/entrypoints/machinery/auto-merge.test.ts
++++ b/src/entrypoints/machinery/auto-merge.test.ts
+@@ -7,7 +7,7 @@ import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
+ 
+ /**
+  * `auto-merge.ts` as the job runs it: the pull request the machinery would merge is
+- * merged, and every other one — a person's, or one touching other files — ends labelled
++ * merged, and every other one — a person's, for one — ends labelled
+  * `waiting-for-person` with the refusing condition in a comment, and is never merged.
+  * Whether a pull request is eligible is `domain/delivery/auto-merge.test.ts`'s; these
+  * pin what the job does with each answer.
+@@ -54,7 +54,7 @@ const reads = (files: string[]): unknown[] => [
+ 
+ function runScript(view: unknown, files: string[], env: Record<string, string> = {}): string[] {
+   const dir = mkdtempSync(join(tmpdir(), "atomaton-auto-merge-"));
+-  const configDir = makeConfigDir({ release: { bump: { command: "true", paths: ["package.json"] } } });
++  const configDir = makeConfigDir({});
+   const log = join(dir, "gh.log");
+   try {
+     const proc = Bun.spawnSync({
+@@ -111,8 +111,8 @@ const labelled = (calls: string[]): boolean => calls.some((call) => call.include
+ const commented = (calls: string[]): string | undefined => calls.find((call) => call.includes("issue comment 7"));
+ 
+ describe("auto-merge", () => {
+-  test("a marked release pull request the machinery opened, touching only the bump's files, is merged", () => {
+-    const calls = runScript(VIEW, ["package.json"]);
++  test("a marked release pull request the machinery opened and vouched for is merged, whatever files it changes", () => {
++    const calls = runScript(VIEW, ["package.json", "src/evil.ts"]);
+     expect(merged(calls)).toBe(true);
+     expect(labelled(calls), "a merged pull request is not handed to anybody").toBe(false);
+   });
+@@ -124,13 +124,6 @@ describe("auto-merge", () => {
+     expect(commented(calls)).toContain("not opened by a bot");
+   });
+ 
+-  test("a marked pull request touching other files is labelled waiting-for-person with the files, and not merged", () => {
+-    const calls = runScript(VIEW, ["package.json", "src/evil.ts"]);
+-    expect(merged(calls)).toBe(false);
+-    expect(labelled(calls)).toBe(true);
+-    expect(commented(calls)).toContain("src/evil.ts");
+-  });
+-
+   test("a marked update pull request the update workflow vouched for is merged with the update token, whatever files it carries", () => {
+     const view = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
+     const calls = runScript(view, [".github/workflows/x.yml", "src/a.ts"], { ATOMATON_UPDATE_TOKEN: "tok" });
+diff --git a/src/entrypoints/machinery/auto-merge.ts b/src/entrypoints/machinery/auto-merge.ts
+index 9dfc4b4fea..4479380d43 100644
+--- a/src/entrypoints/machinery/auto-merge.ts
++++ b/src/entrypoints/machinery/auto-merge.ts
+@@ -26,7 +26,6 @@ import { commentOn } from "../../adapters/github/comments.ts";
+ import { executeMerge } from "../../adapters/github/merge-execution.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
+-import { loadConfig } from "../../adapters/runner/config.ts";
+ import { AUTO_MERGE_KINDS, autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -70,12 +69,12 @@ function main(): void {
+     process.exit(1);
+   }
+   const kindName = autoMergeMarkerKind(read.value.body ?? "");
+-  const kind = kindName !== undefined && Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
++  const kindToken = kindName !== undefined && Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
+ 
+   // The workflow's own token (undefined) or the update's. A kind that wants the update's
+   // and has none set cannot be merged as it, and must not fall back to the other.
+   let token: UpdateToken | undefined;
+-  if (kind?.token === "update") {
++  if (kindToken === "update") {
+     token = updateTokenFromEnv() ?? undefined;
+     if (token === undefined) {
+       handBack(repo, number, "an update merges with `ATOMATON_UPDATE_TOKEN`, and this repository has not set it");
+@@ -88,13 +87,6 @@ function main(): void {
+     number,
+     actor: "machinery",
+     ...(token === undefined ? {} : { token }),
+-    // An update's verdict (`updateMergeVerdict`) is the update workflow's to give, from
+-    // the plan this job cannot see; it gives it by writing the provenance status only on
+-    // a verdict that merges, and eligibility checks that status's author.
+-    autoMerge: {
+-      releasePaths: loadConfig().release?.bump?.paths ?? [],
+-      ...(kindName === "update" ? { update: { merge: true, why: "" } } : {}),
+-    },
+     throwOnFailure: (message) => {
+       handBack(repo, number, `it could not be judged: ${message}`);
+       process.exit(1);
+diff --git a/src/entrypoints/machinery/merge-pr.ts b/src/entrypoints/machinery/merge-pr.ts
+index d2835c7f26..737c8d9b0d 100644
+--- a/src/entrypoints/machinery/merge-pr.ts
++++ b/src/entrypoints/machinery/merge-pr.ts
+@@ -26,7 +26,6 @@
+  */
+ import { parseArgs } from "node:util";
+ import { executeMerge } from "../../adapters/github/merge-execution.ts";
+-import { loadConfig } from "../../adapters/runner/config.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export interface MergePrArgs {
+@@ -60,8 +59,6 @@ function main(): void {
+     repo,
+     number,
+     actor: "machinery",
+-    // The same list the release workflow checked the bump against: written once, in config.
+-    autoMerge: { releasePaths: loadConfig().release?.bump?.paths ?? [] },
+     throwOnFailure: (message) => {
+       console.error(`::error::#${number} could not be judged for merging: ${message}`);
+       process.exit(1);
+diff --git a/src/entrypoints/machinery/release-pr.test.ts b/src/entrypoints/machinery/release-pr.test.ts
+deleted file mode 100644
+index 47a498ee2b..0000000000
+--- a/src/entrypoints/machinery/release-pr.test.ts
++++ /dev/null
+@@ -1,69 +0,0 @@
+-/**
+- * release-pr.test.ts — the refusals of the release workflow's phases: no key, a release
+- * pull request already open, a change outside `release.bump.paths`, and no change.
+- */
+-import { describe, expect, test } from "bun:test";
+-import { spawnSync } from "node:child_process";
+-import { writeFileSync } from "node:fs";
+-import { join } from "node:path";
+-import { hermeticEnv, makeConfigDir, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+-
+-const BUMP = (command: string) => ({ release: { bump: { command, paths: ["version.txt"] } } });
+-
+-function phase(config: Record<string, unknown>, name: string, rules: Parameters<typeof runWithFakeGh>[2] = {}) {
+-  const dir = makeConfigDir(config);
+-  try {
+-    writeFileSync(join(dir, "version.txt"), "1\n");
+-    for (const args of [["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed"]]) {
+-      spawnSync("git", args, { cwd: dir, env: hermeticEnv() });
+-    }
+-    return runWithFakeGh(scriptPath("release-pr.ts"), ["--phase", name, "--repo", "o/r", "--bump", "patch"], {
+-      cwd: dir,
+-      ...rules,
+-    });
+-  } finally {
+-    removeTemp(dir);
+-  }
+-}
+-
+-const openPrs = (body: string) => ({
+-  rules: [{ match: ["pr", "list"], stdout: JSON.stringify([{ number: 7, body }]) }],
+-});
+-
+-describe("release-pr guard", () => {
+-  test("an unset key is refused, naming the key", () => {
+-    const r = phase({}, "guard");
+-    expect(r.status).toBe(1);
+-    expect(r.stderr).toContain("release.bump");
+-  });
+-
+-  test("an open marked release pull request refuses another", () => {
+-    const r = phase(BUMP("true"), "guard", openPrs("<!-- atomaton:auto-merge=release -->"));
+-    expect(r.status).toBe(1);
+-    expect(r.stderr).toContain("#7");
+-  });
+-
+-  test("an open pull request without the marker does not", () => {
+-    expect(phase(BUMP("true"), "guard", openPrs("just a change")).status).toBe(0);
+-  });
+-});
+-
+-describe("release-pr bump", () => {
+-  test("a change inside paths passes", () => {
+-    const r = phase(BUMP("echo 2 > version.txt #"), "bump");
+-    expect(r.stderr).toContain("release bump changed: version.txt");
+-    expect(r.status).toBe(0);
+-  });
+-
+-  test("a change outside paths fails, naming the file", () => {
+-    const r = phase(BUMP("echo 2 > version.txt; echo x > other.txt #"), "bump");
+-    expect(r.status).toBe(1);
+-    expect(r.stderr).toContain("other.txt");
+-  });
+-
+-  test("no change fails", () => {
+-    const r = phase(BUMP("true #"), "bump");
+-    expect(r.status).toBe(1);
+-    expect(r.stderr).toContain("changed nothing");
+-  });
+-});
+diff --git a/src/entrypoints/machinery/release-pr.ts b/src/entrypoints/machinery/release-pr.ts
+deleted file mode 100644
+index 420a22d7ef..0000000000
+--- a/src/entrypoints/machinery/release-pr.ts
++++ /dev/null
+@@ -1,166 +0,0 @@
+-#!/usr/bin/env bun
+-/**
+- * release-pr.ts — the three steps of the shipped release workflow, one phase each.
+- *
+- * A release is a pull request that bumps the version; this opens it and ends. Nothing
+- * here waits for a check or a merge: the merge is `validate-pr`'s auto-merge job, which
+- * recognises the pull request by its marker, its bot author, the provenance status
+- * written below and the files it changed.
+- *
+- * ## Why three phases, not one
+- *
+- * The bump command is the repository's own code, and `GH_TOKEN` is what can push and
+- * open a pull request. So the phase that runs the command is given no token (the
+- * workflow's step carries none, and the checkout keeps none), and the phase that holds
+- * the token runs nothing the repository wrote.
+- *
+- *   guard   refuse when `release.bump` is unset or a marked release pull request is open
+- *   bump    run `release.bump.command <bump>`; fail unless exactly files inside
+- *           `release.bump.paths` changed
+- *   open    push `atomaton/release/<run id>`, open the pull request, write the provenance
+- *           status on its head, start its validation
+- *
+- * Usage: release-pr.ts --phase guard|bump|open --repo OWNER/REPO --bump patch|minor|major
+- */
+-import { parseArgs } from "node:util";
+-import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+-import { gh, gitRun } from "../../adapters/github/gh.ts";
+-import { loadConfig } from "../../adapters/runner/config.ts";
+-import { PROVENANCE_CONTEXT, autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
+-import { pathClaimedBy } from "../../domain/delivery/path-patterns.ts";
+-import { defineScript } from "./lib/script-ref.ts";
+-
+-export interface ReleasePrArgs {
+-  phase: "guard" | "bump" | "open";
+-  repo: string;
+-  bump: string;
+-}
+-
+-export const ref = defineScript<ReleasePrArgs>(import.meta.url);
+-
+-/** The marker the merge gate reads; its kind must be one `AUTO_MERGE_KINDS` knows. */
+-export const RELEASE_MARKER = "<!-- atomaton:auto-merge=release -->";
+-
+-const BUMPS = ["patch", "minor", "major"];
+-
+-function fail(message: string): never {
+-  console.error(`::error::${message}`);
+-  process.exit(1);
+-}
+-
+-/** `release.bump`, or the end of the run: an unset key is a refusal that names it. */
+-function declaredBump(): { command: string; paths: string[] } {
+-  const bump = loadConfig().release?.bump;
+-  const command = bump?.command?.trim() ?? "";
+-  const paths = bump?.paths ?? [];
+-  if (!command || paths.length === 0) {
+-    fail(
+-      "`release.bump` is not set in .github/atomaton/config.yaml. Declare `release.bump.command` " +
+-        "(run with patch, minor or major as $1) and `release.bump.paths` (the only files it may change).",
+-    );
+-  }
+-  return { command, paths };
+-}
+-
+-function guard(repo: string): void {
+-  declaredBump();
+-  const listed = gh("pr", "list", "--repo", repo, "--state", "open", "--limit", "100", "--json", "number,body");
+-  if (listed.code !== 0) fail(`could not list open pull requests: ${listed.stderr.trim() || `gh exited ${listed.code}`}`);
+-  const open = (JSON.parse(listed.stdout || "[]") as { number: number; body?: string }[]).filter(
+-    (pr) => autoMergeMarkerKind(pr.body ?? "") === "release",
+-  );
+-  if (open.length > 0) {
+-    fail(`a release pull request is already open (#${open[0]!.number}). Merge or close it before starting another.`);
+-  }
+-}
+-
+-/** Every path the working tree differs from HEAD in, untracked files included. */
+-function changedPaths(): string[] {
+-  // Two plain name lists rather than `status --porcelain`: its entries start with a
+-  // space for an unstaged change, and `gitRun` trims its output.
+-  const lists = [
+-    gitRun("diff", "--name-only", "-z", "HEAD"),
+-    gitRun("ls-files", "--others", "--exclude-standard", "-z"),
+-  ];
+-  const broken = lists.find((list) => list.code !== 0);
+-  if (broken) fail(`git could not list the changed files: ${broken.stderr.trim()}`);
+-  return lists.flatMap((list) => list.stdout.split("\0").filter(Boolean));
+-}
+-
+-function bump(kind: string): void {
+-  const { command, paths } = declaredBump();
+-  // Not through gh.ts: this is the repository's own command, and it runs with the
+-  // environment this step was given, which holds no token.
+-  const ran = Bun.spawnSync(["bash", "-c", `${command} "$1"`, "release-bump", kind], {
+-    stdout: "inherit",
+-    stderr: "inherit",
+-  });
+-  if (ran.exitCode !== 0) fail(`\`${command} ${kind}\` exited ${ran.exitCode}.`);
+-  const changed = changedPaths();
+-  if (changed.length === 0) fail(`\`${command} ${kind}\` changed nothing, so there is no release to open.`);
+-  const outside = changed.filter((file) => !pathClaimedBy(file, paths));
+-  if (outside.length > 0) {
+-    fail(`\`${command} ${kind}\` changed files outside \`release.bump.paths\`: ${outside.join(", ")}.`);
+-  }
+-  console.error(`release bump changed: ${changed.join(", ")}`);
+-}
+-
+-function open(repo: string, kind: string): void {
+-  const { paths } = declaredBump();
+-  const token = process.env.GH_TOKEN ?? "";
+-  const runId = process.env.GITHUB_RUN_ID ?? "";
+-  if (!token || !runId) fail("GH_TOKEN and GITHUB_RUN_ID are required to open the release pull request.");
+-  const branch = `atomaton/release/${runId}`;
+-  const title = `release: ${kind} bump`;
+-
+-  const must = (result: { code: number; stderr: string }, what: string): void => {
+-    if (result.code !== 0) fail(`${what} failed: ${result.stderr.trim() || `exit ${result.code}`}`);
+-  };
+-  must(gitRun("config", "user.name", "github-actions[bot]"), "git config");
+-  must(gitRun("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"), "git config");
+-  must(gitRun("checkout", "-q", "-b", branch), "git checkout");
+-  // Only the declared paths: what the bump step verified is all that may be committed.
+-  must(gitRun("add", "--", ...paths), "git add");
+-  must(gitRun("commit", "-q", "-m", title), "git commit");
+-  // The checkout keeps no credential, so the push carries the token in its URL.
+-  must(
+-    gitRun("push", `https://x-access-token:${token}@github.com/${repo}`, `HEAD:refs/heads/${branch}`),
+-    `push of ${branch}`,
+-  );
+-
+-  const body = `${RELEASE_MARKER}\n\nOpened by the release workflow: \`release.bump.command ${kind}\`. It merges when CI is green.`;
+-  const created = gh("pr", "create", "--repo", repo, "--head", branch, "--title", title, "--body", body);
+-  must(created, "opening the pull request");
+-  const number = Number(/\/pull\/(\d+)/.exec(created.stdout)?.[1]);
+-  if (!Number.isInteger(number)) fail(`the pull request was opened (${created.stdout.trim()}) but its number could not be read.`);
+-
+-  const head = gitRun("rev-parse", "HEAD").stdout.trim();
+-  must(
+-    gh(
+-      "api", "-X", "POST", `repos/${repo}/statuses/${head}`,
+-      "-f", "state=success", "-f", `context=${PROVENANCE_CONTEXT}`,
+-      "-f", "description=Opened by the release workflow",
+-    ),
+-    "writing the provenance status",
+-  );
+-  if (!dispatchPrValidation(repo, number, branch, { head })) fail(`could not start validation for PR #${number}.`);
+-  console.error(`opened release pull request #${number}; its merge is the auto-merge job's`);
+-}
+-
+-function main(): void {
+-  const { values } = parseArgs({
+-    args: Bun.argv.slice(2),
+-    options: { phase: { type: "string" }, repo: { type: "string" }, bump: { type: "string" } },
+-  });
+-  const repo = (values.repo ?? process.env.GITHUB_REPOSITORY ?? "").trim();
+-  const kind = (values.bump ?? "").trim();
+-  if (!BUMPS.includes(kind)) fail(`bump must be one of ${BUMPS.join(", ")}; got '${kind}'.`);
+-  switch (values.phase) {
+-    case "guard": return guard(repo);
+-    case "bump": return bump(kind);
+-    case "open": return open(repo, kind);
+-    default: fail("usage: release-pr.ts --phase guard|bump|open --repo OWNER/REPO --bump patch|minor|major");
+-  }
+-}
+-
+-if (import.meta.main) main();
+diff --git a/src/workflows/actions/machinery-checkout.ts b/src/workflows/actions/machinery-checkout.ts
+index 9156d00a18..ca60db46bb 100644
+--- a/src/workflows/actions/machinery-checkout.ts
++++ b/src/workflows/actions/machinery-checkout.ts
+@@ -76,14 +76,8 @@ export const MACHINERY_ABS = "\${RUNNER_TEMP}/atomaton-machinery";
+  * The one checkout a job needs when it has no tree of its own to work in -- every
+  * workflow here but `atomaton-check` and `atomaton-runner`.
+  */
+-export function defaultBranchCheckout(
+-  name: string,
+-  options: { readonly persistCredentials?: false } = {},
+-): ActionsCheckoutV4 {
+-  // `persistCredentials: false` is for the one job that runs a repository's own command
+-  // next to a token: the checkout must not leave that token in git's config for it to read.
+-  const keep = options.persistCredentials === false ? { "persist-credentials": false } : {};
+-  return new ActionsCheckoutV4({ name, with: { ref: DEFAULT_BRANCH_REF, ...keep } });
++export function defaultBranchCheckout(name: string): ActionsCheckoutV4 {
++  return new ActionsCheckoutV4({ name, with: { ref: DEFAULT_BRANCH_REF } });
+ }
+ 
+ /**
+diff --git a/src/workflows/atomaton-release.wac.ts b/src/workflows/atomaton-release.wac.ts
+deleted file mode 100644
+index 74cdbb48eb..0000000000
+--- a/src/workflows/atomaton-release.wac.ts
++++ /dev/null
+@@ -1,122 +0,0 @@
+-import { runsOn } from "./actions/runs-on.ts";
+-import { Workflow } from "@github-actions-workflow-ts/lib";
+-import { DefinedJob, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep, startJob } from "./actions/base.ts";
+-import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
+-import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+-import { setupBunSteps } from "./actions/setup-bun.ts";
+-import { ref as releasePrRef } from "../entrypoints/machinery/release-pr.ts";
+-
+-// Open a release: a pull request that bumps the version, and end.
+-//
+-// ## What it does not do
+-//
+-// It waits for nothing. The pull request is merged by the auto-merge job in
+-// `atomaton-validate-pr` once CI is green, and the repository's own CD runs after the
+-// merge as it does for any merge. Waiting for either is what made the release it
+-// replaces spend hundreds of API calls polling.
+-//
+-// ## What the repository supplies
+-//
+-// Only how its version is bumped: `release.bump.command` (run with `patch`, `minor` or
+-// `major` as `$1`) and `release.bump.paths` (the only files it may change). Atomaton
+-// knows no stack. An unset key is a refusal that names it.
+-//
+-// ## Why the pull request is trusted to merge itself
+-//
+-// The merge gate does not take the marker in the body on its word: it also wants the
+-// bot author, only `release.bump.paths` changed, and the `atomaton/auto-merge` commit
+-// status this workflow writes on the head, which an agent holds no permission to write
+-// (`statuses: write` is here and in no agent's token). The bump command runs in a step
+-// with no token and a checkout that keeps no credential; the step that has the token
+-// runs nothing the repository wrote.
+-//
+-// ## Why no secret
+-//
+-// Everything runs on `GITHUB_TOKEN`. That token's own events start no workflow, so the
+-// pull request's validation is dispatched explicitly (`dispatchPrValidation`).
+-
+-const releasePr = (phase: "guard" | "bump" | "open") =>
+-  `${scriptCommandWithArgs(WORKTREE_MACHINERY, releasePrRef, {
+-    phase,
+-    repo: "\${REPO}",
+-    bump: "\${BUMP}",
+-  })}\n`;
+-
+-const inputs = { REPO: "${{ github.repository }}", BUMP: "${{ inputs.bump }}" };
+-
+-export const atomatonRelease = new Workflow("atomaton-release", {
+-  name: "Atomaton Release",
+-  on: {
+-    workflow_dispatch: {
+-      inputs: {
+-        bump: {
+-          description: "Which part of the version to bump.",
+-          required: true,
+-          type: "choice",
+-          options: ["patch", "minor", "major"],
+-        },
+-      },
+-    },
+-  },
+-  permissions: { contents: "read" },
+-  concurrency: { group: "atomaton-release", "cancel-in-progress": false },
+-}).addJobs(
+-  startJob(
+-    "refuse-bot",
+-    { "runs-on": runsOn("default"), "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES },
+-    [
+-      // Not needed to refuse, but every job records its gh calls with a repository script.
+-      defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+-      ...setupBunSteps(),
+-      new TypedOutputsStep({
+-        name: "Refuse a non-human trigger",
+-        shell: "bash",
+-        env: { ACTOR: "${{ github.triggering_actor }}" },
+-        run: `case "$ACTOR" in
+-  *'[bot]'|github-actions)
+-    echo "::error::$ACTOR is not a person. This workflow is dispatched by hand, on purpose."
+-    exit 1
+-    ;;
+-esac
+-echo "dispatched by $ACTOR"
+-`,
+-      }),
+-    ],
+-  )
+-    .then(
+-      (refuseJob) =>
+-        new DefinedJob(
+-          "release",
+-          {
+-            "runs-on": runsOn("default"),
+-            "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+-            needs: [refuseJob],
+-            permissions: { contents: "write", "pull-requests": "write", actions: "write", statuses: "write" },
+-          },
+-          [
+-            defaultBranchCheckout("Checkout the default branch, keeping no credential", { persistCredentials: false }),
+-            ...setupBunSteps(),
+-            new TypedOutputsStep({
+-              name: "Refuse when release.bump is unset or a release pull request is open",
+-              shell: "bash",
+-              env: { GH_TOKEN: "${{ github.token }}", ...inputs },
+-              run: releasePr("guard"),
+-            }),
+-            // No `env` token: this is the repository's command.
+-            new TypedOutputsStep({
+-              name: "Run the bump, and check what it changed",
+-              shell: "bash",
+-              env: inputs,
+-              run: releasePr("bump"),
+-            }),
+-            new TypedOutputsStep({
+-              name: "Open the release pull request and start its validation",
+-              shell: "bash",
+-              env: { GH_TOKEN: "${{ github.token }}", ...inputs },
+-              run: releasePr("open"),
+-            }),
+-          ],
+-        ),
+-    )
+-    .jobs(),
+-);
+diff --git a/tests/contract/auto-merge-job.test.ts b/tests/contract/auto-merge-job.test.ts
+index 7ade8e59d0..eee47170fc 100644
+--- a/tests/contract/auto-merge-job.test.ts
++++ b/tests/contract/auto-merge-job.test.ts
+@@ -6,7 +6,7 @@
+  * safe is its shape: it runs only after the verdict, only for a marked pull request,
+  * only machinery from the default branch, and it is the one job here with the secret.
+  * The provenance status it reads (`atomaton/auto-merge`) is proof only while nothing an
+- * agent runs can write one, so `statuses: write` is pinned to the two workflows that do.
++ * agent runs can write one, so `statuses: write` is pinned to the one shipped workflow that does.
+  */
+ import { describe, expect, test } from "bun:test";
+ import { readdirSync, readFileSync } from "node:fs";
+@@ -78,9 +78,9 @@ describe("the auto-merge job", () => {
+ });
+ 
+ describe("statuses: write", () => {
+-  const GRANTED_TO = new Set(["atomaton-release.yml", "atomaton-update.yml"]);
++  const GRANTED_TO = new Set(["atomaton-update.yml"]);
+ 
+-  test("only the release and update workflows grant it", () => {
++  test("only the update workflow grants it", () => {
+     const granting = readdirSync(DIR)
+       .filter((file) => file.endsWith(".yml"))
+       .filter((file) => {
+diff --git a/tests/contract/gh-call-steps.test.ts b/tests/contract/gh-call-steps.test.ts
+index 50824c483d..b5e9c698be 100644
+--- a/tests/contract/gh-call-steps.test.ts
++++ b/tests/contract/gh-call-steps.test.ts
+@@ -162,7 +162,6 @@ describe("a tool server's gh calls", () => {
+  *
+  * - `atomaton-runner.yml:run` sets up the project's environment and runs its agent.
+  * - `atomaton-deploy.yml:deploy-w*` run the project's deploy commands.
+- * - `atomaton-release.yml:release` checks out without credentials.
+  * - every other job has `contents: read`; none is given more to push.
+  */
+ const PUSH_JOBS = [
+diff --git a/tests/contract/merge-sites.test.ts b/tests/contract/merge-sites.test.ts
+index 15c7e183f4..3f92be4dc5 100644
+--- a/tests/contract/merge-sites.test.ts
++++ b/tests/contract/merge-sites.test.ts
+@@ -109,7 +109,7 @@ describe("the places that make a merge", () => {
+    *
+    * Named rather than discovered, because the list IS the answer to "how many places
+    * merge": `merge_pr` (an agent), the auto-merge job (`auto-merge.ts`, which merges the
+-   * release and update pull requests the machinery opened) and `merge-pr.ts` (the release workflow, which used to do it from bash). A fourth
++   * release and update pull requests the machinery opened) and `merge-pr.ts`. A fourth
+    * entrance that skips this list is caught by the first test; one that is added and
+    * forgot to call the module is caught here.
+    */
+diff --git a/tests/contract/push-sites.test.ts b/tests/contract/push-sites.test.ts
+index 1becc31b95..81e977f46e 100644
+--- a/tests/contract/push-sites.test.ts
++++ b/tests/contract/push-sites.test.ts
+@@ -21,7 +21,6 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
+   "src/entrypoints/machinery/prune-atomaton-data.ts": "pushes the atomaton data branch.",
+   "src/entrypoints/machinery/write-issue-tree-dashboard.ts": "pushes the dashboard branch.",
+   "src/entrypoints/machinery/lib/atomaton-data.ts": "pushes the atomaton data branch.",
+-  "src/entrypoints/machinery/release-pr.ts": "pushes its own `atomaton/release/<run id>` branch, then starts its validation through `dispatchPrValidation`.",
+   "src/entrypoints/machinery/update-atomaton.ts": "force-pushes only its own update branch.",
+   "src/entrypoints/tools/hooks/shell-guard.ts": "names `push` in the list of commands it REFUSES an agent.",
+ };
+diff --git a/tests/contract/release-workflow.test.ts b/tests/contract/release-workflow.test.ts
+deleted file mode 100644
+index a56412edd6..0000000000
+--- a/tests/contract/release-workflow.test.ts
++++ /dev/null
+@@ -1,88 +0,0 @@
+-/**
+- * release-workflow.test.ts — the shipped release workflow stays a workflow that opens a
+- * marked pull request and ends.
+- *
+- * Pinned because each of these is one edit from being lost without a red run: a
+- * secret, a wait, or a widened permission would still produce a green release.
+- */
+-import { describe, expect, test } from "bun:test";
+-import { readFileSync } from "node:fs";
+-import { PROVENANCE_CONTEXT, autoMergeMarkerKind } from "../../src/domain/delivery/auto-merge.ts";
+-import { RELEASE_MARKER } from "../../src/entrypoints/machinery/release-pr.ts";
+-
+-type Step = { name?: string; run?: string; env?: Record<string, string>; uses?: string; with?: Record<string, unknown> };
+-type Doc = {
+-  on?: { workflow_dispatch?: { inputs?: Record<string, { options?: string[] }> } } & Record<string, unknown>;
+-  permissions?: Record<string, string>;
+-  jobs?: Record<string, { permissions?: Record<string, string>; steps?: Step[]; needs?: string[] }>;
+-};
+-
+-const TEXT = readFileSync("dist/.github/workflows/atomaton-release.yml", "utf8");
+-const doc = Bun.YAML.parse(TEXT) as Doc;
+-const release = doc.jobs?.release;
+-const steps = (release?.steps ?? []) as Step[];
+-const SOURCE = readFileSync("src/entrypoints/machinery/release-pr.ts", "utf8");
+-
+-describe("the release workflow", () => {
+-  test("it is dispatched by hand with one input, the bump", () => {
+-    expect(Object.keys(doc.on ?? {})).toEqual(["workflow_dispatch"]);
+-    const inputs = doc.on?.workflow_dispatch?.inputs ?? {};
+-    expect(Object.keys(inputs)).toEqual(["bump"]);
+-    expect(inputs.bump?.options).toEqual(["patch", "minor", "major"]);
+-  });
+-
+-  test("it has a bot refusal and the release job, in that order", () => {
+-    expect(Object.keys(doc.jobs ?? {})).toEqual(["refuse-bot", "release"]);
+-    expect(release?.needs).toEqual(["refuse-bot"]);
+-  });
+-
+-  test("the release job can write contents, pull requests, statuses and dispatch, and nothing else", () => {
+-    expect(release?.permissions).toEqual({
+-      contents: "write",
+-      "pull-requests": "write",
+-      actions: "write",
+-      statuses: "write",
+-    });
+-    expect(doc.permissions).toEqual({ contents: "read" });
+-  });
+-
+-  test("no secret is read", () => {
+-    expect(TEXT).not.toContain("secrets.");
+-  });
+-
+-  test("the checkout keeps no credential", () => {
+-    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout"));
+-    expect(checkout?.with?.["persist-credentials"]).toBe(false);
+-  });
+-
+-  test("the step that runs the repository's bump command holds no token", () => {
+-    const bump = steps.find((step) => step.run?.includes('--phase "bump"'));
+-    expect(bump).toBeDefined();
+-    expect(Object.keys(bump?.env ?? {}).filter((name) => /TOKEN/.test(name))).toEqual([]);
+-    const withToken = steps.filter((step) => step.env?.GH_TOKEN !== undefined).map((step) => step.run);
+-    expect(withToken.every((run) => !run?.includes('--phase "bump"'))).toBe(true);
+-  });
+-
+-  test("nothing polls, watches or sleeps, and no raw gh call is made from bash", () => {
+-    // Only what bash runs: step names and the per-job gh-call recording say "gh" in prose.
+-    const bash = Object.values(doc.jobs ?? {})
+-      .flatMap((job) => job.steps ?? [])
+-      .map((step) => step.run ?? "")
+-      .join("\n");
+-    expect(bash).not.toMatch(/--watch|\bsleep\b|\bwhile\b|\buntil\b|(^|[;&|]\s*)gh\s/m);
+-  });
+-});
+-
+-describe("the pull request it opens", () => {
+-  test("carries the marker the merge gate reads, of kind release", () => {
+-    expect(RELEASE_MARKER).toBe("<!-- atomaton:auto-merge=release -->");
+-    expect(autoMergeMarkerKind(RELEASE_MARKER)).toBe("release");
+-  });
+-
+-  test("is vouched for by the provenance status, and started through gh.ts", () => {
+-    expect(SOURCE).toContain("PROVENANCE_CONTEXT");
+-    expect(PROVENANCE_CONTEXT).toBe("atomaton/auto-merge");
+-    expect(SOURCE).toContain("dispatchPrValidation");
+-    expect(SOURCE).not.toMatch(/Bun\.spawn(Sync)?\(\["gh"|--watch|setTimeout|sleep/);
+-  });
+-});
