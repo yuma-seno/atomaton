@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T17:30:32.119Z",
+  "generatedAt": "2026-12-24T17:30:59.596Z",
   "fullReadAt": "2026-12-24T16:37:38.494Z",
   "truncated": [],
   "issues": [
@@ -911,166 +911,6 @@
           "agent": "atomaton",
           "issues": [
             2196
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1867,
-      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T09:45:56Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1868,
-          "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1868",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1867,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T20:01:01Z",
-          "prs": [
-            {
-              "number": 1870,
-              "title": "base-sync gate: an ancestor parked on its sub-issues is asked to resolve",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1870",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-20T19:27:05Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-20T19:18:27Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                1868
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1869,
-          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1867,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-20T17:53:22Z",
-          "prs": [
-            {
-              "number": 1871,
-              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-20T17:48:09Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1869
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-24T09:45:56Z",
-      "prs": [
-        {
-          "number": 1885,
-          "title": "子が親に頼んで保留したとき、親を起こす（駐機中でも）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1885",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-20T20:27:57Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1867
           ]
         }
       ]
@@ -2868,6 +2708,237 @@
       "prs": []
     },
     {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T17:30:07Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T17:30:53Z",
+      "prs": [
+        {
+          "number": 2280,
+          "title": "エージェントが環境 Issue を閉じたときも、待っていた Issue を起こし直す (#2079)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2280",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T08:56:35Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2079
+          ]
+        },
+        {
+          "number": 2173,
+          "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2173",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T06:25:42Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T05:30:28Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2079
+          ]
+        }
+      ]
+    },
+    {
+      "number": 1867,
+      "title": "子が親に頼んで保留したのに親が起きず、親子でお互いを待ったまま止まる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1867",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T17:30:52Z"
+      },
+      "parent": null,
+      "children": [
+        {
+          "number": 1868,
+          "title": "base-sync gate: 子待ちで駐機中の祖先を「作業中」と数えず、解消を頼む",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1868",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T20:01:01Z",
+          "prs": [
+            {
+              "number": 1870,
+              "title": "base-sync gate: an ancestor parked on its sub-issues is asked to resolve",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1870",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-20T19:27:05Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-20T19:18:27Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                1868
+              ]
+            }
+          ]
+        },
+        {
+          "number": 1869,
+          "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす（子待ちの guard に塞がれない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1869",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1867,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-20T17:53:22Z",
+          "prs": [
+            {
+              "number": 1871,
+              "title": "patrol: base-sync-hold の宣言から、run の無い相手を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/1871",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-20T17:48:09Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                1869
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-24T17:30:53Z",
+      "prs": [
+        {
+          "number": 1885,
+          "title": "子が親に頼んで保留したとき、親を起こす（駐機中でも）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/1885",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-20T20:27:57Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            1867
+          ]
+        }
+      ]
+    },
+    {
       "number": 2052,
       "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2052",
@@ -3082,7 +3153,7 @@
               "draft": false,
               "checks": "SUCCESS",
               "labels": [],
-              "updatedAt": "2026-12-23T23:44:35Z",
+              "updatedAt": "2026-12-24T17:30:45Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3170,85 +3241,6 @@
           "agent": "reviewer",
           "issues": [
             2076
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2079,
-      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T17:30:07Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T17:30:08Z",
-      "prs": [
-        {
-          "number": 2280,
-          "title": "エージェントが環境 Issue を閉じたときも、待っていた Issue を起こし直す (#2079)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2280",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T08:56:35Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2079
-          ]
-        },
-        {
-          "number": 2173,
-          "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2173",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T06:25:42Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-24T05:30:28Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2079
           ]
         }
       ]
