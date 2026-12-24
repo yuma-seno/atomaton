@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T22:14:51.093Z",
+  "generatedAt": "2026-12-24T22:17:07.364Z",
   "fullReadAt": "2026-12-24T21:37:20.125Z",
   "runNumber": "4443",
   "truncated": [],
@@ -1914,20 +1914,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T17:21:41Z",
+          "updatedAt": "2026-12-24T22:16:09Z",
           "prs": [
             {
               "number": 2312,
               "title": "fix: 上限で印が残らなかった依頼を patrol が拾い、打ち切りを上限の回復に合わせる (#2301)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2312",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-24T22:14:28Z",
+              "labels": [],
+              "updatedAt": "2026-12-24T22:17:03Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
