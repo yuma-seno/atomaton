@@ -26,7 +26,8 @@ import { commentOn } from "../../adapters/github/comments.ts";
 import { executeMerge } from "../../adapters/github/merge-execution.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
-import { AUTO_MERGE_KINDS, autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
+import { AUTO_MERGE_TAG } from "../../adapters/github/tags.ts";
+import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -68,7 +69,7 @@ function main(): void {
     handBack(repo, number, `the pull request could not be read (${read.why})`);
     process.exit(1);
   }
-  const kindName = autoMergeMarkerKind(read.value.body ?? "");
+  const kindName = AUTO_MERGE_TAG.readProse(read.value.body ?? "");
   const kindToken = kindName !== undefined && Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
 
   // The workflow's own token (undefined) or the update's. A kind that wants the update's
