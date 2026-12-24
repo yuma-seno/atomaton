@@ -11,7 +11,6 @@ import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adap
 import { savePrDiff } from "./pr-diff.ts";
 import { decideMergeReadiness, formatBlockers, type MergeDeclaration } from "../../../../../domain/delivery/merge-readiness.ts";
 import { mergeInputOn, type MergeInput } from "../../../../../adapters/github/merge-standing.ts";
-import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { REPO, mcpFail, ghJsonOrThrow, ghJsonPagesOrThrow, filterCount, PR_CONTEXT_NUMBER_ARG_SCHEMA, prContextNumber, LIST_PRS_SCHEMA, SEARCH_CODE_SCHEMA, GET_BRANCH_SCHEMA, GET_CHECK_RUNS_SCHEMA, LIST_WORKFLOW_RUNS_SCHEMA, GET_WORKFLOW_RUN_SCHEMA, GET_JOB_LOG_SCHEMA, pick } from "./plumbing.ts";
 import { PER_ITEM_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
@@ -342,16 +341,6 @@ export function listPrReviewComments(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCH
   const { kept, omitted } = fitItems(projected);
   return JSON.stringify({ total: projected.length, omitted, comments: kept });
 }
-
-/** True if `number` is currently closed (used to skip a pointless post-merge re-invocation when native "Closes #N" auto-close already did the job). */
-export function isIssueClosed(number: number): boolean {
-  // `readTargetState`, not a second read of `gh issue view --json state`. That copy
-  // looked for the literal `"CLOSED"` and could not tell a merged pull request from a
-  // closed one -- the distinction `target-state.ts` exists to make.
-  const state = readTargetState(number, REPO);
-  return state.known && state.state !== "open";
-}
-
 
 export function checkMergeReadiness(a: z.infer<typeof PR_CONTEXT_NUMBER_ARG_SCHEMA>): string {
   const num = prContextNumber(a);
