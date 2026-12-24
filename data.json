@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T16:59:14.509Z",
+  "generatedAt": "2026-12-24T16:59:54.962Z",
   "fullReadAt": "2026-12-24T16:37:38.494Z",
-  "runNumber": "4392",
+  "runNumber": "4389",
   "truncated": [],
   "issues": [
     {
@@ -1833,20 +1833,20 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T13:27:07Z",
+          "updatedAt": "2026-12-24T16:59:23Z",
           "prs": [
             {
               "number": 2304,
               "title": "上限で失われた親の起こし直しを patrol が拾う (#2299)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2304",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-24T16:58:54Z",
+              "updatedAt": "2026-12-24T16:59:19Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
