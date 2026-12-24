@@ -1,28 +1,31 @@
 /**
  * merge.ts — `merge_pr`'s own half of a merge: which pull request this run may merge,
- * and the handoff that follows it (`closeParentAndReport`, in `issues.ts`).
+ * and the answer it gives.
  *
  * The merge itself is not here. One module makes every merge in this repository —
  * `adapters/github/merge-execution.ts` — because the gate against an agent merging a
  * change to its own machinery lived in this file and was skipped by the two paths that
- * did not go through it. What is left here is the part that is this tool's alone: the
- * node rule, the recovery dispatch, and which issue hears about it afterwards.
+ * did not go through it. What follows a merge for the tree is `adapters/post-merge.ts`,
+ * which a workflow can call too. What is left here is the node rule.
  */
 
-import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { mergedNodeOn } from "../../../../../adapters/github/merged-node.ts";
-import { decidePostMergeHandoff } from "../../../../../domain/work/handoff.ts";
+import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
+import { dispatchMergeQueue } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
+import { queueRecordBody, readMergeQueue } from "../../../../../adapters/github/merge-queue-thread.ts";
+import type { PullRequestRefs } from "../../../../../adapters/github/merge-signals.ts";
+import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+import { mergeRoute } from "../../../../../domain/delivery/merge-queue.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
-import { dispatchPostMergeAgent } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
 import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
+import { handOffAfterMerge } from "../../../../../adapters/post-merge.ts";
+import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
+import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
-import { closeParentAndReport } from "./issues.ts";
-import { isIssueClosed, stackedMergeFields } from "./pr-read.ts";
-import { acceptedAddressee, addresseeName } from "../../../../../domain/work/addressee.ts";
-import { agentResolver } from "../../../../../adapters/runner/agent-definitions.ts";
+import { stackedMergeFields } from "./pr-read.ts";
 
-export async function mergePr(): Promise<string> {
+export async function mergePr(args: { report?: string } = {}): Promise<string | { text: string; meta: { session_ends: true } }> {
   // The pull request this run sits on, and nothing else. There is no number
   // argument to name a different one: a merge is irreversible, and the node the
   // run is on is the one thing this run was started for. On an issue run there is
@@ -46,7 +49,18 @@ export async function mergePr(): Promise<string> {
   // `decideMergeReadiness` for a verdict, and cannot reach the merge API without one.
   // This call site supplies the actor (an agent), and nothing here builds a merge
   // command — which is what `tests/contract/merge-sites.test.ts` holds.
-  const execution = executeMerge({ repo: REPO, number: num, actor: "agent", throwOnFailure: mcpFail });
+  const execution = executeMerge({
+    repo: REPO,
+    number: num,
+    actor: "agent",
+    throwOnFailure: mcpFail,
+    hold: ({ blockers, refs, validationInFlight }) => {
+      // The queue is read only where it can change the answer.
+      const alone = mergeRoute({ blockers, validationInFlight, queue: [] });
+      if (alone !== "merge") return alone === "enqueue";
+      return mergeRoute({ blockers, validationInFlight, queue: readMergeQueue(REPO, refs.baseRefName, num) }) === "enqueue";
+    },
+  });
   const { declared } = execution;
   const readiness = execution.readiness;
   // On every answer, refusal and merge alike: a stacked merge skipped the three
@@ -63,13 +77,17 @@ export async function mergePr(): Promise<string> {
         }
       : {}),
   };
+  if (execution.stage === "held") return enqueue(num, execution.refs, args.report ?? "");
   if (execution.stage === "not-ready") {
-    log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+    // Not the verdict's own list: `behind` hides a red check, and the caller has to hear
+    // of it to return the pull request rather than call again.
+    const blockers = execution.queueBlockers ?? readiness.blockers;
+    log(`mergePr: refusing PR #${num} — ${blockers.map((b) => b.kind).join(", ")}`);
     return JSON.stringify({
       merged: false,
-      blockers: readiness.blockers,
+      blockers,
       ...stackedMerge,
-      reason: `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
+      reason: `Not mergeable:\n${formatBlockers([...blockers])}`,
     });
   }
   // Allowed, and it did not happen anyway — the API refused it. That is not a verdict
@@ -78,83 +96,44 @@ export async function mergePr(): Promise<string> {
   if (execution.stage === "refused") mcpFail(execution.detail);
   logOp("merge_pr", { number: num });
 
-  // The node that was just merged, read now — its thread, then the statement it was
-  // opened with (#1149). This used to re-read the pull request's body alone, and the
-  // workflow's half used the event payload's copy of it; one source now, and the newer of
-  // the two places a tag can stand. Both are still read out of the prose (#304), so what
-  // changed is where they are read from.
-  const word = mergedNodeOn(REPO, num, mcpFail);
-
-  const handoff = decidePostMergeHandoff({
-    parentIssue: word.parentIssue,
-    parentAlreadyClosed: word.parentIssue !== undefined && isIssueClosed(word.parentIssue),
-    // Resolved here, where the tag is read: the decision re-invokes a destination, and
-    // a tag naming an agent with no definition re-invokes nobody (the close-directly
-    // fallback below, the same route an absent tag takes).
-    originAgent: acceptedAddressee(agentResolver()(word.originAgent ?? "")),
+  const handoff = await handOffAfterMerge({
+    repo: REPO,
+    number: num,
+    ending: endingIdentity(),
+    onClosed: (issue) => resumeWaiters(REPO, issue),
   });
+  return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
+}
 
-  switch (handoff.kind) {
-    case "no-parent":
-      // Four different things used to serialise to the identical
-      // `{merged: true, closed_issue: null}`: no parent, the parent was already
-      // closed, the close failed, and the re-invocation was dispatched instead.
-      // Only one of those leaves an issue open that should not be, and it was
-      // the one the agent could not see -- the failure went to this server's
-      // stderr. `parent_outcome` names which happened.
-      return JSON.stringify({ merged: true, closed_issue: null, parent_outcome: "no-parent", ...stackedMerge });
-    case "already-closed":
-      log(`mergePr: parent issue #${handoff.parentIssue} already closed -- skipping post-merge re-invocation`);
-      return JSON.stringify({
-        merged: true,
-        closed_issue: null,
-        parent_issue: handoff.parentIssue,
-        parent_outcome: "already-closed",
-        ...stackedMerge,
-        note: "GitHub closed the parent itself, from a \"Closes #N\" line. Nothing further was needed.",
-      });
-    case "reinvoke-origin-agent": {
-      const outcome = dispatchPostMergeAgent(REPO, handoff.parentIssue, addresseeName(handoff.agent), word.notify);
-      // Sub-issues are still working there (#2073). Not a failed hand-off: closing the
-      // issue instead would close the work under it.
-      if (outcome === "refused-working-children") {
-        return JSON.stringify({
-          merged: true,
-          closed_issue: null,
-          parent_issue: handoff.parentIssue,
-          parent_outcome: "held",
-          ...stackedMerge,
-          note: `No agent was started on #${handoff.parentIssue}, because sub-issues there are still working. It is not closed; it is taken up when they finish.`,
-        });
-      }
-      if (outcome === "dispatched") {
-        return JSON.stringify({
-          merged: true,
-          closed_issue: null,
-          parent_issue: handoff.parentIssue,
-          parent_outcome: "reinvoked",
-          reinvoked_agent: addresseeName(handoff.agent),
-          ...stackedMerge,
-        });
-      }
-      // Nothing judged the merge, so closing here would complete an issue nobody looked at.
-      const [parentOutcome, why] =
-        outcome === "refused-busy"
-          ? ["busy", "work under it is running, it is waiting for an environment issue, or one of those could not be read. The reason is on its thread."]
-          : outcome === "refused-unreadable"
-            ? ["unreadable", "its state could not be read. How to start it is on its thread, unless that write failed too."]
-            : ["not-started", `the start answered \`${outcome}\`. Say so in your report, because the write to its thread may have failed too.`];
-      log(`mergePr: ${addresseeName(handoff.agent)} was not started on #${handoff.parentIssue} (${outcome}), so it was left open`);
-      return JSON.stringify({
-        merged: true,
-        closed_issue: null,
-        parent_issue: handoff.parentIssue,
-        parent_outcome: parentOutcome,
-        ...stackedMerge,
-        note: `#${handoff.parentIssue} was left open and ${addresseeName(handoff.agent)} was not started on it: ${why}`,
-      });
-    }
-    case "close-directly":
-      return await closeParentAndReport(handoff.parentIssue, stackedMerge);
-  }
+/**
+ * Queue the pull request and end the session: the mark on this comment is the record that
+ * `merge_pr` was called on this head, and the comment is the run's report.
+ */
+function enqueue(num: number, refs: PullRequestRefs, report: string): { text: string; meta: { session_ends: true } } {
+  const base = refs.baseRefName;
+  const note =
+    `Atomaton: PR #${num} is queued to merge into \`${base}\`. The queue merges the base in and waits for CI ` +
+    "as needed, then merges; a conflict or a failing check brings it back.";
+  const posted = postTurnCommentDetailed({
+    number: String(num),
+    repo: REPO,
+    body: queueRecordBody(
+      { kind: "entered", head: refs.headRefOid, base, approvedAt: Math.floor(Date.now() / 1000) },
+      turnCommentBody({
+        ended: "waiting",
+        audience: "model",
+        agent: runAgent(),
+        body: report.trim() === "" ? note : `${report.trim()}\n\n${note}`,
+        ...endingIdentity(),
+      }),
+    ),
+  });
+  if (!posted.ok) mcpFail(`PR #${num} was not queued: the record could not be posted (${posted.error}).`);
+  recordEndingComment(posted.commentId, String(num));
+  // What holds the node's in-progress label past this run (see `create_pr`).
+  logDispatch("pr", "", { number: num, elsewhere: true });
+  logOp("merge_pr", { number: num, queued: true });
+  // A start that fails is picked up by the patrol, so the record alone is enough to end on.
+  if (!dispatchMergeQueue(REPO, base)) log(`merge_pr: the queue of ${base} could not be started`);
+  return { text: JSON.stringify({ merged: false, queued: true, base }), meta: { session_ends: true } };
 }

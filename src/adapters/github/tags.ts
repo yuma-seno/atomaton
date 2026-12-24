@@ -8,6 +8,7 @@
  * re-deriving its own regex.
  */
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
+import type { QueueRecord } from "../../domain/delivery/merge-queue.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
 import type { DispatchedRequest } from "../../domain/work/thread.ts";
 import type { LaunchGateDoneFields, LaunchGateRecordFields } from "../../domain/work/launch-gate.ts";
@@ -276,6 +277,22 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number; head?: strin
   },
   ({ ask, run, head }) => `${ask} run=${run}${head === undefined ? "" : ` head=${head}`}`,
   ({ ask }) => `atomaton:took=${ask}`,
+);
+
+/**
+ * A pull request entering or leaving the merge queue (#2190). Read only off the first line of
+ * the machinery's own comment (`merge-queue-thread.ts`): no text an agent writes can be there.
+ */
+export const QUEUE_TAG = makeCompoundTag<QueueRecord>(
+  "queue",
+  String.raw`left|entered at=(\d+) head=([0-9a-f]{40}) base=(\S+)`,
+  (match) => {
+    const [, at, head, base] = match;
+    if (at === undefined || head === undefined || base === undefined) return { kind: "left" };
+    return { kind: "entered", approvedAt: Number(at), head, base };
+  },
+  (r) => (r.kind === "left" ? "left" : `entered at=${r.approvedAt} head=${r.head} base=${r.base}`),
+  () => "atomaton:queue=",
 );
 
 /**
