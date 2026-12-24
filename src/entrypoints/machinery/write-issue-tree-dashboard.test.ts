@@ -247,10 +247,14 @@ function thread(comments: [string, string, number][], earlier: string | null = n
 
 const BOTS: [string, string, number][] = [["github-actions", "Bot", 5], ["github-actions", "Bot", 6], ["atomaton", "Bot", 7]];
 
-describe("lastHumanComment", () => {
-  const written = (page: ThreadPage) =>
-    renderDashboardData(collectAll(COORDS, repository([node({ number: 1, thread: page })], []).read), { repo: "o/r" }, "2026-12-09T00:00:00Z")
-      .issues[0]!.lastHumanComment;
+describe.each(["issue", "pull request"] as const)("lastHumanComment of an %s", (kind) => {
+  const nodesOf = (page: ThreadPage) =>
+    kind === "issue" ? repository([node({ number: 1, thread: page })], []) : repository([], [pr({ number: 1, thread: page })]);
+  const collected = (read: GraphqlReader) => {
+    const data = renderDashboardData(collectAll(COORDS, read), { repo: "o/r" }, "2026-12-09T00:00:00Z");
+    return (kind === "issue" ? data.issues : data.unlinkedPrs)[0]!.lastHumanComment;
+  };
+  const written = (page: ThreadPage) => collected(nodesOf(page).read);
 
   test("a person's comment behind three bot comments is found", () => {
     expect(written(thread([["yuma-seno", "User", 1], ...BOTS]))).toEqual({ login: "yuma-seno", at: "2026-12-01T00:00:00Z" });
@@ -265,20 +269,25 @@ describe("lastHumanComment", () => {
   });
 
   test("a read of everything pages back past a window of bots", () => {
-    const read = repository([node({ number: 1, thread: thread(BOTS, "c1") })], []).read;
+    const { read } = nodesOf(thread(BOTS, "c1"));
     const paging: GraphqlReader = <T,>(query: string, variables: Record<string, string | number>): T =>
       variables.cursor === "c1"
-        ? ({ repository: { issue: { comments: thread([["yuma-seno", "User", 1]]) } } } as T)
+        ? ({ repository: { issueOrPullRequest: { comments: thread([["yuma-seno", "User", 1]]) } } } as T)
         : read<T>(query, variables);
-    expect(collectAll(COORDS, paging).issues[0]!.lastHumanComment?.login).toBe("yuma-seno");
+    expect(collected(paging)?.login).toBe("yuma-seno");
   });
 
   test("a write around a node that cannot see far enough keeps what the state had", () => {
     const land = (state: DashboardState, page: ThreadPage, at: string) =>
-      applyReading(state, { readAt: at, issues: [issueDataOf(node({ number: 1, thread: page }))], prs: [], parents: new Map() });
+      applyReading(state, {
+        readAt: at,
+        issues: kind === "issue" ? [issueDataOf(node({ number: 1, thread: page }))] : [],
+        prs: kind === "issue" ? [] : [{ ...prDataOf(pr({ number: 1, thread: page })), issues: [] }],
+        parents: new Map(),
+      });
     const first = land(emptyState("o/r"), thread([["yuma-seno", "User", 1]]), "2026-12-08T00:00:00Z");
     const next = land(first, thread(BOTS, "c1"), "2026-12-09T00:00:00Z");
-    expect(next.issues[0]!.lastHumanComment?.login).toBe("yuma-seno");
+    expect((kind === "issue" ? next.issues : next.prs)[0]!.lastHumanComment?.login).toBe("yuma-seno");
   });
 });
 
@@ -546,16 +555,16 @@ const dataOf = (snapshot: Snapshot) =>
 
 describe("collecting everything", () => {
   test("each page asks for no more than costs one point, and the recent page two", () => {
-    // Connection requests / 100, rounded (see `RECENT`): 49 issues and 49 pull requests a page
-    // cost 1 point (50 cost 2); the recent page costs 2 at 41 each (3 at 42). The literals are
+    // Connection requests / 100, rounded (see `RECENT`): 49 issues or 37 pull requests a page
+    // cost 1 point (50 and 38 cost 2); the recent page costs 2 at 35 each (3 at 36). The literals are
     // the point: raising a constant must fail here.
     const b = { issues: [node({ number: 1 })], prs: [pr({ number: 5 })] };
     const repo = repository(b.issues, b.prs);
     readEverything(COORDS, T0, repo.read);
     readAround(COORDS, 1, emptyState("owner/repo"), T1, repo.read);
     expect(repo.calls.some((q) => q.includes("issues(first: 49, after"))).toBe(true);
-    expect(repo.calls.some((q) => q.includes("pullRequests(first: 49, after"))).toBe(true);
-    expect(repo.calls.some((q) => q.includes("issues(first: 41, orderBy") && q.includes("pullRequests(first: 41, orderBy"))).toBe(true);
+    expect(repo.calls.some((q) => q.includes("pullRequests(first: 37, after"))).toBe(true);
+    expect(repo.calls.some((q) => q.includes("issues(first: 35, orderBy") && q.includes("pullRequests(first: 35, orderBy"))).toBe(true);
   });
 
   test("more than 400 closed issues lose no parent, child or pull request", () => {

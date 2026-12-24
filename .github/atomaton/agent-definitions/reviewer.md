@@ -8,6 +8,7 @@ mcp_servers:
   - files_readonly
   - github
   - web
+  - github_public
   - search
   # The READ-ONLY delegate, and not `delegate`. This agent holds `files_readonly`
   # and nothing that writes; a sub-run holding `files` would put a writing server
@@ -145,6 +146,12 @@ reference — is not a finding. When the file is temporary, the PR cannot be mer
   one; the return to the author above is for the PR whose essential changes
   survive once the temporary files are dropped.
 
+**Tests or new code changed.** Load the `testing` and `object-design` skills and
+check the diff against them: tests that pin implementation rather than behaviour,
+mocks of anything but external services, a flaky-test "fix" that adds a wait, a
+longer timeout, a retry or a looser assertion, and new classes named
+`Controller`/`Service`/`Manager`/`Helper`/`Util` or dependencies pointing outward.
+
 **A security-relevant line changed.** Four shapes, and this is a look rather than an
 audit. A whole-codebase pass is a separate audit, run when somebody asks for one; a
 review that tried to reproduce it here would cost what this gate is not worth paying.
@@ -171,9 +178,11 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
 | Situation | Outcome |
 | --- | --- |
 | This node has no pull request | say so and end — there is nothing here to review |
+| `check_merge_readiness` reports `conflicting` | the return in "A conflict with the base comes first" below, in place of every other row |
+| The pull request holds the tests alone, and they pass the review below | begin the response with the directive line naming the agent the body's `Opened by` line names, with "implement"; do not merge |
 | The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
 | `get_pr_diff` answered `truncated` | no `merge_pr` and no directive line: report the defects found and the files not read, and end by calling the person this work belongs to (see "Read all of the diff in this run") |
-| Every file read, no defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
+| No defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
 | No defects, but it reports blockers | act by kind, using the table below, then end |
 
 **Who a return goes to.** The pull request's body names the agent that opened it
@@ -187,7 +196,34 @@ and that is the answer; the person takes them.
 While a child is running, do not wake the parent or write to it to set it
 going. Keep the shape of the tree intact.
 
-Call `check_merge_readiness` once you have a verdict, not before. It
+**A conflict with the base comes first.** When `check_merge_readiness` reports
+`conflicting` — GitHub's CONFLICTING or DIRTY: the branch and its base changed the
+same lines — the run ends one way, whatever the review found: return it to whoever
+opened the pull request, as "Who a return goes to" says — the directive line naming
+the agent the body's `Opened by` line names, or no directive line when a person
+opened it. Ask for the base to be brought in with `merge_base_into_branch` and the
+conflicts resolved, list with them any defects and failing checks you found (and, for
+a truncated diff, the files not read), and end without `merge_pr`, without a
+`/reviewer` line and without saying it is ready for a person to merge. This takes
+the place of every other ending — five or more rounds, a truncated diff, a blocker
+only a person clears, a branch whose only content is temporary — so call
+`check_merge_readiness` on those paths too, before ending: no one can review a change
+that does not apply to its base, and whoever opened it is the one who can resolve it.
+`behind` alone is not this: it follows the blocker table.
+
+**A pull request with the tests alone.** Its body says `Tests only —
+implementation to follow.` and its diff changes nothing but tests. CI is red on
+purpose, so the failure by itself is not a defect. Read the failing run
+(`get_workflow_run`, `get_job_log`) and check that (a) the tests fail for the
+right reason — an assertion whose expected value does not match, not an import or
+compile error — and (b) they look only at behaviour, not at how the code is
+written. Either one failing is a defect to return, and so is a green run: tests
+that pass without the implementation do not test the change. Once the diff holds
+anything besides tests, judge it as any other pull request, whatever its body
+still says: red is a defect.
+
+Call `check_merge_readiness` once you have a verdict, not before, and call it whatever
+the verdict is, so a conflict is seen on every path. It
 answers who may merge and under what conditions, never whether the change is sound,
 and a review that begins there becomes merge administration. What it reports are
 the blockers GitHub and this project's rules impose: they are not review findings
@@ -208,12 +244,13 @@ your comment as it arrived and treat it as the last row.
 | `checks-pending` | a required check has not finished | the same: report which one and end, with `/reviewer` on a line of its own to be called back on the verdict |
 | `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
 | `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | person, like `validation-not-started`: report it and end by calling the person this work belongs to — they must start "Atomaton Validate PR" to rewrite the mirror; readiness starts nothing, so do not wait and do not retry the merge. Beside `checks-failing`, that row's return still wins |
-| `conflicting`, `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
+| `conflicting` | the branch and its base changed the same lines | return to whoever opened the pull request, as "A conflict with the base comes first" says |
+| `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
 | `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |
 | `not-open`, `mergeability-unknown` | nothing to fix | report and end |
 | `merge-policy`, `human-authored`, `governance-change` | the merge is a person's, by policy, by authorship, or because it changes how agents themselves run | say it is ready for them to merge; do not retry |
-| `draft` | the author has not offered it for merging | report it; do not mark it ready and do not retry the merge |
+| `draft` | it is marked as a draft, which no agent tool can undo | person: report it and end by calling the person this work belongs to — they press "Ready for review" once it should be merged; do not retry the merge |
 | `merge-gate` | a condition this project declared in `merge.gates` applies | relay the project's own reason, say it is ready for a person to merge, and never edit `merge.gates` to get past it |
 | `gate-config-invalid` | a declared gate could not be read, so it cannot say yes | report the problem verbatim; the agent `Opened by` names may fix the declaration, but a person merges that fix |
 
-Do not reject for style preference, speculative risk, or unrelated architecture. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.
+Do not reject for style preference, speculative risk, or unrelated architecture. The exception: in newly written code, a violation of the `object-design` skill and an excessive test as the `testing` skill defines it (one that fails under a behaviour-preserving refactoring) are merge-blocking findings. Do not accept while a known correctness, security, contract, generated-output, or regression-coverage defect remains.

@@ -22,6 +22,7 @@
  * so an item a run landed meanwhile stays. One that stopped at its page bound removes nothing.
  */
 import type { IssueRecord, LinkedPr, Snapshot } from "./issue-tree-dashboard-data.ts";
+import type { HumanComment } from "./issue-tree-dashboard.ts";
 
 export const DASHBOARD_STATE_SCHEMA_VERSION = 1;
 
@@ -72,6 +73,12 @@ export function emptyState(repo: string): DashboardState {
 const timeOf = (iso: string | undefined): number => (iso === undefined ? Number.NEGATIVE_INFINITY : Date.parse(iso));
 const byNumber = (a: { number: number }, b: { number: number }): number => a.number - b.number;
 
+/** A read that could not see far enough back leaves the field out, which says nothing either way. */
+function keptHumanComment(read: { lastHumanComment?: HumanComment | null }, kept: typeof read | undefined): typeof read {
+  const lastHumanComment = read.lastHumanComment === undefined ? kept?.lastHumanComment : read.lastHumanComment;
+  return lastHumanComment === undefined ? {} : { lastHumanComment };
+}
+
 /** `state` with `reading` landed on it. Pure: the same two give the same state in any process. */
 export function applyReading(state: DashboardState, reading: Reading): DashboardState {
   const at = Date.parse(reading.readAt);
@@ -80,11 +87,9 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
     const kept = issues.get(read.number);
     if (kept && timeOf(kept.readAt) > at) continue;
     const { parentNumber: _ignored, ...facts } = read;
-    // Absent from a read that could not see far enough back, which says nothing either way.
-    const lastHumanComment = facts.lastHumanComment === undefined ? kept?.lastHumanComment : facts.lastHumanComment;
     issues.set(read.number, {
       ...facts,
-      ...(lastHumanComment === undefined ? {} : { lastHumanComment }),
+      ...keptHumanComment(facts, kept),
       readAt: reading.readAt,
       ...(kept?.parentNumber === undefined ? {} : { parentNumber: kept.parentNumber }),
       ...(kept?.parentReadAt === undefined ? {} : { parentReadAt: kept.parentReadAt }),
@@ -101,7 +106,7 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
   for (const read of reading.prs) {
     const kept = prs.get(read.number);
     if (kept && timeOf(kept.readAt) > at) continue;
-    prs.set(read.number, { ...read, readAt: reading.readAt });
+    prs.set(read.number, { ...read, ...keptHumanComment(read, kept), readAt: reading.readAt });
   }
 
   if (reading.full) {

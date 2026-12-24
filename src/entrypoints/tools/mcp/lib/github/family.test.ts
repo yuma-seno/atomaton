@@ -15,7 +15,7 @@ function issue(number: number, parent: number | null, more: Partial<DashboardDat
   };
 }
 
-const pr = { number: 20, title: "", url: "", state: "OPEN" as const, draft: true, checks: "FAILURE" as const, updatedAt: AS_OF, turnState: "open" as const, labels: [], commenters: [], issues: [] };
+const pr = { number: 20, title: "", url: "", state: "OPEN" as const, draft: true, checks: "FAILURE" as const, updatedAt: AS_OF, turnState: "open" as const, labels: [], commenters: [], lastHumanComment: null, issues: [] };
 const tree = [
   issue(1, null, {
     state: "running",
