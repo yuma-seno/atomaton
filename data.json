@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T08:39:39.977Z",
+  "generatedAt": "2026-12-24T08:42:43.540Z",
   "fullReadAt": "2026-12-24T08:39:39.977Z",
   "truncated": [],
   "issues": [
@@ -3827,11 +3827,37 @@
       "prs": []
     },
     {
+      "number": 430,
+      "title": "大きなファイルをエージェントに渡す一般経路の検討",
+      "url": "https://github.com/yuma-seno/atomaton/issues/430",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T08:42:16Z",
+      "prs": []
+    },
+    {
       "number": 390,
       "title": "新しいツールを本物の secrets で事前検証する経路が無い（machinery は常に default branch から）",
       "url": "https://github.com/yuma-seno/atomaton/issues/390",
-      "state": "open",
-      "subtreeState": "open",
+      "state": "done",
+      "subtreeState": "done",
       "labels": [],
       "author": {
         "login": "yuma-seno",
@@ -3844,28 +3870,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-20T11:03:26Z",
-      "prs": []
-    },
-    {
-      "number": 430,
-      "title": "大きなファイルをエージェントに渡す一般経路の検討",
-      "url": "https://github.com/yuma-seno/atomaton/issues/430",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-20T11:03:24Z",
+      "updatedAt": "2026-12-24T08:41:46Z",
       "prs": []
     },
     {
