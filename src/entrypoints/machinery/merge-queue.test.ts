@@ -46,7 +46,10 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
       blockers[n] = ["checks-missing"];
       log.push(`validate ${n}`);
     },
-    returnToAuthor: (p) => void log.push(`author ${p.number}`),
+    startAuthor: (p) => {
+      log.push(`author ${p.number}`);
+      return "dispatched";
+    },
     handToPerson: (n) => void log.push(`person ${n}`),
   };
   return { ports, log, statuses, claimed };
@@ -95,6 +98,37 @@ describe("merge queue", () => {
     await advance(ports, "main");
     await advance(ports, "main");
     expect(log).toEqual(["author 1", "merge 2", "after 2"]);
+  });
+
+  test("a head that moved after the queue was read is not merged", async () => {
+    const { ports, log } = fake(2);
+    const asked: string[] = [];
+    const merge = ports.merge;
+    ports.merge = (n, head) => {
+      asked.push(head);
+      return n === 1 ? { kind: "moved" } : merge(n, head);
+    };
+    await advance(ports, "main");
+    expect(asked).toEqual([sha(1), sha(2)]);
+    expect(log).toEqual(["person 1", "merge 2", "after 2"]);
+  });
+
+  test.each(["no-author", "failed", "refused-busy", "refused-unreadable", "refused-outstanding", "refused-closed", "unconfirmed"] as const)(
+    "a returned pull request goes to a person when its author is not started: %s",
+    async (outcome) => {
+      const { ports, log, statuses } = fake(1, { 1: ["checks-failing"] });
+      ports.startAuthor = () => outcome;
+      await advance(ports, "main");
+      expect(log).toEqual(["person 1"]);
+      expect(statuses.get(sha(1))![0]!.description).toStartWith("withdrawn:");
+    },
+  );
+
+  test("a peer's dispatch of the author is enough", async () => {
+    const { ports, log } = fake(1, { 1: ["checks-failing"] });
+    ports.startAuthor = () => "refused-peer";
+    await advance(ports, "main");
+    expect(log).toEqual([]);
   });
 
   test("a failure midway is not swallowed and nothing behind it is touched", async () => {

@@ -22,6 +22,7 @@ import {
   type CommitStatus,
   type QueueCandidate,
 } from "../../domain/delivery/merge-queue.ts";
+import type { DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import type { Blocker } from "../../domain/delivery/merge-readiness.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -39,6 +40,8 @@ export interface OpenPull {
 
 export type MergeAttempt =
   | { readonly kind: "merged" }
+  /** The head is no longer the approved one, so nothing was merged. */
+  | { readonly kind: "moved" }
   | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
 
 export interface QueuePorts {
@@ -48,13 +51,14 @@ export interface QueuePorts {
   /** Epoch seconds the pull request's turn was last claimed. */
   turnTakenAt(number: number): number | undefined;
   writeStatus(sha: string, description: string): void;
-  /** Throws when GitHub refuses a merge the gate allowed. */
-  merge(number: number): MergeAttempt;
+  /** Merges `head` and no other. Throws when GitHub refuses a merge the gate allowed. */
+  merge(number: number, head: string): MergeAttempt;
   afterMerge(number: number): Promise<void>;
   mergeBase(branch: string, base: string): BaseMerge;
   /** Leaves the validation hold, then dispatches validation. Throws when either fails. */
   validate(number: number, head: string, branch: string): void;
-  returnToAuthor(pull: OpenPull, why: string): void;
+  /** Asks the agent that opened it to take the pull request up again. */
+  startAuthor(pull: OpenPull, why: string): DispatchOutcome | "no-author";
   handToPerson(number: number, why: string): void;
 }
 
@@ -93,7 +97,12 @@ export async function advance(ports: QueuePorts, base: string): Promise<void> {
 
 /** Deals with the head of the queue; true when the next one can be taken. */
 async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Promise<boolean> {
-  const attempt = ports.merge(pull.number);
+  const attempt = ports.merge(pull.number, pull.head);
+  if (attempt.kind === "moved") {
+    // As with "drop" below: the new head carries no approval.
+    ports.handToPerson(pull.number, "the branch moved after it was approved");
+    return true;
+  }
   if (attempt.kind === "merged") {
     await ports.afterMerge(pull.number);
     return true;
@@ -102,7 +111,12 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
   // The turn is given first: if that fails, the approval still stands and the pull
   // request is still the queue's.
   const sendBack = (reason: string): true => {
-    ports.returnToAuthor(pull, reason);
+    const started = ports.startAuthor(pull, reason);
+    // Anything but a run known to be coming would leave it in nobody's turn once the
+    // approval is withdrawn. A peer's dispatch is that run.
+    if (started !== "dispatched" && started !== "refused-peer") {
+      ports.handToPerson(pull.number, `${reason}; its author was not started (${started})`);
+    }
     ports.writeStatus(pull.head, describeWithdrawal(reason));
     return true;
   };

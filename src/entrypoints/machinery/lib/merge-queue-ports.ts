@@ -92,16 +92,18 @@ export function githubQueuePorts(repo: string, context: string): QueuePorts {
     writeStatus: (sha, description) => {
       call("api", `repos/${repo}/statuses/${sha}`, "--method", "POST", "-f", "state=success", "-f", `context=${context}`, "-f", `description=${description}`);
     },
-    merge: (number) => {
+    merge: (number, head) => {
       const execution = executeMerge({
         repo,
         number,
         actor: "agent",
+        expectedHead: head,
         throwOnFailure: (message) => {
           throw new Error(message);
         },
       });
       if (execution.stage === "merged") return { kind: "merged" };
+      if (execution.headMoved) return { kind: "moved" };
       if (execution.stage === "refused") throw new Error(execution.detail);
       const { standing } = execution;
       const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
@@ -132,14 +134,10 @@ export function githubQueuePorts(repo: string, context: string): QueuePorts {
         throw new Error(`validation of #${number} was not dispatched`);
       }
     },
-    returnToAuthor: (pull, why) => {
+    startAuthor: (pull, why) => {
       const agent = acceptedAddressee(agentResolver()(OPENED_BY.exec(pull.body)?.[1] ?? ""));
-      if (agent === undefined) return handToPerson(pull.number, `${why}; no agent is named as its author`);
-      const outcome = dispatchReturnedPullRequest(repo, pull.number, addresseeName(agent), why);
-      if (outcome === "failed" || outcome === "refused-outstanding") {
-        handToPerson(pull.number, `${why}; ${addresseeName(agent)} was not started`);
-        throw new Error(`${addresseeName(agent)} was not started on #${pull.number} (${outcome})`);
-      }
+      if (agent === undefined) return "no-author";
+      return dispatchReturnedPullRequest(repo, pull.number, addresseeName(agent), why);
     },
     handToPerson,
   };

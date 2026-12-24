@@ -138,7 +138,7 @@ interface Answer {
 
 function run(
   rules: unknown[],
-  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown },
+  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown; expectedHead?: string },
   env: Record<string, string>,
 ): Answer {
   const script = `
@@ -152,6 +152,7 @@ function run(
         actor: request.actor,
         ...(request.token ? { token: request.token } : {}),
         ...(request.autoMerge ? { autoMerge: request.autoMerge } : {}),
+        ...(request.expectedHead ? { expectedHead: request.expectedHead } : {}),
         throwOnFailure: (message) => { throw new Error(message); },
       });
       answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind) };
@@ -221,6 +222,29 @@ describe("executeMerge", () => {
       expect(answer.stage).toBe("not-ready");
       expect(answer.blockers).toEqual(["conflicting"]);
       expect(merged(calls()), "the merge call was made anyway").toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a ready pull request at another head than the expected one is not merged", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const rules = [
+        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+        ...READY_READS,
+        { match: ["pr", "merge"], stdout: "" },
+        { match: ["git/refs/heads/atomaton/issue-7"], stdout: "" },
+      ];
+      const env = { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log };
+      const moved = run(rules, { actor: "agent", expectedHead: "def456" }, env);
+      expect(moved.ok, moved.error).toBe(true);
+      expect(moved.stage).toBe("refused");
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
+
+      // And the head that is expected is the one GitHub is held to.
+      expect(run(rules, { actor: "agent", expectedHead: "abc123" }, env).stage).toBe("merged");
+      expect(calls().find((argv) => argv.join(" ").includes("pr merge 7"))?.join(" ")).toContain("--match-head-commit abc123");
     } finally {
       cleanUp();
     }

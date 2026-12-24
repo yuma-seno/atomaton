@@ -974,6 +974,17 @@ export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: 
   });
 }
 
+/** The merge queue gives a pull request back to the agent that opened it. The directive is the comment on it. */
+export function dispatchReturnedPullRequest(repo: string, number: number, agent: string, why: string): DispatchOutcome {
+  return dispatchDirective(repo, number, agent, {
+    context: `#${number} left the merge queue, so ${agent} was asked to take it up again`,
+    directive:
+      `Atomaton: this pull request left the merge queue (${why}). Its approval is withdrawn. ` +
+      "Fix it, so that it can be reviewed again.",
+    type: "pr",
+  });
+}
+
 /**
  * The comment a dispatch like this writes, and the dispatch itself.
  *
@@ -987,17 +998,6 @@ export function dispatchAgentOnResumedIssue(repo: string, issue: number, agent: 
  * `notify` is empty for the dispatches nobody is waiting on, and named for the ones a
  * person is: a comment that mentions them is how they learn a run started.
  */
-/** The merge queue gives a pull request back to the agent that opened it. The directive is the comment on it. */
-export function dispatchReturnedPullRequest(repo: string, number: number, agent: string, why: string): DispatchOutcome {
-  return dispatchDirective(repo, number, agent, {
-    context: `#${number} left the merge queue, so ${agent} was asked to take it up again`,
-    directive:
-      `Atomaton: this pull request left the merge queue (${why}). Its approval is withdrawn. ` +
-      "Fix it, so that it can be reviewed again.",
-    type: "pr",
-  });
-}
-
 function dispatchDirective(
   repo: string,
   number: number,
