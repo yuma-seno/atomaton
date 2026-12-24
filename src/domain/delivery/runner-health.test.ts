@@ -67,4 +67,13 @@ describe("splitStalledRuns / joblessRunsBody", () => {
     expect([...knownJoblessRunIds(second)]).toEqual([1, 2]);
     expect(second.match(/run ID 1/g)).toHaveLength(1);
   });
+
+  test("a recovered run is dropped and the standing text is replaced", () => {
+    const old = `${JOBLESS_RUN_MARKER}\n<!-- atomaton:jobless-run-ids 1,2 -->\nold wording\n- w1 (run ID 1)\n- w2 (run ID 2)`;
+    const next = joblessRunsBody([], old, new Set([2])) ?? "";
+    expect([...knownJoblessRunIds(next)]).toEqual([1]);
+    expect(next).toContain("- w1 (run ID 1)");
+    expect(next).not.toContain("run ID 2");
+    expect(next).not.toContain("old wording");
+  });
 });
