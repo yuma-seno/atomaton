@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2299: 上限で落ちた「親の起こし直し」を patrol が拾って起こし直す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1958\n\n## 目的\n\nAPI の上限が尽きても、番が誰にも渡らないまま止まらないようにする（#1958 の owner の指示：上限が尽きたら番を返して終わる。run の中で長く待たない。なっていなければ直す）。\n\n## 起きうること（コードを読んだだけで、再現していない）\n\n- `src/adapters/aggregation.ts:501` 付近：集約の印のコメント投稿が失敗すると、起動せずに戻る。`aggregate-sub-issues` は子が閉じたイベントの 1 回だけで、`patrol-turns.ts` に集約の見直しは無い（`grep aggregat` が 0 件）。最後の子でこれが起きると、親は起きない。\n- 起動に失敗し、印の削除もできないと、後の呼び出しは「集約済み」と読むと考えられる。\n- `resume-waiting-issue.ts` と、マージ後の起こし直し（`atomaton-pr-closed.wac.ts:192` 付近）も、イベント 1 回だけの job で、patrol 側の受けが見当たらない。\n\n## やること\n\n最初に、偽の `gh` が 403 `API rate limit exceeded` を返す試験で上の 3 つを再現する。再現したものを、patrol が後の回で起こし直す形に直す。上限が戻るのを run の中で待たない。\n\n## 受け入れ条件\n\n- 3 つの経路それぞれについて、403 で落ちた後の patrol の回で親（待っている Issue）が起きることを、試験で示す。再現しないものは、その根拠を PR に書く。\n- 子が動いている親、人が止めた親、すでに起こされた親は起こさない（二重起動しない）ことを試験で示す。\n- patrol の 1 回の API 呼び出し回数が、何回増えるかを PR に書く。\n- 上限の値（1000・5000 など）をコードに書かない。\n\n## 閉じる条件\n\nこの PR が `atomaton/issue-1958` に merge され、その head で上の試験が通ること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2299",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-24T13:15:33Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "6e8ba9304fb26d7ab9565a245feba4d256da35df4fc20ad86dcaac134162d409",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
