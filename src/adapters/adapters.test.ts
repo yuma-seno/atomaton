@@ -719,6 +719,21 @@ describe("branch-placement.ts resolveBranch", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  /** An issue run's first commit makes the branch, so the refusal must not say the work is unpublishable. */
+  test("on an issue run the refusal points at commit_and_push; on a pull request run it does not", () => {
+    const { root, repo } = makeRepo();
+    try {
+      git(repo, "checkout", "--detach", "HEAD");
+      git(repo, "branch", "-D", "main");
+      const issue = resolveIn(repo, { BRANCH: "", TYPE: "issue", NUMBER: "808" }).error;
+      expect(issue).toContain("commit_and_push creates one");
+      expect(issue).not.toContain("cannot publish");
+      expect(resolveIn(repo, { BRANCH: "", TYPE: "pr", NUMBER: "802" }).error).toContain("cannot publish");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("issue-branches.ts collectIssueBranches", () => {
