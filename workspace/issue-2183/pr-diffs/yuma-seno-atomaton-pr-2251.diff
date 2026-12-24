@@ -119,17 +119,16 @@ index 943ad10adb..85737925d3 100644
      return { standing, declared, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
 diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
 new file mode 100644
-index 0000000000..5a765a8f28
+index 0000000000..1ac91d411c
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,138 @@
 +/** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
 +import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
 +import { commentOn } from "../../../adapters/github/comments.ts";
 +import { gh, ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
 +import { executeMerge } from "../../../adapters/github/merge-execution.ts";
 +import { resolveNotify } from "../../../adapters/github/notify.ts";
-+import { readPullRequestObject } from "../../../adapters/github/pull-request.ts";
 +import { HOLD_TAG, TOOK_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 +import { listComments, shapeComment } from "../../../adapters/github/thread.ts";
 +import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
@@ -190,11 +189,6 @@ index 0000000000..5a765a8f28
 +  };
 +
 +  return {
-+    pull: (number) => {
-+      const read = readPullRequestObject<WirePull>(repo, number);
-+      if (!read.known) throw new Error(read.why);
-+      return shape(read.value);
-+    },
 +    openPulls: (base) => {
 +      const pulls = list<WirePull>(`repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`);
 +      if (pulls === undefined) throw new Error(`could not list the open pull requests of ${base}`);
@@ -269,14 +263,14 @@ index 0000000000..5a765a8f28
 +}
 diff --git a/src/entrypoints/machinery/merge-queue.test.ts b/src/entrypoints/machinery/merge-queue.test.ts
 new file mode 100644
-index 0000000000..0a260eb2c3
+index 0000000000..b9da8b7e97
 --- /dev/null
 +++ b/src/entrypoints/machinery/merge-queue.test.ts
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,180 @@
 +import { describe, expect, test } from "bun:test";
 +import { APPROVAL_CONTEXT, describeApproval, type BaseMerge, type CommitStatus } from "../../domain/delivery/merge-queue.ts";
 +import type { BlockerKind } from "../../domain/delivery/merge-readiness.ts";
-+import { advance, record, type OpenPull, type QueuePorts } from "./merge-queue.ts";
++import { advance, type OpenPull, type QueuePorts } from "./merge-queue.ts";
 +
 +const sha = (n: number) => String(n).repeat(40);
 +
@@ -296,13 +290,12 @@ index 0000000000..0a260eb2c3
 +  }
 +  const claimed = new Map<number, number>();
 +  const ports: QueuePorts = {
-+    pull: (n) => pulls.get(n)!,
 +    openPulls: () => [...pulls.values()].filter((p) => p.state === "open"),
 +    statuses: (head) => statuses.get(head) ?? [],
 +    turnTakenAt: (n) => claimed.get(n),
 +    writeStatus: (head, description) => void write(head, description),
 +    merge: (n) => {
-+      const kinds = blockers[n];
++      const kinds: BlockerKind[] | undefined = pulls.get(n)!.state === "open" ? blockers[n] : ["not-open"];
 +      if (kinds) {
 +        return {
 +          kind: "not-ready",
@@ -327,20 +320,59 @@ index 0000000000..0a260eb2c3
 +    },
 +    handToPerson: (n) => void log.push(`person ${n}`),
 +  };
-+  return { ports, log, statuses, claimed };
++  const approvals = new Map([...statuses]);
++  /** Leaves only `numbers` approved; `approve` gives one its approval back. */
++  const approveOnly = (...numbers: number[]) => {
++    statuses.clear();
++    for (const n of numbers) approve(n);
++  };
++  const approve = (n: number) => void statuses.set(sha(n), approvals.get(sha(n))!);
++  return { ports, log, statuses, claimed, approve, approveOnly };
 +}
 +
 +describe("merge queue", () => {
-+  test("record writes the approval only on the reviewed head", () => {
-+    const { ports, statuses } = fake(1);
-+    expect(record(ports, 1, sha(1), 50)).toBe("main");
-+    expect(statuses.get(sha(1))![0]!.description).toStartWith("approved at=50 ");
-+    expect(() => record(ports, 1, sha(2), 50)).toThrow();
-+  });
-+
 +  test("three queued are all merged in order, and a duplicate run does nothing", async () => {
 +    const { ports, log } = fake(3);
 +    await advance(ports, "main");
++    await advance(ports, "main");
++    expect(log).toEqual(["merge 1", "after 1", "merge 2", "after 2", "merge 3", "after 3"]);
++  });
++
++  test("a run that overlaps one still handling a merge merges nothing twice", async () => {
++    const { ports, log } = fake(3);
++    let release = () => {};
++    const held = new Promise<void>((resolve) => (release = resolve));
++    const afterMerge = ports.afterMerge;
++    ports.afterMerge = async (n) => {
++      if (n === 1) await held;
++      await afterMerge(n);
++    };
++    const first = advance(ports, "main");
++    await advance(ports, "main");
++    release();
++    await first;
++    expect(log).toEqual(["merge 1", "merge 2", "after 2", "merge 3", "after 3", "after 1"]);
++  });
++
++  test("a run holding a queue read before another run merged it ends quietly", async () => {
++    const { ports, log, statuses } = fake(3);
++    const before = ports.openPulls("main");
++    await advance(ports, "main");
++    log.length = 0;
++    const read = new Map([...statuses]);
++    await advance({ ...ports, openPulls: () => before, statuses: (head) => read.get(head) }, "main");
++    expect(log).toEqual([]);
++    expect([...statuses]).toEqual([...read]);
++  });
++
++  // GitHub keeps one pending run per concurrency group, so of the runs asked for by the
++  // second and third approval only the third's happens.
++  test("an approval whose own run was cancelled while pending is merged by the run that replaced it", async () => {
++    const { ports, log, approve, approveOnly } = fake(3);
++    approveOnly(1);
++    await advance(ports, "main");
++    approve(2);
++    approve(3);
 +    await advance(ports, "main");
 +    expect(log).toEqual(["merge 1", "after 1", "merge 2", "after 2", "merge 3", "after 3"]);
 +  });
@@ -417,15 +449,13 @@ index 0000000000..0a260eb2c3
 +});
 diff --git a/src/entrypoints/machinery/merge-queue.ts b/src/entrypoints/machinery/merge-queue.ts
 new file mode 100644
-index 0000000000..12f98a5b4e
+index 0000000000..ea16f1332b
 --- /dev/null
 +++ b/src/entrypoints/machinery/merge-queue.ts
-@@ -0,0 +1,174 @@
+@@ -0,0 +1,151 @@
 +/**
-+ * merge-queue.ts — the two jobs of `atomaton-merge-queue.yml` (#2190).
-+ *
-+ *   record   write the approval status on the head a reviewer read
-+ *   advance  walk the queue of one base branch until it is empty or has to wait
++ * merge-queue.ts — the job of `atomaton-merge-queue.yml` (#2190): walk the queue of one
++ * base branch until it is empty or has to wait.
 + *
 + * The rules are `domain/delivery/merge-queue.ts`'s. This file only reads and acts.
 + * The queue is read again on every step, so a second run finds what the first left
@@ -448,9 +478,8 @@ index 0000000000..12f98a5b4e
 +import type { DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 +import type { Blocker } from "../../domain/delivery/merge-readiness.ts";
 +import { defineScript } from "./lib/script-ref.ts";
-+import { writeStepOutput } from "./lib/step-output.ts";
 +
-+export const ref = defineScript<{ job: string; repo: string; number?: string; sha?: string; base?: string }>(import.meta.url);
++export const ref = defineScript<{ repo: string; base: string }>(import.meta.url);
 +
 +export interface OpenPull {
 +  readonly number: number;
@@ -468,7 +497,6 @@ index 0000000000..12f98a5b4e
 +  | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
 +
 +export interface QueuePorts {
-+  pull(number: number): OpenPull;
 +  openPulls(base: string): readonly OpenPull[];
 +  statuses(sha: string): readonly CommitStatus[] | undefined;
 +  /** Epoch seconds the pull request's turn was last claimed. */
@@ -483,18 +511,6 @@ index 0000000000..12f98a5b4e
 +  /** Asks the agent that opened it to take the pull request up again. */
 +  startAuthor(pull: OpenPull, why: string): DispatchOutcome | "no-author";
 +  handToPerson(number: number, why: string): void;
-+}
-+
-+export function record(ports: QueuePorts, number: number, reviewedSha: string, now: number): string {
-+  const pull = ports.pull(number);
-+  if (pull.state !== "open") throw new Error(`#${number} is not open, so no approval was recorded`);
-+  if (pull.head !== reviewedSha) {
-+    throw new Error(`#${number} is at ${pull.head}, not the reviewed ${reviewedSha}, so no approval was recorded`);
-+  }
-+  const description = describeApproval({ reviewedSha, base: pull.base, approvedAt: now });
-+  if (description === undefined) throw new Error(`the approval of #${number} does not fit a status description`);
-+  ports.writeStatus(reviewedSha, description);
-+  return pull.base;
 +}
 +
 +export async function advance(ports: QueuePorts, base: string): Promise<void> {
@@ -530,6 +546,8 @@ index 0000000000..12f98a5b4e
 +    await ports.afterMerge(pull.number);
 +    return true;
 +  }
++  // Merged or closed since the queue was read, by an overlapping run or a person.
++  if (attempt.blockers.some((b) => b.kind === "not-open")) return true;
 +  const why = attempt.blockers.map((b) => b.kind).join(", ");
 +  // The turn is given first: if that fails, the approval still stands and the pull
 +  // request is still the queue's.
@@ -579,72 +597,41 @@ index 0000000000..12f98a5b4e
 +}
 +
 +async function main(): Promise<void> {
-+  const { values } = parseArgs({
-+    options: { job: { type: "string" }, repo: { type: "string" }, number: { type: "string" }, sha: { type: "string" }, base: { type: "string" } },
-+  });
++  const { values } = parseArgs({ options: { repo: { type: "string" }, base: { type: "string" } } });
++  if (!values.repo || !values.base) throw new Error("usage: merge-queue.ts --repo OWNER/REPO --base BRANCH");
 +  const { githubQueuePorts } = await import("./lib/merge-queue-ports.ts");
-+  const ports = githubQueuePorts(values.repo ?? "", APPROVAL_CONTEXT);
-+  if (values.job === "record") {
-+    const base = record(ports, Number(values.number), values.sha ?? "", Math.floor(Date.now() / 1000));
-+    writeStepOutput({ base });
-+  } else if (values.job === "advance" && values.base) {
-+    await advance(ports, values.base);
-+  } else {
-+    throw new Error("usage: merge-queue.ts --job record|advance --repo OWNER/REPO ...");
-+  }
++  await advance(githubQueuePorts(values.repo, APPROVAL_CONTEXT), values.base);
 +}
 +
 +if (import.meta.main) await main();
 diff --git a/src/workflows/atomaton-merge-queue.wac.ts b/src/workflows/atomaton-merge-queue.wac.ts
 new file mode 100644
-index 0000000000..81252a1b2e
+index 0000000000..4ac1b2839d
 --- /dev/null
 +++ b/src/workflows/atomaton-merge-queue.wac.ts
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,48 @@
 +import { runsOn } from "./actions/runs-on.ts";
 +import { Workflow } from "@github-actions-workflow-ts/lib";
-+import { DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
++import { DefinedJob, TypedOutputsStep } from "./actions/base.ts";
 +import { WORKTREE_MACHINERY, scriptCommandWithArgs } from "./actions/script-call.ts";
 +import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 +import { setupBunSteps } from "./actions/setup-bun.ts";
 +import { ref as mergeQueueRef } from "../entrypoints/machinery/merge-queue.ts";
 +
-+// The approval merge queue (#2190): `record` writes a reviewer's approval on the head it
-+// read, `advance` walks the queue of one base branch. Nothing starts it yet.
++// The approval merge queue (#2190): walks the queue of one base branch. Nothing starts it yet.
 +//
 +// Holds `statuses: write`, as only the release and update workflows do besides: the approval is
 +// a commit status, and the workflow token's login is what tells it from a forged one.
-+
-+const recordStep = new TypedOutputsStep(
-+  {
-+    name: "Record the approval",
-+    id: "record",
-+    shell: "bash",
-+    env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", NUMBER: "${{ inputs.number }}", SHA: "${{ inputs.sha }}" },
-+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, mergeQueueRef, { job: "record", repo: "\${REPO}", number: "\${NUMBER}", sha: "\${SHA}" })}\n`,
-+  },
-+  ["base"] as const,
-+);
-+
-+const record = new DefinedJob(
-+  "record",
-+  {
-+    if: JobCondition.of("inputs.number != ''"),
-+    "runs-on": runsOn("default"),
-+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-+    // Writes a status and merges nothing.
-+    permissions: { contents: "read", "pull-requests": "read", statuses: "write" },
-+    outputs: { base: recordStep.outputs.base },
-+  },
-+  [defaultBranchCheckout("Checkout the default branch"), ...setupBunSteps(), recordStep],
-+);
++//
++// No job here records a first approval. Every agent run dispatches as the same login, so a
++// dispatched job cannot tell a reviewer from any other agent.
 +
 +const advanceStep = new TypedOutputsStep(
 +  {
 +    name: "Advance the queue",
 +    shell: "bash",
-+    env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", BASE: "${{ needs.record.outputs.base || inputs.base }}" },
-+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, mergeQueueRef, { job: "advance", repo: "\${REPO}", base: "\${BASE}" })}\n`,
++    env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", BASE: "${{ inputs.base }}" },
++    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, mergeQueueRef, { repo: "\${REPO}", base: "\${BASE}" })}\n`,
 +  },
 +  [] as const,
 +);
@@ -653,12 +640,9 @@ index 0000000000..81252a1b2e
 +  "advance",
 +  {
 +    ghCalls: "data-branch",
-+    needs: [record],
-+    // Also without a record; never after a failed one.
-+    if: JobCondition.of("!failure() && !cancelled()"),
 +    "runs-on": runsOn("default"),
 +    "timeout-minutes": 60,
-+    concurrency: { group: "atomaton-merge-queue-${{ needs.record.outputs.base || inputs.base }}", "cancel-in-progress": false },
++    concurrency: { group: "atomaton-merge-queue-${{ inputs.base }}", "cancel-in-progress": false },
 +  },
 +  [defaultBranchCheckout("Checkout the default branch"), ...setupBunSteps(), advanceStep],
 +);
@@ -668,14 +652,12 @@ index 0000000000..81252a1b2e
 +  on: {
 +    workflow_dispatch: {
 +      inputs: {
-+        number: { description: "Approved pull request. Leave empty to only advance.", required: false, type: "string" },
-+        sha: { description: "The head the reviewer read.", required: false, type: "string" },
-+        base: { description: "Base branch whose queue to advance, when no number is given.", required: false, type: "string" },
++        base: { description: "Base branch whose queue to advance.", required: true, type: "string" },
 +      },
 +    },
 +  },
 +  permissions: { contents: "write", issues: "write", "pull-requests": "write", checks: "read", actions: "write", statuses: "write" },
-+}).addJobs([record, advance]);
++}).addJobs([advance]);
 diff --git a/tests/contract/auto-merge-job.test.ts b/tests/contract/auto-merge-job.test.ts
 index 7ade8e59d0..5d305b6f73 100644
 --- a/tests/contract/auto-merge-job.test.ts
@@ -704,3 +686,33 @@ index 50824c483d..5cf5582f7f 100644
    "atomaton-patrol.yml:collect",
    "atomaton-patrol.yml:dashboard",
    "atomaton-pr-closed.yml:aggregate-sub-issues",
+diff --git a/tests/contract/merge-queue-job.test.ts b/tests/contract/merge-queue-job.test.ts
+new file mode 100644
+index 0000000000..86148567a3
+--- /dev/null
++++ b/tests/contract/merge-queue-job.test.ts
+@@ -0,0 +1,24 @@
++/**
++ * merge-queue-job.test.ts — the shape of `atomaton-merge-queue.yml` that the queue's
++ * guarantees rest on, beyond what `merge-queue.test.ts` can show in memory.
++ */
++import { expect, test } from "bun:test";
++import { readFileSync } from "node:fs";
++
++const workflow = Bun.YAML.parse(readFileSync("dist/.github/workflows/atomaton-merge-queue.yml", "utf8")) as {
++  on: { workflow_dispatch: { inputs: Record<string, unknown> } };
++  jobs: Record<string, { concurrency?: unknown }>;
++};
++
++test("one run walks a base's queue at a time, and a running one is never cancelled", () => {
++  expect(workflow.jobs.advance?.concurrency).toEqual({
++    group: "atomaton-merge-queue-${{ inputs.base }}",
++    "cancel-in-progress": false,
++  });
++});
++
++// A dispatch cannot say which agent made it, so nothing dispatched may approve a pull request.
++test("a dispatch names a base only, never a pull request or a head to approve", () => {
++  expect(Object.keys(workflow.jobs)).toEqual(["advance"]);
++  expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(["base"]);
++});
