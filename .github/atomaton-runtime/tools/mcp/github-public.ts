@@ -17993,6 +17993,9 @@ class CallCounter {
     const key = endpointKey(args);
     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
   }
+  snapshot() {
+    return Object.fromEntries(this.counts);
+  }
   get total() {
     let sum = 0;
     for (const n of this.counts.values())
@@ -18007,6 +18010,24 @@ class CallCounter {
   }
 }
 
+// src/domain/record/gh-calls.ts
+var GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+function ghCallLine(line) {
+  return JSON.stringify(line);
+}
+
+// src/adapters/github/gh-call-file.ts
+import { appendFileSync, existsSync, readFileSync } from "fs";
+function appendGhCallLine(line, env = process.env) {
+  const file = env[GH_CALLS_FILE_ENV];
+  if (!file)
+    return;
+  try {
+    appendFileSync(file, `${line}
+`);
+  } catch {}
+}
+
 // src/adapters/github/gh.ts
 var calls = new CallCounter;
 var exitHookRegistered = false;
@@ -18015,8 +18036,10 @@ function countCall(args) {
     exitHookRegistered = true;
     process.on("exit", () => {
       const line = calls.summary();
-      if (line !== "")
-        console.error(line);
+      if (line === "")
+        return;
+      console.error(line);
+      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
     });
   }
   calls.record(args);
@@ -18176,68 +18199,6 @@ function searchPublicIssues(a) {
   });
 }
 
-// src/domain/work/control-commands.ts
-var CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade", "close_with_remove_branch"];
-function isControlCommand(name) {
-  return CONTROL_COMMAND_NAMES.includes(name);
-}
-function controlLabel(name) {
-  return name ? `!${name}` : "";
-}
-
-// src/domain/work/comment-command.ts
-var COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})(?:\\s+(.*))?$`);
-var CONTROL_RE = /^!([a-z][a-z0-9_-]*)(?:\s+(.*))?$/;
-var DISPATCH_RE = new RegExp(`^<!--\\s*atomaton:dispatch\\s*=\\s*(${AGENT_NAME_PATTERN})\\s*-->`);
-var NOTHING = { agent: "", control: "", sessionMode: "continue", error: "" };
-function parseCommentCommand(body) {
-  if (!body)
-    return NOTHING;
-  for (const rawLine of body.split(`
-`)) {
-    const parsed = parseCommandLine(rawLine);
-    if (parsed !== undefined)
-      return parsed;
-  }
-  return NOTHING;
-}
-function parseCommandLine(rawLine) {
-  const line = rawLine.trim();
-  const bangMatch = CONTROL_RE.exec(line);
-  if (bangMatch && isControlCommand(bangMatch[1])) {
-    return readControl(bangMatch[1], bangMatch[2]);
-  }
-  const commandMatch = COMMAND_RE.exec(line);
-  if (commandMatch) {
-    const name = commandMatch[1];
-    const modifier = commandMatch[2]?.trim() ?? "";
-    if (!modifier)
-      return { ...NOTHING, agent: name };
-    if (modifier === "recover")
-      return { ...NOTHING, agent: name, sessionMode: "recover" };
-    return {
-      ...NOTHING,
-      error: `Unknown command syntax: '/${name} ${modifier}'. Put instructions on the lines after '/${name}', or use '/${name} recover'.`
-    };
-  }
-  const dispatchMatch = DISPATCH_RE.exec(line);
-  if (dispatchMatch)
-    return { ...NOTHING, agent: dispatchMatch[1] };
-  return;
-}
-function readControl(name, modifier) {
-  if (!modifier)
-    return { ...NOTHING, control: name };
-  return {
-    ...NOTHING,
-    error: `'${controlLabel(name)}' takes nothing after it. To resume with an instruction, use '/<agent>' and put the instruction on the following lines.`
-  };
-}
-var FENCED_NAME_RE = new RegExp("^`\\/(" + AGENT_NAME_PATTERN + ")`(.*)$");
-
-// src/domain/work/run-report.ts
-var DIED = new Set(["failure", "cancelled", "timed_out", "startup_failure", "stale"]);
-
 // src/domain/work/patrol-restart.ts
 var PATROL_STALL_MS = 6 * 3600000;
 
@@ -18279,20 +18240,6 @@ query($owner:String!, $name:String!, $number:Int!, $limit:Int!, $after:String!) 
     issue(number:$number) { comments(first: $limit, after: $after) { ${PAGE_INFO} ${COMMENT_NODES} } }
   }
 }`;
-
-// src/domain/delivery/merge-readiness.ts
-var HEAD_WILL_CHANGE = new Set([
-  "not-open",
-  "draft",
-  "conflicting",
-  "behind",
-  "mergeability-unknown"
-]);
-var CI_WOULD_BE_WASTED = new Set([
-  ...HEAD_WILL_CHANGE,
-  "checks-pending",
-  "checks-failing"
-]);
 
 // src/domain/machinery/machinery-layout.ts
 var USER_ROOT = ".github/atomaton";
@@ -18578,6 +18525,7 @@ var CONFIG_SCHEMA = {
     },
     patrol: { children: { mode: null } },
     api_quota: { children: { defer_below: null } },
+    release: { children: { bump: { children: { command: null, paths: null } } } },
     agents: { children: { on_config_finding: null, on_agent_issue: null } },
     tools: {
       children: {
@@ -18626,6 +18574,65 @@ var DEPLOYED_CONFIG_DECLARATION = configDeclaration();
 
 // src/domain/work/addressee.ts
 var resolvedAgainstRoster = Symbol("atomaton.addressee");
+
+// src/domain/work/control-commands.ts
+var CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade", "close_with_remove_branch"];
+function isControlCommand(name) {
+  return CONTROL_COMMAND_NAMES.includes(name);
+}
+function controlLabel(name) {
+  return name ? `!${name}` : "";
+}
+
+// src/domain/work/comment-command.ts
+var COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})(?:\\s+(.*))?$`);
+var CONTROL_RE = /^!([a-z][a-z0-9_-]*)(?:\s+(.*))?$/;
+var DISPATCH_RE = new RegExp(`^<!--\\s*atomaton:dispatch\\s*=\\s*(${AGENT_NAME_PATTERN})\\s*-->`);
+var NOTHING = { agent: "", control: "", sessionMode: "continue", error: "" };
+function parseCommentCommand(body) {
+  if (!body)
+    return NOTHING;
+  for (const rawLine of body.split(`
+`)) {
+    const parsed = parseCommandLine(rawLine);
+    if (parsed !== undefined)
+      return parsed;
+  }
+  return NOTHING;
+}
+function parseCommandLine(rawLine) {
+  const line = rawLine.trim();
+  const bangMatch = CONTROL_RE.exec(line);
+  if (bangMatch && isControlCommand(bangMatch[1])) {
+    return readControl(bangMatch[1], bangMatch[2]);
+  }
+  const commandMatch = COMMAND_RE.exec(line);
+  if (commandMatch) {
+    const name = commandMatch[1];
+    const modifier = commandMatch[2]?.trim() ?? "";
+    if (!modifier)
+      return { ...NOTHING, agent: name };
+    if (modifier === "recover")
+      return { ...NOTHING, agent: name, sessionMode: "recover" };
+    return {
+      ...NOTHING,
+      error: `Unknown command syntax: '/${name} ${modifier}'. Put instructions on the lines after '/${name}', or use '/${name} recover'.`
+    };
+  }
+  const dispatchMatch = DISPATCH_RE.exec(line);
+  if (dispatchMatch)
+    return { ...NOTHING, agent: dispatchMatch[1] };
+  return;
+}
+function readControl(name, modifier) {
+  if (!modifier)
+    return { ...NOTHING, control: name };
+  return {
+    ...NOTHING,
+    error: `'${controlLabel(name)}' takes nothing after it. To resume with an instruction, use '/<agent>' and put the instruction on the following lines.`
+  };
+}
+var FENCED_NAME_RE = new RegExp("^`\\/(" + AGENT_NAME_PATTERN + ")`(.*)$");
 
 // src/adapters/github/thread.ts
 function claimOf(body) {

@@ -80,7 +80,9 @@ function withFakeGh<T>(rules: Rule[], body: () => T): { result: T; calls: string
       .map((line) => JSON.parse(line) as string[]);
     return { result, calls };
   } finally {
-    process.env.ATOMATON_FAKE_GH = before;
+    // Assigning `undefined` would leave the string "undefined" for every later test file.
+    if (before === undefined) delete process.env.ATOMATON_FAKE_GH;
+    else process.env.ATOMATON_FAKE_GH = before;
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -411,7 +413,9 @@ describe("standingAskOn", () => {
     expect(read.result.freshness).toBe("fresh");
   });
 
-  test("a wrapped-up handover record takes it out of this question", () => {
+  // A settlement is not a run's report: with no run after the ask, nobody is coming, so
+  // the patrol may re-dispatch it (`runVanishedAfter` / `ASK_UNSEEN_GRACE_SECONDS`).
+  test("a wrapped-up handover record does not hide an ask no run followed", () => {
     const record = {
       id: 61,
       body: "<!-- atomaton:handover=wrapped-up ask=60 run=0 -->",
@@ -420,7 +424,7 @@ describe("standingAskOn", () => {
     };
     const read = withFakeGh([thread([HANDOFF, record]), ...runs()], () => ask(42));
     expect(read.result.standing).toMatchObject({ ask: 60, settled: true });
-    expect(read.result.freshness).toBe("fresh");
+    expect(read.result.freshness).toBe("stale");
   });
 
   test("a newer request is the one judged, not the ask behind it", () => {

@@ -158,6 +158,9 @@ class CallCounter {
     const key = endpointKey(args);
     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
   }
+  snapshot() {
+    return Object.fromEntries(this.counts);
+  }
   get total() {
     let sum = 0;
     for (const n of this.counts.values())
@@ -172,6 +175,24 @@ class CallCounter {
   }
 }
 
+// src/domain/record/gh-calls.ts
+var GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+function ghCallLine(line) {
+  return JSON.stringify(line);
+}
+
+// src/adapters/github/gh-call-file.ts
+import { appendFileSync, existsSync, readFileSync } from "fs";
+function appendGhCallLine(line, env = process.env) {
+  const file = env[GH_CALLS_FILE_ENV];
+  if (!file)
+    return;
+  try {
+    appendFileSync(file, `${line}
+`);
+  } catch {}
+}
+
 // src/adapters/github/gh.ts
 var calls = new CallCounter;
 var exitHookRegistered = false;
@@ -180,8 +201,10 @@ function countCall(args) {
     exitHookRegistered = true;
     process.on("exit", () => {
       const line = calls.summary();
-      if (line !== "")
-        console.error(line);
+      if (line === "")
+        return;
+      console.error(line);
+      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
     });
   }
   calls.record(args);
@@ -467,14 +490,6 @@ ${idsLine}`;
   ].join(`
 `);
 }
-
-// src/domain/work/comment-command.ts
-var COMMAND_RE = new RegExp(`^\\/(${AGENT_NAME_PATTERN})(?:\\s+(.*))?$`);
-var DISPATCH_RE = new RegExp(`^<!--\\s*atomaton:dispatch\\s*=\\s*(${AGENT_NAME_PATTERN})\\s*-->`);
-var FENCED_NAME_RE = new RegExp("^`\\/(" + AGENT_NAME_PATTERN + ")`(.*)$");
-
-// src/domain/work/run-report.ts
-var DIED = new Set(["failure", "cancelled", "timed_out", "startup_failure", "stale"]);
 
 // src/domain/work/patrol-restart.ts
 var PATROL_STALL_MS = 6 * 3600000;

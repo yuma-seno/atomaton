@@ -3,7 +3,7 @@
 
 // src/entrypoints/machinery/decide-reask.ts
 import { spawnSync } from "child_process";
-import { copyFileSync, existsSync as existsSync3, readFileSync as readFileSync4, writeFileSync } from "fs";
+import { copyFileSync, existsSync as existsSync4, readFileSync as readFileSync5, writeFileSync } from "fs";
 import { join } from "path";
 import { parseArgs } from "util";
 
@@ -661,6 +661,9 @@ class CallCounter {
     const key = endpointKey(args);
     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
   }
+  snapshot() {
+    return Object.fromEntries(this.counts);
+  }
   get total() {
     let sum = 0;
     for (const n of this.counts.values())
@@ -675,6 +678,24 @@ class CallCounter {
   }
 }
 
+// src/domain/record/gh-calls.ts
+var GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+function ghCallLine(line) {
+  return JSON.stringify(line);
+}
+
+// src/adapters/github/gh-call-file.ts
+import { appendFileSync as appendFileSync2, existsSync as existsSync2, readFileSync as readFileSync3 } from "fs";
+function appendGhCallLine(line, env = process.env) {
+  const file = env[GH_CALLS_FILE_ENV];
+  if (!file)
+    return;
+  try {
+    appendFileSync2(file, `${line}
+`);
+  } catch {}
+}
+
 // src/adapters/github/gh.ts
 var calls = new CallCounter;
 var exitHookRegistered = false;
@@ -683,8 +704,10 @@ function countCall(args) {
     exitHookRegistered = true;
     process.on("exit", () => {
       const line = calls.summary();
-      if (line !== "")
-        console.error(line);
+      if (line === "")
+        return;
+      console.error(line);
+      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
     });
   }
   calls.record(args);
@@ -1262,26 +1285,22 @@ function issueLinks(repo, number) {
 // src/domain/delivery/runner-health.ts
 var QUEUED_ALERT_MINUTES = 15;
 
-// src/domain/work/handover.ts
-function holderOf(state) {
-  if (state === "claimed")
-    return "agent";
-  if (state === "wrapped-up")
-    return "person";
-  return "machine";
-}
-
-// src/domain/work/run-report.ts
+// src/domain/work/run-title.ts
 function parseRunTitle(displayTitle) {
-  const match = /^(?:(\S+) on )?#(\d+)$/.exec((displayTitle ?? "").trim());
+  const match = /^(?:(\S+) on )?#(\d+)(?: \[([a-z-]+)\])?$/.exec((displayTitle ?? "").trim());
   if (!match)
     return;
   const number = Number(match[2]);
   if (!Number.isInteger(number) || number <= 0)
     return;
-  return { agent: match[1], number };
+  const suffix = match[3];
+  if (suffix === undefined)
+    return { agent: match[1], number, kind: "turn" };
+  if (suffix === "manual-comment" && match[1] === undefined) {
+    return { agent: undefined, number, kind: "manual-comment" };
+  }
+  return;
 }
-var DIED = new Set(["failure", "cancelled", "timed_out", "startup_failure", "stale"]);
 
 // src/domain/work/patrol-restart.ts
 var PATROL_STALL_MS = 6 * 3600000;
@@ -1485,7 +1504,7 @@ function claimLivenessOn(repo, run) {
 }
 
 // src/adapters/runner/config.ts
-import { readFileSync as readFileSync3 } from "fs";
+import { readFileSync as readFileSync4 } from "fs";
 
 // src/domain/delivery/path-patterns.ts
 function pathMatches(file, pattern) {
@@ -1547,18 +1566,6 @@ function pathPatternProblem(pattern) {
 var CHECK_JOB_NAME = "atomaton-check";
 
 // src/domain/delivery/merge-readiness.ts
-var HEAD_WILL_CHANGE = new Set([
-  "not-open",
-  "draft",
-  "conflicting",
-  "behind",
-  "mergeability-unknown"
-]);
-var CI_WOULD_BE_WASTED = new Set([
-  ...HEAD_WILL_CHANGE,
-  "checks-pending",
-  "checks-failing"
-]);
 var DEFAULT_GOVERNED_PATHS = [".github/**"];
 function governedPathsIn(files, patterns) {
   return files.filter((file) => pathClaimedBy(file, patterns));
@@ -2279,6 +2286,7 @@ var CONFIG_SCHEMA = {
     },
     patrol: { children: { mode: null } },
     api_quota: { children: { defer_below: null } },
+    release: { children: { bump: { children: { command: null, paths: null } } } },
     agents: { children: { on_config_finding: null, on_agent_issue: null } },
     tools: {
       children: {
@@ -2437,6 +2445,21 @@ function configProblems(facts) {
       }
     }
   }
+  const release = isRecord5(config.release) ? config.release : {};
+  if (release.bump !== undefined) {
+    const bump = isRecord5(release.bump) ? release.bump : undefined;
+    if (bump === undefined) {
+      problems.push("`release.bump` must be a mapping with `command` and `paths`.");
+    } else {
+      if (typeof bump.command !== "string" || bump.command.trim() === "") {
+        problems.push("`release.bump.command` must be a non-empty command.");
+      }
+      const paths = bump.paths;
+      if (!Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== "string" || p.trim() === "")) {
+        problems.push("`release.bump.paths` must be a non-empty list of file paths.");
+      }
+    }
+  }
   const chain = isRecord5(config.chain) ? config.chain : {};
   if (isRecord5(chain.labels)) {
     for (const [key, value] of Object.entries(chain.labels)) {
@@ -2449,9 +2472,9 @@ function configProblems(facts) {
 }
 
 // src/adapters/runner/deliverable-facts.ts
-import { existsSync as existsSync2, readdirSync as readdirSync2, statSync } from "fs";
+import { existsSync as existsSync3, readdirSync as readdirSync2, statSync } from "fs";
 function entriesIn(dir, cannot) {
-  if (!existsSync2(dir))
+  if (!existsSync3(dir))
     return [];
   if (!statSync(dir).isDirectory()) {
     throw new Error(`\`${dir}\` exists but is not a directory, so ${cannot}`);
@@ -2476,7 +2499,7 @@ function parseConfig(text) {
 function readConfigFile(path) {
   let text;
   try {
-    text = readFileSync3(path, "utf8");
+    text = readFileSync4(path, "utf8");
   } catch (error) {
     if (error.code === "ENOENT")
       return { status: "missing", path };
@@ -2543,6 +2566,15 @@ function getWorkflowName(kind, fallback) {
 var VALIDATION_HOLD_STALE_MINUTES = 20;
 function validationHoldStale(heldAtMs, nowMs) {
   return nowMs - heldAtMs >= VALIDATION_HOLD_STALE_MINUTES * 60000;
+}
+
+// src/domain/work/handover.ts
+function holderOf(state) {
+  if (state === "claimed")
+    return "agent";
+  if (state === "wrapped-up")
+    return "person";
+  return "machine";
 }
 
 // src/domain/work/thread.ts
@@ -3104,7 +3136,8 @@ function gatherMergeSignals(repo, num, throwOnFailure) {
       headRefName: view.headRefName ?? "",
       baseRefName,
       headRefOid: sha,
-      authorLogin: view.author?.login ?? ""
+      body: view.body ?? "",
+      changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path)
     }
   };
 }
@@ -3330,6 +3363,7 @@ function listSessionRefs(dir) {
 `).map((line) => line.trim()).filter((line) => line.endsWith(".json"))
   };
 }
+var DATA_REFSPEC = `+refs/heads/${DATA_BRANCH}:refs/remotes/origin/${DATA_BRANCH}`;
 
 // src/adapters/runner/ops-log.ts
 var OPS_LOG_PATH = process.env.ATOMATON_OPS_LOG ?? "/tmp/atomaton_ops.log";
@@ -3463,8 +3497,8 @@ function main() {
   const root = machineryRoot() ?? ".";
   const exitCode = values["exit-code"];
   const record = readRunRecord({
-    session: existsSync3(session) ? readFileSync4(session, "utf8") : undefined,
-    closingMessage: existsSync3(output) ? readFileSync4(output, "utf8") : "",
+    session: existsSync4(session) ? readFileSync5(session, "utf8") : undefined,
+    closingMessage: existsSync4(output) ? readFileSync5(output, "utf8") : "",
     resolveAgent: agentResolver(join(root, AGENT_DEFINITIONS_DIR)),
     humans: readCalleesFile(peopleFile).humans,
     exitCode,

@@ -45,6 +45,11 @@ export class CallCounter {
     this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
   }
 
+  /** The tally as a plain object, for the JSONL line a process leaves behind. */
+  snapshot(): Record<string, number> {
+    return Object.fromEntries(this.counts);
+  }
+
   get total(): number {
     let sum = 0;
     for (const n of this.counts.values()) sum += n;

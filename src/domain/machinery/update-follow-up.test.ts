@@ -158,7 +158,7 @@ describe("the paths left for a person to delete", () => {
     expect(body.match(/ここを消してください/g)).toHaveLength(1);
     expect(body).toContain("- `.github/atomaton/old-a.md`");
     expect(body).toContain("- `.github/atomaton/old-b.md`");
-    expect(body).toContain("matches no release that ever shipped them");
+    expect(body).toContain("differs from that release's copy");
     expect(body).toContain("git rm <path>");
   });
 
