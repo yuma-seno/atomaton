@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T13:20:50.684Z",
+  "generatedAt": "2026-12-24T13:22:48.375Z",
   "fullReadAt": "2026-12-24T12:40:46.542Z",
-  "runNumber": "4356",
+  "runNumber": "4355",
   "truncated": [],
   "issues": [
     {
@@ -1767,7 +1767,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-24T13:19:21Z",
           "author": {
@@ -1808,6 +1808,53 @@
       "parent": null,
       "children": [
         {
+          "number": 2300,
+          "title": "metrics に、上限ごと（トークン×REST/GraphQL/search）の GitHub が返す上限と残りを出す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2300",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T13:22:21Z",
+          "prs": [
+            {
+              "number": 2303,
+              "title": "metrics に、上限ごとの GitHub の上限と残りを出す (#2300)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2303",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-24T13:22:18Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "issues": [
+                2300
+              ]
+            }
+          ]
+        },
+        {
           "number": 2299,
           "title": "上限で落ちた「親の起こし直し」を patrol が拾って起こし直す",
           "url": "https://github.com/yuma-seno/atomaton/issues/2299",
@@ -1831,32 +1878,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-24T13:19:30Z",
-          "prs": []
-        },
-        {
-          "number": 2300,
-          "title": "metrics に、上限ごと（トークン×REST/GraphQL/search）の GitHub が返す上限と残りを出す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2300",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T13:19:14Z",
           "prs": []
         },
         {
