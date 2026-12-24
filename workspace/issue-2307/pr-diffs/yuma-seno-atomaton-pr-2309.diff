@@ -22,10 +22,10 @@ index 81d0afc8d..43b67ec06 100644
      }
    }
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
-index ac4b51cbb..2670a7ea1 100644
+index 495057b3b..7199f8c7c 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
 +++ b/src/entrypoints/tools/mcp/mcp.test.ts
-@@ -10527,6 +10527,35 @@ describe("mcp/files.ts", () => {
+@@ -10546,6 +10546,35 @@ describe("mcp/files.ts", () => {
      expect(prefixed).not.toContain("other/three.ts");
    });
  
