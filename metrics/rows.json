@@ -114148,23 +114148,27 @@
     {
       "path": "sessions/issue-2190/engineer.json",
       "agent": "engineer",
-      "messages": 60,
-      "calls": 22,
+      "messages": 81,
+      "calls": 26,
       "failed": 0,
       "refused": 0,
-      "skills": [],
+      "skills": [
+        "japanese"
+      ],
       "reported": true,
       "tools": {
-        "bash": 16,
+        "bash": 18,
         "commit_and_push": 2,
         "grep": 1,
         "create_root_issue": 1,
         "create_pr": 1,
-        "update_pr": 1
+        "update_pr": 1,
+        "delegate_large": 1,
+        "load_skill": 1
       },
       "acts": {
         "edit": 6,
-        "other": 10
+        "other": 12
       },
       "runs": [
         {
@@ -114342,6 +114346,24 @@
             },
             "shell": {
               "bash": 9
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T03:55:58Z",
+          "ended": "2026-12-24T03:58:20Z",
+          "seconds": 142,
+          "ended_because": "completed",
+          "messages": 81,
+          "compactions": 0,
+          "iterations": 5,
+          "server_calls": {
+            "delegate": {
+              "delegate_large": 1
+            },
+            "shell": {
+              "bash": 2
             }
           },
           "loop_recoveries": 0
