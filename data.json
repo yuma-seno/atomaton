@@ -1,11 +1,40 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T05:02:15.080Z",
+  "generatedAt": "2026-12-24T05:04:09.339Z",
   "fullReadAt": "2026-12-24T04:40:48.226Z",
   "runNumber": "2119",
   "truncated": [],
   "issues": [
+    {
+      "number": 2247,
+      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T05:03:15Z",
+      "prs": []
+    },
     {
       "number": 1866,
       "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
@@ -1187,30 +1216,6 @@
       ]
     },
     {
-      "number": 2247,
-      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T23:55:52Z",
-      "prs": []
-    },
-    {
       "number": 2214,
       "title": "delegate_readonly_large に task と context を渡しても、依頼が届いていないという返答になる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2214",
@@ -2214,13 +2219,14 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T05:02:00Z",
+      "updatedAt": "2026-12-24T05:03:45Z",
       "prs": []
     },
     {
