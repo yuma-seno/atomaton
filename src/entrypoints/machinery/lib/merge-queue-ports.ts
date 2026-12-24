@@ -53,7 +53,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       });
       if (execution.stage === "merged") return { kind: "merged" };
       if (execution.headMoved) return { kind: "moved" };
-      if (execution.stage === "refused") throw new Error(execution.detail);
+      if (execution.stage === "refused") return { kind: "refused", detail: execution.detail };
       const { standing } = execution;
       const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
       return {

@@ -30,6 +30,8 @@ export type MergeAttempt =
   | { readonly kind: "merged" }
   /** The head is no longer the approved one, so nothing was merged. */
   | { readonly kind: "moved" }
+  /** The gate allowed the merge and GitHub did not make it. */
+  | { readonly kind: "refused"; readonly detail: string }
   | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
 
 export interface QueuePorts {
@@ -37,7 +39,7 @@ export interface QueuePorts {
   thread(number: number): QueueThread | undefined;
   /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
   record(number: number, record: QueueRecord, note: string): void;
-  /** Merges `head` and no other. Throws when GitHub refuses a merge the gate allowed. */
+  /** Merges `head` and no other. */
   merge(number: number, head: string): MergeAttempt;
   afterMerge(number: number): Promise<void>;
   mergeBase(branch: string, base: string): BaseMerge;
@@ -69,7 +71,11 @@ export async function advance(ports: QueuePorts, base: string): Promise<void> {
 
 /** Deals with the head of the queue; true when the next one can be taken. */
 async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Promise<boolean> {
-  const attempt = ports.merge(pull.number, pull.head);
+  let attempt = ports.merge(pull.number, pull.head);
+  // Asked once more: a base that moved between the verdict and the merge reads as `behind` now.
+  if (attempt.kind === "refused") attempt = ports.merge(pull.number, pull.head);
+  // Left in the queue, a pull request GitHub keeps refusing would stop everything behind it.
+  if (attempt.kind === "refused") return leaveToPerson(ports, pull.number, attempt.detail);
   if (attempt.kind === "moved") {
     return leaveToPerson(ports, pull.number, "the branch moved after it was queued");
   }

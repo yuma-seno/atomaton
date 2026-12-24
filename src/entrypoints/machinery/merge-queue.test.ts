@@ -117,6 +117,24 @@ describe("merge queue", () => {
     expect(log).toEqual(["merge 2", "after 2"]);
   });
 
+  test("a merge GitHub keeps refusing goes to a person, and the next one is merged", async () => {
+    const { ports, log, records } = fake(2);
+    const merge = ports.merge;
+    ports.merge = (n, head) => (n === 1 ? { kind: "refused", detail: "not allowed" } : merge(n, head));
+    await advance(ports, "main");
+    expect(log).toEqual(["person 1", "merge 2", "after 2"]);
+    expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
+  });
+
+  test("a merge refused once is judged again and merged", async () => {
+    const { ports, log } = fake(1);
+    const merge = ports.merge;
+    let refusals = 1;
+    ports.merge = (n, head) => (refusals-- > 0 ? { kind: "refused", detail: "base branch was modified" } : merge(n, head));
+    await advance(ports, "main");
+    expect(log).toEqual(["merge 1", "after 1"]);
+  });
+
   test("an update carries the approval, validates once and stops", async () => {
     const merged: BaseMerge = { kind: "merged", sha: sha(9), parents: [sha(1)] };
     const { ports, log, records } = fake(2, { 1: ["behind"] }, merged);
