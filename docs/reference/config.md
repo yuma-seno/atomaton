@@ -200,7 +200,7 @@ Which newer releases are noticed. `marked` notices only releases whose notes car
 
 ## `chain`
 
-What one run leaves for the next. When a chain of runs stops and asks a person is not configurable ([cost limits](../concepts/security.md#cost-limits)).
+What one run leaves for the next. When a chain of runs stops and asks a person is not configurable ([cost limits](../concepts/security.md#cost-limits)). An `after_runs_without_change` line left from an earlier release is ignored with a warning, and can be deleted.
 
 ### `chain.labels`
 

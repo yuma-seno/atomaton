@@ -14,6 +14,7 @@ import {
   configDeclaration,
   configProblems,
   knownConfigKeys,
+  configWarnings,
 } from "./deliverable-integrity.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW } from "./shipped-workflows.ts";
 
@@ -331,5 +332,28 @@ describe("names that have to resolve to a file", () => {
     expect(problemsFor({ ...SOUND, update: { detection_scope: "marked" } })).toEqual([]);
     expect(problemsFor({ ...SOUND, update: { detection_scope: "all" } })).toEqual([]);
     expect(problemsFor({ ...SOUND, update: {} })).toEqual([]);
+  });
+});
+
+describe("a removed setting", () => {
+  const config = { chain: { after_runs_without_change: 2 } };
+  const unknown = (declaration: ConfigDeclaration) =>
+    configProblems({ config, agentNames: [], workflowFiles: [], declaration }).filter((p) =>
+      p.includes("after_runs_without_change"),
+    );
+
+  test("is a warning and not a problem", () => {
+    expect(unknown(DEPLOYED_CONFIG_DECLARATION)).toEqual([]);
+    expect(configWarnings(config)).toEqual([
+      "`chain.after_runs_without_change` in config.yaml is a setting Atomaton no longer reads. The line can be deleted.",
+    ]);
+    expect(configWarnings({ chain: {} })).toEqual([]);
+    expect(knownConfigKeys()).not.toContain("chain.after_runs_without_change");
+  });
+
+  // The previous release's validator has only the published key tree to go by.
+  test("stays in the published declaration", () => {
+    const published = readConfigDeclaration(JSON.parse(JSON.stringify(configDeclaration("v1.0.0"))));
+    expect(published?.schema.children?.chain?.children).toHaveProperty("after_runs_without_change");
   });
 });
