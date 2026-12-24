@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T21:22:51.805Z",
+  "generatedAt": "2026-12-24T21:24:14.372Z",
   "fullReadAt": "2026-12-24T20:38:23.601Z",
-  "runNumber": "4436",
+  "runNumber": "4437",
   "truncated": [],
   "issues": [
     {
@@ -1300,60 +1300,6 @@
       ]
     },
     {
-      "number": 1603,
-      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T20:03:47Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T21:22:29Z",
-      "prs": [
-        {
-          "number": 2317,
-          "title": "detached で始まった子の run に、変更が無くても commit_and_push で枝ができると伝える",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2317",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-24T21:22:25Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "issues": [
-            1603
-          ]
-        }
-      ]
-    },
-    {
       "number": 1935,
       "title": "配るワークフローを、配る前に CI・CD で確かめる（v0.45.15 の再発を防ぐ）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1935",
@@ -1812,7 +1758,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-24T21:20:04Z",
+      "updatedAt": "2026-12-24T21:23:23Z",
       "prs": [
         {
           "number": 2308,
@@ -1857,6 +1803,60 @@
           "agent": "atomaton",
           "issues": [
             1935
+          ]
+        }
+      ]
+    },
+    {
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T20:03:47Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T21:22:29Z",
+      "prs": [
+        {
+          "number": 2317,
+          "title": "detached で始まった子の run に、変更が無くても commit_and_push で枝ができると伝える",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2317",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T21:22:25Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            1603
           ]
         }
       ]
