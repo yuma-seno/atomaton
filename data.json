@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T09:18:30.289Z",
+  "generatedAt": "2026-12-24T09:18:46.484Z",
   "fullReadAt": "2026-12-24T08:39:39.977Z",
   "truncated": [],
   "issues": [
@@ -3749,14 +3749,12 @@
       "prs": []
     },
     {
-      "number": 2267,
-      "title": "非公開リポジトリで、親が子を起動する前の読み 2 か所が {owner}/{repo} を埋めずに渡し、404 で子が起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2267",
+      "number": 2109,
+      "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2109",
       "state": "done",
       "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
+      "labels": [],
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -3774,7 +3772,54 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T09:17:43Z",
+      "updatedAt": "2026-12-24T09:18:38Z",
+      "prs": [
+        {
+          "number": 2111,
+          "title": "非公開のリポジトリでも、CI 通過後に保留中の子が起動するようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2111",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T01:42:28Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2109
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2267,
+      "title": "非公開リポジトリで、親が子を起動する前の読み 2 か所が {owner}/{repo} を埋めずに渡し、404 で子が起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2267",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T09:18:32Z",
       "prs": [
         {
           "number": 2272,
@@ -3794,55 +3839,6 @@
           "agent": "engineer",
           "issues": [
             2267
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2109,
-      "title": "非公開のリポジトリで、CI 通過後に子の起動の門が開かない（atomaton-check job に Issue を読む権限がない）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2109",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T09:17:41Z",
-      "prs": [
-        {
-          "number": 2111,
-          "title": "非公開のリポジトリでも、CI 通過後に保留中の子が起動するようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2111",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T01:42:28Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            2109
           ]
         }
       ]
