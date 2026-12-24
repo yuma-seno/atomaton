@@ -1,0 +1,124 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2183: main の更新が速いと、PR が「base より遅れている」だけで engineer と reviewer の往復を繰り返す\n**Labels:** atomaton/in-progress\n\nPR #2145 は、コードに欠陥がない状態になった後も、ブランチが `main` より遅れていることを理由にマージできず、engineer への差し戻しが続いています。取り込みから CI と reviewer の起動までの間に `main` が進むためです。\n\nreviewer の run で `check_merge_readiness` が返した値は次のとおりです。\n\n| reviewer の回 | 結果 |\n| --- | --- |\n| 2回目 | コンフリクトあり、34コミット遅れ |\n| 3回目 | 遅れだけ（4コミット） |\n| 4回目 | 遅れだけ（5コミット） |\n\n3回目と4回目は、engineer の仕事が `merge_base_into_branch` だけの往復です。往復のたびに engineer と reviewer の run が1回ずつ必要になり、次もマージできる保証はありません。レビューが5回を超えると、人に渡る決まりにも当たります。\n\n期待する動きは、欠陥がなく遅れだけの PR が、agent の往復を重ねずにマージされることです。どう直すか（検証の側で取り込んでからマージする、マージキューを使う、など）は検討していません。遅れた PR をマージしない判定は #1847 で意図して入れたものです。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2183",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T10:46:43Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "\n@yuma-seno `atomaton` is asked to take up this issue.\n\nThe machinery put this report here during a run, and no person asked for a run on it.\nReported from #2145 by `reviewer` (https://github.com/yuma-seno/atomaton/actions/runs/51312151027).\n\nStart with the reproduction. If it no longer reproduces, or the defect is already fixed, comment the evidence and propose closing — the decision to close is the notifying person's. Otherwise take it as a normal run: investigate, fix, open a pull request, and let the reviewer judge it.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7989583307,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T10:46:43Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/architect\n欠陥がなく `main` に遅れているだけの PR を、agent の往復を重ねずにマージする方式を決めてください。\n\nこの問題は今も起きる作りになっています。`merge_pr` は遅れた PR を拒むだけで、取り込みは agent の指示文に任されています。承認を引き継ぐ仕組みは、コードを調べた範囲では見つかりませんでした。\n\n目的は、レビュー済みの PR が `main` の進み方に左右されずに入ることです。#1847 の「遅れた枝は、取り込んで CI が緑になるまで入れない」という守りは残してください。\n\n私の案は次のとおりです。reviewer が「遅れ以外に問題はない」と判断したら、その後の取り込み、CI の待機、マージは機械が行います。取り込みで衝突したときや CI が赤のときだけ、agent に戻します。\n\n決めてほしいのは次の点です。\n\n1. 承認をどの commit に結び付けて記録し、何が変わったら無効にするか。衝突のない取り込みだけなら、再レビューなしで入れてよいか。\n2. CI を待つ間に `main` がまた進んだ場合、どう収束させるか（順番待ちにする、回数の上限を置くなど）。\n3. 子の PR（親の枝向け）も同じ仕組みで扱うか。\n\n<details><summary>調べた事実と、使えない選択肢</summary>\n\n現在の動き:\n- 遅れの判定は `src/domain/delivery/merge-readiness.ts:570`（GitHub の判定）と `:603-608`（compare。agent のマージだけが対象）にあります。\n- 拒否は `src/adapters/github/merge-execution.ts:147-150` です。機械は誰も起動せず、差し戻しは `src/content/agent-definitions/reviewer.md:190` の指示で行われます。\n- PR の枝に base を取り込む手段は、agent の `merge_base_into_branch` しか見つかりませんでした。`src/adapters/github/ancestor-sync.ts` の自動同期は、親側の枝だけが対象です。\n- CI 緑の後の自動マージは `atomaton-validate-pr.yml` の `auto-merge` ジョブにあります。対象は release と update の印が付いた PR だけです（`src/domain/delivery/auto-merge.ts:69-80`）。流用できる可能性があります。\n- 配布しているルールセットは、デフォルトブランチ向けに最新であることを要求します（`.github/atomaton/rulesets/main.json:29-30`）。このリポジトリに適用されているかは確かめていません。\n\n#2145 で実際にかかった時間:\n- engineer の push（08:13、10:17）から reviewer がその回を引き受ける（08:41、10:44）まで、どちらも27〜28分でした。この間に `main` が進みます。何に時間がかかったかは調べていません。\n\n使えない選択肢:\n- GitHub のマージキューは、organization が持つリポジトリでしか使えません（[GitHub の説明](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue)）。`yuma-seno` は個人アカウントです。\n- ルールセットの strict を外すだけでは直りません。`merge_pr` 側の compare の判定が残ります。\n\n実装への影響:\n- `merge-readiness.ts` と `merge-signals.ts` は merge gate の対象です（`.github/atomaton/config.yaml:183-190`）。どちらかを変える PR は、人がマージすることになります。\n\n</details>\n\n---\n_Tokens: 419872 total (415360 prompt + 4512 completion, 387226 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51313061759) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7989810075,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T10:54:28Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "決定です。ご提案の「承認後の取り込み、CI 待ち、マージは機械が行う」方式を採ります。加えて、**マージ先の枝ごとに順番待ちの列を1本置き、取り込みと CI は先頭の PR だけに行います。** #1847 の守りは変わりません。\n\n**1. 承認は、レビューした head の SHA に commit status で記録します**\n\n- 名前は `atomaton/approved` とし、レビューした SHA、マージ先、承認時刻を持たせます。\n- 列に入れるのは、`merge_pr` を断る理由が `behind` だけで、かつ run を引き受けた時点の head と現在の head が同じときです。\n- 衝突のない取り込みだけなら、再レビューなしで入れます。機械は `POST /merges` で取り込み、できた commit の第1親が承認済みの head と一致したときだけ、承認を新しい head に書き直します。\n- 次のどれかが起きたら無効です。\n  - 機械の取り込み以外の push があった\n  - マージ先が変わった\n  - 承認後に、人や agent がその PR の番を取った\n- 代償として、衝突せず CI も通る意味上の食い違いは見つけられません。これは CI の検査範囲の問題として受け入れます。\n\n**2. 順番待ちで収束させ、回数の上限は置きません**\n\n- 列は承認の古い順です。列に PR がある間は、遅れていない PR の `merge_pr` も列に並びます。agent のマージが先頭を追い越さないので、先頭がやり直すのは、人のマージや release、update で枝が進んだときだけです。\n- 上限を置かないのは、欠陥のない PR を人に渡しても、人にできることが増えないためです。取り込みが「変更なし」（204）なのに `behind` が残る場合は、異常として人に渡します。\n\n**3. 子の PR も同じ仕組みで扱います**\n\n列をマージ先の枝ごとに分けるだけで、子専用の分岐は作りません。\n\n**この方式で直らないもの、確かめていないこと**\n\n- 人がマージする決まりの PR（`governed_paths`、`merge.gates`、人が開いた PR）は列に入りません。遅れによる往復は残ります。#2145 がこれに当たるかは確かめていません。\n- 列が進む速さは、CI 1回につき PR 1件です。#2145 の27〜28分がほぼ CI の時間で、PR がそれより短い間隔で来るなら、列は伸び続けます。その場合も承認の形はそのまま使えますが、複数の PR をまとめて検査する仕組みが別に必要です。\n- `main` 側にワークフローの変更があるとき、`GITHUB_TOKEN` の `POST /merges` が通るかは試していません。拒まれたら承認を取り下げ、今と同じく agent に戻します。\n\n<details><summary>採らなかった案と理由</summary>\n\n- **列を作らず、遅れるたびに機械が取り込み直す案**: 作りは小さくなりますが、他の PR が先に入るたびに CI が無駄になり、いつ入るかを保証できません。\n- **承認をコメントのタグに記録する案**: head に結び付きません。また、agent が書いた文中のタグを機械が信じてしまう経路が、現在のコードに一部あります。\n- **agent の run に `statuses: write` を渡す案**: release と update の自動マージは、「agent はこの権限を持たない」ことを証明に使っています（`src/domain/delivery/auto-merge.ts:9-13`）。渡すとこの証明が崩れます。\n- **既存の `auto-merge` の印を流用する案**: `machinery` としてのマージになり、`merge.policy`、`governed_paths`、`merge.gates` の判定を通りません。\n- **履歴の形だけで「取り込みだけ」と判定する案**: agent が衝突を手で解消した commit も同じ形になるため、区別できません。\n\n</details>\n\n/atomaton\n上の決定に沿って、次の順で進めてください。\n\n1. #2145 の2回の27〜28分について、CI、検証の後処理、reviewer の起動待ちの内訳を測る。CI の時間が PR の来る間隔より長ければ、3 に進む前にこの Issue に書く。\n2. 準備の PR を1本出す。\n   - `merge_pr` のマージ後処理（`src/entrypoints/tools/mcp/lib/github/merge.ts:81` 以降）を、機械からも呼べる場所へ移す。\n   - `gh pr merge` に `--match-head-commit` を付け、判定後に push された commit が入らないようにする。\n3. 本体の PR を1本出す。承認の記録、列を進めるワークフロー、`merge_pr`、検証からの引き渡し、patrol、`reviewer.md` を含める。分けると、途中の状態で PR が止まるため1本にする。\n\n<details><summary>本体の設計、注意点、受け入れ条件</summary>\n\n**ワークフロー（新規、`statuses: write` はここだけに渡す）**\n\n- 承認を記録する job と、列を進める job を分けます。\n- 列を進める job はマージ先ごとの `concurrency` で直列にし、`cancel-in-progress` は false にします。待機中の run が置き換えられても困らないよう、特定の PR ではなく毎回列全体を読ませます。\n- 列は別に保存しません。マージ先が同じ open の PR のうち、現在の head に有効な承認があるものを列とします。\n\n**列を進める job が先頭の PR に行うこと**\n\n`executeMerge` を `actor: \"agent\"` で呼び、結果で分けます。既存のマージ判定はすべてそのまま効きます。\n\n| 結果 | 動き |\n| --- | --- |\n| マージできた | マージ後処理を行い、次の PR へ進む |\n| `behind` があり、ほかは CI の未完了か未実行だけ | 取り込み、承認を書き直し、検証を起動して終わる |\n| CI が実行中 | 何もせず終わる。検証の終わりに再び起動される |\n| 衝突、CI が赤 | 承認を取り下げ、`Opened by` の agent に戻して次へ進む |\n| CI の結論が出ない、その他の理由 | 承認を取り下げ、人に渡して次へ進む |\n\n**見落としやすい点**\n\n- `merge_pr` が PR を列に入れたら、`create_pr` と同じく、そのツールの中で `waiting` としてセッションを終えます。普通に終えると番が人に移り、`awaiting-person`（`merge-readiness.ts:680-688`）でマージが断られます。レビュー本文はツールの引数で受け取ります。\n- 検証は、head に承認があれば緑でも赤でも agent を起動せず、`waiting` も解かずに、列を進める job を起動します。今のままでは、緑のたびに reviewer が再び起動します。既存の `auto_merge` の分岐（`validate-pull-request.ts:1540`）は緑だけが対象なので、そのままでは足りません。\n- 承認の取り下げは、status を `success` のまま、説明文で「取り下げ」と示します。`failure` にすると、マージ可否の判定に影響するおそれがあります。\n- patrol には、承認済みの PR があるのに動いている検証がないマージ先を見つけ、列を進める job を起動する処理を足します。今の patrol は、CI が終わった後に止まった PR を拾いません。\n- `merge_pr` が列を読めないときは、遅れていない PR ならそのままマージして構いません。先頭の CI が1回増えるだけです。\n- `reviewer.md` の `behind` の行は `conflicting` と分けます。理由が `behind` だけなら `merge_pr` を呼ぶ、と書きます。\n- `merge-readiness.ts` と `merge-signals.ts` は変えずに済む見込みです。承認の有効性を決める新しいファイルは、`merge.gates` に加えることを勧めます。`config.yaml` の変更なので、人がマージします。\n- このリポジトリで動き始めるのは、次の release を取り込んだ後です。\n\n**受け入れ条件**\n\n- 遅れだけの承認済み PR が、agent の run を増やさずにマージされる。デフォルトブランチ向けと親の枝向けの両方で確かめる。\n- CI 待ちの間にマージ先が進んでも、機械が取り込み直してマージする。\n- 承認後に別の push があれば、マージされない。\n- 衝突と CI の赤では、`Opened by` の agent が1回だけ起動し、列の次の PR が進む。\n- 2件が並んだとき、後の PR は先頭が片付くまで取り込みも CI も行わない。\n- 機械がマージした後も、元の Issue の agent の起動、枝の削除、デプロイの起動が `merge_pr` と同じように行われる。\n\n</details>\n\n---\n_Tokens: 348466 total (332752 prompt + 15714 completion, 221696 of the prompt cached)_\n_run by [architect](https://github.com/yuma-seno/atomaton/actions/runs/51329468651) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7992412372,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T12:23:38Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #2189**\n\n受け入れ条件は 3 つとも満たしています。#2194 が `atomaton/issue-2183` にマージされたので、この Issue を終わります。\n\n| 受け入れ条件 | 結果 |\n| --- | --- |\n| マージ後処理を MCP ツールのサーバーに依存せず呼べる | 満たしています。元の Issue の agent の起動と親の Issue のクローズは `src/adapters/post-merge.ts` の `handOffAfterMerge` にあります。枝の削除とデプロイの起動は `executeMerge`（`src/adapters/github/merge-execution.ts`）にあります。 |\n| 既存のテストが通る | 満たしています。`fb8000f5` で `atomaton-check` が成功しています。 |\n| 判定した head と実際の head が違うとマージされないことをテストで固定する | 満たしています。`src/adapters/github/merge-execution.test.ts:288` です。 |\n\n閉じる条件のうち、親の枝の先頭での `atomaton-check` は、そのコミット自体では確かめられていません。マージコミット `74b64184` には check run がなく、この枝で動いた workflow run もありませんでした。ただし `74b64184` のファイル内容は、成功した `fb8000f5` と同じです（tree がどちらも `a0931822`）。そのため、条件は実質的に満たされていると判断しました。\n\nLinked pull requests:\n- #2194 準備: マージ後処理を機械からも呼べるようにし、判定した head だけをマージする (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8010318633,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T21:54:57Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #2189). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8010321806,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-23T21:55:03Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "<details><summary>Report</summary>\n\n**Sub-issue #2190**\n\n受け入れ条件は、持ち主の判断で読み替えた形で、すべて満たしています。遅れているだけ、または CI 待ちの PR に `merge_pr` を呼ぶと列に入り、機械がベースの取り込み、CI 待ち、マージを行う形が `atomaton/issue-2183` に入りました。**実際の run ではまだ動かしておらず、次の release を取り込むまで確かめられません。**\n\n親の枝の先頭 `b6b32dbc` 自体には check run がありません。内容（git の tree）が同じ #2289 の head `52d3bd7b` では、`atomaton-check` が成功しています。\n\n**親の PR を配送するときに人へ提案すること:** 次のファイルは列のマージの可否を決めるので、`merge.gates` への追加を勧めます（`config.yaml` は変えていません）。\n\n- `src/domain/delivery/merge-queue.ts`\n- `src/entrypoints/machinery/merge-queue.ts`\n- `src/entrypoints/machinery/lib/merge-queue-ports.ts`\n- `src/adapters/github/merge-queue-thread.ts`\n\n<details><summary>受け入れ条件ごとの結果</summary>\n\n| 条件 | 結果 |\n| --- | --- |\n| 遅れだけの PR が agent の run を増やさずにマージされる（デフォルトブランチと親の枝） | 満たす（試験あり） |\n| CI 待ちの間にマージ先が進んでも、取り込み直してマージする | 満たす（試験あり） |\n| 列に入った後に別の push があれば、マージしない | 満たす（試験あり） |\n| 衝突と CI の赤では `Opened by` の agent が1回だけ起動し、次の PR が進む | 満たす（試験あり） |\n| 2件並んだとき、後の PR は先頭が片付くまで取り込みも CI もしない | 満たす（試験あり） |\n| 機械のマージ後も、agent の起動、枝の削除、デプロイの起動が `merge_pr` と同じ | コード上は同じ `handOffAfterMerge` を呼ぶ。列の側の GitHub 呼び出しは直接の試験がない |\n| 途中で失敗しても誰かの番に残る、二重に走ってもマージは1回、3件とも通る、衝突がなければ引き継ぐ | 満たす（試験あり） |\n| 取り込みの push の後に CI が dispatch で起きる | 列が検証を起動するところまでは試験あり。実際の dispatch は未確認 |\n\n読み替えた条件は次の3点です。詳しくは #2289 の本文にあります。\n\n- 記録は commit status ではなく、`merge_pr` が呼ばれたときに報告コメントへ付ける印です。\n- reviewer 以外が呼んでも列に入ります。\n- `statuses: write` は、どのワークフローにも足していません。\n\n</details>\n\n<details><summary>残る未確認と限界</summary>\n\n- `main` 側にワークフローの変更があるとき、`POST /merges` が通るかは未確認です。\n- 列がベースを取り込んだ直後に記録の投稿が失敗すると、印は古い head を指したままになります。この場合は、巡回が PR を `Opened by` の agent に戻します。\n- 偽造への対策は、持ち主の判断どおり別の Issue で扱う範囲です。その Issue が起票済みかは確認していません。\n- release の取り込み後に人が確かめるとよいのは、遅れた PR に `merge_pr` を呼んで、取り込み、CI、マージ、後処理まで進むことです。\n\n</details>\n\nLinked pull requests:\n- #2241 承認と順番待ちの規則を純粋なモジュールとして追加する（#2190 の1本目） (done)\n- #2251 承認済み PR の列を進めるワークフローを追加する（#2190 の2本目） (done)\n- #2256 承認済みの head は、検証が agent を起動せず列に渡す（#2190 の3本目） (done)\n- #2289 merge_pr が列に入れ、機械が取り込み・CI 待ち・マージまで行う（#2190 の4本目） (done)\n\n</details>",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8030934963,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-24T11:12:18Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: All sub-tasks completed (last: #2190). Re-invoking the parent's agent for aggregation.\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8030937440,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-24T11:12:23Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "子の実装はすべて親の枝に入りましたが、`main` を取り込むと9ファイルで衝突するため、配送を engineer に引き継ぎます。衝突の解消は動作に関わるコードの変更なので、私は何も commit していません。\n\n/engineer\n`atomaton/issue-2183` に `main` を取り込んで衝突を解消し、`main` 向けの PR を出してください（レビュー担当は `reviewer`）。\n\n<details><summary>衝突するファイル、守ること、PR 本文に書くこと</summary>\n\n`merge_base_into_branch` を `main`（`ba8f913d`）に対して実行すると、次のファイルが衝突しました。\n\n- `src/adapters/actions/dispatch-targets.ts`\n- `src/adapters/github/merge-execution.ts`\n- `src/adapters/github/merge-execution.test.ts`\n- `src/content/agent-definitions/reviewer.md`\n- `src/entrypoints/machinery/patrol-turns.test.ts`\n- `src/entrypoints/machinery/validate-pull-request.ts`\n- `src/entrypoints/tools/mcp/lib/github/issues.ts`\n- `src/entrypoints/tools/mcp/lib/github/merge.ts`\n- `tests/contract/auto-merge-job.test.ts`\n\n守ること:\n- `main` 側の変更と列の動きの両方を残してください。\n- 受け入れ条件は #2190 の本文とコメントです。そのうえで、持ち主の判断で読み替えた3点は #2289 の本文の形を保ってください。記録は報告コメントの印、呼んだ agent は区別しない、`statuses: write` は足さない、の3点です。\n- 解消後に `tsc --noEmit`、`bun run synth`、`bun test ./src`、`bun test ./tests` を通してください。\n\nPR 本文に書くこと:\n- 読み替えた3点。\n- 次のファイルを `config.yaml` の `merge.gates` に加えるよう人に勧めること（この PR では `config.yaml` を変えません）。\n  - `src/domain/delivery/merge-queue.ts`\n  - `src/entrypoints/machinery/merge-queue.ts`\n  - `src/entrypoints/machinery/lib/merge-queue-ports.ts`\n  - `src/adapters/github/merge-queue-thread.ts`\n- 実際の run では未確認であること。次の release を取り込むまで確かめられません。特に、`main` 側にワークフローの変更があるときに `POST /merges` が通るかは分かっていません。\n- 列の記録の偽造対策は別の Issue の範囲であること。その Issue が起票済みかは確認できていないので、検索して番号を書くか、見つからないと書いてください。\n\n</details>\n\n---\n_Tokens: 376273 total (373251 prompt + 3022 completion, 283347 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51572911400) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8031127654,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-24T11:19:32Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "74644a3a25deb865d0e4e4880c01cc299bdd62c2338e94a4f9970c6135766ca7",
+      "event_count": 9,
+      "agent": "engineer"
+    }
+  }
+}
