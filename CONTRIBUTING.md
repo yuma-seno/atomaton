@@ -107,31 +107,25 @@ pull request carries that judgement in it. `version` in `package.json` is the si
 declaration, and `.github/atomaton/scripts/tag-release.sh` derives the tag from it — so
 there is no tag to push and nothing that can disagree.
 
-The ordinary route is **Release**. One button: it declares the version, opens the
-pull request that declares it, starts that pull request's check itself (a pull
-request opened with the workflow's own token fires no event, so the check is
-dispatched through the bridge rather than waited for), waits for the required
-check to exist and pass, merges, waits for the release to be published, and then
-dispatches the update machinery to take the release onto this repository's own
-`.github/` — the same overwrite an adopter gets, which applies itself when the tree
-differs from its release nowhere and stops, naming the paths, when it does:
+The ordinary route is **Release**. It bumps the declared version with
+`.github/atomaton/scripts/bump-version.sh`, opens a pull request from `release/v<new>`,
+starts that pull request's check and ends. Validation merges the pull request once CI is
+green, the merge tags, the tag publishes, and the hourly release detector brings the
+release onto this repository's own `.github/`:
 
 ```bash
 gh workflow run release.yml --ref main -f bump=minor
 ```
 
-Or press **Run workflow** on **Release** in the Actions tab. Both pull requests it
-merges are generated from the version declaration, so neither is a change someone
-wrote and neither needs someone to read it. The application is opt-out
-(`deploy: false` stops after publishing), never opt-in: a release that forgot to
-apply itself would leave this repository behind its own releases.
+Or press **Run workflow** on **Release** in the Actions tab. `bump` says which segment
+moves: patch, minor or major.
 
-`version` and `bump` share one job: naming the number. Type a `version` to name it
-directly (a leading `v` is accepted), or leave it empty and pick `bump` — which
-segment moves is the pick, patch, minor or major, because which part changes is
-still the person's to say. A run that guessed would release under a number nobody
-chose, so picking nothing is refused. There is nothing to bump on the first
-release, when `package.json` declares no version yet, so that one names a version.
+It refuses to start while a release pull request is open: merge or close that one first.
+That is also the way out of a run that failed after opening its pull request.
+
+The merge gate does not look at a pull request's files, so the workflow does: it writes
+the `atomaton/auto-merge` status, which is what lets the pull request merge without a
+person, only when `package.json` is all the pull request changes.
 
 **Marking a release the template wants adopted promptly.** A release that closes
 something an adopter should not keep running — a vulnerability, a defect in a shipped
@@ -141,8 +135,10 @@ path — says so in its own notes, by carrying this HTML comment:
 <!-- atomaton:adopt -->
 ```
 
-Press **Run workflow** on **Release** with `adopt` set to true and the mark is appended
-for you; a release cut any other way gets it from **Edit release** on its page. It is a
+Press **Run workflow** on **Release** with `adopt` set to true: the version commit gets
+the trailer `Atomaton-Adopt: true`, and `publish-release.sh` puts the mark in the notes
+when it publishes. A release cut any other way gets it from **Edit release** on its page.
+The mark is a
 comment, so the notes stay the plain prose they are written as, and the notice machinery
 — which reads the raw body — still finds it.
 
@@ -167,29 +163,6 @@ normal case — the release follows when a person declares it. A pull request th
 arrives with a version change in it is a defect to flag before merge, not a favour to
 the next release: the edit would silently publish whatever the branch carried at the
 moment of its merge.
-
-It refuses two things, and only two:
-
-- **a downgrade** — the new version must not be below the declared one. This is the
-  one check that is not a judgement, so it is the one check made.
-- **a version already released** — the tag and the release exist, so there is
-  nothing to do.
-
-Everything else is left to the person merging. A version equal to the declared one
-is not an error: it means a publish did not finish, and the fix is to re-run the
-deploy rather than open a pull request for no diff.
-
-The workflow is hand-written and lives in `.github/workflows/` — not in the
-deliverable, so no adopter receives it, and `.github/**` is in
-`merge.governed_paths`, so an agent cannot merge the pull request that edits it.
-It runs on the workflow's own token for its own writes — the pull request, the
-push that opens it, the merge — and bridges the events that token cannot start:
-`dispatch-pr-validation.ts` hands the pull request to validation, which starts its
-check and writes the required context, `dispatch-cd.ts` starts the deploy after
-its merge. The application step is the one place a credential is
-read: `ATOMATON_UPDATE_TOKEN`, the machinery's own secret, handed to the update
-script that pushes, opens and merges the update's pull request as that identity.
-No second PAT exists.
 
 It happens in two halves, and the second is triggered by the first:
 
@@ -252,11 +225,10 @@ gh workflow run atomaton-deploy.yml --ref v1.2.3 -f target=publish
 
 A release does not change how this repository's own agents run — the `.github/`
 the release publishes is the template's, and this repository is an adopter of its
-own machinery. **Release** applies it as part of the button (`deploy: true`, the
-default): after the publish it dispatches the update machinery, which opens the
-pull request and merges it when the plan is clean.
+own machinery. The hourly `atomaton-new-release.yml` notices a new release and brings it
+in, on the same terms as for any adopter (`update` in `config.yaml`).
 
-To apply a release on your own — an older one, or after a run with `deploy: false`:
+To apply a release on your own — an older one, or without waiting for the detector:
 
 ```bash
 gh workflow run atomaton-update.yml --ref main
@@ -279,8 +251,7 @@ needed a mirror in `self/`. Three-way merging makes upstream removals ordinary t
 matches), and needs no mirror, so `self/` is gone with the rebuild that required
 it.
 
-**The update's own merge is exempt from `governed_paths`, as is the release's,
-and that is the design.** The rule is about agent merges, and `merge_pr`
+**The update's own merge is exempt from `governed_paths`, and that is the design.** The rule is about agent merges, and `merge_pr`
 enforces it; the update's merge consults the same judgement, as a `machinery`
 merge. What stands where a person would: every changed
 path is named in the update's pull request body (the plan's output is that list),
@@ -305,25 +276,22 @@ adopter sets:
   gh secret set ATOMATON_UPDATE_TOKEN
   ```
 
-The release button reads one secret, and it is the machinery's:
-`ATOMATON_UPDATE_TOKEN` is handed to the update script in the application step,
-which pushes, opens and merges the update's pull request as that identity. The
-release pull request, its merge and the deploy dispatch run on the workflow's own
-token, with their suppressed events bridged.
+The release button reads no secret: its branch, pull request, status and check dispatch
+run on the workflow's own token, with the suppressed events bridged.
+`ATOMATON_UPDATE_TOKEN` is the update's.
 
 **No agent can reach it.** `ATOMATON_UPDATE_TOKEN` is named by the update workflow
-and read there as a secret; `atomaton-runner.yml` does not mention it, and `atoma`
-hands a tool server only the credentials that server's own `env` declares. The
-release workflow
-also
-refuses a bot as `triggering_actor`, because the agent runner's token carries
-`actions: write` and could therefore dispatch a workflow in principle —
-an agent has no route to it today (`gh` and `curl` are both refused by the shell
-guard, and no MCP tool dispatches anything), but that is a denylist, and this token
-can rewrite workflows.
+and by the validation's `auto-merge` job, and read there as a secret;
+`atomaton-runner.yml` does not mention it, and `atoma` hands a tool server only the
+credentials that server's own `env` declares. The release workflow refuses a bot as
+`triggering_actor`, because the agent runner's token carries `actions: write` and could
+therefore dispatch a workflow in principle — an agent has no route to it today (`gh` and
+`curl` are both refused by the shell guard, and no MCP tool dispatches anything), but that
+is a denylist, and the release workflow writes the status that lets a release merge
+itself.
 
-A PAT is acceptable here and not inside Atomaton because what holds it is the
-update workflow that a person's button started. The line in #353 — a pull request
+A PAT is acceptable here and not inside Atomaton because what holds it is
+machinery read from the default branch, never a run of an agent. The line in #353 — a pull request
 may not decide its own execution environment — is not crossed: nothing an agent
 produces reaches it.
 
