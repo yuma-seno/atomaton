@@ -81384,6 +81384,42 @@
       ]
     },
     {
+      "path": "sessions/issue-1872/reviewer.json",
+      "agent": "reviewer",
+      "messages": 84,
+      "calls": 41,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {
+        "read": 39,
+        "grep": 2
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-24T05:45:10Z",
+          "ended": "2026-12-24T05:46:44Z",
+          "seconds": 94,
+          "ended_because": "context_limit",
+          "messages": 84,
+          "compactions": 1,
+          "iterations": 36,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 3,
+              "read": 45
+            },
+            "github": {
+              "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-1874/atomaton.json",
       "agent": "atomaton",
       "messages": 59,
@@ -186493,6 +186529,19 @@
           "loop_recoveries": 0
         }
       ]
+    },
+    {
+      "path": "sessions/pr-2271/archive/reviewer-1.json",
+      "agent": "reviewer",
+      "messages": 26,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
     },
     {
       "path": "sessions/pr-235/engineer.json",
