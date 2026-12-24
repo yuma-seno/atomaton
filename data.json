@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T05:33:53.399Z",
+  "generatedAt": "2026-12-24T05:36:16.482Z",
   "fullReadAt": "2026-12-24T04:40:48.226Z",
-  "runNumber": "4241",
+  "runNumber": "4242",
   "truncated": [],
   "issues": [
     {
@@ -2272,6 +2272,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -2463,8 +2464,28 @@
         "done": 4,
         "total": 4
       },
-      "updatedAt": "2026-12-24T05:31:56Z",
-      "prs": []
+      "updatedAt": "2026-12-24T05:35:53Z",
+      "prs": [
+        {
+          "number": 2273,
+          "title": "!stop と !resume が、親子の木の形を崩さないようにする（#2076）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2273",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T05:35:51Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2076
+          ]
+        }
+      ]
     },
     {
       "number": 2267,
@@ -3128,11 +3149,13 @@
           "title": "依頼の記録を 1 つにし、名指しされた相手を CI の結果にかかわらず起動する (#1872)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2271",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T05:23:21Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T05:35:59Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3172,11 +3195,13 @@
           "title": "patrol: keep only still-stuck runs on the jobless-runs notice",
           "url": "https://github.com/yuma-seno/atomaton/pull/2270",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T05:20:54Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T05:36:05Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3227,7 +3252,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T05:33:23Z",
+          "updatedAt": "2026-12-24T05:34:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3275,7 +3300,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
