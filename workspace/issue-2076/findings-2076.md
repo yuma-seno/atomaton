@@ -14,3 +14,7 @@
 再現スクリプト: /tmp/atomaton-workspace/repro/repro.ts, repro2.ts（偽 gh を bin/ に置く）
 別 Issue で扱い中: エージェント起点の親起こし=#2073, base-sync=#2080, waiting_issue=#2079
 依存: 子3 は 子1・子2 のマージ後に起動する。
+
+2026-12-24: #2082/#2083/#2084 はマージ済み。main を取り込んだ (b67622fb)。残りの穴「run 開始前に止まった子を !resume が起こさない」を #2264 (engineer) に切った。
+#2264 がマージされたら: create_pr(main 向け) → 上の表を PR 本文と close の summary に載せる。
+既知の未修正: 待ちの記録・停止の取り下げの書き込み失敗は警告のみ（#2084 の報告）。CI 誤判定は #2117。
