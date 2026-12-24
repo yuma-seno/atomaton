@@ -3,7 +3,7 @@
  * read-run-ending.ts — asks the run how it ended, instead of guessing from outside.
  *
  * The core records this itself. `atoma`'s runner classifies every ending —
- * `completed`, `iterations`, `runtime`, `stopped`, `loop`, `failed` — and writes it into the
+ * `completed`, `iterations`, `runtime`, `stopped`, `loop`, `context_limit`, `failed` — and writes it into the
  * session it just saved, as the last entry of `atoma_runs`. `write-metrics-report.ts`
  * has been reading those records for some time.
  *
@@ -14,6 +14,9 @@
  *
  * with a comment saying only this job could tell the two apart, "because only this
  * job asked". That was never true — the run knew, and had written it down.
+ *
+ * The log is not read. It carries the agent's own words, so any phrase looked for in it
+ * can be written there by a run that only discussed it (#1888).
  *
  * ## What the guess got wrong
  *
@@ -66,7 +69,7 @@ import { leftClosingReport } from "../../domain/record/closing-report.ts";
 import { endedBecauseFromSession } from "../../domain/work/run-record.ts";
 import { parseSession } from "../../domain/work/session.ts";
 import { STOPPED } from "./lib/atoma-launch.ts";
-import { promptTooLong, reachedLimit } from "./lib/post-result/ending.ts";
+import { reachedLimit } from "./lib/post-result/ending.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -74,8 +77,6 @@ export interface ReadRunEndingArgs {
   session: string;
   "exit-code": string;
   "stop-file"?: string;
-  /** The run's log, read for a "Prompt is too long" failure the session does not record. */
-  "logs-file"?: string;
 }
 
 export const ref = defineScript<ReadRunEndingArgs>(import.meta.url);
@@ -90,13 +91,11 @@ function main(): void {
       session: { type: "string" },
       "exit-code": { type: "string" },
       "stop-file": { type: "string" },
-      "logs-file": { type: "string" },
     },
   });
 
   const exitCode = values["exit-code"] ?? "";
-  // The launcher ended atoma after a person's stop. Neither the session nor the log
-  // is asked: atoma may not have saved, and the last record would be an earlier run's.
+  // The launcher ended atoma after a person's stop. The session is not asked: atoma may not have saved, and the last record would be an earlier run's.
   if (exitCode === String(STOPPED)) {
     writeStepOutput({ ended_because: "stopped", reported: false, limit_reached: false });
     console.error(`read-run-ending: ended_because=stopped (exit ${exitCode})`);
@@ -110,17 +109,12 @@ function main(): void {
   const recorded = endedBecauseFromSession(session);
   const reported = leftClosingReport(session);
 
-  const logsFile = values["logs-file"] ?? "";
-  const tooLong = logsFile !== "" && existsSync(logsFile) && promptTooLong(readFileSync(logsFile, "utf8"));
-  // A failed exit has no ending to read -- `decide-turn-ending.ts` takes it from the
-  // step's outcome -- except this one: the provider refusing the prompt is the context
-  // window filling, and the person is owed that sentence rather than "did not finish".
-  if (!tooLong && exitCode !== "0" && exitCode !== SOFT_STOP) return;
+  // A failed exit has no ending to read: `decide-turn-ending.ts` takes it from the
+  // step's outcome.
+  if (exitCode !== "0" && exitCode !== SOFT_STOP) return;
 
   let ending: string;
-  if (tooLong) {
-    ending = "context_limit";
-  } else if (recorded !== undefined) {
+  if (recorded !== undefined) {
     ending = recorded;
   } else if (exitCode === SOFT_STOP) {
     // The only remaining reader of the stop file, and only when the run did not

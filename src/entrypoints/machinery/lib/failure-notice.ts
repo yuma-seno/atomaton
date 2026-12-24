@@ -91,20 +91,17 @@ export function logExcerpt(text: string): string {
 }
 
 /** What kind of failure a run ended in. */
-export type FailureCause = "auth" | "provider" | "transient" | "context_limit" | "tool" | "cancelled" | "unknown";
+export type FailureCause = "auth" | "provider" | "transient" | "tool" | "cancelled" | "unknown";
 
 const CAUSE_SENTENCE: Record<FailureCause, string> = {
   auth: "the provider rejected the credentials (authentication)",
   provider: "the provider answered with an error",
   transient: "the provider had a temporary outage",
-  context_limit: "the conversation reached the context limit",
   tool: "a tool or MCP server failed",
   cancelled: "the run was cancelled",
   unknown: "the cause is not recorded",
 };
 
-/** Same wording #1636 matches for a prompt over the limit, so the two agree. */
-const CONTEXT_LIMIT = /prompt is too long|context[_ ](?:length|limit|window)|too many tokens/i;
 const AUTH = /\b(?:401|403)\b|unauthori[sz]ed|authentication|invalid[_ ]api[_ ]key|permission_denied|forbidden/i;
 // atoma records no cancellation of its own; the runner's signal is what the log shows.
 const CANCELLED = /\bSIGTERM\b|\bSIGINT\b|cancell?ed/i;
@@ -118,12 +115,13 @@ const TOOL = /\bMCP\b|tool (?:call )?(?:failed|error)/i;
  * The kind of failure, from the run's record rather than from a guess at the whole log:
  * an `ATOMA_LLM_ERROR` line (its `code=`, `type=` and prose) decides provider failures;
  * without one, a cancellation signal or a tool/MCP failure line does; otherwise unknown.
+ * A full context window is not among them: atoma records that ending itself, and a
+ * phrase in the log may be the agent's own words (#1888).
  */
 export function failureCause(text: string): FailureCause {
   const lines = text.split("\n");
   const recorded = lines.filter((line) => LLM_ERROR_LINE.test(line)).at(-1);
   if (recorded !== undefined) {
-    if (CONTEXT_LIMIT.test(recorded)) return "context_limit";
     if (AUTH.test(recorded)) return "auth";
     if (TRANSIENT.test(recorded)) return "transient";
     return "provider";
