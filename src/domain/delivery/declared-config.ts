@@ -235,9 +235,8 @@ export interface AtomatonConfig {
     detection_scope?: NewReleaseScope;
   };
 
-  /** When a chain of runs stops and asks a person. */
+  /** What one run leaves for the next. */
   chain?: {
-    after_runs_without_change?: unknown;
     /**
      * State one run leaves for the next, not presentation.
      *

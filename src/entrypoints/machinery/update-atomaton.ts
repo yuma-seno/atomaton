@@ -334,7 +334,8 @@ export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
 
 /**
  * What the target release's rules find wrong in this tree's `config.yaml`: a key the release
- * no longer reads, a value outside a closed set.
+ * does not know, a value outside a closed set. A removed setting is not one of them
+ * (`configWarnings`): its line does no harm, so the update neither lists nor deletes it.
  *
  * Absent when there is none — unlike the definitions' diff, a warning with nothing to say
  * is noise. `config.yaml` is the project's own and is never rewritten here, so this section

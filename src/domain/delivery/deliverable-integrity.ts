@@ -128,7 +128,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
     update: { children: { on_new_release: null, detection_scope: null } },
     chain: {
       children: {
-        after_runs_without_change: null,
         // The names come from `CHAIN_LABELS`, which is also what
         // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
         // project add its own, which is why this level is one the compiler cannot
@@ -161,6 +160,40 @@ const CONFIG_SCHEMA: ConfigSchema = {
     },
   },
 };
+
+/**
+ * Settings that were removed: still accepted, and only warned about.
+ *
+ * An adopter's `config.yaml` is never rewritten by an update, so a removed key stays in it,
+ * and reporting it as unknown would fail their pull requests over a line that does nothing.
+ */
+const RETIRED_CONFIG_KEYS = ["chain.after_runs_without_change"] as const;
+
+/**
+ * The key tree a release publishes: the live keys and the retired ones.
+ *
+ * The retired ones have to be IN the tree rather than a list beside it, because an update
+ * pull request can be judged by the previous release's validator reading this release's
+ * declaration, and that validator knows only the tree.
+ */
+function publishedSchema(): ConfigSection {
+  const schema = structuredClone(CONFIG_SCHEMA) as ConfigSection;
+  for (const path of RETIRED_CONFIG_KEYS) {
+    const names = path.split(".");
+    const leaf = names.pop()!;
+    let section = schema;
+    for (const name of names) section = section.children![name]!;
+    (section.children as Record<string, ConfigSection | null>)[leaf] = null;
+  }
+  return schema;
+}
+
+/** What is worth telling the owner of a `config.yaml` without failing anything over it. */
+export function configWarnings(config: unknown): string[] {
+  return RETIRED_CONFIG_KEYS.filter((path) => isRecord(config) && valueAt(config, path) !== undefined).map(
+    (path) => `\`${path}\` in config.yaml is a setting Atomaton no longer reads. The line can be deleted.`,
+  );
+}
 
 /**
  * Every key the schema recognises, as dotted paths, with `*` for a level where
@@ -281,7 +314,7 @@ export function configDeclaration(version?: string): ConfigDeclaration {
   ];
   return {
     ...(version === undefined ? {} : { version }),
-    schema: CONFIG_SCHEMA,
+    schema: publishedSchema(),
     values,
     requiredAgents: REQUIRED_AGENT_KEYS,
     alternatives: alternativeSections(CONFIG_SCHEMA),

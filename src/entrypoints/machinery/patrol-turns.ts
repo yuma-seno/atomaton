@@ -547,7 +547,7 @@ function escalate(args: {
   // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
   // notice's words on a node nobody can work, with both labels stripped off it (#352), which
   // is the one state a reader cannot tell from a person holding the turn.
-  const standing = threadStandingOn({ repo, number });
+  const standing = threadStandingOn({ repo, number, siblings: true });
   // The word this handover rides behind: the thread's newest turn event, which is not
   // always the ask. The ask is named too, so a claim on it — or a sweep record superseding it — stands
   // the notice down.

@@ -2,118 +2,76 @@
  * progress.ts — stopping a chain that is not getting anywhere, rather than one
  * that is merely long.
  *
- * # Why a count of runs is the wrong thing to count
+ * # Why neither a count of runs nor a count of unchanged runs
  *
- * A count of runs is a proxy and a poor one in both directions. One chain spent 2,299k
- * tokens and **finished the work**; a pointless loop can spend 30k and finish nothing.
- * Cutting on volume stops the large legitimate job and lets the small useless one run.
- *
- * The direct signal is simpler: **did the run change anything?** An engineer that
- * ran and pushed nothing changed nothing. Two of those in a row is repetition, and
- * it fires sooner than any run-count limit while leaving a long piece of real work
- * alone.
+ * A count of runs cuts a large legitimate job and lets a small useless loop run. A count
+ * of runs that pushed nothing cuts ordinary work too: a consultation or a rebuttal is a
+ * hand-off to another agent that pushes nothing. So handing the node to another agent
+ * counts as progress, and only two shapes of going round are stopped: an agent calling
+ * itself, and two agents calling each other. A loop through three or more agents is not
+ * caught.
  *
  * # Counted from the comments, not stored
  *
- * The counter that used to live in `session.json` could not reach 1: it reset
- * whenever the run saw a new GitHub event, and every run posts a comment, so the run
- * after it reset the count and started over. So each result comment carries what the
- * run did (`CHANGED_TAG`), and this walks backwards over them -- there is no counter
- * to reset, no session field to migrate, and no input a test can pass that the
- * workflow could not.
+ * A counter kept in the session could not reach 1: every run posts a comment, so the
+ * next run saw a new event and reset it. Each result comment carries what its run did,
+ * and this walks backwards over them.
  *
  * # What ends the walk
  *
- * Anything that is not an agent result comment saying it changed nothing. A person's
- * comment, a comment from the machinery -- "PR #N created" -- or a result
- * comment that did change something, all stop it.
- *
- * That is deliberately generous. A run that ends by creating a pull request posts
- * no result comment at all (its tool posts one instead), so its progress would
- * otherwise be invisible and the runs either side of it would look consecutive.
- * Stopping at anything unrecognised means this under-fires rather than over-fires,
- * and under-firing is the right direction: the cost of missing one loop is some
- * wasted runs, and the cost of interrupting real work is real work interrupted.
- *
- * An issue and a pull request count separately, on purpose: a chain that moves from
- * one to the other starts again from zero, because the comments are on a different
- * object. Opening a pull request IS progress.
+ * Anything that is not a result comment handing the node on without a commit: a person's
+ * comment, a run that pushed, a run that named nobody, a park on child work, a comment
+ * from the machinery that is not a record of a run being started. Under-firing is the
+ * right direction: a missed loop costs some runs, and interrupting real work costs the
+ * work. An issue and a pull request count separately, since their comments are on
+ * different objects.
  */
-import { resolveLimit } from "./limits.ts";
 
-/**
- * The subset of a GitHub comment this decision reads.
- *
- * The body, because the tags on it say what the run did. Who wrote it is not read:
- * a body that is not a result comment reporting no change ends the walk whether a
- * person or the machinery wrote it.
- */
+/** The subset of a GitHub comment this decision reads: the tags are in the body. */
 export interface ChainComment {
-  /** The comment body, which carries the tag saying what its run changed. */
   body?: string;
 }
 
-/**
- * How many consecutive runs may change nothing before a person is asked.
- *
- * Two. One run that changes nothing is ordinary -- an agent that investigated and
- * reported, or one that was asked a question. Two in a row, with nothing else
- * happening in between, is the shape of an agent going round.
- *
- * Exported because the comment a person receives names it, and a literal spliced
- * in somewhere else is how that message comes to quote a number that is not the
- * limit in force.
- */
-export const DEFAULT_NO_PROGRESS_LIMIT = 2;
+/** A run that named an agent as its successor and pushed no commit. */
+export interface Handoff {
+  from: string;
+  to: string;
+}
 
 /**
  * Hand-offs to the agent that just ran, in a row, that the chain allows. One is a
- * legitimate continuation; the run after the second is the one refused. Fixed rather
- * than configured: unlike the general limit, nothing legitimate needs it raised.
+ * legitimate continuation; the run after the second is the one refused.
  */
 export const SELF_HANDOFF_LIMIT = 2;
 
 /**
- * Consecutive agent result comments, newest first, that report changing nothing.
- *
- * `comments` oldest first, as the API returns them. The predicates are passed in
- * so the tag format stays in `adapters/github/tags.ts` and this stays a pure function of its
- * inputs. A comment `isSkipped` accepts neither counts nor ends the walk.
+ * Hand-offs back and forth between the same two agents, in a row, that the chain allows:
+ * two round trips. The fourth is the one withheld, so asking, answering and deciding all
+ * go through.
  */
-export function runsWithoutChange(
+export const PAIR_HANDOFF_LIMIT = 4;
+
+/**
+ * The hand-offs at the end of the thread, newest first.
+ *
+ * `comments` oldest first, as the API returns them. The readers are passed in so the tag
+ * format stays in `adapters/github/tags.ts` and this stays a pure function of its inputs.
+ * A comment `isSkipped` accepts neither counts nor ends the walk.
+ */
+export function trailingHandoffs(
   comments: readonly ChainComment[],
-  isNoChangeResult: (body: string) => boolean,
-  isSkipped: (body: string) => boolean = () => false,
-): number {
-  let runs = 0;
+  handoffOf: (body: string) => Handoff | undefined,
+  isSkipped: (body: string) => boolean,
+): Handoff[] {
+  const handoffs: Handoff[] = [];
   for (let i = comments.length - 1; i >= 0; i--) {
     const body = comments[i]?.body ?? "";
     if (isSkipped(body)) continue;
-    if (!isNoChangeResult(body)) break;
-    runs++;
+    const handoff = handoffOf(body);
+    if (!handoff) break;
+    handoffs.push(handoff);
   }
-  return runs;
-}
-
-/**
- * Whether enough runs have changed nothing to stop and ask.
- *
- * `>=` rather than `>`: a limit of 2 allows two and refuses the dispatch that would
- * start a third. The run that hits it still finishes and still reports; only the
- * handoff is withheld.
- */
-export function noProgressLimitReached(runs: number, limit: number): boolean {
-  return runs >= limit;
-}
-
-/**
- * A limit from configuration, or the default.
- *
- * The rule is `limits.ts`'s, shared with every other limit in the project: zero and
- * negatives mean the default rather than "never stop".
- */
-export function resolveNoProgressLimit(configured: unknown): number {
-  return resolveLimit(configured, DEFAULT_NO_PROGRESS_LIMIT);
+  return handoffs;
 }
 
 export interface StopDecision {
@@ -122,15 +80,10 @@ export interface StopDecision {
   reason?: string;
 }
 
-/**
- * `1 agent run`, `2 agent runs`.
- *
- * The sentence below quotes a count a person sees exactly once, and it reads wrong at
- * one: "The last 1 agent runs changed nothing". A count that can be one has to be
- * written for one.
- */
-function counted(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+/** How many of `handoffs`, from the newest, keep satisfying `holds`. */
+function leading(handoffs: readonly Handoff[], holds: (handoff: Handoff, newer?: Handoff) => boolean): number {
+  const end = handoffs.findIndex((handoff, i) => !holds(handoff, handoffs[i - 1]));
+  return end === -1 ? handoffs.length : end;
 }
 
 /**
@@ -138,31 +91,31 @@ function counted(n: number, noun: string): string {
  *
  * One function rather than a condition in the workflow, because the message and the
  * decision have to agree. The escalation comment carries this sentence as `stop_reason`
- * instead of building one, so the explanation is the same fact as the decision rather
- * than a second reading of it.
+ * instead of building one.
  */
-export function stopReason(counts: {
-  runsWithoutChange: number;
-  noProgressLimit: number;
-  /** Consecutive runs that handed the node to the agent that ran them without pushing a commit. */
-  selfHandoffs?: number;
-}): StopDecision {
-  if ((counts.selfHandoffs ?? 0) >= SELF_HANDOFF_LIMIT) {
+export function stopReason(handoffs: readonly Handoff[]): StopDecision {
+  const self = leading(handoffs, ({ from, to }) => from === to);
+  if (self >= SELF_HANDOFF_LIMIT) {
     return {
       stop: true,
       reason:
-        `The last ${counted(counts.selfHandoffs!, "agent run")} each handed this node back to the same agent ` +
+        `The last ${self} agent runs each handed this node back to the same agent ` +
         `and pushed nothing, with no person's comment between them, so the next automatic handoff has been withheld. ` +
         `Calling the same agent again is unlikely to change what it concludes.`,
     };
   }
-  if (noProgressLimitReached(counts.runsWithoutChange, counts.noProgressLimit)) {
+  const pair = leading(
+    handoffs,
+    ({ from, to }, newer) => from !== to && (!newer || (from === newer.to && to === newer.from)),
+  );
+  if (pair >= PAIR_HANDOFF_LIMIT) {
+    const { from, to } = handoffs[0]!;
     return {
       stop: true,
       reason:
-        `The last ${counted(counts.runsWithoutChange, "agent run")} changed nothing — no commit was pushed by any of them ` +
-        `(limit ${counts.noProgressLimit}). Repeating a run that changes nothing is unlikely to start changing something, ` +
-        `so the next automatic handoff has been withheld.`,
+        `\`${to}\` and \`${from}\` handed this node back and forth ${pair} times in a row ` +
+        `and pushed nothing, with no person's comment between them, so the next automatic handoff has been withheld. ` +
+        `The two of them are unlikely to settle it on their own.`,
     };
   }
   return { stop: false };

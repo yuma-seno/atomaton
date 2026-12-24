@@ -1272,7 +1272,7 @@ describe("generated workflows", () => {
    * The runner decides whether a run changed anything by grepping the ops log for op
    * names, and the ops log is written somewhere else entirely. If
    * `commit_and_push` were renamed, every run would report changing nothing, the
-   * no-progress limit would fire on work that was going fine, and nothing anywhere
+   * hand-off limits would fire on work that was going fine, and nothing anywhere
    * would fail.
    */
   test("every op the runner treats as progress is one something actually writes", () => {
@@ -1308,8 +1308,8 @@ describe("generated workflows", () => {
     );
 
     // The run summary is the reader that acts on it: its `changed` output becomes the
-    // result comment's tag, which `manage-dispatch-loop.ts` counts towards the
-    // no-progress limit. The re-ask decision read it too until #1297 removed the
+    // result comment's tag, which `manage-dispatch-loop.ts` reads for the
+    // hand-off limits. The re-ask decision read it too until #1297 removed the
     // stalled re-ask, and the record's `changed` fact went with it.
     expect(
       readFileSync("src/entrypoints/machinery/summarize-run.ts", "utf8"),
