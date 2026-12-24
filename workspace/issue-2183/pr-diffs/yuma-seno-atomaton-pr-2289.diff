@@ -1,0 +1,1814 @@
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 318e76756..18c2da8b1 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -991,8 +991,8 @@ export function dispatchReturnedPullRequest(repo: string, number: number, agent:
+   return dispatchDirective(repo, number, agent, {
+     context: `#${number} left the merge queue, so ${agent} was asked to take it up again`,
+     directive:
+-      `Atomaton: this pull request left the merge queue (${why}). Its approval is withdrawn. ` +
+-      "Fix it, so that it can be reviewed again.",
++      `Atomaton: this pull request left the merge queue (${why}). ` +
++      "Take it up again, so that it can be reviewed and queued again.",
+     type: "pr",
+   });
+ }
+diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
+index 6f708553f..dafda46ae 100644
+--- a/src/adapters/github/merge-execution.test.ts
++++ b/src/adapters/github/merge-execution.test.ts
+@@ -134,11 +134,12 @@ interface Answer {
+   stage?: string;
+   detail?: string;
+   blockers?: string[];
++  queueBlockers?: string[];
+ }
+ 
+ function run(
+   rules: unknown[],
+-  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown; expectedHead?: string },
++  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown; expectedHead?: string; hold?: boolean },
+   env: Record<string, string>,
+ ): Answer {
+   const script = `
+@@ -153,9 +154,10 @@ function run(
+         ...(request.token ? { token: request.token } : {}),
+         ...(request.autoMerge ? { autoMerge: request.autoMerge } : {}),
+         ...(request.expectedHead ? { expectedHead: request.expectedHead } : {}),
++        ...(request.hold ? { hold: () => true } : {}),
+         throwOnFailure: (message) => { throw new Error(message); },
+       });
+-      answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind) };
++      answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind), queueBlockers: r.queueBlockers?.map((b) => b.kind) };
+     } catch (error) {
+       answer = { ok: false, error: String((error && error.message) || error) };
+     }
+@@ -250,6 +252,40 @@ describe("executeMerge", () => {
+     }
+   });
+ 
++  test("a red required check is named to the merge queue even where `behind` hides it", () => {
++    const { configDir, log, cleanUp } = fixture();
++    try {
++      const rules = [
++        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
++        { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BEHIND" }) },
++        { match: ["rules/branches/"], stdout: JSON.stringify([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "atomaton-check" }] } }]) },
++        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "failure" }] }) },
++        ...READY_READS,
++      ];
++      const answer = run(rules, { actor: "agent" }, { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log });
++      expect(answer.queueBlockers, answer.error).toContain("checks-failing");
++      expect(answer.blockers).not.toContain("checks-failing");
++    } finally {
++      cleanUp();
++    }
++  });
++
++  test("a pull request held for the merge queue is not merged, ready as it is", () => {
++    const { configDir, log, calls, cleanUp } = fixture();
++    try {
++      const rules = [
++        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
++        ...READY_READS,
++        { match: ["pr", "merge"], stdout: "" },
++      ];
++      const answer = run(rules, { actor: "agent", hold: true }, { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log });
++      expect(answer.stage, answer.error).toBe("held");
++      expect(merged(calls()), "the merge call was made anyway").toBe(false);
++    } finally {
++      cleanUp();
++    }
++  });
++
+   /**
+    * #1149, as the property that matters: this path reads the thread, and a thread nobody
+    * could read is a refusal rather than a merge. Before the judgment took the canonical
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index 85737925d..dcfa38069 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -54,6 +54,7 @@ import {
+   formatBlockers,
+   type MergeActor,
+   type MergeDeclaration,
++  type Blocker,
+   type MergeReadiness,
+ } from "../../domain/delivery/merge-readiness.ts";
+ import type { MergeStanding, ThreadStanding } from "../../domain/work/thread-standing.ts";
+@@ -86,6 +87,15 @@ export interface MergeRequest {
+    * Absent allows no file, so a machinery merge without it is refused rather than open.
+    */
+   autoMerge?: AutoMergeParams;
++  /**
++   * Asked with the verdict in hand, before anything is called on it. True leaves the pull
++   * request unmerged (stage `held`): the merge queue takes it from here (#2190).
++   */
++  hold?: (gate: {
++    readonly blockers: readonly Blocker[];
++    readonly refs: PullRequestRefs;
++    readonly validationInFlight: boolean;
++  }) => boolean;
+   /**
+    * What to do when a read fails hard enough that no verdict is possible. Injected
+    * rather than imported so each caller keeps ownership: an MCP server turns it into a
+@@ -110,7 +120,9 @@ export interface MergeExecution {
+   declared: MergeDeclaration;
+   refs: PullRequestRefs;
+   readiness: MergeReadiness;
+-  stage: "not-ready" | "refused" | "merged";
++  /** With a `not-ready` refusal: the blockers as the merge queue has to judge them. */
++  queueBlockers?: readonly Blocker[];
++  stage: "not-ready" | "refused" | "merged" | "held";
+   /** Set on a refusal because the head is not `expectedHead`. */
+   headMoved?: true;
+   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
+@@ -158,9 +170,22 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+     log(`refusing #${number} (as ${actor}): ${detail}`);
+     return { standing, declared, refs, readiness, stage: "refused", headMoved: true, detail };
+   }
++  const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
++  const validationInFlight = signals?.validationInFlight === true;
++  // A `behind` verdict stops the gate before it names the failing checks, and the queue has to
++  // know: a red head goes back to its author rather than having the base merged into it (#2190).
++  const red = signals?.requiredChecks.find((name) => signals.checks.some((c) => c.name === name && c.standing === "failing"));
++  const queueBlockers: Blocker[] = [...readiness.blockers];
++  if (red !== undefined && !queueBlockers.some((b) => b.kind === "checks-failing")) {
++    queueBlockers.push({ kind: "checks-failing", detail: `required check "${red}" is failing on the head` });
++  }
++  if (request.hold?.({ blockers: queueBlockers, refs, validationInFlight })) {
++    log(`holding #${number} for the merge queue`);
++    return { standing, declared, refs, readiness, stage: "held", detail: formatBlockers(readiness.blockers) };
++  }
+   if (!readiness.ready) {
+     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+-    return { standing, declared, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
++    return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
+   }
+ 
+   if (actor === "machinery") {
+diff --git a/src/adapters/github/merge-queue-thread.test.ts b/src/adapters/github/merge-queue-thread.test.ts
+new file mode 100644
+index 000000000..3ac7eca13
+--- /dev/null
++++ b/src/adapters/github/merge-queue-thread.test.ts
+@@ -0,0 +1,31 @@
++import { describe, expect, test } from "bun:test";
++import { queueRecordBody, queueThreadOf } from "./merge-queue-thread.ts";
++import type { Comment } from "./thread.ts";
++import { turnCommentBody } from "./turn-comment.ts";
++
++const record = { kind: "entered", head: "a".repeat(40), base: "main", approvedAt: 1000 } as const;
++const bot = { login: "github-actions[bot]", type: "Bot" };
++const comment = (body: string, user = bot): Comment => ({ id: 1, body, user, created_at: "2026-01-01T00:00:00Z" });
++const records = (...comments: Comment[]) => queueThreadOf(comments).records;
++
++describe("a place in the queue, read off a thread", () => {
++  const written = queueRecordBody(record, turnCommentBody({ ended: "waiting", audience: "model", body: "LGTM" }));
++
++  test("is the mark merge_pr put on its report, footer or not", () => {
++    expect(records(comment(written))).toEqual([record]);
++    expect(records(comment(`${written}\n\n---\n_footer_`), comment(queueRecordBody({ kind: "left" }, "gone")))).toEqual([
++      record,
++      { kind: "left" },
++    ]);
++  });
++
++  test("is not one an agent wrote into its own text", () => {
++    const quoted = turnCommentBody({ ended: "done", audience: "model", body: written });
++    expect(records(comment(quoted))).toEqual([]);
++    expect(records(comment(`Report.\n${written}`))).toEqual([]);
++  });
++
++  test("is not one somebody else commented", () => {
++    expect(records(comment(written, { login: "someone", type: "User" }))).toEqual([]);
++  });
++});
+diff --git a/src/adapters/github/merge-queue-thread.ts b/src/adapters/github/merge-queue-thread.ts
+new file mode 100644
+index 000000000..90d49a466
+--- /dev/null
++++ b/src/adapters/github/merge-queue-thread.ts
+@@ -0,0 +1,104 @@
++/**
++ * The merge queue's record on a pull request's thread (#2190): the mark `merge_pr` puts on
++ * the report comment, and the marks the queue writes after it. The rules that read them are
++ * `domain/delivery/merge-queue.ts`'s.
++ */
++import { PROVENANCE_CREATOR } from "../../domain/delivery/auto-merge.ts";
++import { approvalOn, mergeQueue, type Approval, type QueueEntry, type QueueRecord } from "../../domain/delivery/merge-queue.ts";
++import { ghRead, splitConcatenatedJson } from "./gh.ts";
++import { QUEUE_TAG, TOOK_TAG } from "./tags.ts";
++import { listComments, shapeComment, type Comment } from "./thread.ts";
++
++export interface QueueThread {
++  /** Oldest first. */
++  readonly records: readonly QueueRecord[];
++  /** Epoch seconds the pull request's turn was last claimed. */
++  readonly turnTakenAt: number | undefined;
++}
++
++/** The mark goes on the first line, which is the one place agent text never reaches. */
++export function queueRecordBody(record: QueueRecord, body: string): string {
++  return `${QUEUE_TAG.write(record)}\n${body}`;
++}
++
++/** Throws when a claim carries no time. */
++export function queueThreadOf(comments: readonly Comment[]): QueueThread {
++  const records = comments
++    .filter((c) => c.user?.login === PROVENANCE_CREATOR)
++    .map((c) => QUEUE_TAG.read((c.body ?? "").split("\n", 1)[0]!))
++    .filter((r) => r !== undefined);
++  // A claim is the only way an agent, or a person through an agent, takes the turn; a
++  // person's own push makes a head no record names.
++  const claimed = comments
++    .map(shapeComment)
++    .filter((c) => !c.isHuman && !c.quoted && TOOK_TAG.readProse(c.body) !== undefined)
++    .map((c) => Math.floor(Date.parse(c.at ?? "") / 1000));
++  if (claimed.some(Number.isNaN)) throw new Error("a claim on the thread carries no time");
++  return { records, turnTakenAt: claimed.length === 0 ? undefined : Math.max(...claimed) };
++}
++
++/** Undefined when the thread could not be read. */
++export function readQueueThread(repo: string, number: number): QueueThread | undefined {
++  try {
++    return queueThreadOf(listComments(repo, number));
++  } catch (error) {
++    console.error(`could not read the queue record of #${number}: ${(error as Error).message}`);
++    return undefined;
++  }
++}
++
++export interface OpenPull {
++  readonly number: number;
++  readonly state: string;
++  readonly head: string;
++  readonly branch: string;
++  readonly base: string;
++  readonly body: string;
++}
++
++interface WirePull {
++  number: number;
++  state: string;
++  body: string | null;
++  head: { sha: string; ref: string };
++  base: { ref: string };
++}
++
++/** The open pull requests aimed at `base`, or undefined when they could not be listed. */
++export function openPullsOf(repo: string, base: string): OpenPull[] | undefined {
++  const read = ghRead("api", `repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`, "--paginate");
++  if (read.code) return undefined;
++  try {
++    const pages = splitConcatenatedJson(read.stdout);
++    if (!pages.every(Array.isArray)) return undefined;
++    return (pages.flat() as WirePull[]).map((p) => ({
++      number: p.number,
++      state: p.state,
++      head: p.head.sha,
++      branch: p.head.ref,
++      base: p.base.ref,
++      body: p.body ?? "",
++    }));
++  } catch {
++    return undefined;
++  }
++}
++
++/** The queue of `base` without `except`, or undefined when it could not be read. */
++export function readMergeQueue(repo: string, base: string, except: number): QueueEntry[] | undefined {
++  const pulls = openPullsOf(repo, base)?.filter((p) => p.number !== except);
++  if (pulls === undefined) return undefined;
++  return mergeQueue(
++    base,
++    pulls.map((p) => {
++      const thread = readQueueThread(repo, p.number);
++      return { number: p.number, base: p.base, head: p.head, turnTakenAt: thread?.turnTakenAt, records: thread?.records };
++    }),
++  );
++}
++
++/** A comment carrying no record at all cannot queue a head, so this answers for one head. */
++export function queuedApproval(repo: string, number: number, base: string, head: string): Approval | undefined {
++  const thread = readQueueThread(repo, number);
++  return thread && approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt });
++}
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 2b3bcc622..3c172c803 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -8,6 +8,7 @@
+  * re-deriving its own regex.
+  */
+ import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
++import type { QueueRecord } from "../../domain/delivery/merge-queue.ts";
+ import type { WrappedUpHandover } from "../../domain/work/handover.ts";
+ import type { DispatchedRequest } from "../../domain/work/thread.ts";
+ import type { LaunchGateDoneFields, LaunchGateRecordFields } from "../../domain/work/launch-gate.ts";
+@@ -271,6 +272,22 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number; head?: strin
+   ({ ask }) => `atomaton:took=${ask}`,
+ );
+ 
++/**
++ * A pull request entering or leaving the merge queue (#2190). Read only off the first line of
++ * the machinery's own comment (`merge-queue-thread.ts`): no text an agent writes can be there.
++ */
++export const QUEUE_TAG = makeCompoundTag<QueueRecord>(
++  "queue",
++  String.raw`left|entered at=(\d+) head=([0-9a-f]{40}) base=(\S+)`,
++  (match) => {
++    const [, at, head, base] = match;
++    if (at === undefined || head === undefined || base === undefined) return { kind: "left" };
++    return { kind: "entered", approvedAt: Number(at), head, base };
++  },
++  (r) => (r.kind === "left" ? "left" : `entered at=${r.approvedAt} head=${r.head} base=${r.base}`),
++  () => "atomaton:queue=",
++);
++
+ /**
+  * A handover that never completed: the ask the machinery put down and the run that was
+  * to claim it and did not (`domain/work/handover.ts`).
+diff --git a/src/content/agent-definitions/reviewer.md b/src/content/agent-definitions/reviewer.md
+index a4f24dd61..f2a1431f7 100644
+--- a/src/content/agent-definitions/reviewer.md
++++ b/src/content/agent-definitions/reviewer.md
+@@ -155,8 +155,16 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
+ | This node has no pull request | say so and end — there is nothing here to review |
+ | The pull request holds the tests alone, and they pass the review below | begin the response with the directive line naming the agent the body's `Opened by` line names, with "implement"; do not merge |
+ | The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
+-| No defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
+-| No defects, but it reports blockers | act by kind, using the table below, then end |
++| No defects, and `check_merge_readiness(pull_number=...)` reports ready, or reports nothing beyond `behind`, `checks-pending` and `mergeability-unknown` | `merge_pr(report=...)` |
++| No defects, but it reports other blockers | act by kind, using the table below, then end |
++
++**The merge queue.** `merge_pr` does not always merge on the spot. When the branch
++is only behind its base, CI is still running, or other pull requests are queued for
++that base, it queues the pull request and ends the session: the queue merges the
++base in, waits for CI and merges, and on a conflict or a failing check gives it back
++to the agent that opened it. So pass `report` — your closing comment — in the call
++itself; nothing you write after it is posted. Queueing is the call having been made
++on this head, so make it only for a head you have reviewed.
+ 
+ **Who a return goes to.** The pull request's body names the agent that opened it
+ in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
+@@ -195,10 +203,11 @@ your comment as it arrived and treat it as the last row.
+ | --- | --- | --- |
+ | `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. End with `/reviewer` as a line of its own: a verdict routes only the call a comment asks for, so that line is what brings you back once the check lands |
+ | `validation-not-started` | no validation was ever started for this head commit, so no check will ever land | person: report it and end by calling the person this work belongs to — they must start "Atomaton Validate PR"; do not wait and do not retry the merge |
+-| `checks-pending` | a required check has not finished | the same: report which one and end, with `/reviewer` on a line of its own to be called back on the verdict |
++| `checks-pending` | a required check has not finished | not a reason to wait or to come back: call `merge_pr`, which queues it and merges once CI passes |
+ | `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
+ | `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | person, like `validation-not-started`: report it and end by calling the person this work belongs to — they must start "Atomaton Validate PR" to rewrite the mirror; readiness starts nothing, so do not wait and do not retry the merge. Beside `checks-failing`, that row's return still wins |
+-| `conflicting`, `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
++| `conflicting` | the branch conflicts with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
++| `behind` | the branch lacks commits its base has | not a reason to return it: call `merge_pr`, which queues it |
+ | `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |
+ | `not-open`, `mergeability-unknown` | nothing to fix | report and end |
+ | `merge-policy`, `human-authored`, `governance-change` | the merge is a person's, by policy, by authorship, or because it changes how agents themselves run | say it is ready for them to merge; do not retry |
+diff --git a/src/domain/delivery/merge-queue.test.ts b/src/domain/delivery/merge-queue.test.ts
+index 8f7b218f1..6e2f1f9cf 100644
+--- a/src/domain/delivery/merge-queue.test.ts
++++ b/src/domain/delivery/merge-queue.test.ts
+@@ -1,63 +1,59 @@
+ import { describe, expect, test } from "bun:test";
+-import { PROVENANCE_CREATOR } from "./auto-merge.ts";
+ import type { Blocker, BlockerKind } from "./merge-readiness.ts";
+ import {
+   afterBaseMerge,
+-  APPROVAL_CONTEXT,
+   approvalOn,
+-  describeApproval,
+-  describeWithdrawal,
+   headAction,
+   mergeQueue,
+   mergeRoute,
+   type Approval,
+-  type CommitStatus,
+   type MergeRequest,
+   type QueueCandidate,
++  type QueueRecord,
+ } from "./merge-queue.ts";
+ 
+ const HEAD = "a".repeat(40);
+-const approval: Approval = { reviewedSha: HEAD, base: "main", approvedAt: 1000 };
+-
+-const status = (over: Partial<CommitStatus> = {}): CommitStatus => ({
+-  context: APPROVAL_CONTEXT,
+-  state: "success",
+-  creator: PROVENANCE_CREATOR,
+-  description: describeApproval(approval)!,
+-  ...over,
+-});
+-const standing = { base: "main", turnTakenAt: undefined };
++const approval: Approval = { head: HEAD, base: "main", approvedAt: 1000 };
++
++const entered = (over: Partial<Approval> = {}): QueueRecord => ({ kind: "entered", ...approval, ...over });
++const left: QueueRecord = { kind: "left" };
++const standing = { base: "main", head: HEAD, turnTakenAt: undefined };
+ const blocked = (...kinds: BlockerKind[]): Blocker[] => kinds.map((kind) => ({ kind, detail: kind }));
+ 
+ describe("the approval on a head", () => {
+   test("is read back as it was recorded", () => {
+-    expect(approvalOn([status()], standing)).toEqual(approval);
++    expect(approvalOn([entered()], standing)).toEqual(approval);
++  });
++
++  test("is read back however long the base name is", () => {
++    const base = "b".repeat(200);
++    expect(approvalOn([entered({ base })], { ...standing, base })).toEqual({ ...approval, base });
+   });
+ 
+-  test("is not recorded when the base name would not fit", () => {
+-    expect(describeApproval({ ...approval, base: "b".repeat(100) })).toBeUndefined();
++  test("no longer counts once it left, until it enters again", () => {
++    expect(approvalOn([entered(), left], standing)).toBeUndefined();
++    expect(approvalOn([entered(), left, entered({ approvedAt: 2000 })], standing)).toEqual({
++      ...approval,
++      approvedAt: 2000,
++    });
+   });
+ 
+-  test("no longer counts once withdrawn, while the status stays successful", () => {
+-    const withdrawn = status({ description: describeWithdrawal("CI failed ".repeat(30)) });
+-    expect(withdrawn.description.length).toBeLessThanOrEqual(140);
+-    expect(approvalOn([withdrawn, status()], standing)).toBeUndefined();
++  test("is only the newest record", () => {
++    expect(approvalOn([], standing)).toBeUndefined();
++    expect(approvalOn([entered(), entered({ head: "b".repeat(40) })], standing)).toBeUndefined();
+   });
+ 
+-  test("is only the workflow token's successful status", () => {
+-    expect(approvalOn([status({ creator: "someone" })], standing)).toBeUndefined();
+-    expect(approvalOn([status({ creator: undefined })], standing)).toBeUndefined();
+-    expect(approvalOn([status({ state: "failure" })], standing)).toBeUndefined();
+-    expect(approvalOn([status({ context: "other" })], standing)).toBeUndefined();
++  test("does not count for another head", () => {
++    expect(approvalOn([entered()], { ...standing, head: "b".repeat(40) })).toBeUndefined();
+   });
+ 
+   test("does not count for another base", () => {
+-    expect(approvalOn([status()], { ...standing, base: "atomaton/issue-1" })).toBeUndefined();
++    expect(approvalOn([entered()], { ...standing, base: "atomaton/issue-1" })).toBeUndefined();
+   });
+ 
+   test("does not count once somebody took the turn after it", () => {
+-    expect(approvalOn([status()], { ...standing, turnTakenAt: 1001 })).toBeUndefined();
+-    expect(approvalOn([status()], { ...standing, turnTakenAt: 999 })).toEqual(approval);
++    expect(approvalOn([entered()], { ...standing, turnTakenAt: 1001 })).toBeUndefined();
++    expect(approvalOn([entered()], { ...standing, turnTakenAt: 999 })).toEqual(approval);
+   });
+ });
+ 
+@@ -65,7 +61,7 @@ describe("the queue for a base", () => {
+   const candidate = (number: number, approvedAt: number, over: Partial<QueueCandidate> = {}): QueueCandidate => ({
+     number,
+     ...standing,
+-    statuses: [status({ description: describeApproval({ ...approval, approvedAt })! })],
++    records: [entered({ approvedAt })],
+     ...over,
+   });
+   const numbers = (candidates: QueueCandidate[]) => mergeQueue("main", candidates)?.map((e) => e.number);
+@@ -75,45 +71,49 @@ describe("the queue for a base", () => {
+   });
+ 
+   test("leaves out unapproved ones and other bases", () => {
+-    expect(numbers([candidate(1, 10, { statuses: [] }), candidate(2, 20, { base: "dev", statuses: undefined })])).toEqual(
++    expect(numbers([candidate(1, 10, { records: [] }), candidate(2, 20, { base: "dev", records: undefined })])).toEqual(
+       [],
+     );
+   });
+ 
+   test("is unknown when one of them could not be read", () => {
+-    expect(mergeQueue("main", [candidate(1, 10), candidate(2, 20, { statuses: undefined })])).toBeUndefined();
++    expect(mergeQueue("main", [candidate(1, 10), candidate(2, 20, { records: undefined })])).toBeUndefined();
+   });
+ });
+ 
+ describe("what merge_pr does", () => {
+   const route = (over: Partial<MergeRequest> = {}) =>
+-    mergeRoute({ callerIsReviewer: true, blockers: [], claimedHead: HEAD, head: HEAD, queue: [], ...over });
+-  const behind = blocked("behind");
++    mergeRoute({ blockers: [], validationInFlight: false, queue: [], ...over });
+   const waiting = [{ number: 9, approval }];
+ 
+-  test("queues a reviewed pull request that is only behind, even with the queue unread", () => {
+-    expect(route({ blockers: behind })).toBe("enqueue");
+-    expect(route({ blockers: behind, queue: undefined })).toBe("enqueue");
++  test("merges a ready pull request when no queue is waiting or can be read", () => {
++    expect(route()).toBe("merge");
++    expect(route({ queue: undefined })).toBe("merge");
++  });
++
++  test("lines a ready pull request up behind a waiting queue", () => {
++    expect(route({ queue: waiting })).toBe("enqueue");
+   });
+ 
+-  test("records no approval for an agent other than the reviewer", () => {
+-    expect(route({ blockers: behind, callerIsReviewer: false })).toBe("refuse");
+-    expect(route({ queue: waiting, callerIsReviewer: false })).toBe("merge");
++  test("queues one that is only behind, even with the queue unread", () => {
++    expect(route({ blockers: blocked("behind") })).toBe("enqueue");
++    expect(route({ blockers: blocked("behind"), queue: undefined })).toBe("enqueue");
+   });
+ 
+-  test("records no approval for a head the run did not start on", () => {
+-    expect(route({ blockers: behind, claimedHead: "b".repeat(40) })).toBe("refuse");
+-    expect(route({ blockers: behind, claimedHead: undefined })).toBe("refuse");
++  test("queues one whose checks are pending", () => {
++    expect(route({ blockers: blocked("checks-pending") })).toBe("enqueue");
+   });
+ 
+-  test("refuses when anything besides being behind blocks", () => {
+-    expect(route({ blockers: blocked("behind", "merge-gate") })).toBe("refuse");
++  test("queues one with missing checks only when a validation is on its way", () => {
++    expect(route({ blockers: blocked("checks-missing"), validationInFlight: true })).toBe("enqueue");
++    expect(route({ blockers: blocked("checks-missing") })).toBe("refuse");
+   });
+ 
+-  test("lines up behind a waiting queue, and merges when there is none to be seen", () => {
+-    expect(route({ queue: waiting })).toBe("enqueue");
+-    expect(route()).toBe("merge");
+-    expect(route({ queue: undefined })).toBe("merge");
++  test("refuses a conflict, a red check or any other blocker", () => {
++    expect(route({ blockers: blocked("conflicting") })).toBe("refuse");
++    expect(route({ blockers: blocked("checks-failing") })).toBe("refuse");
++    expect(route({ blockers: blocked("merge-policy") })).toBe("refuse");
++    expect(route({ blockers: blocked("behind", "merge-gate") })).toBe("refuse");
+   });
+ });
+ 
+@@ -149,7 +149,7 @@ describe("after merging the base into an approved head", () => {
+   const merged = { kind: "merged" as const, sha: "c".repeat(40), parents: [HEAD, "d".repeat(40)] };
+ 
+   test("the approval moves to the new head, keeping its place in the queue", () => {
+-    expect(afterBaseMerge(approval, HEAD, merged)).toEqual({ kind: "carry", head: merged.sha, approval });
++    expect(afterBaseMerge(approval, HEAD, merged)).toEqual({ kind: "carry", approval: { ...approval, head: merged.sha } });
+   });
+ 
+   test("the approval is dropped when the branch had moved", () => {
+diff --git a/src/domain/delivery/merge-queue.ts b/src/domain/delivery/merge-queue.ts
+index c2ba0c09c..922321f37 100644
+--- a/src/domain/delivery/merge-queue.ts
++++ b/src/domain/delivery/merge-queue.ts
+@@ -1,88 +1,53 @@
+ /**
+- * merge-queue.ts — the rules for merging an approved pull request that is only behind its base.
++ * merge-queue.ts — the rules for merging a pull request that is only behind its base.
+  *
+- * A reviewer's approval is a commit status on the head it reviewed, and that status is the
+- * only record of "approved and waiting": the queue is not stored, it is read off the open
+- * pull requests each time. So every way an approval stops counting is a way of reading it as
+- * absent, and nothing here has to clean up.
++ * `merge_pr` records that it was called, as a mark on the run's report comment, naming the head
++ * it was called on. That record is the only record of "waiting to be merged": the queue is not
++ * stored, it is read off the threads of the open pull requests each time. So every way a record
++ * stops counting is a way of reading it as absent, and nothing here has to clean up.
+  *
+- * Pure: the workflow that writes the status and walks the queue does the reading (#2190).
++ * Pure: reading the threads and writing the marks is `adapters/github/merge-queue-thread.ts`'s.
+  */
+ 
+-import { PROVENANCE_CREATOR } from "./auto-merge.ts";
+ import type { Blocker, BlockerKind } from "./merge-readiness.ts";
+ 
+-export const APPROVAL_CONTEXT = "atomaton/approved";
+-
+-/** GitHub refuses a longer status description. */
+-const DESCRIPTION_LIMIT = 140;
+-
+ export interface Approval {
+-  /** The head the reviewer read. A machine merge of the base carries the approval off it. */
+-  readonly reviewedSha: string;
++  /** The head `merge_pr` was called on, or the one the machine merged the base into it to make. */
++  readonly head: string;
+   readonly base: string;
+   /** Epoch seconds. Kept when carried, so the pull request keeps its place in the queue. */
+   readonly approvedAt: number;
+ }
+ 
+-/** A commit status as the list endpoint answers it. */
+-export interface CommitStatus {
+-  readonly context: string;
+-  readonly state: string;
+-  readonly creator: string | undefined;
+-  readonly description: string;
+-}
+-
+-const APPROVED = /^approved at=(\d+) reviewed=([0-9a-f]{40}) base=(\S+)$/;
++/** One mark on a pull request's thread: it entered the queue, or left it. */
++export type QueueRecord = ({ readonly kind: "entered" } & Approval) | { readonly kind: "left" };
+ 
+-/**
+- * The status description recording `approval`, or undefined when it does not fit: a
+- * truncated base name would be read back as an approval for another base.
+- */
+-export function describeApproval(approval: Approval): string | undefined {
+-  const text = `approved at=${approval.approvedAt} reviewed=${approval.reviewedSha} base=${approval.base}`;
+-  return text.length <= DESCRIPTION_LIMIT && APPROVED.test(text) ? text : undefined;
+-}
+-
+-/**
+- * The description that withdraws an approval. The status stays `success`: a `failure` would
+- * be read by the merge readiness as a failing check.
+- */
+-export function describeWithdrawal(why: string): string {
+-  return `withdrawn: ${why}`.slice(0, DESCRIPTION_LIMIT);
+-}
+-
+-/** What an approval has to still match to count. */
++/** What a record has to still match to count. */
+ export interface ApprovalStanding {
+-  /** The base the pull request aims at now. */
++  /** The base and head the pull request has now. */
+   readonly base: string;
++  readonly head: string;
+   /** Epoch seconds a person or an agent last took the pull request's turn, if ever. */
+   readonly turnTakenAt: number | undefined;
+ }
+ 
+ /**
+- * The approval that counts on a head, from that head's statuses, newest first. A push by
+- * anyone else needs no test here: it makes a head that carries no status.
+- *
+- * Only the workflow token's status counts. No agent holds `statuses: write`, so that login
+- * is what tells an approval from a status somebody else wrote under the same context.
++ * The approval that counts, from a thread's records oldest first. Only the newest one is read,
++ * and a push makes a head it does not name.
+  */
+-export function approvalOn(statuses: readonly CommitStatus[], standing: ApprovalStanding): Approval | undefined {
+-  const newest = statuses.find((s) => s.context === APPROVAL_CONTEXT);
+-  if (newest?.state !== "success" || newest.creator !== PROVENANCE_CREATOR) return undefined;
+-  const match = APPROVED.exec(newest.description);
+-  if (match === null) return undefined;
+-  const approval = { approvedAt: Number(match[1]), reviewedSha: match[2]!, base: match[3]! };
+-  if (approval.base !== standing.base) return undefined;
+-  if (standing.turnTakenAt !== undefined && standing.turnTakenAt > approval.approvedAt) return undefined;
+-  return approval;
++export function approvalOn(records: readonly QueueRecord[], standing: ApprovalStanding): Approval | undefined {
++  const newest = records.at(-1);
++  if (newest?.kind !== "entered") return undefined;
++  if (newest.base !== standing.base || newest.head !== standing.head) return undefined;
++  if (standing.turnTakenAt !== undefined && standing.turnTakenAt > newest.approvedAt) return undefined;
++  return { head: newest.head, base: newest.base, approvedAt: newest.approvedAt };
+ }
+ 
+ /** An open pull request, as the queue reads it. */
+ export interface QueueCandidate extends ApprovalStanding {
+   readonly number: number;
+-  /** The head's statuses, or undefined when they could not be read. */
+-  readonly statuses: readonly CommitStatus[] | undefined;
++  /** The thread's records, or undefined when the thread could not be read. */
++  readonly records: readonly QueueRecord[] | undefined;
+ }
+ 
+ export interface QueueEntry {
+@@ -98,39 +63,13 @@ export function mergeQueue(base: string, candidates: readonly QueueCandidate[]):
+   const entries: QueueEntry[] = [];
+   for (const candidate of candidates) {
+     if (candidate.base !== base) continue;
+-    if (candidate.statuses === undefined) return undefined;
+-    const approval = approvalOn(candidate.statuses, candidate);
++    if (candidate.records === undefined) return undefined;
++    const approval = approvalOn(candidate.records, candidate);
+     if (approval) entries.push({ number: candidate.number, approval });
+   }
+   return entries.sort((a, b) => a.approval.approvedAt - b.approval.approvedAt || a.number - b.number);
+ }
+ 
+-/** What `merge_pr` knows when it decides between merging, queueing and refusing. */
+-export interface MergeRequest {
+-  readonly callerIsReviewer: boolean;
+-  readonly blockers: readonly Blocker[];
+-  /** The head when the run claimed the turn, or undefined when that is unknown. */
+-  readonly claimedHead: string | undefined;
+-  readonly head: string;
+-  /** `mergeQueue` of the pull request's base. */
+-  readonly queue: readonly QueueEntry[] | undefined;
+-}
+-
+-export type MergeRoute = "merge" | "enqueue" | "refuse";
+-
+-/**
+- * Only the reviewer's call records an approval, and only of the head its run started on:
+- * anything else is a head nobody is known to have reviewed. An unreadable queue lets a
+- * pull request that is not behind merge as it would have without one.
+- */
+-export function mergeRoute(request: MergeRequest): MergeRoute {
+-  const { blockers, queue } = request;
+-  if (blockers.some((b) => b.kind !== "behind")) return "refuse";
+-  const mayQueue = request.callerIsReviewer && request.claimedHead === request.head;
+-  if (blockers.length > 0) return mayQueue ? "enqueue" : "refuse";
+-  return mayQueue && queue !== undefined && queue.length > 0 ? "enqueue" : "merge";
+-}
+-
+ /** What the queue's job does with its head pull request when the merge was refused. */
+ export type HeadAction =
+   /** Merge the base in, carry the approval, start validation. */
+@@ -167,6 +106,26 @@ export function headAction(blockers: readonly Blocker[], validationInFlight: boo
+   return "hand-to-person";
+ }
+ 
++/** What `merge_pr` knows when it decides between merging, queueing and refusing. */
++export interface MergeRequest {
++  readonly blockers: readonly Blocker[];
++  readonly validationInFlight: boolean;
++  /** `mergeQueue` of the pull request's base, without the pull request itself. */
++  readonly queue: readonly QueueEntry[] | undefined;
++}
++
++export type MergeRoute = "merge" | "enqueue" | "refuse";
++
++/**
++ * Queued when the queue's job can finish the merge by itself: merging the base in, or waiting for
++ * CI. An unreadable queue lets a ready pull request merge as it would have without one.
++ */
++export function mergeRoute(request: MergeRequest): MergeRoute {
++  if (request.blockers.length === 0) return request.queue !== undefined && request.queue.length > 0 ? "enqueue" : "merge";
++  const action = headAction(request.blockers, request.validationInFlight);
++  return action === "update" || action === "wait" ? "enqueue" : "refuse";
++}
++
+ /** What `POST /merges` answered when asked to merge the base into the approved head. */
+ export type BaseMerge =
+   | { readonly kind: "merged"; readonly sha: string; readonly parents: readonly string[] }
+@@ -176,8 +135,8 @@ export type BaseMerge =
+   | { readonly kind: "refused" };
+ 
+ export type AfterBaseMerge =
+-  /** Write `approval` on `head`; no second review. */
+-  | { readonly kind: "carry"; readonly head: string; readonly approval: Approval }
++  /** Record `approval`, which names the new head; no second review. */
++  | { readonly kind: "carry"; readonly approval: Approval }
+   /** The branch moved while merging, so the new head holds commits nobody approved. */
+   | { readonly kind: "drop" }
+   | { readonly kind: "return-to-author" }
+@@ -188,5 +147,5 @@ export function afterBaseMerge(approval: Approval, approvedHead: string, answer:
+   if (answer.kind === "refused") return { kind: "return-to-author" };
+   if (answer.kind === "unchanged") return { kind: "hand-to-person" };
+   if (answer.parents[0] !== approvedHead) return { kind: "drop" };
+-  return { kind: "carry", head: answer.sha, approval };
++  return { kind: "carry", approval: { ...approval, head: answer.sha } };
+ }
+diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+index 1f16436cc..8c3b8e8f8 100644
+--- a/src/entrypoints/machinery/lib/merge-queue-ports.ts
++++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+@@ -1,59 +1,23 @@
+ /** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
+ import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
+ import { commentOn } from "../../../adapters/github/comments.ts";
+-import { gh, ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
++import { gh } from "../../../adapters/github/gh.ts";
++import { openPullsOf, queueRecordBody, readQueueThread } from "../../../adapters/github/merge-queue-thread.ts";
+ import { executeMerge } from "../../../adapters/github/merge-execution.ts";
+ import { resolveNotify } from "../../../adapters/github/notify.ts";
+-import { HOLD_TAG, TOOK_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+-import { listComments, shapeComment } from "../../../adapters/github/thread.ts";
++import { HOLD_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+ import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
+ import { handOffAfterMerge } from "../../../adapters/post-merge.ts";
+ import { agentResolver } from "../../../adapters/runner/agent-definitions.ts";
+ import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
+ import { mentionPrefix } from "../../../domain/work/mention.ts";
+ import { endingIdentity } from "../../tools/lib/turn-identity.ts";
+-import { APPROVAL_CONTEXT, approvalOn } from "../../../domain/delivery/merge-queue.ts";
+-import type { OpenPull, QueuePorts } from "../merge-queue.ts";
++import type { QueuePorts } from "../merge-queue.ts";
+ import { applyTurnLabels } from "./turn-labels.ts";
+ 
+-interface WirePull {
+-  number: number;
+-  state: string;
+-  body: string | null;
+-  head: { sha: string; ref: string };
+-  base: { ref: string };
+-}
+-
+-const shape = (p: WirePull): OpenPull => ({
+-  number: p.number,
+-  state: p.state,
+-  head: p.head.sha,
+-  branch: p.head.ref,
+-  base: p.base.ref,
+-  body: p.body ?? "",
+-});
+-
+-function call(...args: string[]): string {
+-  const result = gh(...args);
+-  if (result.code) throw new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${result.stderr || result.stdout}`);
+-  return result.stdout;
+-}
+-
+-/** Every page of a list endpoint, or undefined when it could not be read. */
+-function list<T>(path: string): T[] | undefined {
+-  const read = ghRead("api", path, "--paginate");
+-  if (read.code) return undefined;
+-  try {
+-    const pages = splitConcatenatedJson(read.stdout).map((page) => (typeof page === "string" ? (JSON.parse(page) as unknown) : page));
+-    return pages.every(Array.isArray) ? (pages.flat() as T[]) : undefined;
+-  } catch {
+-    return undefined;
+-  }
+-}
+-
+ const OPENED_BY = /_Opened by \[?`([^`\n]+)`/;
+ 
+-export function githubQueuePorts(repo: string, context: string): QueuePorts {
++export function githubQueuePorts(repo: string): QueuePorts {
+   const handToPerson = (number: number, why: string): void => {
+     const body = turnCommentBody({
+       ended: "done",
+@@ -66,26 +30,15 @@ export function githubQueuePorts(repo: string, context: string): QueuePorts {
+ 
+   return {
+     openPulls: (base) => {
+-      const pulls = list<WirePull>(`repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`);
++      const pulls = openPullsOf(repo, base);
+       if (pulls === undefined) throw new Error(`could not list the open pull requests of ${base}`);
+-      return pulls.map(shape);
+-    },
+-    statuses: (sha) =>
+-      list<{ context: string; state: string; description: string | null; creator: { login?: string } | null }>(
+-        `repos/${repo}/commits/${sha}/statuses?per_page=100`,
+-      )?.map((s) => ({ context: s.context, state: s.state, description: s.description ?? "", creator: s.creator?.login })),
+-    // A claim is the only way an agent, or a person through an agent, takes the turn; a
+-    // person's own push makes a head that carries no approval.
+-    turnTakenAt: (number) => {
+-      const claimed = listComments(repo, number)
+-        .map(shapeComment)
+-        .filter((c) => !c.isHuman && !c.quoted && TOOK_TAG.readProse(c.body) !== undefined)
+-        .map((c) => Math.floor(Date.parse(c.at ?? "") / 1000));
+-      if (claimed.some(Number.isNaN)) throw new Error(`a claim on #${number} carries no time`);
+-      return claimed.length === 0 ? undefined : Math.max(...claimed);
++      return pulls;
+     },
+-    writeStatus: (sha, description) => {
+-      call("api", `repos/${repo}/statuses/${sha}`, "--method", "POST", "-f", "state=success", "-f", `context=${context}`, "-f", `description=${description}`);
++    thread: (number) => readQueueThread(repo, number),
++    record: (number, record, note) => {
++      if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
++        throw new Error(`could not record the queue mark on #${number}`);
++      }
+     },
+     merge: (number, head) => {
+       const execution = executeMerge({
+@@ -104,7 +57,7 @@ export function githubQueuePorts(repo: string, context: string): QueuePorts {
+       const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
+       return {
+         kind: "not-ready",
+-        blockers: execution.readiness.blockers,
++        blockers: execution.queueBlockers ?? execution.readiness.blockers,
+         validationInFlight: signals?.validationInFlight === true,
+       };
+     },
+@@ -137,21 +90,3 @@ export function githubQueuePorts(repo: string, context: string): QueuePorts {
+     handToPerson,
+   };
+ }
+-
+-/**
+- * Whether the queue holds `head`: an approval on it that still counts. False when that
+- * cannot be read, so the caller carries on as it would without a queue.
+- */
+-export function queueHolds(repo: string, number: number, base: string, head: string): boolean {
+-  const ports = githubQueuePorts(repo, APPROVAL_CONTEXT);
+-  try {
+-    const statuses = ports.statuses(head);
+-    if (statuses === undefined) return false;
+-    // The thread is only read for a head that carries an approval at all.
+-    if (approvalOn(statuses, { base, turnTakenAt: undefined }) === undefined) return false;
+-    return approvalOn(statuses, { base, turnTakenAt: ports.turnTakenAt(number) }) !== undefined;
+-  } catch (error) {
+-    console.error(`could not read the approval of #${number}: ${(error as Error).message}`);
+-    return false;
+-  }
+-}
+diff --git a/src/entrypoints/machinery/merge-queue.test.ts b/src/entrypoints/machinery/merge-queue.test.ts
+index b9da8b7e9..6b468ea72 100644
+--- a/src/entrypoints/machinery/merge-queue.test.ts
++++ b/src/entrypoints/machinery/merge-queue.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { APPROVAL_CONTEXT, describeApproval, type BaseMerge, type CommitStatus } from "../../domain/delivery/merge-queue.ts";
++import type { BaseMerge, QueueRecord } from "../../domain/delivery/merge-queue.ts";
+ import type { BlockerKind } from "../../domain/delivery/merge-readiness.ts";
+ import { advance, type OpenPull, type QueuePorts } from "./merge-queue.ts";
+ 
+@@ -8,23 +8,24 @@ const sha = (n: number) => String(n).repeat(40);
+ /** A repository in memory: each pull request is open until `merge` succeeds on it. */
+ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answer: BaseMerge = { kind: "refused" }) {
+   const pulls = new Map<number, OpenPull>();
+-  const statuses = new Map<string, CommitStatus[]>();
++  const records = new Map<number, QueueRecord[]>();
++  const notes: string[] = [];
+   const log: string[] = [];
+-  const write = (head: string, description: string) =>
+-    statuses.set(head, [
+-      { context: APPROVAL_CONTEXT, state: "success", creator: "github-actions[bot]", description },
+-      ...(statuses.get(head) ?? []),
+-    ]);
++  const write = (n: number, record: QueueRecord) => void records.set(n, [...(records.get(n) ?? []), record]);
++  /** Records that pull request `n` entered the queue with the head it has now. */
++  const approve = (n: number) => write(n, { kind: "entered", head: pulls.get(n)!.head, base: "main", approvedAt: n });
+   for (let n = 1; n <= count; n++) {
+     pulls.set(n, { number: n, state: "open", head: sha(n), branch: `b${n}`, base: "main", body: "" });
+-    write(sha(n), describeApproval({ reviewedSha: sha(n), base: "main", approvedAt: n })!);
++    approve(n);
+   }
+   const claimed = new Map<number, number>();
+   const ports: QueuePorts = {
+     openPulls: () => [...pulls.values()].filter((p) => p.state === "open"),
+-    statuses: (head) => statuses.get(head) ?? [],
+-    turnTakenAt: (n) => claimed.get(n),
+-    writeStatus: (head, description) => void write(head, description),
++    thread: (n) => ({ records: records.get(n) ?? [], turnTakenAt: claimed.get(n) }),
++    record: (n, record, note) => {
++      write(n, record);
++      notes.push(note);
++    },
+     merge: (n) => {
+       const kinds: BlockerKind[] | undefined = pulls.get(n)!.state === "open" ? blockers[n] : ["not-open"];
+       if (kinds) {
+@@ -51,14 +52,12 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
+     },
+     handToPerson: (n) => void log.push(`person ${n}`),
+   };
+-  const approvals = new Map([...statuses]);
+-  /** Leaves only `numbers` approved; `approve` gives one its approval back. */
++  /** Leaves only `numbers` approved. */
+   const approveOnly = (...numbers: number[]) => {
+-    statuses.clear();
++    records.clear();
+     for (const n of numbers) approve(n);
+   };
+-  const approve = (n: number) => void statuses.set(sha(n), approvals.get(sha(n))!);
+-  return { ports, log, statuses, claimed, approve, approveOnly };
++  return { ports, pulls, log, records, notes, claimed, approve, approveOnly };
+ }
+ 
+ describe("merge queue", () => {
+@@ -86,14 +85,17 @@ describe("merge queue", () => {
+   });
+ 
+   test("a run holding a queue read before another run merged it ends quietly", async () => {
+-    const { ports, log, statuses } = fake(3);
++    const { ports, log, records } = fake(3);
+     const before = ports.openPulls("main");
+     await advance(ports, "main");
+     log.length = 0;
+-    const read = new Map([...statuses]);
+-    await advance({ ...ports, openPulls: () => before, statuses: (head) => read.get(head) }, "main");
++    const read = new Map([...records]);
++    await advance(
++      { ...ports, openPulls: () => before, thread: (n) => ({ records: read.get(n)!, turnTakenAt: undefined }) },
++      "main",
++    );
+     expect(log).toEqual([]);
+-    expect([...statuses]).toEqual([...read]);
++    expect([...records]).toEqual([...read]);
+   });
+ 
+   // GitHub keeps one pending run per concurrency group, so of the runs asked for by the
+@@ -117,18 +119,54 @@ describe("merge queue", () => {
+ 
+   test("an update carries the approval, validates once and stops", async () => {
+     const merged: BaseMerge = { kind: "merged", sha: sha(9), parents: [sha(1)] };
+-    const { ports, log, statuses } = fake(2, { 1: ["behind"] }, merged);
++    const { ports, log, records } = fake(2, { 1: ["behind"] }, merged);
+     await advance(ports, "main");
+     await advance(ports, "main");
+     expect(log).toEqual(["validate 1"]);
+-    expect(statuses.get(sha(9))![0]!.description).toBe(`approved at=1 reviewed=${sha(1)} base=main`);
++    expect(records.get(1)).toEqual([
++      { kind: "entered", head: sha(1), base: "main", approvedAt: 1 },
++      { kind: "entered", head: sha(9), base: "main", approvedAt: 1 },
++    ]);
++  });
++
++  test("behind a head that is waiting on CI, the next one is neither updated nor merged", async () => {
++    const merged: BaseMerge = { kind: "merged", sha: sha(9), parents: [sha(1)] };
++    const { ports, log, records } = fake(2, { 1: ["behind"], 2: ["behind"] }, merged);
++    await advance(ports, "main");
++    await advance(ports, "main");
++    expect(log).toEqual(["validate 1"]);
++    expect(records.get(2)).toHaveLength(1);
++  });
++
++  test("a base that moves while CI runs is merged in again, and the pull request still merges", async () => {
++    const blockers: Record<number, BlockerKind[]> = { 1: ["behind"] };
++    const answer: BaseMerge = { kind: "merged", sha: sha(8), parents: [sha(1)] };
++    const { ports, log, pulls } = fake(1, blockers, answer);
++    await advance(ports, "main");
++    blockers[1] = ["behind"];
++    await advance({ ...ports, mergeBase: () => ({ kind: "merged", sha: sha(9), parents: [pulls.get(1)!.head] }) }, "main");
++    delete blockers[1];
++    await advance(ports, "main");
++    expect(log).toEqual(["validate 1", "validate 1", "merge 1", "after 1"]);
++  });
++
++  test("a parent's branch is queued and merged the same way as the default branch", async () => {
++    const base = "atomaton/issue-1";
++    const { ports, log, pulls, records } = fake(1);
++    pulls.set(1, { ...pulls.get(1)!, base });
++    records.set(1, [{ kind: "entered", head: sha(1), base, approvedAt: 1 }]);
++    await advance(ports, "main");
++    expect(log).toEqual([]);
++    await advance(ports, base);
++    expect(log).toEqual(["merge 1", "after 1"]);
+   });
+ 
+   test("a conflict is not carried", async () => {
+-    const { ports, log, statuses } = fake(2, { 1: ["behind"] });
++    const { ports, log, records, notes } = fake(2, { 1: ["behind"] });
+     await advance(ports, "main");
+     expect(log).toEqual(["author 1", "merge 2", "after 2"]);
+-    expect(statuses.get(sha(1))![0]!.description).toStartWith("withdrawn:");
++    expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
++    expect(notes).toEqual([expect.stringContaining("the base branch could not be merged in")]);
+   });
+ 
+   test("red CI goes back to the author once and the next one proceeds", async () => {
+@@ -154,11 +192,11 @@ describe("merge queue", () => {
+   test.each(["no-author", "failed", "refused-busy", "refused-unreadable", "refused-outstanding", "refused-closed", "unconfirmed"] as const)(
+     "a returned pull request goes to a person when its author is not started: %s",
+     async (outcome) => {
+-      const { ports, log, statuses } = fake(1, { 1: ["checks-failing"] });
++      const { ports, log, records } = fake(1, { 1: ["checks-failing"] });
+       ports.startAuthor = () => outcome;
+       await advance(ports, "main");
+       expect(log).toEqual(["person 1"]);
+-      expect(statuses.get(sha(1))![0]!.description).toStartWith("withdrawn:");
++      expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
+     },
+   );
+ 
+@@ -169,12 +207,37 @@ describe("merge queue", () => {
+     expect(log).toEqual([]);
+   });
+ 
++  test("a validation that fails to start leaves the pull request queued under its new head", async () => {
++    const merged: BaseMerge = { kind: "merged", sha: sha(9), parents: [sha(1)] };
++    const { ports, pulls, log, records } = fake(2, { 1: ["behind"] });
++    ports.mergeBase = () => {
++      pulls.set(1, { ...pulls.get(1)!, head: merged.sha });
++      return merged;
++    };
++    ports.validate = () => {
++      throw new Error("dispatch failed");
++    };
++    await expect(advance(ports, "main")).rejects.toThrow("dispatch failed");
++    expect(records.get(1)!.at(-1)).toEqual({ kind: "entered", head: sha(9), base: "main", approvedAt: 1 });
++    expect(log).toEqual([]);
++  });
++
++  test("a departure that cannot be recorded leaves the pull request queued", async () => {
++    const { ports, log, records } = fake(2, { 1: ["checks-failing"] });
++    ports.record = () => {
++      throw new Error("comment failed");
++    };
++    await expect(advance(ports, "main")).rejects.toThrow("comment failed");
++    expect(records.get(1)).toEqual([{ kind: "entered", head: sha(1), base: "main", approvedAt: 1 }]);
++    expect(log).toEqual(["author 1"]);
++  });
++
+   test("a failure midway is not swallowed and nothing behind it is touched", async () => {
+     const { ports, log } = fake(2);
+     ports.afterMerge = async () => {
+       throw new Error("handoff failed");
+     };
+-    expect(advance(ports, "main")).rejects.toThrow("handoff failed");
++    await expect(advance(ports, "main")).rejects.toThrow("handoff failed");
+     expect(log).toEqual(["merge 1"]);
+   });
+ });
+diff --git a/src/entrypoints/machinery/merge-queue.ts b/src/entrypoints/machinery/merge-queue.ts
+index ea16f1332..6a4ac7455 100644
+--- a/src/entrypoints/machinery/merge-queue.ts
++++ b/src/entrypoints/machinery/merge-queue.ts
+@@ -9,31 +9,22 @@
+ 
+ import { parseArgs } from "node:util";
+ import {
+-  APPROVAL_CONTEXT,
+   afterBaseMerge,
+-  describeApproval,
+-  describeWithdrawal,
+   headAction,
+   mergeQueue,
+   type Approval,
+   type BaseMerge,
+-  type CommitStatus,
+   type QueueCandidate,
++  type QueueRecord,
+ } from "../../domain/delivery/merge-queue.ts";
++import type { OpenPull, QueueThread } from "../../adapters/github/merge-queue-thread.ts";
+ import type { DispatchOutcome } from "../../adapters/actions/dispatch.ts";
+ import type { Blocker } from "../../domain/delivery/merge-readiness.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export const ref = defineScript<{ repo: string; base: string }>(import.meta.url);
+ 
+-export interface OpenPull {
+-  readonly number: number;
+-  readonly state: string;
+-  readonly head: string;
+-  readonly branch: string;
+-  readonly base: string;
+-  readonly body: string;
+-}
++export type { OpenPull };
+ 
+ export type MergeAttempt =
+   | { readonly kind: "merged" }
+@@ -43,10 +34,9 @@ export type MergeAttempt =
+ 
+ export interface QueuePorts {
+   openPulls(base: string): readonly OpenPull[];
+-  statuses(sha: string): readonly CommitStatus[] | undefined;
+-  /** Epoch seconds the pull request's turn was last claimed. */
+-  turnTakenAt(number: number): number | undefined;
+-  writeStatus(sha: string, description: string): void;
++  thread(number: number): QueueThread | undefined;
++  /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
++  record(number: number, record: QueueRecord, note: string): void;
+   /** Merges `head` and no other. Throws when GitHub refuses a merge the gate allowed. */
+   merge(number: number, head: string): MergeAttempt;
+   afterMerge(number: number): Promise<void>;
+@@ -63,12 +53,10 @@ export async function advance(ports: QueuePorts, base: string): Promise<void> {
+   const done = new Set<number>();
+   for (;;) {
+     const pulls = ports.openPulls(base).filter((p) => !done.has(p.number));
+-    const candidates: QueueCandidate[] = pulls.map((p) => ({
+-      number: p.number,
+-      base: p.base,
+-      turnTakenAt: ports.turnTakenAt(p.number),
+-      statuses: ports.statuses(p.head),
+-    }));
++    const candidates: QueueCandidate[] = pulls.map((p) => {
++      const thread = ports.thread(p.number);
++      return { number: p.number, base: p.base, head: p.head, turnTakenAt: thread?.turnTakenAt, records: thread?.records };
++    });
+     const queue = mergeQueue(base, candidates);
+     if (queue === undefined) throw new Error(`the queue of ${base} could not be read`);
+     const entry = queue[0];
+@@ -83,9 +71,7 @@ export async function advance(ports: QueuePorts, base: string): Promise<void> {
+ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Promise<boolean> {
+   const attempt = ports.merge(pull.number, pull.head);
+   if (attempt.kind === "moved") {
+-    // As with "drop" below: the new head carries no approval.
+-    ports.handToPerson(pull.number, "the branch moved after it was approved");
+-    return true;
++    return leaveToPerson(ports, pull.number, "the branch moved after it was queued");
+   }
+   if (attempt.kind === "merged") {
+     await ports.afterMerge(pull.number);
+@@ -94,23 +80,8 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
+   // Merged or closed since the queue was read, by an overlapping run or a person.
+   if (attempt.blockers.some((b) => b.kind === "not-open")) return true;
+   const why = attempt.blockers.map((b) => b.kind).join(", ");
+-  // The turn is given first: if that fails, the approval still stands and the pull
+-  // request is still the queue's.
+-  const sendBack = (reason: string): true => {
+-    const started = ports.startAuthor(pull, reason);
+-    // Anything but a run known to be coming would leave it in nobody's turn once the
+-    // approval is withdrawn. A peer's dispatch is that run.
+-    if (started !== "dispatched" && started !== "refused-peer") {
+-      ports.handToPerson(pull.number, `${reason}; its author was not started (${started})`);
+-    }
+-    ports.writeStatus(pull.head, describeWithdrawal(reason));
+-    return true;
+-  };
+-  const toPerson = (reason: string): true => {
+-    ports.handToPerson(pull.number, reason);
+-    ports.writeStatus(pull.head, describeWithdrawal(reason));
+-    return true;
+-  };
++  const sendBack = (reason: string): true => returnToAuthor(ports, pull, reason);
++  const toPerson = (reason: string): true => leaveToPerson(ports, pull.number, reason);
+   switch (headAction(attempt.blockers, attempt.validationInFlight)) {
+     case "wait":
+       return false;
+@@ -126,14 +97,11 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
+         case "hand-to-person":
+           return toPerson("behind its base, yet there was nothing to merge");
+         case "drop":
+-          // Commits nobody approved: the new head carries no approval, and needs a reviewer.
+-          ports.handToPerson(pull.number, "the branch moved while its base was being merged in");
+-          return true;
++          // Commits `merge_pr` was not called on: the new head is not queued.
++          return toPerson("the branch moved while its base was being merged in");
+         case "carry": {
+-          const description = describeApproval(next.approval);
+-          if (description === undefined) throw new Error(`the approval of #${pull.number} does not fit a status description`);
+-          ports.writeStatus(next.head, description);
+-          ports.validate(pull.number, next.head, pull.branch);
++          ports.record(pull.number, { kind: "entered", ...next.approval }, "Atomaton: the base branch was merged in; still queued.");
++          ports.validate(pull.number, next.approval.head, pull.branch);
+           return false;
+         }
+       }
+@@ -141,11 +109,32 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
+   }
+ }
+ 
++const leave = (ports: QueuePorts, number: number, reason: string): void =>
++  ports.record(number, { kind: "left" }, `Atomaton: this pull request left the merge queue (${reason}).`);
++
++/** The turn is given first: if that fails, the record still stands and the pull request is still the queue's. */
++export function returnToAuthor(ports: QueuePorts, pull: OpenPull, reason: string): true {
++  const started = ports.startAuthor(pull, reason);
++  // Anything but a run known to be coming would leave it in nobody's turn once it is out of the
++  // queue. A peer's dispatch is that run.
++  if (started !== "dispatched" && started !== "refused-peer") {
++    ports.handToPerson(pull.number, `${reason}; its author was not started (${started})`);
++  }
++  leave(ports, pull.number, reason);
++  return true;
++}
++
++function leaveToPerson(ports: QueuePorts, number: number, reason: string): true {
++  ports.handToPerson(number, reason);
++  leave(ports, number, reason);
++  return true;
++}
++
+ async function main(): Promise<void> {
+   const { values } = parseArgs({ options: { repo: { type: "string" }, base: { type: "string" } } });
+   if (!values.repo || !values.base) throw new Error("usage: merge-queue.ts --repo OWNER/REPO --base BRANCH");
+   const { githubQueuePorts } = await import("./lib/merge-queue-ports.ts");
+-  await advance(githubQueuePorts(values.repo, APPROVAL_CONTEXT), values.base);
++  await advance(githubQueuePorts(values.repo), values.base);
+ }
+ 
+ if (import.meta.main) await main();
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index cc29698a4..d61a01106 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -1,3 +1,5 @@
++import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
++import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
+ import { describe, expect, test } from "bun:test";
+ import { readFileSync } from "node:fs";
+ import { eventOf, requestOutstanding, shapedThread, type IdentifiedComment } from "../../domain/work/thread.ts";
+@@ -1948,3 +1950,47 @@ describe("a person's request whose run died before taking it", () => {
+     expect(escalationOf(r)).toContain("@alice");
+   });
+ });
++
++describe("a pull request queued to merge (#2190)", () => {
++  const QUEUED_HEAD = "a".repeat(40);
++  const queued = {
++    id: 700,
++    body: queueRecordBody(
++      { kind: "entered", head: QUEUED_HEAD, base: "main", approvedAt: 2_000_000_000 },
++      turnCommentBody({ ended: "waiting", audience: "model", agent: "reviewer", body: "LGTM" }),
++    ),
++    user: { login: "github-actions[bot]", type: "Bot" },
++    created_at: hoursAgo(3),
++  };
++  const pass = (head: string) =>
++    run(
++      PASS,
++      rules(
++        [queued],
++        [
++          { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {} }]) },
++          {
++            match: ["pr", "view", "5", "state,body,headRefOid"],
++            stdout: JSON.stringify({ state: "OPEN", body: "", headRefOid: head, headRefName: "atomaton/issue-4", baseRefName: "main" }),
++          },
++          { match: ["commits/", ".commit.committer.date"], stdout: hoursAgo(3) },
++          { match: ["pr", "view", "5", "headRefOid,state"], stdout: JSON.stringify({ headRefOid: head, state: "OPEN" }) },
++          { match: ["check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
++        ],
++      ),
++    );
++  const left = (calls: string[][]) => posted(calls).filter((body) => body.includes("atomaton:queue=left"));
++  const walked = (calls: string[][]) => calls.some((c) => c[0] === "workflow" && c.includes("atomaton-merge-queue.yml"));
++
++  test("has the queue of its base walked when nothing is running", () => {
++    const result = pass(QUEUED_HEAD);
++    expect(walked(result.ghCalls), result.stderr).toBe(true);
++    expect(left(result.ghCalls)).toEqual([]);
++  });
++
++  test("leaves the queue for its author once its head is no longer the queued one", () => {
++    const result = pass("b".repeat(40));
++    expect(left(result.ghCalls), result.stderr).toHaveLength(1);
++    expect(walked(result.ghCalls)).toBe(false);
++  });
++});
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index da6c1bb26..3b2a88fb2 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -162,11 +162,16 @@ import {
+   STOP_TAG,
+   VALIDATION_REFUSED_TAG,
+   withLLMContext,
++  QUEUE_TAG,
+ } from "../../adapters/github/tags.ts";
+ import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
+ import { listComments, readers, shapeComment } from "../../adapters/github/thread.ts";
+ import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
+-import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
++import { dispatchMergeQueue, dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
++import { readQueueThread } from "../../adapters/github/merge-queue-thread.ts";
++import { approvalOn } from "../../domain/delivery/merge-queue.ts";
++import { githubQueuePorts } from "./lib/merge-queue-ports.ts";
++import { returnToAuthor } from "./merge-queue.ts";
+ import { aboutHead, listCiRuns } from "../../adapters/actions/ci-run.ts";
+ import { readCiWaitOn } from "../../adapters/github/ci-wait-read.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+@@ -697,6 +702,49 @@ function patrolParkedValidation(repo: string, node: OpenNode, standing: Readable
+   });
+ }
+ 
++/**
++ * A pull request `merge_pr` queued (#2190). The queue is walked by whoever queued the pull request
++ * and by each validation of it, so what is left for this pass is a queue that ended waiting with
++ * nothing coming to start it again, and a head that changed after it was queued.
++ *
++ * `undefined` is "not queued": the pass goes on to the ordinary judgement.
++ */
++function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
++  if (standing.holder === "person" || !standing.comments.some((c) => c.body?.includes(QUEUE_TAG.marker))) return undefined;
++  const number = node.number;
++  const thread = readQueueThread(repo, number);
++  if (thread === undefined) return "skipped";
++  const record = thread.records.at(-1);
++  // Out of the queue, or somebody took the turn since: the ordinary judgement's.
++  if (record?.kind !== "entered" || (thread.turnTakenAt ?? 0) > record.approvedAt) return undefined;
++
++  const live = liveRunForNode(repo, number, undefined, runs());
++  if (!live.read || live.live) return "skipped";
++  const read = readPullRequest<{ state: string; body: string; headRefOid: string; headRefName: string; baseRefName: string }>(
++    repo,
++    number,
++    ["state", "body", "headRefOid", "headRefName", "baseRefName"],
++  );
++  if (!read.known) return "skipped";
++  const { state, body, headRefOid: head, headRefName: branch, baseRefName: base } = read.value;
++  if (state !== "OPEN") return undefined;
++
++  if (approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt })) {
++    log(`#${number}: queued, so the queue of ${base} is walked`);
++    return dispatchMergeQueue(repo, base) ? "redispatched" : "refused";
++  }
++  // The queue pushes its merge of the base before it records the new head.
++  const commit = ghRead("api", `repos/${repo}/commits/${head}`, "--jq", ".commit.committer.date");
++  const pushedAt = Date.parse(commit.stdout.trim());
++  if (commit.code || !validationHoldStale(pushedAt, Date.now())) return "skipped";
++  returnToAuthor(
++    githubQueuePorts(repo),
++    { number, state: "open", head, branch, base, body },
++    "its head or base changed after it was queued",
++  );
++  return "redispatched";
++}
++
+ /** Start a validation again, counted and escalated by the same records as an agent's. */
+ function restartValidation(
+   repo: string,
+@@ -954,6 +1002,8 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+   if (type === "pr") {
+     const restarted = patrolUnvalidatedHead(repo, node, standing, runs);
+     if (restarted !== undefined) return restarted;
++    const queued = patrolQueuedPull(repo, node, standing, runs);
++    if (queued !== undefined) return queued;
+   } else {
+     const released = patrolStrandedIssueHold(repo, node, standing, runs);
+     if (released !== undefined) return released;
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index b1a4f5e84..d483270cd 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -1,3 +1,5 @@
++import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
++import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+ import { describe, expect, test } from "bun:test";
+ import { spawnSync } from "node:child_process";
+ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+@@ -719,18 +721,18 @@ describe("notifyCiWaiting, through the whole script", () => {
+   }, 30_000);
+ 
+   // A head the merge queue holds (#2190): the queue decides what follows.
+-  const approvedRules = [
++  const queuedThread = [
++    ...openedThread,
+     {
+-      match: [`repos/o/r/commits/${HEAD}/statuses`],
+-      stdout: JSON.stringify([
+-        {
+-          context: "atomaton/approved",
+-          state: "success",
+-          creator: { login: "github-actions[bot]" },
+-          description: `approved at=1000 reviewed=${HEAD} base=main`,
+-        },
+-      ]),
++      id: 601,
++      body: queueRecordBody(
++        { kind: "entered", head: HEAD, base: "main", approvedAt: 1000 },
++        turnCommentBody({ ended: "waiting", audience: "model", body: "LGTM" }),
++      ),
++      user: { type: "Bot", login: "github-actions[bot]" },
+     },
++  ];
++  const approvedRules = [
+     { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n" },
+     { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" },
+   ];
+@@ -743,7 +745,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+   ])(
+     "a %s verdict on an approved head starts no agent and starts the queue",
+     (_name, verdict) => {
+-      const v = runValidation({ ...verdict, asked: false, agents: ["reviewer"], thread: openedThread, extraRules: approvedRules });
++      const v = runValidation({ ...verdict, asked: false, agents: ["reviewer"], thread: queuedThread, extraRules: approvedRules });
+       expect(v.out.next_agent).toBe("");
+       expect(v.out.hand_to_person).toBe("false");
+       expect(startedQueue(v.ghCalls)).toBe(true);
+@@ -755,7 +757,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+     const v = runValidation({
+       existing: ciActionRun("completed", "success"),
+       agents: ["reviewer"],
+-      thread: openedThread,
++      thread: queuedThread,
+       extraRules: approvedRules,
+     });
+     expect(v.out.next_agent).toBe("reviewer");
+@@ -771,14 +773,14 @@ describe("notifyCiWaiting, through the whole script", () => {
+       const v = runValidation({
+         ...verdict,
+         asked: false,
+-        thread: openedThread,
++        thread: queuedThread,
+         extraRules: [
+           { match: ["workflow", "run", "atomaton-merge-queue.yml"], code: 1, stdout: "HTTP 404" },
+           { match: ["repos/o/r/issues/7", "--jq", ".user.login"], stdout: "alice" },
+           // A required check left red: what the hand-off check would start validation again on.
+           { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+           ...approvedRules,
+-          { match: ["issue", "comment"], stdout: "" },
++          { match: ["issue", "comment"], notMatch: ["--paginate"], stdout: "" },
+           // The label move's state read, which the read-back judges the move by.
+           {
+             match: ["repos/o/r/issues/7"],
+@@ -805,7 +807,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+       existing: ciActionRun("completed", "success"),
+       agents: ["reviewer"],
+       thread: openedThread,
+-      extraRules: approvedRules.slice(1),
++      extraRules: approvedRules,
+     });
+     expect(v.out.next_agent).toBe("reviewer");
+     expect(startedQueue(v.ghCalls)).toBe(false);
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 32ea6dfa2..2c378e26f 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -152,7 +152,7 @@ import {
+ } from "../../domain/work/pr-validation.ts";
+ import { mentionPrefix } from "../../domain/work/mention.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+-import { queueHolds } from "./lib/merge-queue-ports.ts";
++import { queuedApproval } from "../../adapters/github/merge-queue-thread.ts";
+ import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
+ import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
+ import {
+@@ -1289,7 +1289,7 @@ function leaveUnstartedQueueToPerson(repo: string, number: string): void {
+     turnCommentBody({
+       ended: "done",
+       audience: "person",
+-      body: `${mention}Atomaton: this pull request is approved, but the merge queue could not be started. It is yours to take up.`,
++      body: `${mention}Atomaton: this pull request is queued to merge, but the merge queue could not be started. It is yours to take up.`,
+     }),
+   );
+   applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+@@ -1717,7 +1717,7 @@ function main(): void {
+   const queued =
+     conclusion !== "" &&
+     !isTrue(values["asked-by-person"]) &&
+-    queueHolds(repo, Number(values.number), baseRef, headSha);
++    queuedApproval(repo, Number(values.number), baseRef, headSha) !== undefined;
+   let outcome = decideValidationOutcome(decisionInput);
+   if (outcome.repair !== undefined && !queued) {
+     const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
+@@ -1803,8 +1803,8 @@ function main(): void {
+   const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
+   const brief = queued
+     ? queueNotStarted
+-      ? "CI did not pass on an approved head, and the merge queue could not be started."
+-      : "CI did not pass on an approved head. The merge queue decides what happens next."
++      ? "CI did not pass on a queued head, and the merge queue could not be started."
++      : "CI did not pass on a queued head. The merge queue decides what happens next."
+     : outcome.handOver === undefined
+       ? outcome.summary
+       : failureBrief(
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 6d5b0ee88..4b9afae83 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -221,8 +221,13 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   }),
+   defineMcpTool({
+     name: "merge_pr",
+-    description: "Merge the pull request this run is on — it takes no arguments, and the run's own node is the only pull request it will merge; the call is refused when this run is on an issue. Then continues Atomaton's issue handoff. Refuses and returns merged:false with a `blockers` list whenever the PR is not mergeable. The list is open-ended, so read it rather than assuming a fixed set: it covers failing, pending and absent required checks, conflicts, a branch behind its base, branch protection, draft state, a human author, a change under a governed path, a condition this project declared in `merge.gates`, and merge policy. A refusal is a decision or a real defect, never a condition to retry around — read `blockers`, and use check_merge_readiness for detail. On success this may merge the PR, close its linked issue, and dispatch follow-up work.",
+-    schema: z.object({}),
++    description: "Merge the pull request this run is on — the run's own node is the only pull request it will merge; the call is refused when this run is on an issue. When all that stands in the way is that the branch is behind its base or CI is still running, or other pull requests are already queued for the same base, it queues the pull request instead and ENDS THE SESSION: the queue merges the base in, waits for CI and merges, and hands it back on a conflict or a failing check. So pass `report`, your closing report, whenever you call it. Then continues Atomaton's issue handoff. Refuses and returns merged:false with a `blockers` list whenever the PR is neither mergeable nor queueable. The list is open-ended, so read it rather than assuming a fixed set: it covers failing, pending and absent required checks, conflicts, a branch behind its base, branch protection, draft state, a human author, a change under a governed path, a condition this project declared in `merge.gates`, and merge policy. A refusal is a decision or a real defect, never a condition to retry around — read `blockers`, and use check_merge_readiness for detail. On success this may merge the PR, close its linked issue, and dispatch follow-up work.",
++    schema: z.object({
++      report: z
++        .string()
++        .optional()
++        .describe("Your report on this pull request. Posted as the run's comment when the pull request is queued, which ends the session."),
++    }),
+     handler: mergePr,
+   }),
+ ]);
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index a6013da03..c84e607c8 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -9,16 +9,22 @@
+  * which a workflow can call too. What is left here is the node rule.
+  */
+ 
+-import { logOp } from "../../../../../adapters/runner/ops-log.ts";
++import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
++import { dispatchMergeQueue } from "../../../../../adapters/actions/dispatch-targets.ts";
++import { postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
++import { queueRecordBody, readMergeQueue } from "../../../../../adapters/github/merge-queue-thread.ts";
++import type { PullRequestRefs } from "../../../../../adapters/github/merge-signals.ts";
++import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
++import { mergeRoute } from "../../../../../domain/delivery/merge-queue.ts";
+ import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
+ import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
+ import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
+ import { handOffAfterMerge } from "../../../../../adapters/post-merge.ts";
+-import { endingIdentity } from "../../../lib/turn-identity.ts";
++import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
+ import { log, REPO, mcpFail } from "./plumbing.ts";
+ import { stackedMergeFields } from "./pr-read.ts";
+ 
+-export async function mergePr(): Promise<string> {
++export async function mergePr(args: { report?: string } = {}): Promise<string | { text: string; meta: { session_ends: true } }> {
+   // The pull request this run sits on, and nothing else. There is no number
+   // argument to name a different one: a merge is irreversible, and the node the
+   // run is on is the one thing this run was started for. On an issue run there is
+@@ -42,7 +48,18 @@ export async function mergePr(): Promise<string> {
+   // `decideMergeReadiness` for a verdict, and cannot reach the merge API without one.
+   // This call site supplies the actor (an agent), and nothing here builds a merge
+   // command — which is what `tests/contract/merge-sites.test.ts` holds.
+-  const execution = executeMerge({ repo: REPO, number: num, actor: "agent", throwOnFailure: mcpFail });
++  const execution = executeMerge({
++    repo: REPO,
++    number: num,
++    actor: "agent",
++    throwOnFailure: mcpFail,
++    hold: ({ blockers, refs, validationInFlight }) => {
++      // The queue is read only where it can change the answer.
++      const alone = mergeRoute({ blockers, validationInFlight, queue: [] });
++      if (alone !== "merge") return alone === "enqueue";
++      return mergeRoute({ blockers, validationInFlight, queue: readMergeQueue(REPO, refs.baseRefName, num) }) === "enqueue";
++    },
++  });
+   const { declared } = execution;
+   const readiness = execution.readiness;
+   // On every answer, refusal and merge alike: a stacked merge skipped the three
+@@ -59,6 +76,7 @@ export async function mergePr(): Promise<string> {
+         }
+       : {}),
+   };
++  if (execution.stage === "held") return enqueue(num, execution.refs, args.report ?? "");
+   if (execution.stage === "not-ready") {
+     log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+     return JSON.stringify({
+@@ -77,3 +95,36 @@ export async function mergePr(): Promise<string> {
+   const handoff = await handOffAfterMerge({ repo: REPO, number: num, ending: endingIdentity() });
+   return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
+ }
++
++/**
++ * Queue the pull request and end the session: the mark on this comment is the record that
++ * `merge_pr` was called on this head, and the comment is the run's report.
++ */
++function enqueue(num: number, refs: PullRequestRefs, report: string): { text: string; meta: { session_ends: true } } {
++  const base = refs.baseRefName;
++  const note =
++    `Atomaton: PR #${num} is queued to merge into \`${base}\`. The queue merges the base in and waits for CI ` +
++    "as needed, then merges; a conflict or a failing check brings it back.";
++  const posted = postTurnCommentDetailed({
++    number: String(num),
++    repo: REPO,
++    body: queueRecordBody(
++      { kind: "entered", head: refs.headRefOid, base, approvedAt: Math.floor(Date.now() / 1000) },
++      turnCommentBody({
++        ended: "waiting",
++        audience: "model",
++        agent: runAgent(),
++        body: report.trim() === "" ? note : `${report.trim()}\n\n${note}`,
++        ...endingIdentity(),
++      }),
++    ),
++  });
++  if (!posted.ok) mcpFail(`PR #${num} was not queued: the record could not be posted (${posted.error}).`);
++  recordEndingComment(posted.commentId, String(num));
++  // What holds the node's in-progress label past this run (see `create_pr`).
++  logDispatch("pr", "", { number: num, elsewhere: true });
++  logOp("merge_pr", { number: num, queued: true });
++  // A start that fails is picked up by the patrol, so the record alone is enough to end on.
++  if (!dispatchMergeQueue(REPO, base)) log(`merge_pr: the queue of ${base} could not be started`);
++  return { text: JSON.stringify({ merged: false, queued: true, base }), meta: { session_ends: true } };
++}
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 50a8d022c..e4837f549 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -5416,6 +5416,131 @@ describe("mcp/github.ts", () => {
+       }
+     });
+ 
++    /**
++     * A pull request that is only behind its base is queued rather than merged (#2190). The
++     * mark on the first line of the report comment is the only record of it.
++     */
++    describe("merge_pr and the merge queue", () => {
++      const head = "a".repeat(40);
++      const base = "atomaton/issue-299";
++
++      // The gate reads of the post-merge test above, with the branch behind its base.
++      async function mergeBehind(options: { mergeState?: string; comment: FakeGhRule }) {
++        const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-queue-"));
++        const ghLog = join(dir, "gh.log");
++        const configDir = makeConfigDir({ merge: { policy: "auto" } });
++        try {
++          const r = await sendRequest(
++            "github.ts",
++            {
++              jsonrpc: "2.0", id: 47, method: "tools/call",
++              params: { name: "merge_pr", arguments: { report: "Reviewed: the change is sound." } },
++            },
++            {
++              ...fakeGhSeam(),
++              TYPE: "pr",
++              NUMBER: "802",
++              ATOMATON_RUN_DIR: dir,
++              ATOMATON_OPS_LOG: join(dir, "ops.log"),
++              ATOMATON_MACHINERY_ROOT: configDir,
++              FAKE_GH_LOG: ghLog,
++              FAKE_GH_RESPONSES: JSON.stringify([
++                // First: the posted body is prose, and could match another rule's needles.
++                options.comment,
++                {
++                  match: ["pr", "view", "802", "isDraft,author"],
++                  stdout: JSON.stringify({
++                    isDraft: false,
++                    author: { is_bot: true, login: "engineer" },
++                    state: "OPEN",
++                    headRefOid: head,
++                    headRefName: "atomaton/issue-300",
++                    baseRefName: base,
++                    title: "Deliver #300",
++                    labels: [],
++                    body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
++                  }),
++                },
++                { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: options.mergeState ?? "CLEAN" }) },
++                { match: ["compare/"], stdout: "2" },
++                {
++                  match: [`commits/${head}/check-runs`],
++                  stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
++                },
++                { match: [`actions/runs?head_sha=${head}`], stdout: JSON.stringify({ workflow_runs: [] }) },
++                { match: [`rules/branches/${base}`], stdout: "[]" },
++                { match: ["pulls/802/files"], stdout: "" },
++                { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
++                ...parentChain(300, 299),
++                { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" },
++              ]),
++            },
++          );
++          const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
++          return {
++            result: r.result,
++            calls,
++            comments: calls.filter((c) => c[0] === "issue" && c[1] === "comment"),
++            dispatches: calls.filter((c) => c[0] === "workflow" && c[1] === "run"),
++            merges: calls.filter((c) => c[0] === "pr" && c[1] === "merge"),
++          };
++        } finally {
++          removeTemp(dir);
++          removeTemp(configDir);
++        }
++      }
++
++      const posted: FakeGhRule = { match: ["issue", "comment", "802", "--body"], stdout: "https://github.com/owner/repo/pull/802#issuecomment-555" };
++
++      test("merge_pr queues a pull request that is only behind its base, and ends the session", async () => {
++        const { result, comments, dispatches, merges } = await mergeBehind({ comment: posted });
++        expect(result.isError, result.content?.[0]?.text).toBeFalsy();
++        expect(JSON.parse(result.content[0].text)).toEqual({ merged: false, queued: true, base });
++        expect(result._meta).toEqual({ session_ends: true });
++        expect(merges).toEqual([]);
++
++        expect(comments).toHaveLength(1);
++        const body = comments[0]![comments[0]!.indexOf("--body") + 1]!;
++        const mark = body.split("\n", 1)[0]!;
++        expect(mark).toContain("atomaton:queue=entered ");
++        expect(mark).toContain(`head=${head}`);
++        expect(mark).toContain(`base=${base}`);
++        expect(body).toContain("Reviewed: the change is sound.");
++        expect(body).toContain("ended=waiting");
++
++        expect(dispatches).toHaveLength(1);
++        expect(dispatches[0]).toContain("atomaton-merge-queue.yml");
++        expect(dispatches[0]).toContain(`base=${base}`);
++      });
++
++      test("merge_pr refuses a conflicting pull request and does not queue it", async () => {
++        const { result, calls, comments, dispatches, merges } = await mergeBehind({ mergeState: "DIRTY", comment: posted });
++        expect(result.isError, result.content?.[0]?.text).toBeFalsy();
++        const parsed = JSON.parse(result.content[0].text) as { merged: boolean; queued?: boolean; blockers: { kind: string }[] };
++        expect(parsed.merged).toBe(false);
++        expect(parsed.queued).toBeUndefined();
++        expect(parsed.blockers.map((b) => b.kind)).toContain("conflicting");
++        expect(result._meta?.session_ends).toBeUndefined();
++        expect(comments).toEqual([]);
++        expect(calls.some((c) => c.some((a) => a.includes("atomaton:queue=")))).toBe(false);
++        expect(dispatches).toEqual([]);
++        expect(merges).toEqual([]);
++      });
++
++      test("merge_pr errors and starts no queue when the record cannot be posted", async () => {
++        const { result, comments, dispatches, merges } = await mergeBehind({
++          comment: { match: ["issue", "comment", "802", "--body"], code: 1, stderr: "gh: Server Error (HTTP 500)" },
++        });
++        expect(result.isError).toBe(true);
++        expect(result.content[0].text).toContain("was not queued");
++        expect(result.content[0].text).toContain("HTTP 500");
++        expect(result._meta?.session_ends).toBeUndefined();
++        expect(comments.length).toBeGreaterThan(0);
++        expect(dispatches).toEqual([]);
++        expect(merges).toEqual([]);
++      });
++    });
++
+     /**
+      * The full route the reviewer takes on every agent merge: the gate passes, the
+      * merge lands, the body's parent tag resolves, and `dispatchPostMergeAgent`
+@@ -6466,9 +6591,9 @@ describe("mcp/github.ts", () => {
+     expect(getIssue.required ?? []).not.toContain("issue_number");
+ 
+     // `merge_pr` takes no number at all: what it merges is the node the run sits
+-    // on, so the schema is the empty object and there is no target to infer.
++    // on, so there is no target to infer. `report` is only the comment a queued run ends on.
+     const mergePr = byName.get("merge_pr").inputSchema;
+-    expect(mergePr.properties ?? {}).toEqual({});
++    expect(Object.keys(mergePr.properties ?? {})).toEqual(["report"]);
+     expect(mergePr.required ?? []).toEqual([]);
+ 
+     // `labels` stays an array in the contract even though a bare string parses.
+diff --git a/src/workflows/atomaton-merge-queue.wac.ts b/src/workflows/atomaton-merge-queue.wac.ts
+index 4ac1b2839..fe5d61e63 100644
+--- a/src/workflows/atomaton-merge-queue.wac.ts
++++ b/src/workflows/atomaton-merge-queue.wac.ts
+@@ -6,13 +6,11 @@ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { setupBunSteps } from "./actions/setup-bun.ts";
+ import { ref as mergeQueueRef } from "../entrypoints/machinery/merge-queue.ts";
+ 
+-// The approval merge queue (#2190): walks the queue of one base branch. Nothing starts it yet.
++// The merge queue (#2190): walks the queue of one base branch. `merge_pr`, a validation of a
++// queued head and the patrol start it.
+ //
+-// Holds `statuses: write`, as only the release and update workflows do besides: the approval is
+-// a commit status, and the workflow token's login is what tells it from a forged one.
+-//
+-// No job here records a first approval. Every agent run dispatches as the same login, so a
+-// dispatched job cannot tell a reviewer from any other agent.
++// `statuses: read` only: the queue's record is a mark on the pull request's thread, and a second
++// writer of commit statuses would weaken what the provenance status proves.
+ 
+ const advanceStep = new TypedOutputsStep(
+   {
+@@ -44,5 +42,5 @@ export const atomatonMergeQueue = new Workflow("atomaton-merge-queue", {
+       },
+     },
+   },
+-  permissions: { contents: "write", issues: "write", "pull-requests": "write", checks: "read", actions: "write", statuses: "write" },
++  permissions: { contents: "write", issues: "write", "pull-requests": "write", checks: "read", actions: "write", statuses: "read" },
+ }).addJobs([advance]);
+diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
+index df4937871..2884b4049 100644
+--- a/src/workflows/atomaton-validate-pr.wac.ts
++++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -680,8 +680,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+         group: "atomaton-validate-${{ inputs.number }}",
+         "cancel-in-progress": true,
+       },
+-      // `statuses: read` for the approval on the head (#2190). Never `write` here.
+-      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write", statuses: "read" },
++      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
+       outputs: { auto_merge: validateStep.outputs.auto_merge },
+       // The verdict is the last word, so it waits for both stages — and runs whatever they
+       // concluded, because the one thing this job must never do is leave the pull request with
