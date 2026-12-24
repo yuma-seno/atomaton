@@ -1,16 +1,33 @@
 diff --git a/docs/how-to/stop-resume-restart.md b/docs/how-to/stop-resume-restart.md
-index 2536acf0c2..e3bad8e248 100644
+index 2536acf0c2..1c0a78946c 100644
 --- a/docs/how-to/stop-resume-restart.md
 +++ b/docs/how-to/stop-resume-restart.md
-@@ -18,6 +18,8 @@ A command is read only when it is the whole line and you are an owner, member or
+@@ -16,7 +16,11 @@ A command is read only when it is the whole line and you are an owner, member or
+ !stop
+ ```
  
- The run does not end at once. The running job looks for the request about every 30 seconds and stops at its next turn, so expect up to a minute or two. It stops between turns and saves its session, which is why a stop is better than cancelling the workflow run: a cancelled job never reaches the step that saves the session.
- 
-+If a run is still going 15 minutes after the request, the scheduled patrol cancels it and says so on the thread. The patrol runs every 30 minutes, and not at all when `patrol.mode` is `off` or it is skipped for a low API quota.
+-The run does not end at once. The running job looks for the request about every 30 seconds and stops at its next turn, so expect up to a minute or two. It stops between turns and saves its session, which is why a stop is better than cancelling the workflow run: a cancelled job never reaches the step that saves the session.
++The run does not end at once. The running job looks for the request about every 30 seconds, and the agent then stops at its next turn and saves its session. Expect up to a minute or two. This is why a stop is better than cancelling the workflow run: a cancelled job never reaches the step that saves the session.
 +
++An agent that is inside a long tool call or model reply does not reach its next turn. If it has not ended 180 seconds after the job saw the request, the job ends it, so expect about four minutes in that case. The call is cut off partway, and the session may not be saved: `!resume` can then be missing some or all of that run's conversation.
++
++If neither of these worked and the run is still going 15 minutes after the request, the scheduled patrol cancels it and says so on the thread. A cancelled run does not save its session. The patrol runs every 30 minutes, and not at all when `patrol.mode` is `off` or it is skipped for a low API quota.
+ 
  Your `!stop` comment is deleted so the agent does not read it as an instruction when it resumes. Atomaton replies with a receipt (who asked, and the text it removed), and the run itself posts its own record when it ends. You may see both within seconds of each other.
  
- A stopped run has handed back to a person: `atomaton/in-progress` comes off and nothing is dispatched next. On a parent issue, `!stop` reaches the sub-issues and pull requests underneath too, and the reply lists them.
+diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
+index fb16b17cae..8a38417d48 100644
+--- a/docs/reference/commands-and-labels.md
++++ b/docs/reference/commands-and-labels.md
+@@ -39,7 +39,7 @@ Starts the agent with `session_mode=recover`: the saved session is archived and
+ 
+ ### `!stop`
+ 
+-Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on child issues, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
++Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant; the agent stops at its next turn. An agent that has not ended 180 seconds after the job saw the request (a long tool call or model reply) is ended by the job, and its session may not be saved. A run still going 15 minutes after the request is cancelled by the scheduled patrol, which says so on the thread; a cancelled run saves no session. The patrol runs every 30 minutes, and not at all when `patrol.mode` is `off` or it is skipped for a low API quota. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on child issues, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
+ 
+ Closing an issue or a pull request by hand also asks the run on it to stop, by posting the same request; an agent closing its own issue does not.
+ 
 diff --git a/src/adapters/github/run-status.ts b/src/adapters/github/run-status.ts
 index 45548ddb35..2286f2fda3 100644
 --- a/src/adapters/github/run-status.ts
@@ -450,10 +467,10 @@ index 59b312cca7..d2afce8e17 100644
  }
  
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index 2b828dd446..e3159a5dda 100644
+index 8f012c8324..e744f6628b 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -2107,6 +2107,52 @@ describe("a person's request whose run died before taking it", () => {
+@@ -2094,6 +2094,52 @@ describe("a person's request whose run died before taking it", () => {
    });
  });
  
@@ -507,7 +524,7 @@ index 2b828dd446..e3159a5dda 100644
    const stranded = () => [5, 7].map((number) => ({ number, comments: [marker(900 + number, "reviewer", 3)] }));
    const pass = (env: Record<string, string>, extra: FakeGhRule[] = []) => {
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index faa08eecdb..31526c55c1 100644
+index 99ee707694..79b865f8c8 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -16,6 +16,9 @@
@@ -541,7 +558,7 @@ index faa08eecdb..31526c55c1 100644
  import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
  
  /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
-@@ -582,7 +586,52 @@ function escalate(args: {
+@@ -581,7 +585,52 @@ function escalate(args: {
  }
  
  /** What the pass did about one node, for the log line at the end. */
@@ -595,7 +612,7 @@ index faa08eecdb..31526c55c1 100644
  
  /**
   * A pull request whose validation result never arrived, and the validation started again
-@@ -977,6 +1026,9 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+@@ -976,6 +1025,9 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
    const standing = threadStandingOn({ repo, number, nodeClosed: false });
    if (!standing.readable) return "skipped";
  
@@ -605,7 +622,7 @@ index faa08eecdb..31526c55c1 100644
    // Whose turn the thread says it is, decided before anything is spent on the node. A
    // node whose last word gave the ball back to a person is nobody's to start: it is not a
    // `release` the pass may act on, and asking the hold's judgement first would read a
-@@ -1316,6 +1368,7 @@ function main(): void {
+@@ -1311,6 +1363,7 @@ function main(): void {
      escalated: 0,
      "waiting-on-children": 0,
      refused: 0,
@@ -613,7 +630,7 @@ index faa08eecdb..31526c55c1 100644
    };
    const order = rotatedForRun(nodes, Number(process.env.GITHUB_RUN_NUMBER ?? 0));
    const unreached = visitUntil(order, deadline, Date.now, (node) => {
-@@ -1348,7 +1401,7 @@ function main(): void {
+@@ -1343,7 +1396,7 @@ function main(): void {
    log(
      `${nodes.length} open node(s): ${tally.skipped} left alone, ` +
        `${tally["waiting-on-children"]} waiting on their children, ` +
