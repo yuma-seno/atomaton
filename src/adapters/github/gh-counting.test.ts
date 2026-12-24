@@ -92,7 +92,7 @@ function recorded(): Record<string, number> {
   const sum: Record<string, number> = {};
   for (const line of readFileSync(calls, "utf8").split("\n")) {
     if (line.trim() === "") continue;
-    for (const [key, n] of Object.entries((JSON.parse(line) as { counts: Record<string, number> }).counts)) {
+    for (const [key, n] of Object.entries((JSON.parse(line) as { counts?: Record<string, number> }).counts ?? {})) {
       sum[key] = (sum[key] ?? 0) + n;
     }
   }
@@ -164,8 +164,8 @@ describe("the quota each token has left", () => {
   test("is read once, as the update token, when a process that used it ends", () => {
     const r = child(`const t = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: "the-update-token" }); ghAs(t, "api", "repos/o/r"); ghAs(t, "api", "repos/o/r");`);
     expect(r.code, r.stderr).toBe(0);
-    expect(readFileSync(join(dir, "seen-token"), "utf8")).toBe("the-update-token");
     expect(readings()).toEqual([core("ATOMATON_UPDATE_TOKEN"), graphql("ATOMATON_UPDATE_TOKEN")]);
+    expect(readFileSync(join(dir, "seen-token"), "utf8")).toBe("the-update-token");
     expect(recorded()).toEqual({ "api repos/:repo": 2, "api rate_limit": 1 });
     expect(readFileSync(calls, "utf8")).not.toContain("the-update-token");
   });

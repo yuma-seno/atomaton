@@ -130,6 +130,7 @@ describe("quotas", () => {
       rec({ limits: [reading("2026-01-01T09:20:00Z", 40), reading("2026-01-01T10:05:00Z", 70)] }),
       rec({ runId: "2", limits: [reading("2026-01-01T09:40:00Z", 30), reading("2026-01-01T09:40:00Z", 4, { token: "ATOMATON_UPDATE_TOKEN", bucket: "graphql", limit: 88 })] }),
     ], now).join("\n");
+    expect(out).toContain("### Quotas by hour");
     const table = out.split("### Quotas by hour")[1]!.split("###")[0]!.split("\n").filter((line) => line.startsWith("|"));
     const cells = (line: string) => line.split("|").slice(1, -1).map((c) => c.trim());
     const header = cells(table[0]!);

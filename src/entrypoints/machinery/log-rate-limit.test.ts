@@ -23,9 +23,11 @@ function logAt(phase: string, resources: object): { stdout: string; lines: unkno
       env: { ...hermeticEnv(), ATOMATON_FAKE_GH: impl, ATOMATON_GH_CALLS_FILE: file },
     });
     const text = readFileSync(file, "utf8").trim();
-    // The gh process's own count line is in the file too; only the quota lines are asked about here.
-    const lines = text === "" ? [] : text.split("\n").map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => !("counts" in l) && !("limits" in l));
-    const limits = text === "" ? [] : text.split("\n").flatMap((l) => (JSON.parse(l) as { limits?: Record<string, unknown>[] }).limits ?? []);
+    // The gh process's own count line is in the file too, and the quota readings may share a
+    // line with `coreUsed`, so both keys are taken out rather than whole lines.
+    const parsed = text === "" ? [] : text.split("\n").map((l) => JSON.parse(l) as { limits?: Record<string, unknown>[] } & Record<string, unknown>);
+    const lines = parsed.map(({ counts, limits, ...rest }) => rest).filter((l) => Object.keys(l).length > 0);
+    const limits = parsed.flatMap((l) => l.limits ?? []);
     return { stdout: proc.stdout.toString(), lines, limits };
   } finally {
     rmSync(dir, { recursive: true, force: true });
