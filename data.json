@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T04:54:54.100Z",
+  "generatedAt": "2026-12-24T04:58:36.931Z",
   "fullReadAt": "2026-12-24T04:40:48.226Z",
-  "runNumber": "482",
+  "runNumber": "4232",
   "truncated": [],
   "issues": [
     {
@@ -606,7 +606,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-23T18:49:01Z",
+          "updatedAt": "2026-12-24T04:56:07Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2175,7 +2175,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T04:54:30Z",
+      "updatedAt": "2026-12-24T04:58:20Z",
       "prs": []
     },
     {
@@ -2841,7 +2841,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-24T04:53:21Z",
               "author": {
@@ -3091,13 +3091,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T04:50:19Z",
+          "updatedAt": "2026-12-24T04:58:18Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2259
           ]
@@ -3611,6 +3611,32 @@
       "prs": []
     },
     {
+      "number": 2065,
+      "title": "patrol: the jobless-runs notice keeps listing runs that have since completed",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2065",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T04:58:09Z",
+      "prs": []
+    },
+    {
       "number": 2262,
       "title": "悪意のある PR への守り：レビューを必須にし、エージェントが承認する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2262",
@@ -3692,27 +3718,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-23T03:03:11Z",
-      "prs": []
-    },
-    {
-      "number": 2065,
-      "title": "patrol: the jobless-runs notice keeps listing runs that have since completed",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2065",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-22T15:47:04Z",
       "prs": []
     },
     {
