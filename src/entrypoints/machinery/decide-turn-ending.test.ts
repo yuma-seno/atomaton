@@ -393,7 +393,7 @@ describe("a hand-off over a red check, from the result comment to the dispatch",
   test("is posted and dispatched while another run is on the head, with no missing-ending notice", () => {
     const head = [PR_VIEW, BRANCH_RULES, red, activeRun];
     const body = postAnswer([thread(claimedAsk), ...head, post]);
-    expect(body).toContain(`<!-- atomaton:ended=handoff answers=810 run=${RUN_ID} -->`);
+    expect(body).toContain(`<!-- atomaton:ended=handoff answers=810 run=${RUN_ID} to=agent -->`);
 
     const after = thread(claimedAsk, { id: 900, body, created_at: "2024-01-01T00:00:01Z", user: { type: "Bot" } });
     const decided = run(["--outcome", "success", "--reported", "true"], [after, ...head], "pr");

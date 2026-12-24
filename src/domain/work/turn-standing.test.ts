@@ -28,13 +28,14 @@ import {
 
 import { addressed } from "./testing/addressee.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+import { requestReaderOf } from "./test-request-reader.ts";
 import type { NodeState } from "./work-tree.ts";
 import { shouldMentionOnCompletion } from "./completion-mention.ts";
 import { armsChecksWait, shouldReleaseGuard, type TurnEnding } from "./turn.ts";
 import { endingFromStanding, type RunWord } from "./turn-standing.ts";
 
 /** The vocabulary the fold reads, stubbed — the same shape `thread.test.ts` uses. */
-const readers: TurnReaders = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: (body) => (body.startsWith("WAITING") ? "waiting" : ""),
   requestedAgent: (body) => (body.startsWith("DISPATCH") ? (body.split(/\s/)[1] ?? "") : ""),
   isDispatchMarker: (body) => body.startsWith("DISPATCH"),
@@ -53,6 +54,7 @@ const readers: TurnReaders = {
   },
   dispatches: () => undefined,
 };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const entry = (id: number, body: string, human = false): IdentifiedComment => ({ id, body, isHuman: human });
 
@@ -148,6 +150,7 @@ const merge = (
     checks: [{ name: "test", standing: "passing" }],
     activeRuns: [],
     headStarted: true,
+    headSha: "abc123",
     validationInFlight: false,
     requiredChecks: ["test"],
     requiredChecksEnforceable: true,
@@ -362,10 +365,10 @@ describe("endingFromStanding", () => {
       expect(endingFromStanding(standing({ mergeSignals: red }), word()).ending.ended).toBe("awaiting-checks");
     });
 
-    test("a hand-off written before the checks have a result waits for them", () => {
+    test("a hand-off written before the checks have a result goes now", () => {
       const pending = merge({ checks: [{ name: "test", standing: "pending" }] });
       const handed = endingFromStanding(standing({ mergeSignals: pending }), word({ directive: addressed("reviewer") }));
-      expect(handed.ending.ended).toBe("awaiting-checks");
+      expect(handed.ending.ended).toBe("handed-off");
     });
 
     test("a pull request nobody could read waits for a validation to read it again", () => {

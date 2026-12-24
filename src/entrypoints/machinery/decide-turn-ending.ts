@@ -110,16 +110,22 @@ export const ref = defineScript<DecideTurnEndingArgs>(import.meta.url);
  * handover stood the ending down), the ending named no agent, and the name no longer
  * resolves against the roster. All three are the direction that starts nothing.
  */
-function handedOffByRun(standing: ThreadStanding, runId: number): ReturnType<typeof addresseeOf> {
-  if (!standing.readable || runId <= 0) return undefined;
+function handedOffByRun(
+  standing: ThreadStanding,
+  runId: number,
+): { directive?: ReturnType<typeof addresseeOf>; heldForChecks?: boolean } {
+  if (!standing.readable || runId <= 0) return {};
   for (let index = standing.comments.length - 1; index >= 0; index -= 1) {
     const body = standing.comments[index]!.body;
     if (!isResultComment(body)) continue;
-    if (ENDED_TAG.readProse(body)?.run !== runId) continue;
+    const ended = ENDED_TAG.readProse(body);
+    if (ended?.run !== runId) continue;
     const named = NEXT_TAG.readProse(body);
-    return named === undefined ? undefined : addresseeOf(agentResolver()(named));
+    return named === undefined
+      ? {}
+      : { directive: addresseeOf(agentResolver()(named)), heldForChecks: ended.checksSha !== undefined };
   }
-  return undefined;
+  return {};
 }
 
 function main(): void {
@@ -163,7 +169,7 @@ function main(): void {
     // Read off the comment this run wrote, not passed beside it (#1122). A failed or
     // stopped run's comment carries no `next` — its closing message was not a hand-off —
     // so failure and interruption still outrank any name its text contained.
-    directive: handedOffByRun(standing, runId),
+    ...handedOffByRun(standing, runId),
   });
   const ending = decided.ending;
 
