@@ -1,5 +1,5 @@
 diff --git a/src/domain/work/ending-calls.test.ts b/src/domain/work/ending-calls.test.ts
-index f977bfe3aa..8e7b135b79 100644
+index f977bfe3a..8e7b135b7 100644
 --- a/src/domain/work/ending-calls.test.ts
 +++ b/src/domain/work/ending-calls.test.ts
 @@ -120,6 +120,64 @@ describe("a call-shaped line no reader would start", () => {
@@ -68,7 +68,7 @@ index f977bfe3aa..8e7b135b79 100644
    test("nobody is allowed, and is how a run asks the machinery to notify", () => {
      expect(endingCallProblem({ agents: [], humans: [], unreadable: [] })).toBeUndefined();
 diff --git a/src/domain/work/ending-calls.ts b/src/domain/work/ending-calls.ts
-index b41b89ecc0..f4f8e22832 100644
+index b41b89ecc..f4f8e2283 100644
 --- a/src/domain/work/ending-calls.ts
 +++ b/src/domain/work/ending-calls.ts
 @@ -66,9 +66,28 @@
