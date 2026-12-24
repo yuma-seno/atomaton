@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T10:11:43.915Z",
+  "generatedAt": "2026-12-24T10:12:10.168Z",
   "fullReadAt": "2026-12-24T09:39:10.848Z",
-  "runNumber": "4311",
+  "runNumber": "4312",
   "truncated": [],
   "issues": [
     {
@@ -2974,7 +2974,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T10:08:27Z",
+      "updatedAt": "2026-12-24T10:11:48Z",
       "prs": [
         {
           "number": 2277,
@@ -3757,8 +3757,28 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T09:56:28Z",
-          "prs": []
+          "updatedAt": "2026-12-24T10:12:06Z",
+          "prs": [
+            {
+              "number": 2291,
+              "title": "metrics: MCP の道具ごとの呼び出し回数と API 回数を出す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2291",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-24T10:12:05Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "issues": [
+                2057
+              ]
+            }
+          ]
         }
       ],
       "progress": {
