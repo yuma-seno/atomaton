@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T03:22:38.912Z",
+  "generatedAt": "2026-12-24T03:25:50.409Z",
   "fullReadAt": "2026-12-24T02:42:28.981Z",
-  "runNumber": "4194",
+  "runNumber": "4193",
   "truncated": [],
   "issues": [
     {
@@ -86,17 +86,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T03:21:46Z",
+          "updatedAt": "2026-12-24T03:25:35Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "atomaton",
           "issues": [
             2255
           ]
@@ -284,7 +284,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-24T03:21:58Z",
+              "updatedAt": "2026-12-24T03:25:15Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -295,6 +295,7 @@
                   "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
                 }
               ],
+              "agent": "reviewer",
               "issues": [
                 1999
               ]
@@ -2470,17 +2471,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T03:21:47Z",
+          "updatedAt": "2026-12-24T03:25:33Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2202
           ]
@@ -3639,6 +3640,27 @@
         "total": 1
       },
       "updatedAt": "2026-12-23T14:52:38Z",
+      "prs": []
+    },
+    {
+      "number": 2259,
+      "title": "PR 本文のコードブロックの中の auto-merge の印を本物と読み、Validate が人の /コマンドを消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2259",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T03:23:52Z",
       "prs": []
     },
     {
