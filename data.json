@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T05:18:32.279Z",
+  "generatedAt": "2026-12-24T05:21:25.764Z",
   "fullReadAt": "2026-12-24T04:40:48.226Z",
-  "runNumber": "4240",
+  "runNumber": "4233",
   "truncated": [],
   "issues": [
     {
@@ -2199,6 +2199,50 @@
       ]
     },
     {
+      "number": 2065,
+      "title": "patrol: the jobless-runs notice keeps listing runs that have since completed",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2065",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T05:20:57Z",
+      "prs": [
+        {
+          "number": 2270,
+          "title": "patrol: keep only still-stuck runs on the jobless-runs notice",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2270",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T05:20:54Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2065
+          ]
+        }
+      ]
+    },
+    {
       "number": 2052,
       "title": "reviewer が欠陥を見つけても、エンジニアに渡さず人の番で終わることがある",
       "url": "https://github.com/yuma-seno/atomaton/issues/2052",
@@ -2322,30 +2366,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-24T05:08:27Z",
-      "prs": []
-    },
-    {
-      "number": 2065,
-      "title": "patrol: the jobless-runs notice keeps listing runs that have since completed",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2065",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T05:07:42Z",
       "prs": []
     },
     {
@@ -3207,7 +3227,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
