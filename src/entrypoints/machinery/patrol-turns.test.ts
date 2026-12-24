@@ -374,12 +374,12 @@ function posted(calls: readonly (readonly string[])[]): string[] {
 
 describe("escalationBody without a refusal text", () => {
   test("says GitHub gave no reason and points at the dispatch workflow", () => {
-    const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" });
+    const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900 });
     expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
   });
 
   test("for a validation says no verdict reached the head commit", () => {
-    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice" });
+    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice", ask: 900 });
     expect(body).toContain("no validation verdict reached the head commit");
   });
 });
@@ -437,7 +437,7 @@ describe("the patrol's notice to a person gives the turn back", () => {
 
   for (const [name, recordFailed] of [["after the attempts ran out", false], ["after an unrecorded attempt", true]] as const) {
     test(`${name}, nothing is left asking for a run`, () => {
-      const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", recordFailed, answers: 900 });
+      const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900, recordFailed, answers: 900 });
       const shaped = shapedThread([request, { id: 1001, body, isHuman: false }], readers);
       expect(shaped.holder).toBe("person");
       expect(requestOutstanding(shaped.events)).toBe(false);
@@ -477,7 +477,7 @@ describe("patrolRecords", () => {
   });
 
   test("the notice's own ending does not give the chain a fresh budget", () => {
-    const notice = entry(5, escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", answers: 900 }));
+    const notice = entry(5, escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900, answers: 900 }));
     expect(patrolRecords([redispatch(2), redispatch(3), redispatch(4), notice])).toEqual({ attempts: 3, escalated: true });
   });
 
@@ -2084,6 +2084,45 @@ describe("a person's request whose run died before taking it", () => {
     expect(dispatches(r.ghCalls)).toHaveLength(1);
     expect(markersPosted(r.ghCalls).join("\n")).toContain("atomaton:dispatches=900");
     expect(dispatches(r.ghCalls)[0]).toContain("engineer");
+  });
+
+  // #2206: an earlier request was taken up and ended waiting for CI, so the command after it
+  // is the one the pass restarts and, past the stall limit, names.
+  const afterWaitingEngineer = (commandHours: number) => [
+    markerVisible(),
+    marker(880, "engineer", 13),
+    { ...marker(881, "engineer", 12.9), body: "<!-- atomaton:took=880 run=42 -->" },
+    ending(882, "waiting", 880, 12.8),
+    comment(900, "/reviewer", commandHours),
+  ];
+  const afterCommand = (commandHours: number) => {
+    const claimRunOver = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
+    const reviewerFailed = {
+      match: ["run", "list"],
+      stdout: JSON.stringify([
+        { databaseId: 8, displayTitle: "reviewer on #5", status: "completed", conclusion: "failure", createdAt: hoursAgo(commandHours - 0.1), url: "https://example.test/runs/8" },
+      ]),
+    };
+    return run(PASS, rules(afterWaitingEngineer(commandHours), [claimRunOver, reviewerFailed]));
+  };
+
+  test("a command within the stall limit, after a request that ended waiting, is re-dispatched", () => {
+    const r = afterCommand(3);
+    expect(dispatches(r.ghCalls)).toHaveLength(1);
+    expect(dispatches(r.ghCalls)[0]).toContain("reviewer");
+    expect(markersPosted(r.ghCalls).join("\n")).toContain("atomaton:dispatches=900");
+    expect(escalationOf(r)).toBeUndefined();
+  });
+
+  test("a command past the stall limit, after a request that ended waiting, is the one the notice names", () => {
+    const r = afterCommand(PATROL_STALL_MS / 3_600_000 + 1);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    const notice = escalationOf(r);
+    expect(notice).toContain("`reviewer` has been needed");
+    expect(notice).toContain("[this comment](#issuecomment-900)");
+    expect(notice).toContain("logs of the patrol's runs");
+    expect(notice).not.toContain("GitHub gave no reason");
+    expect(notice).not.toContain("engineer");
   });
 
   test("after three re-dispatches a person is mentioned", () => {
