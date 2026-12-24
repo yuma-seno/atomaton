@@ -162,11 +162,16 @@ import {
   STOP_TAG,
   VALIDATION_REFUSED_TAG,
   withLLMContext,
+  QUEUE_TAG,
 } from "../../adapters/github/tags.ts";
 import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { listComments, readers, shapeComment } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
-import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+import { dispatchMergeQueue, dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+import { readQueueThread } from "../../adapters/github/merge-queue-thread.ts";
+import { approvalOn } from "../../domain/delivery/merge-queue.ts";
+import { githubQueuePorts } from "./lib/merge-queue-ports.ts";
+import { returnToAuthor } from "./merge-queue.ts";
 import { aboutHead, listCiRuns } from "../../adapters/actions/ci-run.ts";
 import { readCiWaitOn } from "../../adapters/github/ci-wait-read.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
@@ -697,6 +702,49 @@ function patrolParkedValidation(repo: string, node: OpenNode, standing: Readable
   });
 }
 
+/**
+ * A pull request `merge_pr` queued (#2190). The queue is walked by whoever queued the pull request
+ * and by each validation of it, so what is left for this pass is a queue that ended waiting with
+ * nothing coming to start it again, and a head that changed after it was queued.
+ *
+ * `undefined` is "not queued": the pass goes on to the ordinary judgement.
+ */
+function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+  if (standing.holder === "person" || !standing.comments.some((c) => c.body?.includes(QUEUE_TAG.marker))) return undefined;
+  const number = node.number;
+  const thread = readQueueThread(repo, number);
+  if (thread === undefined) return "skipped";
+  const record = thread.records.at(-1);
+  // Out of the queue, or somebody took the turn since: the ordinary judgement's.
+  if (record?.kind !== "entered" || (thread.turnTakenAt ?? 0) > record.approvedAt) return undefined;
+
+  const live = liveRunForNode(repo, number, undefined, runs());
+  if (!live.read || live.live) return "skipped";
+  const read = readPullRequest<{ state: string; body: string; headRefOid: string; headRefName: string; baseRefName: string }>(
+    repo,
+    number,
+    ["state", "body", "headRefOid", "headRefName", "baseRefName"],
+  );
+  if (!read.known) return "skipped";
+  const { state, body, headRefOid: head, headRefName: branch, baseRefName: base } = read.value;
+  if (state !== "OPEN") return undefined;
+
+  if (approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt })) {
+    log(`#${number}: queued, so the queue of ${base} is walked`);
+    return dispatchMergeQueue(repo, base) ? "redispatched" : "refused";
+  }
+  // The queue pushes its merge of the base before it records the new head.
+  const commit = ghRead("api", `repos/${repo}/commits/${head}`, "--jq", ".commit.committer.date");
+  const pushedAt = Date.parse(commit.stdout.trim());
+  if (commit.code || !validationHoldStale(pushedAt, Date.now())) return "skipped";
+  returnToAuthor(
+    githubQueuePorts(repo),
+    { number, state: "open", head, branch, base, body },
+    "its head or base changed after it was queued",
+  );
+  return "redispatched";
+}
+
 /** Start a validation again, counted and escalated by the same records as an agent's. */
 function restartValidation(
   repo: string,
@@ -954,6 +1002,8 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   if (type === "pr") {
     const restarted = patrolUnvalidatedHead(repo, node, standing, runs);
     if (restarted !== undefined) return restarted;
+    const queued = patrolQueuedPull(repo, node, standing, runs);
+    if (queued !== undefined) return queued;
   } else {
     const released = patrolStrandedIssueHold(repo, node, standing, runs);
     if (released !== undefined) return released;

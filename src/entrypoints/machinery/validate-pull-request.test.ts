@@ -1,3 +1,5 @@
+import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
+import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -719,18 +721,18 @@ describe("notifyCiWaiting, through the whole script", () => {
   }, 30_000);
 
   // A head the merge queue holds (#2190): the queue decides what follows.
-  const approvedRules = [
+  const queuedThread = [
+    ...openedThread,
     {
-      match: [`repos/o/r/commits/${HEAD}/statuses`],
-      stdout: JSON.stringify([
-        {
-          context: "atomaton/approved",
-          state: "success",
-          creator: { login: "github-actions[bot]" },
-          description: `approved at=1000 reviewed=${HEAD} base=main`,
-        },
-      ]),
+      id: 601,
+      body: queueRecordBody(
+        { kind: "entered", head: HEAD, base: "main", approvedAt: 1000 },
+        turnCommentBody({ ended: "waiting", audience: "model", body: "LGTM" }),
+      ),
+      user: { type: "Bot", login: "github-actions[bot]" },
     },
+  ];
+  const approvedRules = [
     { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n" },
     { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" },
   ];
@@ -743,7 +745,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   ])(
     "a %s verdict on an approved head starts no agent and starts the queue",
     (_name, verdict) => {
-      const v = runValidation({ ...verdict, asked: false, agents: ["reviewer"], thread: openedThread, extraRules: approvedRules });
+      const v = runValidation({ ...verdict, asked: false, agents: ["reviewer"], thread: queuedThread, extraRules: approvedRules });
       expect(v.out.next_agent).toBe("");
       expect(v.out.hand_to_person).toBe("false");
       expect(startedQueue(v.ghCalls)).toBe(true);
@@ -755,7 +757,7 @@ describe("notifyCiWaiting, through the whole script", () => {
     const v = runValidation({
       existing: ciActionRun("completed", "success"),
       agents: ["reviewer"],
-      thread: openedThread,
+      thread: queuedThread,
       extraRules: approvedRules,
     });
     expect(v.out.next_agent).toBe("reviewer");
@@ -771,14 +773,14 @@ describe("notifyCiWaiting, through the whole script", () => {
       const v = runValidation({
         ...verdict,
         asked: false,
-        thread: openedThread,
+        thread: queuedThread,
         extraRules: [
           { match: ["workflow", "run", "atomaton-merge-queue.yml"], code: 1, stdout: "HTTP 404" },
           { match: ["repos/o/r/issues/7", "--jq", ".user.login"], stdout: "alice" },
           // A required check left red: what the hand-off check would start validation again on.
           { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
           ...approvedRules,
-          { match: ["issue", "comment"], stdout: "" },
+          { match: ["issue", "comment"], notMatch: ["--paginate"], stdout: "" },
           // The label move's state read, which the read-back judges the move by.
           {
             match: ["repos/o/r/issues/7"],
@@ -805,7 +807,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       existing: ciActionRun("completed", "success"),
       agents: ["reviewer"],
       thread: openedThread,
-      extraRules: approvedRules.slice(1),
+      extraRules: approvedRules,
     });
     expect(v.out.next_agent).toBe("reviewer");
     expect(startedQueue(v.ghCalls)).toBe(false);

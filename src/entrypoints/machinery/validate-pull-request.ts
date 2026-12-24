@@ -152,7 +152,7 @@ import {
 } from "../../domain/work/pr-validation.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
-import { queueHolds } from "./lib/merge-queue-ports.ts";
+import { queuedApproval } from "../../adapters/github/merge-queue-thread.ts";
 import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import {
@@ -1289,7 +1289,7 @@ function leaveUnstartedQueueToPerson(repo: string, number: string): void {
     turnCommentBody({
       ended: "done",
       audience: "person",
-      body: `${mention}Atomaton: this pull request is approved, but the merge queue could not be started. It is yours to take up.`,
+      body: `${mention}Atomaton: this pull request is queued to merge, but the merge queue could not be started. It is yours to take up.`,
     }),
   );
   applyTurnLabels("with-person", repo, number, { handoffCheck: false });
@@ -1717,7 +1717,7 @@ function main(): void {
   const queued =
     conclusion !== "" &&
     !isTrue(values["asked-by-person"]) &&
-    queueHolds(repo, Number(values.number), baseRef, headSha);
+    queuedApproval(repo, Number(values.number), baseRef, headSha) !== undefined;
   let outcome = decideValidationOutcome(decisionInput);
   if (outcome.repair !== undefined && !queued) {
     const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
@@ -1803,8 +1803,8 @@ function main(): void {
   const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
   const brief = queued
     ? queueNotStarted
-      ? "CI did not pass on an approved head, and the merge queue could not be started."
-      : "CI did not pass on an approved head. The merge queue decides what happens next."
+      ? "CI did not pass on a queued head, and the merge queue could not be started."
+      : "CI did not pass on a queued head. The merge queue decides what happens next."
     : outcome.handOver === undefined
       ? outcome.summary
       : failureBrief(

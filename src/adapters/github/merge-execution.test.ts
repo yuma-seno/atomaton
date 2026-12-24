@@ -134,11 +134,12 @@ interface Answer {
   stage?: string;
   detail?: string;
   blockers?: string[];
+  queueBlockers?: string[];
 }
 
 function run(
   rules: unknown[],
-  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown; expectedHead?: string },
+  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown; expectedHead?: string; hold?: boolean },
   env: Record<string, string>,
 ): Answer {
   const script = `
@@ -153,9 +154,10 @@ function run(
         ...(request.token ? { token: request.token } : {}),
         ...(request.autoMerge ? { autoMerge: request.autoMerge } : {}),
         ...(request.expectedHead ? { expectedHead: request.expectedHead } : {}),
+        ...(request.hold ? { hold: () => true } : {}),
         throwOnFailure: (message) => { throw new Error(message); },
       });
-      answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind) };
+      answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind), queueBlockers: r.queueBlockers?.map((b) => b.kind) };
     } catch (error) {
       answer = { ok: false, error: String((error && error.message) || error) };
     }
@@ -245,6 +247,40 @@ describe("executeMerge", () => {
       // And the head that is expected is the one GitHub is held to.
       expect(run(rules, { actor: "agent", expectedHead: "abc123" }, env).stage).toBe("merged");
       expect(calls().find((argv) => argv.join(" ").includes("pr merge 7"))?.join(" ")).toContain("--match-head-commit abc123");
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a red required check is named to the merge queue even where `behind` hides it", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const rules = [
+        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+        { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BEHIND" }) },
+        { match: ["rules/branches/"], stdout: JSON.stringify([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "atomaton-check" }] } }]) },
+        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "failure" }] }) },
+        ...READY_READS,
+      ];
+      const answer = run(rules, { actor: "agent" }, { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log });
+      expect(answer.queueBlockers, answer.error).toContain("checks-failing");
+      expect(answer.blockers).not.toContain("checks-failing");
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a pull request held for the merge queue is not merged, ready as it is", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const rules = [
+        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+        ...READY_READS,
+        { match: ["pr", "merge"], stdout: "" },
+      ];
+      const answer = run(rules, { actor: "agent", hold: true }, { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log });
+      expect(answer.stage, answer.error).toBe("held");
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
     } finally {
       cleanUp();
     }

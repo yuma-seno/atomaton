@@ -991,8 +991,8 @@ export function dispatchReturnedPullRequest(repo: string, number: number, agent:
   return dispatchDirective(repo, number, agent, {
     context: `#${number} left the merge queue, so ${agent} was asked to take it up again`,
     directive:
-      `Atomaton: this pull request left the merge queue (${why}). Its approval is withdrawn. ` +
-      "Fix it, so that it can be reviewed again.",
+      `Atomaton: this pull request left the merge queue (${why}). ` +
+      "Take it up again, so that it can be reviewed and queued again.",
     type: "pr",
   });
 }
