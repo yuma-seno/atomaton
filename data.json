@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T11:10:56.620Z",
+  "generatedAt": "2026-12-24T11:11:36.632Z",
   "fullReadAt": "2026-12-24T10:40:46.671Z",
-  "runNumber": "4332",
+  "runNumber": "4325",
   "truncated": [],
   "issues": [
     {
@@ -2291,89 +2291,6 @@
       ]
     },
     {
-      "number": 2055,
-      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-23T14:52:38Z"
-      },
-      "parent": null,
-      "children": [
-        {
-          "number": 2057,
-          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
-          "state": "needs",
-          "subtreeState": "needs",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/waiting-for-person"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-24T09:52:15Z"
-          },
-          "agent": "engineer",
-          "parent": 2055,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T11:10:47Z",
-          "prs": [
-            {
-              "number": 2291,
-              "title": "metrics: MCP の道具ごとの呼び出し回数と API 回数を出す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2291",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-24T11:09:06Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2057
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 1
-      },
-      "updatedAt": "2026-12-23T14:52:38Z",
-      "prs": []
-    },
-    {
       "number": 2293,
       "title": "CI のテストの偽の gh 呼び出し（1 回の check で 414 回）が、API 呼び出しの集計に本物として入る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2293",
@@ -3336,6 +3253,89 @@
         "total": 2
       },
       "updatedAt": "2026-12-24T03:38:59Z",
+      "prs": []
+    },
+    {
+      "number": 2055,
+      "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2055",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-23T14:52:38Z"
+      },
+      "parent": null,
+      "children": [
+        {
+          "number": 2057,
+          "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2057",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T09:52:15Z"
+          },
+          "agent": "engineer",
+          "parent": 2055,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T11:11:34Z",
+          "prs": [
+            {
+              "number": 2291,
+              "title": "metrics: MCP の道具ごとの呼び出し回数と API 回数を出す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2291",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-24T11:09:06Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2057
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 1
+      },
+      "updatedAt": "2026-12-23T14:52:38Z",
       "prs": []
     },
     {
