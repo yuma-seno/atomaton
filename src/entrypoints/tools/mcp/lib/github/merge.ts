@@ -24,7 +24,7 @@ import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
 import { stackedMergeFields } from "./pr-read.ts";
 
-export async function mergePr(args: { report?: string } = {}): Promise<string | { content: string; meta: { session_ends: true } }> {
+export async function mergePr(args: { report?: string } = {}): Promise<string | { text: string; meta: { session_ends: true } }> {
   // The pull request this run sits on, and nothing else. There is no number
   // argument to name a different one: a merge is irreversible, and the node the
   // run is on is the one thing this run was started for. On an issue run there is

@@ -720,22 +720,26 @@ function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStandi
 
   const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read || live.live) return "skipped";
-  const read = ghRead("api", `repos/${repo}/pulls/${number}`);
-  if (read.code) return "skipped";
-  const wire = JSON.parse(read.stdout) as { state: string; body: string | null; head: { sha: string; ref: string }; base: { ref: string } };
-  if (wire.state !== "open") return undefined;
+  const read = readPullRequest<{ state: string; body: string; headRefOid: string; headRefName: string; baseRefName: string }>(
+    repo,
+    number,
+    ["state", "body", "headRefOid", "headRefName", "baseRefName"],
+  );
+  if (!read.known) return "skipped";
+  const { state, body, headRefOid: head, headRefName: branch, baseRefName: base } = read.value;
+  if (state !== "OPEN") return undefined;
 
-  if (approvalOn(thread.records, { base: wire.base.ref, head: wire.head.sha, turnTakenAt: thread.turnTakenAt })) {
-    log(`#${number}: queued, so the queue of ${wire.base.ref} is walked`);
-    return dispatchMergeQueue(repo, wire.base.ref) ? "redispatched" : "refused";
+  if (approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt })) {
+    log(`#${number}: queued, so the queue of ${base} is walked`);
+    return dispatchMergeQueue(repo, base) ? "redispatched" : "refused";
   }
   // The queue pushes its merge of the base before it records the new head.
-  const commit = ghRead("api", `repos/${repo}/commits/${wire.head.sha}`, "--jq", ".commit.committer.date");
+  const commit = ghRead("api", `repos/${repo}/commits/${head}`, "--jq", ".commit.committer.date");
   const pushedAt = Date.parse(commit.stdout.trim());
   if (commit.code || !validationHoldStale(pushedAt, Date.now())) return "skipped";
   returnToAuthor(
     githubQueuePorts(repo),
-    { number, state: wire.state, head: wire.head.sha, branch: wire.head.ref, base: wire.base.ref, body: wire.body ?? "" },
+    { number, state: "open", head, branch, base, body },
     "its head or base changed after it was queued",
   );
   return "redispatched";

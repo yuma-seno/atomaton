@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { APPROVAL_CONTEXT, describeApproval, type BaseMerge, type CommitStatus } from "../../domain/delivery/merge-queue.ts";
+import type { BaseMerge, QueueRecord } from "../../domain/delivery/merge-queue.ts";
 import type { BlockerKind } from "../../domain/delivery/merge-readiness.ts";
 import { advance, type OpenPull, type QueuePorts } from "./merge-queue.ts";
 
@@ -8,23 +8,24 @@ const sha = (n: number) => String(n).repeat(40);
 /** A repository in memory: each pull request is open until `merge` succeeds on it. */
 function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answer: BaseMerge = { kind: "refused" }) {
   const pulls = new Map<number, OpenPull>();
-  const statuses = new Map<string, CommitStatus[]>();
+  const records = new Map<number, QueueRecord[]>();
+  const notes: string[] = [];
   const log: string[] = [];
-  const write = (head: string, description: string) =>
-    statuses.set(head, [
-      { context: APPROVAL_CONTEXT, state: "success", creator: "github-actions[bot]", description },
-      ...(statuses.get(head) ?? []),
-    ]);
+  const write = (n: number, record: QueueRecord) => void records.set(n, [...(records.get(n) ?? []), record]);
+  /** Records that pull request `n` entered the queue with the head it has now. */
+  const approve = (n: number) => write(n, { kind: "entered", head: pulls.get(n)!.head, base: "main", approvedAt: n });
   for (let n = 1; n <= count; n++) {
     pulls.set(n, { number: n, state: "open", head: sha(n), branch: `b${n}`, base: "main", body: "" });
-    write(sha(n), describeApproval({ reviewedSha: sha(n), base: "main", approvedAt: n })!);
+    approve(n);
   }
   const claimed = new Map<number, number>();
   const ports: QueuePorts = {
     openPulls: () => [...pulls.values()].filter((p) => p.state === "open"),
-    statuses: (head) => statuses.get(head) ?? [],
-    turnTakenAt: (n) => claimed.get(n),
-    writeStatus: (head, description) => void write(head, description),
+    thread: (n) => ({ records: records.get(n) ?? [], turnTakenAt: claimed.get(n) }),
+    record: (n, record, note) => {
+      write(n, record);
+      notes.push(note);
+    },
     merge: (n) => {
       const kinds: BlockerKind[] | undefined = pulls.get(n)!.state === "open" ? blockers[n] : ["not-open"];
       if (kinds) {
@@ -51,14 +52,12 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
     },
     handToPerson: (n) => void log.push(`person ${n}`),
   };
-  const approvals = new Map([...statuses]);
-  /** Leaves only `numbers` approved; `approve` gives one its approval back. */
+  /** Leaves only `numbers` approved. */
   const approveOnly = (...numbers: number[]) => {
-    statuses.clear();
+    records.clear();
     for (const n of numbers) approve(n);
   };
-  const approve = (n: number) => void statuses.set(sha(n), approvals.get(sha(n))!);
-  return { ports, log, statuses, claimed, approve, approveOnly };
+  return { ports, pulls, log, records, notes, claimed, approve, approveOnly };
 }
 
 describe("merge queue", () => {
@@ -86,14 +85,17 @@ describe("merge queue", () => {
   });
 
   test("a run holding a queue read before another run merged it ends quietly", async () => {
-    const { ports, log, statuses } = fake(3);
+    const { ports, log, records } = fake(3);
     const before = ports.openPulls("main");
     await advance(ports, "main");
     log.length = 0;
-    const read = new Map([...statuses]);
-    await advance({ ...ports, openPulls: () => before, statuses: (head) => read.get(head) }, "main");
+    const read = new Map([...records]);
+    await advance(
+      { ...ports, openPulls: () => before, thread: (n) => ({ records: read.get(n)!, turnTakenAt: undefined }) },
+      "main",
+    );
     expect(log).toEqual([]);
-    expect([...statuses]).toEqual([...read]);
+    expect([...records]).toEqual([...read]);
   });
 
   // GitHub keeps one pending run per concurrency group, so of the runs asked for by the
@@ -117,18 +119,22 @@ describe("merge queue", () => {
 
   test("an update carries the approval, validates once and stops", async () => {
     const merged: BaseMerge = { kind: "merged", sha: sha(9), parents: [sha(1)] };
-    const { ports, log, statuses } = fake(2, { 1: ["behind"] }, merged);
+    const { ports, log, records } = fake(2, { 1: ["behind"] }, merged);
     await advance(ports, "main");
     await advance(ports, "main");
     expect(log).toEqual(["validate 1"]);
-    expect(statuses.get(sha(9))![0]!.description).toBe(`approved at=1 reviewed=${sha(1)} base=main`);
+    expect(records.get(1)).toEqual([
+      { kind: "entered", head: sha(1), base: "main", approvedAt: 1 },
+      { kind: "entered", head: sha(9), base: "main", approvedAt: 1 },
+    ]);
   });
 
   test("a conflict is not carried", async () => {
-    const { ports, log, statuses } = fake(2, { 1: ["behind"] });
+    const { ports, log, records, notes } = fake(2, { 1: ["behind"] });
     await advance(ports, "main");
     expect(log).toEqual(["author 1", "merge 2", "after 2"]);
-    expect(statuses.get(sha(1))![0]!.description).toStartWith("withdrawn:");
+    expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
+    expect(notes).toEqual([expect.stringContaining("the base branch could not be merged in")]);
   });
 
   test("red CI goes back to the author once and the next one proceeds", async () => {
@@ -154,11 +160,11 @@ describe("merge queue", () => {
   test.each(["no-author", "failed", "refused-busy", "refused-unreadable", "refused-outstanding", "refused-closed", "unconfirmed"] as const)(
     "a returned pull request goes to a person when its author is not started: %s",
     async (outcome) => {
-      const { ports, log, statuses } = fake(1, { 1: ["checks-failing"] });
+      const { ports, log, records } = fake(1, { 1: ["checks-failing"] });
       ports.startAuthor = () => outcome;
       await advance(ports, "main");
       expect(log).toEqual(["person 1"]);
-      expect(statuses.get(sha(1))![0]!.description).toStartWith("withdrawn:");
+      expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
     },
   );
 
@@ -169,12 +175,37 @@ describe("merge queue", () => {
     expect(log).toEqual([]);
   });
 
+  test("a validation that fails to start leaves the pull request queued under its new head", async () => {
+    const merged: BaseMerge = { kind: "merged", sha: sha(9), parents: [sha(1)] };
+    const { ports, pulls, log, records } = fake(2, { 1: ["behind"] });
+    ports.mergeBase = () => {
+      pulls.set(1, { ...pulls.get(1)!, head: merged.sha });
+      return merged;
+    };
+    ports.validate = () => {
+      throw new Error("dispatch failed");
+    };
+    await expect(advance(ports, "main")).rejects.toThrow("dispatch failed");
+    expect(records.get(1)!.at(-1)).toEqual({ kind: "entered", head: sha(9), base: "main", approvedAt: 1 });
+    expect(log).toEqual([]);
+  });
+
+  test("a departure that cannot be recorded leaves the pull request queued", async () => {
+    const { ports, log, records } = fake(2, { 1: ["checks-failing"] });
+    ports.record = () => {
+      throw new Error("comment failed");
+    };
+    await expect(advance(ports, "main")).rejects.toThrow("comment failed");
+    expect(records.get(1)).toEqual([{ kind: "entered", head: sha(1), base: "main", approvedAt: 1 }]);
+    expect(log).toEqual(["author 1"]);
+  });
+
   test("a failure midway is not swallowed and nothing behind it is touched", async () => {
     const { ports, log } = fake(2);
     ports.afterMerge = async () => {
       throw new Error("handoff failed");
     };
-    expect(advance(ports, "main")).rejects.toThrow("handoff failed");
+    await expect(advance(ports, "main")).rejects.toThrow("handoff failed");
     expect(log).toEqual(["merge 1"]);
   });
 });
