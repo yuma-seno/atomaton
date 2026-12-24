@@ -51,7 +51,7 @@ describe("renderDashboardData", () => {
     expect(data.generatedAt).toBe("2026-12-13T12:00:00.000Z");
     const root = data.issues.find((i) => i.number === 1)!;
     expect(Object.keys(root)).toEqual([
-      "number", "title", "url", "state", "subtreeState", "labels", "author", "commenters", "agent",
+      "number", "title", "url", "state", "subtreeState", "labels", "author", "commenters", "lastHumanComment", "agent",
       "parent", "children", "progress", "updatedAt", "prs",
     ]);
     expect(Object.keys(root.children[0]!.prs[0] ?? root.children[1]!.prs[0]!)).toEqual([
