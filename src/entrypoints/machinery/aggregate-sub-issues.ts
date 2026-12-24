@@ -36,7 +36,7 @@ export interface AggregateSubIssuesArgs {
 
 export const ref = defineScript<AggregateSubIssuesArgs>(import.meta.url);
 
-async function main(): Promise<void> {
+function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -57,7 +57,7 @@ async function main(): Promise<void> {
 
   // Nothing is excluded (#2060): `closedNum` still counts while its issue is open, even
   // though the pull request that brought this run here has merged.
-  const result = await dispatchOrchestratorIfReady({
+  const result = dispatchOrchestratorIfReady({
     repo,
     parent: Number(parent),
     closedNum: Number(closedNum),
@@ -70,4 +70,4 @@ async function main(): Promise<void> {
   if (needsAttention(result)) process.exit(1);
 }
 
-if (import.meta.main) void main();
+if (import.meta.main) main();

@@ -47,23 +47,26 @@ export interface ResumeWaitingIssueArgs {
 
 export const ref = defineScript<ResumeWaitingIssueArgs>(import.meta.url);
 
-/** Resume one waiter, or hand it to a person. `false` when it could not be done. */
-function settle(repo: string, closed: number, reason: string, waiting: number): boolean {
+/** What settling one waiter came to. `nothing`: there was nothing to do; `failed`: it could not be done. */
+export type Settled = "resumed" | "handed-over" | "nothing" | "failed";
+
+/** Resume one waiter of the closed issue, or hand it to a person. */
+export function settleWaiter(repo: string, closed: number, reason: string, waiting: number): Settled {
   const state = readTargetState(waiting, repo);
   if (!state.known) {
     console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
-    return false;
+    return "failed";
   }
   if (state.state !== "open") {
     console.error(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
-    return true;
+    return "nothing";
   }
   // Before the other work is looked at: a child or another environment issue finishing
   // later would otherwise wake the waiter into the same wall, and nobody would be told.
   if (reason !== "completed") {
     if (!parkedAwaiting(repo, waiting, closed)) {
       console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
-      return true;
+      return "nothing";
     }
     const notify = resolveNotify(repo, waiting);
     const text =
@@ -72,27 +75,27 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
     const answers = openClaimOn(repo, waiting)?.ask ?? 0;
     // Not through `turnCommentBody`, which strips every tag from the body it is given.
     const header = turnHeader({ ended: "done", audience: "person", answers });
-    if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return false;
+    if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return "failed";
     applyTurnLabels("with-person", repo, String(waiting));
     console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
-    return true;
+    return "handed-over";
   }
 
   // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
   if (heldFromAutoWake(repo, waiting)) {
     console.error(`#${waiting} is held by another environment issue or by a person. Left alone.`);
-    return true;
+    return "nothing";
   }
 
   if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
     console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
-    return true;
+    return "nothing";
   }
 
   const { agent } = getAgentIssueLauncher();
   if (agent === "") {
     console.error(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
-    return true;
+    return "nothing";
   }
   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
   console.error(`Resumed #${waiting} for #${closed}: ${outcome}`);
@@ -107,9 +110,10 @@ function settle(repo: string, closed: number, reason: string, waiting: number): 
         `${RESUMED_BY_TAG.write(closed)}\nAtomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`,
       ),
     );
-    if (!noted) return false;
+    return noted ? "nothing" : "failed";
   }
-  return outcome !== "failed" && outcome !== "unconfirmed";
+  if (outcome === "failed" || outcome === "unconfirmed") return "failed";
+  return outcome === "dispatched" ? "resumed" : "nothing";
 }
 
 /**
@@ -152,7 +156,7 @@ export function resumeWaiters(repo: string, closed: number): boolean {
   for (const waiting of waiters) {
     // One waiter's failed read must not strand the rest.
     try {
-      if (!settle(repo, closed, issue.state_reason ?? "no reason", waiting)) failed = true;
+      if (settleWaiter(repo, closed, issue.state_reason ?? "no reason", waiting) === "failed") failed = true;
     } catch (error) {
       console.error(`::error::Could not settle waiting issue #${waiting}: ${(error as Error).message}`);
       failed = true;

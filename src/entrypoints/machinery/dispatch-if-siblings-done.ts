@@ -22,7 +22,7 @@ export interface DispatchIfSiblingsDoneArgs {
 
 export const ref = defineScript<DispatchIfSiblingsDoneArgs>(import.meta.url);
 
-async function main(): Promise<void> {
+function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
@@ -40,7 +40,7 @@ async function main(): Promise<void> {
 
   console.log("Sub-issue closed manually. Checking open siblings...");
 
-  const result = await dispatchOrchestratorIfReady({
+  const result = dispatchOrchestratorIfReady({
     repo,
     parent: Number(parent),
     closedNum: Number(closedNum),
@@ -50,5 +50,5 @@ async function main(): Promise<void> {
   if (needsAttention(result)) process.exit(1);
 }
 
-if (import.meta.main) void main();
+if (import.meta.main) main();
 

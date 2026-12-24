@@ -151,6 +151,7 @@
 import { parseArgs } from "node:util";
 import { gh, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
+import { workingChildren } from "../../adapters/github/sibling-check.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
@@ -158,6 +159,7 @@ import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/githu
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
+  AGGREGATED_TAG,
   ENDED_TAG,
   PATROL_ESCALATED,
   PATROL_REDISPATCHED,
@@ -195,6 +197,7 @@ import { ASK_RUN_GRACE_MINUTES, validationHoldStale } from "../../domain/work/st
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import type { IdentifiedComment } from "../../domain/work/thread.ts";
 import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
+import { patrolLostWake } from "./lib/lost-wake.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -1018,6 +1021,16 @@ function commentEntry(repo: string, number: number, id: number) {
   return comment === undefined ? undefined : shapeComment(comment);
 }
 
+/** How many children have work under way; `undefined` when that could not be read. */
+function workingUnderOf(repo: string, number: number): number | undefined {
+  try {
+    return workingChildren(repo, number).length;
+  } catch (error) {
+    console.error(`[patrol-turns] #${number}: ${(error as Error).message}`);
+    return undefined;
+  }
+}
+
 /**
  * The request nothing can take up, and the agent it names, when this pass is the one to
  * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
@@ -1064,7 +1077,9 @@ function strandedAsk(
   // A person's own command is not judged here: it is theirs to spend, and what they
   // asked for is what they get.
   if (!entry.isHuman) {
-    const openUnder = openUnderOf(repo, number);
+    // An aggregation marker was written over children nobody had started yet (a later
+    // phase the woken parent hands out), so only work under way holds it back (#2299).
+    const openUnder = AGGREGATED_TAG.hasProse(entry.body) ? workingUnderOf(repo, number) : openUnderOf(repo, number);
     if (openUnder === undefined) {
       log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
       return "skipped";
@@ -1116,6 +1131,11 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     if (released !== undefined) return released;
   }
   if (standing.holder === "person" && !settledPast) return "skipped";
+
+  if (type === "issue") {
+    const woken = patrolLostWake(repo, number, standing);
+    if (woken !== undefined) return woken;
+  }
 
   const stranded = strandedAsk(repo, node, standing, runs);
   if (typeof stranded === "string") return stranded;

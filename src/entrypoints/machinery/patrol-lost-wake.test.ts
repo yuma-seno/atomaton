@@ -24,6 +24,13 @@ const parked = (extra = "") => [
 
 const LAUNCHED = "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->";
 
+/**
+ * The comment the fake's POST answers with (1001), already on the thread: a dispatch is only
+ * started once its marker is read back, and this fake does not keep what is posted.
+ */
+const withPostedSlot = (thread: unknown[]) =>
+  thread.some((c) => (c as { id: number }).id === 1001) ? thread : [...thread, bot(1001, "a comment with no tag on it", 0)];
+
 interface Child {
   number: number;
   /** Hours since it closed; absent while it is open. */
@@ -40,12 +47,26 @@ interface World {
   extra?: FakeGhRule[];
 }
 
+/**
+ * The children's histories. They are read in one request, so the answer to it has to hold
+ * every child: a rule per child would answer for the first and drop the others.
+ */
+function childHistories(children: Child[]): FakeGhRule[] {
+  const launched = { createdAt: "2026-01-02T00:00:00Z", body: LAUNCHED, author: { __typename: "Bot", login: "github-actions" } };
+  const each = children.map((child) =>
+    linkHistoryRule(child.number, 5, {
+      labels: ["atomaton/sub-issue"],
+      comments: child.unlaunched === true ? [] : [launched],
+      ...(child.closed === undefined ? {} : { state: "CLOSED", stateReason: "COMPLETED", closedAt: hoursAgo(child.closed) }),
+    }),
+  );
+  if (each.length < 2) return each;
+  const repository = Object.assign({}, ...each.map((rule) => JSON.parse(rule.stdout!).data.repository));
+  return [{ match: each.flatMap((rule) => rule.match), stdout: JSON.stringify({ data: { repository } }) }, ...each];
+}
+
 function rules({ thread, children = [], merged, extra = [] }: World): FakeGhRule[] {
   const gql = (issueOrPullRequest: unknown) => JSON.stringify({ data: { repository: { issueOrPullRequest } } });
-  const launch = (child: Child) =>
-    child.unlaunched === true
-      ? []
-      : [{ createdAt: "2026-01-02T00:00:00Z", body: LAUNCHED, author: { __typename: "Bot", login: "github-actions" } }];
   const pullRequests =
     merged === undefined
       ? []
@@ -53,13 +74,7 @@ function rules({ thread, children = [], merged, extra = [] }: World): FakeGhRule
   return [
     ...extra,
     linkHistoryRule(5, null),
-    ...children.map((child) =>
-      linkHistoryRule(child.number, 5, {
-        labels: ["atomaton/sub-issue"],
-        comments: launch(child),
-        ...(child.closed === undefined ? {} : { state: "CLOSED", stateReason: "COMPLETED", closedAt: hoursAgo(child.closed) }),
-      }),
-    ),
+    ...childHistories(children),
     {
       match: ["graphql", "number=5"],
       notMatch: ["REOPENED_EVENT"],
@@ -80,7 +95,7 @@ function rules({ thread, children = [], merged, extra = [] }: World): FakeGhRule
     })),
     { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5 }]) },
     { match: ["api", "issues/5/comments", "POST"], stdout: "1001" },
-    { match: ["api", "issues/5/comments"], stdout: JSON.stringify(thread) },
+    { match: ["api", "issues/5/comments"], stdout: JSON.stringify(withPostedSlot(thread)) },
     { match: ["api", "issues/70/comments"], stdout: "[]" },
     { match: ["pr", "view", "70"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=5 -->\n<!-- atomaton:origin-agent=engineer -->" }) },
     { match: ["issue", "comment"], stdout: "" },
