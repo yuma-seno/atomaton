@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T07:08:53.025Z",
+  "generatedAt": "2026-12-24T07:10:32.681Z",
   "fullReadAt": "2026-12-24T06:46:39.445Z",
-  "runNumber": "4282",
+  "runNumber": "4280",
   "truncated": [],
   "issues": [
     {
@@ -3185,11 +3185,13 @@
           "title": "エージェントが環境 Issue を閉じたときも、待っていた Issue を起こし直す (#2079)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2280",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T06:56:45Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T07:10:21Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3254,13 +3256,11 @@
           "title": "atoma の版を v0.12.8 に上げる（圧縮直後の context_limit 終了を直す）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2278",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "open",
           "draft": false,
           "checks": "PENDING",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-24T06:59:46Z",
+          "labels": [],
+          "updatedAt": "2026-12-24T07:10:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3312,13 +3312,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T07:01:27Z",
+          "updatedAt": "2026-12-24T07:09:52Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2274
           ]
@@ -3364,7 +3364,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T07:08:22Z",
+          "updatedAt": "2026-12-24T07:09:00Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -43863,12 +43863,12 @@
       "number": 2279,
       "title": "release: v0.45.34",
       "url": "https://github.com/yuma-seno/atomaton/pull/2279",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-24T06:56:38Z",
+      "updatedAt": "2026-12-24T07:09:54Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
