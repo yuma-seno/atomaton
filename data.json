@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T00:04:17.746Z",
+  "generatedAt": "2026-12-24T00:04:35.434Z",
   "fullReadAt": "2026-12-23T23:46:38.961Z",
+  "runNumber": "4140",
   "truncated": [],
   "issues": [
     {
@@ -43347,6 +43348,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2249,
+      "title": "このリポジトリの定義に「子が動いている間に親を起こさない」を足す",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2249",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-24T00:04:26Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2246,
       "title": "release: declare 0.45.31",
