@@ -119,7 +119,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
       ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
       : {}),
     request: (facts: ThreadFacts) =>
-      requestOf(facts.comments.map((c) => ({ id: c.id, ...requestFieldsOf(c.body, c, source.repo) }))),
+      requestOf(facts.comments.map((c) => ({ id: c.id, ...requestFieldsOf(c.body, { isHuman: c.isHuman, login: c.authorLogin }, source.repo) }))),
   });
 }
 

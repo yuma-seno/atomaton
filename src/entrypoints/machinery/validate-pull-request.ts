@@ -1746,6 +1746,9 @@ function validate(values: Record<string, string | undefined>): void {
     if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
       const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
       if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+      // Named like a lifted park's record: on green the labels move to a person, and
+      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
+      parkRecord = released.id ?? undefined;
     } else if (conclusion !== "") {
       // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
       parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });

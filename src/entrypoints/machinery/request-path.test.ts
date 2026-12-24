@@ -365,6 +365,7 @@ describe("a pull request opened with create_pr(reviewer=...), through Validate P
   test("with nobody named, green starts nobody and gives the turn back over the hold", () => {
     const verdict = validate(openedPullRequest(undefined), "success");
     expect(verdict.out.next_agent).toBe("");
+    expect(verdict.out.hand_to_person).toBe("true");
     expect(verdict.posted.some((body) => ENDED_TAG.readProse(body)?.verb === "done")).toBe(true);
   }, 30_000);
 

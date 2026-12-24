@@ -561,8 +561,9 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
  * Whether a verdict leaves the pull request waiting for a person, with nobody to start.
  *
  * The case it names is exactly one: green, and a request waiting for this commit's checks
- * that no agent can take -- a pull request opened with `reviewer: ""` (#821) asks a
- * person, so `next` is absent however green CI is. That is a fact the label
+ * that no agent can take, so `next` is absent however green CI is. A pull request opened
+ * with `reviewer: ""` (#821) writes no request at all; the caller sees it by the hold it
+ * gives back. That is a fact the label
  * `atomaton/waiting-for-person` can carry and the thread cannot show at a glance; the
  * label write lives in the validation workflow, this decides it. With no such request
  * the labels record a turn some other actor took, and writing this one would claim a
