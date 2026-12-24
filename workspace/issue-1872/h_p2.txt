@@ -1,0 +1,4 @@
+  const judgement =
+    waiting === undefined ? standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()), undefined, runs()) : undefined;
+  if (waiting === undefined && (judgement?.standing === undefined || judgement.verdict !== "release")) return "skipped";
+  const ask = waiting ?? judgement!.standing!.ask;
