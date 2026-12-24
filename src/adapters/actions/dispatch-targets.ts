@@ -25,7 +25,6 @@
  * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
- * | `dispatchAgentOnOwnerReport` | `issue_comment.created`, which GitHub does not deliver for the report `report_to_owner` posts on the owner's thread with the run's own token |
  * | `dispatchAgentOnResumedIssue` | `issues.closed`, which GitHub does not deliver to the issue that was waiting on the one just closed |
  * | `dispatchConfigFindingAgent` | `issue_comment.created`, which GitHub does not deliver for the `/agent` comment `report-config-findings.ts` used to post |
  * | `dispatchReturnedPullRequest` | `issue_comment.created`, which GitHub does not deliver for the comment the merge queue gives a pull request back with |
@@ -64,11 +63,10 @@ import {
   DISPATCHES_TAG,
   HOLD_TAG,
   RESUMED_BY_TAG,
-  VALIDATION_REFUSED_TAG,
   withLLMContext,
-  withoutTags,
 } from "../../adapters/github/tags.ts";
 import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
+import { validationRefusalLines } from "../github/validation-refusal.ts";
 import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
 import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
 import { notifyWorkflowChanges } from "./workflow-change-notice.ts";
@@ -79,6 +77,8 @@ import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
 import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
 import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW,
   MERGE_QUEUE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import { heldFromAutoWake } from "../github/awaited-issues.ts";
+import { readTargetState } from "../github/target-state.ts";
 
 // Every workflow name this module starts is a constant in
 // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
@@ -224,16 +224,12 @@ export function dispatchPrValidation(
   // one comment per attempt).
   const body = withLLMContext(
     "exclude",
-    [
-      ...(options.head === undefined ? [] : [VALIDATION_REFUSED_TAG.write(options.head)]),
-      "",
+    validationRefusalLines(
+      options.head,
       `Atomaton: GitHub refused to start CI for this pull request (${result.rejection}, ${result.attempts} attempt(s)). ` +
         `Started by: ${context}.`,
-      "",
-      "```text",
-      result.cause.replaceAll("```", "'''"),
-      "```",
-    ].join("\n"),
+      result.cause,
+    ).join("\n"),
   );
   if (!commentOn(repo, prNumber, body)) {
     log(`${context}: WARN the refusal could not be recorded on the pull request`);
@@ -387,6 +383,16 @@ export function dispatchPostMergeAgent(
   agent: string,
   notify?: string,
 ): DispatchOutcome {
+  // A merge is not a person asking for this issue, so a wait holds it as running work
+  // would. An unread wait is held too: starting is the answer that cannot be taken back.
+  try {
+    if (heldFromAutoWake(repo, subIssueNum)) return "refused-busy";
+  } catch (error) {
+    console.error(`could not read what #${subIssueNum} waits for: ${(error as Error).message}`);
+    // An issue whose state cannot be read either goes on to the dispatch, which refuses
+    // it and says so on the thread (#2106).
+    if (readTargetState(subIssueNum, repo).known) return "refused-busy";
+  }
   // The tag the merged pull request carries, when it carried one: that is the person
   // the merge's outcome is for (#1149). The issue's own answer is the fallback, which
   // is what this always used and what a pull request opened without the tag still gets.
@@ -563,7 +569,7 @@ function defaultBranchInputDeclaration(
  *
  * It registers NO required context: only the check run `validate-pull-request.ts` writes
  * through the Checks API counts toward a ruleset, and a job's own check run from a
- * `workflow_dispatch` run does not (`release.yml` carries the measurement). So anything
+ * `workflow_dispatch` run does not (measured on #573). So anything
  * recovering a missing context starts `dispatchPrValidation`, not this -- and the only
  * caller left is `dispatch-ci.ts`.
  *
@@ -756,11 +762,9 @@ function dispatchDeploy(context: string, trigger: DeployTrigger, ref: string, re
  * that receives a push, and `dispatch-new-tags` inside a deployment run, both come from
  * the release that declares them.
  *
- * `probe` for `dispatchCd`, and only for it, because its two callers run on different
- * trees: `merge.ts` runs from the machinery the default branch deployed, and
- * `release.yml` runs `dispatch-cd.ts` out of the SOURCE tree -- which is one release
- * ahead of `.github/` until the update pull request lands, minutes later in the same
- * release run. That is the window the probe exists for.
+ * `probe` for `dispatchCd`, and only for it: a merge's caller proves nothing about
+ * which release the default branch's deployment workflow comes from, so it is asked
+ * before an input it may not declare is named.
  *
  * The same read as `ciDispatchArgs`'s, answered the other way round on purpose: a
  * deployment the probe cannot confirm keeps the old form, and that is safe HERE because
@@ -886,38 +890,6 @@ export function dispatchAgentOnFiledIssue(
 }
 
 /**
- * Put a defect an agent found inside a work tree on the thread of the issue that owns the
- * tree, and ask the agent that was on it to take it up.
- *
- * The alternative is a root issue, which belongs to no tree: nobody who owns the code
- * decides about it, and a tree's shape changes only by its owner's hand. The owner's own
- * agent gets the report and decides whether to fix it or split it into a child, so no run
- * is started that the owner did not choose. `body` is the reporting agent's text and is
- * written by the caller already checked; it is untagged here for the reason
- * `linkToExisting` gives.
- */
-export function dispatchAgentOnOwnerReport(
-  repo: string,
-  owner: number,
-  agent: string,
-  options: { body: string; notify?: string; report?: ReportingRun },
-): DispatchOutcome {
-  const notify = (options.notify ?? "").trim();
-  const from = reportedFromLine(options.report ?? {});
-  return dispatchDirective(repo, owner, agent, {
-    context: `a defect found in the work tree of #${owner} was reported to it, so ${agent} was asked to take it up`,
-    notify,
-    directive:
-      `${mentionPrefix(notify)}\`${agent}\` is asked to take up this report.\n\n` +
-      "An agent working inside this issue's tree found a defect in the tree's code. No issue was " +
-      "opened for it: whether to fix it here or to split it into a child is this issue's decision.\n" +
-      (from === "" ? "" : `${from}\n`) +
-      "\n---\n\n" +
-      withoutTags(options.body),
-  });
-}
-
-/**
  * What to tell the caller when the run on a just-filed issue did not start.
  *
  * The outcome alone is not enough for the agent that filed the issue: three of these
@@ -932,6 +904,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
     case "refused-outstanding":
     case "refused-peer":
       return "A run on this issue had already been asked for, so nobody was started twice.";
+    case "refused-working-children":
+      return "Sub-issues are still working under that issue, so nobody was started on it. The agent that takes it up when they finish reads its thread.";
     case "refused-busy":
       return "Work under the issue is running, so nothing was started on it.";
     case "refused-closed":

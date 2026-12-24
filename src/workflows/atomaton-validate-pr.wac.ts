@@ -10,6 +10,7 @@ import { setupBunSteps } from "./actions/setup-bun.ts";
 import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
 import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
+import { ref as reportValidationFailureRef } from "../entrypoints/machinery/report-validation-failure.ts";
 import { ref as warnRunsOnRef } from "../entrypoints/machinery/warn-runs-on.ts";
 import { ref as validatePullRequestRef } from "../entrypoints/machinery/validate-pull-request.ts";
 import { ref as validateDeliverableRef } from "../entrypoints/machinery/validate-deliverable.ts";
@@ -408,7 +409,7 @@ const definitionsJob = new DefinedJob(
   "definitions",
   {
     "runs-on": runsOn("default"),
-    // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
+    // Not the bound a script job gets: this one installs the atoma CLI as well, and
     // that step's own retry loop documents a worst case of about twelve minutes on a bad
     // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
     // — but it makes a network hiccup a red update pull request, so the budget is the thirty
@@ -545,6 +546,8 @@ const validateStep = new TypedOutputsStep(
     "park_record",
     // The validation stopped to wait for CI, so it reached no verdict for the expiry to act on.
     "parked",
+    // The script already said on the pull request why it reached no verdict.
+    "failure_reported",
   ] as const,
 );
 
@@ -573,8 +576,13 @@ function autoMergeJob(validateJob: DefinedJob<Record<"auto_merge", string>>): De
     {
       ghCalls: "data-branch",
       needs: [validateJob],
-      // The implicit `success()` stays: a verdict whose job failed is not merged.
-      if: JobCondition.is(validateJob.rawOutputs.auto_merge, "true"),
+      // A status function is required. Without one GitHub adds `success()`, which is false
+      // when ANY ancestor was skipped, and `definitions` is skipped on an ordinary pull
+      // request. The result check keeps what `success()` was for: a verdict whose job
+      // failed is not merged.
+      if: JobCondition.of("!cancelled()")
+        .and(JobCondition.is(validateJob.rawResult, "success"))
+        .and(JobCondition.is(validateJob.rawOutputs.auto_merge, "true")),
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       permissions: {
@@ -680,7 +688,9 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         group: "atomaton-validate-${{ inputs.number }}",
         "cancel-in-progress": true,
       },
-      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
+      // `statuses: read` for the provenance status that decides whether this is the
+      // auto-merge job's. Never `write`: this job runs the pull request's tree.
+      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write", statuses: "read" },
       outputs: { auto_merge: validateStep.outputs.auto_merge },
       // The verdict is the last word, so it waits for both stages — and runs whatever they
       // concluded, because the one thing this job must never do is leave the pull request with
@@ -883,6 +893,27 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, dispatchAgentRef, {
           why: "no-conclusion",
           ask: "\${ASK}",
           "ci-run": "\${CI_RUN}",
+        })}\n`,
+      }),
+      // Any step above failing would otherwise leave the turn with nobody (#2195). Read off
+      // `job.status`, so a failed job this one `needs` and a superseded (cancelled) run do not
+      // start it.
+      new TypedOutputsStep({
+        name: "Hand the node back: the validation failed",
+        // Not after a parked wait, which CI's end resumes. A verdict is no such promise: the
+        // step that acts on it may be the one that failed.
+        if: `always() && job.status == 'failure' && ${validateStep.rawOutputs.failure_reported} != 'true' && ${validateStep.rawOutputs.parked} != 'true'`,
+        shell: "bash",
+        env: {
+          GH_TOKEN: "${{ github.token }}",
+          REPO: "${{ github.repository }}",
+          NUMBER: "${{ inputs.number }}",
+          ASK: "${{ inputs.ask }}",
+        },
+        run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, reportValidationFailureRef, {
+          repo: "\${REPO}",
+          number: "\${NUMBER}",
+          ask: "\${ASK}",
         })}\n`,
       }),
     ],

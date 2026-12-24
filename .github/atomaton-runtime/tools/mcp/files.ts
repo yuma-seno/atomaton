@@ -17621,6 +17621,7 @@ function makeCompoundTag(key, valuePattern, parse, render, searchValue) {
   };
 }
 var STOP_TAG = stringTag("stop", "requested");
+var AUTO_MERGE_TAG = stringTag("auto-merge", "[A-Za-z0-9_-]+");
 var ENDED_TAG = makeCompoundTag("ended", String.raw`(stopped|limit|done|handoff|waiting|refused) answers=(\d+) run=(\d+)`, (match) => {
   const verb = match[1];
   const answers = match[2];
@@ -17655,7 +17656,10 @@ var SUPERSEDE_TAG = makeCompoundTag("supersede", String.raw`(\d+)(?: by=(\d+) ru
 }, ({ supersede, by, run }) => by === undefined || run === undefined ? `${supersede}` : `${supersede} by=${by} run=${run}`, ({ supersede }) => `atomaton:supersede=${supersede}`);
 var PARENT_ISSUE_TAG = numericTag("parent-issue");
 var WAITING_ISSUE_TAG = numericTag("waiting-issue");
+var AWAITS_TAG = numericTag("awaits");
+var DEFECT_TAG = stringTag("defect", "[A-Za-z0-9_.-]+/[a-z_]+");
 var RESUMED_BY_TAG = numericTag("resumed-by");
+var UNFIXED_TAG = numericTag("unfixed");
 var NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 var ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
 var UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
@@ -17925,9 +17929,13 @@ function endpointKey(args) {
 
 class CallCounter {
   counts = new Map;
-  record(args) {
+  notModified = 0;
+  record(args, requests = 1) {
     const key = endpointKey(args);
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + requests);
+  }
+  recordNotModified() {
+    this.notModified++;
   }
   snapshot() {
     return Object.fromEntries(this.counts);
@@ -17942,12 +17950,17 @@ class CallCounter {
     if (this.total === 0)
       return "";
     const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
+    const free = this.notModified > 0 ? ` not-modified=${this.notModified}` : "";
+    return `[gh-calls] total=${this.total}${free} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
   }
 }
 
+// src/adapters/github/gh-conditional.ts
+var VALUE_FLAGS2 = new Set(["--jq", "-q", "-H", "--header"]);
+
 // src/adapters/github/gh.ts
 var calls = new CallCounter;
+var RUN_TIMEOUT_MS = 10 * 60000;
 
 // src/adapters/github/issue-images.ts
 var MAX_IMAGE_BYTES = 4000000;

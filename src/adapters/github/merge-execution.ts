@@ -39,14 +39,15 @@
  */
 
 import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
+import { AUTO_MERGE_TAG } from "./tags.ts";
 import type { UpdateToken } from "./update-token.ts";
 import type { PullRequestRefs } from "./merge-signals.ts";
 import { mergeInputOn } from "./merge-standing.ts";
 import { dispatchCd } from "../actions/dispatch-targets.ts";
 import {
   autoMergeEligibility,
+  type AutoMergeEligibility,
   type AutoMergeFacts,
-  type AutoMergeParams,
   type AutoMergeToken,
 } from "../../domain/delivery/auto-merge.ts";
 import {
@@ -82,11 +83,6 @@ export interface MergeRequest {
    * commit. A pull request found at another head is refused, whatever its verdict.
    */
   expectedHead?: string;
-  /**
-   * What the auto-merge kinds need from the caller (`domain/delivery/auto-merge.ts`).
-   * Absent allows no file, so a machinery merge without it is refused rather than open.
-   */
-  autoMerge?: AutoMergeParams;
   /**
    * Asked with the verdict in hand, before anything is called on it. True leaves the pull
    * request unmerged (stage `held`): the merge queue takes it from here (#2190).
@@ -193,7 +189,6 @@ export function executeMerge(request: MergeRequest): MergeExecution {
       verdict,
       refs,
       readProvenance(repo, refs.headRefOid),
-      request.autoMerge ?? { releasePaths: [] },
       token === undefined ? "workflow" : "update",
     );
     if (!permission.ok) {
@@ -247,7 +242,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
  * Whether the machinery may merge this pull request at all.
  *
  * Eligibility is `autoMergeEligibility`'s (marker kind, bot author, the provenance status
- * on the head, the kind's files); this adds the two things only a merge has: a standing
+ * on the head); this adds the two things only a merge has: a standing
  * that could be read, and the credential the kind prescribes. The merge must be made with
  * the token the kind names, so a release cannot be merged as the update's personal token
  * nor the other way round.
@@ -259,7 +254,6 @@ export function machineryMayMerge(
   signals: MergeStanding | undefined,
   refs: PullRequestRefs,
   provenance: AutoMergeFacts["statuses"],
-  params: AutoMergeParams,
   mergingAs: AutoMergeToken,
 ): { ok: true } | { ok: false; detail: string } {
   if (signals === undefined) {
@@ -270,16 +264,12 @@ export function machineryMayMerge(
         "could not be read — so whether it is one of them is unknown",
     };
   }
-  const eligibility = autoMergeEligibility(
-    {
-      body: refs.body,
-      authoredByBot: signals.authoredByAgent,
-      changedPaths: refs.changedPaths,
-      headSha: refs.headRefOid,
-      statuses: provenance,
-    },
-    params,
-  );
+  const eligibility = autoMergeEligibility({
+    markerKind: AUTO_MERGE_TAG.readProse(refs.body),
+    authoredByBot: signals.authoredByAgent,
+    headSha: refs.headRefOid,
+    statuses: provenance,
+  });
   if (!eligibility.ok) return eligibility;
   if (eligibility.token !== mergingAs) {
     return {
@@ -288,6 +278,24 @@ export function machineryMayMerge(
     };
   }
   return { ok: true };
+}
+
+/**
+ * `autoMergeEligibility` for a caller holding no merge standing: the validation, asking
+ * whether a green pull request belongs to the merge job. The statuses are read only for a
+ * marked one.
+ */
+export function autoMergeEligibilityOn(
+  repo: string,
+  pull: { readonly body: string; readonly authoredByBot: boolean; readonly headSha: string },
+): AutoMergeEligibility {
+  const markerKind = AUTO_MERGE_TAG.readProse(pull.body);
+  return autoMergeEligibility({
+    markerKind,
+    authoredByBot: pull.authoredByBot,
+    headSha: pull.headSha,
+    statuses: markerKind === undefined ? [] : readProvenance(repo, pull.headSha),
+  });
 }
 
 /**

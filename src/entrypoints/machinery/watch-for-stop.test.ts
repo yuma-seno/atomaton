@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stopRequested, type StopComment } from "./watch-for-stop.ts";
+import { pollUntilStopped, stopRequested, type StopComment, type StopReading } from "./watch-for-stop.ts";
 import { STOP_TAG, LLM_CONTEXT_TAG, QUOTES_TAG } from "../../adapters/github/tags.ts";
 import { hermeticEnv } from "./testing/harness.ts";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
@@ -124,7 +124,7 @@ function stopRequestedSince(
       const memory = {};
       let found = false;
       for (let i = 0; i < ${polls}; i++) {
-        found = stopRequestedSince("o/r", "7", new Date("2026-09-06T12:00:00Z"), memory);
+        found = stopRequestedSince("o/r", "7", new Date("2026-09-06T12:00:00Z"), memory).state === "stop";
       }
       process.stdout.write(JSON.stringify(found));
     `;
@@ -229,5 +229,27 @@ describe("stopRequestedSince", () => {
     ]);
 
     expect(found).toBe(false);
+  });
+});
+
+describe("a watcher that cannot read the thread", () => {
+  test("logs the run of failures with its reason, then still finds the stop", async () => {
+    const answers: StopReading[] = [
+      { state: "unreadable", reason: "HTTP 502" },
+      { state: "unreadable", reason: "HTTP 502" },
+      { state: "unreadable", reason: "HTTP 403" },
+      { state: "none" },
+      { state: "stop" },
+    ];
+    const lines: string[] = [];
+
+    await pollUntilStopped(() => answers.shift()!, async () => {}, (line) => lines.push(line));
+
+    expect(answers).toEqual([]);
+    expect(lines).toEqual([
+      "could not read the thread 2 times in a row: HTTP 502",
+      "could not read the thread 3 times in a row: HTTP 403",
+      "reading the thread again after 3 failures",
+    ]);
   });
 });

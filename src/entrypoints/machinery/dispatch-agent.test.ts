@@ -31,10 +31,10 @@ const marker = { match: ["api", "issues/12/comments", "POST"], stdout: "555" };
 const noRequest = { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }]) };
 const openTarget = [marker, noRequest, open];
 
-function run(args: string[], rules: FakeGhRule[]) {
+function run(args: string[], rules: FakeGhRule[], env: Record<string, string> = {}) {
   const configDir = makeConfigDir({});
   try {
-    return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, { cwd: configDir, rules: [linkHistoryRule(12, null), ...rules] });
+    return runWithFakeGh(scriptPath("dispatch-agent.ts"), args, { cwd: configDir, rules: [linkHistoryRule(12, null), ...rules], env });
   } finally {
     rmSync(configDir, { recursive: true, force: true });
   }
@@ -64,21 +64,13 @@ describe("dispatch-agent.ts", () => {
   });
 
   /**
-   * A dispatch with no `--repo` (the runner's own hand-off step passes none) must read
-   * the thread through the `{owner}/{repo}` placeholder, the same way it POSTS the
-   * marker. It used to read `repos//issues/12/comments` -- an empty segment -- and get
-   * `404`, which `dispatchRunner` reported as `refused-outstanding`: a benign-looking
-   * "the node already had an agent asked for it" while no run started. The two paths
-   * must use one repository spelling.
-   */
-  /**
    * #1299: the marker records the request the dispatch went out for, so the thread can
    * say that request was served. The run claims the MARKER and answers the marker, so
    * nothing else on the thread records it.
    */
   test("--fulfils names the request on the marker, and an absent one names nothing", () => {
     const markerOf = (args: string[]): string => {
-      const r = run(args, [...openTarget, { match: ["workflow", "run"] }]);
+      const r = run(args, [...openTarget, { match: ["workflow", "run"] }], { GITHUB_REPOSITORY: "o/r" });
       expect(r.status).toBe(0);
       const post = r.ghCalls.find((call) => call.includes("POST")) ?? [];
       return post.find((arg) => arg.startsWith("body=")) ?? "";
@@ -87,18 +79,18 @@ describe("dispatch-agent.ts", () => {
     expect(markerOf(HANDOFF)).not.toContain("atomaton:dispatches");
   });
 
-  test("reads the thread through the placeholder when no --repo is given", () => {
-    const r = run(HANDOFF, [...openTarget, { match: ["workflow", "run"] }]);
+  /**
+   * A dispatch with no `--repo` (the runner's own hand-off step passes none) must read
+   * the thread under the repository the environment names. It used to read
+   * `repos//issues/12/comments` -- an empty segment -- and get `404`.
+   */
+  test("reads the thread under the run's own repository when no --repo is given", () => {
+    const r = run(HANDOFF, [...openTarget, { match: ["workflow", "run"] }], { GITHUB_REPOSITORY: "o/r" });
     expect(r.status).toBe(0);
 
     const reads = r.ghCalls.filter((call) => call.join(" ").includes("issues/12/comments") && call.includes("--paginate"));
     expect(reads.length).toBeGreaterThan(0);
-    for (const read of reads) {
-      // `{owner}/{repo}`, not an empty segment. `gh` fills the placeholder from the
-      // checkout; `//` is what `gh` answered 404 to.
-      expect(read.join(" ")).toContain("repos/{owner}/{repo}/issues/12/comments");
-      expect(read.join(" ")).not.toContain("repos//issues");
-    }
+    for (const read of reads) expect(read.join(" ")).toContain("repos/o/r/issues/12/comments");
   });
 
   /**
@@ -502,11 +494,11 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("never became visible");
     // Read → judge → write (#1066): the poll's `listingReads` reads, the read that
-    // confirms the record, and then the judgment's own — the label move follows the LAST
-    // one. The count is what a reused listing cannot produce: judged on the poll's
+    // confirms the record, and then the judgment's own two (the turn, and what the node
+    // waits for) — the label move follows the LAST one. The count is what a reused listing cannot produce: judged on the poll's
     // listing, the newer word in the test below would never be seen.
     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
-    expect(threadReads).toHaveLength(10);
+    expect(threadReads).toHaveLength(11);
     expect(threadReadPrecedes(r.ghCalls, isLabelAdd)).toBe(true);
     expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");

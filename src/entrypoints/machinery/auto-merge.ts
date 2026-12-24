@@ -26,8 +26,8 @@ import { commentOn } from "../../adapters/github/comments.ts";
 import { executeMerge } from "../../adapters/github/merge-execution.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
-import { loadConfig } from "../../adapters/runner/config.ts";
-import { AUTO_MERGE_KINDS, autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
+import { AUTO_MERGE_TAG } from "../../adapters/github/tags.ts";
+import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -69,13 +69,13 @@ function main(): void {
     handBack(repo, number, `the pull request could not be read (${read.why})`);
     process.exit(1);
   }
-  const kindName = autoMergeMarkerKind(read.value.body ?? "");
-  const kind = kindName !== undefined && Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
+  const kindName = AUTO_MERGE_TAG.readProse(read.value.body ?? "");
+  const kindToken = kindName !== undefined && Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
 
   // The workflow's own token (undefined) or the update's. A kind that wants the update's
   // and has none set cannot be merged as it, and must not fall back to the other.
   let token: UpdateToken | undefined;
-  if (kind?.token === "update") {
+  if (kindToken === "update") {
     token = updateTokenFromEnv() ?? undefined;
     if (token === undefined) {
       handBack(repo, number, "an update merges with `ATOMATON_UPDATE_TOKEN`, and this repository has not set it");
@@ -88,13 +88,6 @@ function main(): void {
     number,
     actor: "machinery",
     ...(token === undefined ? {} : { token }),
-    // An update's verdict (`updateMergeVerdict`) is the update workflow's to give, from
-    // the plan this job cannot see; it gives it by writing the provenance status only on
-    // a verdict that merges, and eligibility checks that status's author.
-    autoMerge: {
-      releasePaths: loadConfig().release?.bump?.paths ?? [],
-      ...(kindName === "update" ? { update: { merge: true, why: "" } } : {}),
-    },
     throwOnFailure: (message) => {
       handBack(repo, number, `it could not be judged: ${message}`);
       process.exit(1);

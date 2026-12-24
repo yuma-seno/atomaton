@@ -89,6 +89,31 @@ const BODY = [
 ].join("\n");
 
 describe("dispatch-post-merge.ts", () => {
+  // #2073: held, so neither the agent is started nor the aggregate job runs in its place.
+  test("a parent with a working sub-issue is left alone", () => {
+    const links = (number: number, children: number[]) => ({
+      match: ["graphql", `number=${number}`],
+      stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
+        __typename: "Issue", subIssues: { nodes: children.map((n) => ({ number: n })) }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },
+      } } } }),
+    });
+    const launched = { id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" };
+    const r = run(BODY, [
+      links(17, [18]),
+      linkHistoryRule(18, 17),
+      linkHistoryRule(17, null),
+      links(18, []),
+      { match: ["api", "issues/18/comments"], stdout: JSON.stringify([launched]) },
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]) },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(false);
+  });
+
   test("re-invokes the origin agent when the parent is open", () => {
     const r = run(BODY, [
       ...unlinkedIssue(17),
@@ -100,6 +125,8 @@ describe("dispatch-post-merge.ts", () => {
       // The specific comment rules come BEFORE the state rule: the fake takes the
       // first match, and the state rule's `["api", "issues/"]` is a substring of every
       // comment path here.
+      linkHistoryRule(17, null),
+      { match: ["graphql", "number=17"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
       { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]) },
       { match: ["issue", "comment"] },
@@ -150,6 +177,18 @@ describe("dispatch-post-merge.ts", () => {
     const r = run("just a body with no tags", [{ match: ["api", "issues/"] }], { payload: BODY });
     expect(r.status).toBe(0);
     expect(r.output).toContain("reinvoked=false");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+  });
+
+  test("an issue waiting for an environment issue is not re-invoked, and is not aggregated", () => {
+    const awaiting = "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->";
+    const r = run(BODY, [
+      { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 3, body: awaiting, user: { type: "Bot" } }]) },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
 
@@ -213,14 +252,14 @@ describe("dispatch-post-merge.ts", () => {
     expect(notice.join(" ")).toContain("comment `/engineer`");
   }, 30_000);
 
-  // The request lands and the ordering check's read (the third of this thread) fails: the
-  // dispatch takes the comment back and answers `refused-outstanding`, so the notice is all
-  // that is left.
+  // The request lands and the ordering check's read (the fourth of this thread: the wait
+  // check reads it first) fails: the dispatch takes the comment back and answers
+  // `refused-outstanding`, so the notice is all that is left.
   test("when the thread cannot be read after the request, says so there and fails", () => {
     const r = run(BODY, [
       ...unlinkedIssue(17),
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
-      { match: ["api", "issues/17/comments", "--paginate"], attempt: 3, code: 1, stderr: "HTTP 422: no" },
+      { match: ["api", "issues/17/comments", "--paginate"], attempt: 4, code: 1, stderr: "HTTP 422: no" },
       { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "x", user: { type: "Bot" } }]) },
       { match: ["api", "issues/comments/555", "--method", "DELETE"] },
       { match: ["issue", "comment"] },

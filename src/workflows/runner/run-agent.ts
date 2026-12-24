@@ -12,6 +12,7 @@ import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-cal
 import { ref as writeToolsFileRef } from "../../entrypoints/machinery/write-tools-file.ts";
 import { ref as grantToolTraversalRef } from "../../entrypoints/machinery/grant-tool-traversal.ts";
 import { ref as launchAtomaRef } from "../../entrypoints/machinery/launch-atoma.ts";
+import { STOP_WATCH_LOG } from "../../entrypoints/machinery/lib/atoma-launch.ts";
 import { ref as watchForStopRef } from "../../entrypoints/machinery/watch-for-stop.ts";
 import {
   CREDENTIALS_FILE,
@@ -35,22 +36,21 @@ import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./p
  * immediately and leaves a background process behind, whose environment belongs to a
  * different user than the tool servers run as.
  *
- * `--since` is stamped here rather than inside the watcher, so it is the moment the
- * run began watching and not the moment of the first poll. A stop typed between
- * those two would otherwise be missed, at the worst possible time to miss one: a
- * person who saw a run start badly and said so immediately.
+ * `--since` is the job's start, not this step's time: claiming the turn and setting
+ * up the environment take minutes, and a stop typed during them is this run's. A
+ * stop from before the claim is `claim-turn.ts`'s to catch.
  */
 export const startStopWatcherStep = new TypedOutputsStep({
   name: "Watch for a stop request",
   if: hasTurn,
   shell: "bash",
   env: { GH_TOKEN: "${{ github.token }}", NUMBER: "${{ inputs.number }}" },
-  run: `SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  run: `SINCE="${deadlineStep.outputs.started}"
 nohup ${scriptCommandWithArgs(EXPORTED_MACHINERY, watchForStopRef, {
   number: "\${NUMBER}",
   "stop-file": STOP_FILE,
   since: "\${SINCE}",
-})} > "${RUN_DIR}/stop-watch.log" 2>&1 &
+})} > "${RUN_DIR}/${STOP_WATCH_LOG}" 2>&1 &
 echo $! > "${RUN_DIR}/stop-watch.pid"
 echo "watching #\${NUMBER} for /stop since \${SINCE}"
 `,

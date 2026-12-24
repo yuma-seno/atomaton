@@ -20,6 +20,7 @@ import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/
 import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
 import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
 import { handOffAfterMerge } from "../../../../../adapters/post-merge.ts";
+import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
 import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
 import { log, REPO, mcpFail } from "./plumbing.ts";
 import { stackedMergeFields } from "./pr-read.ts";
@@ -95,7 +96,12 @@ export async function mergePr(args: { report?: string } = {}): Promise<string | 
   if (execution.stage === "refused") mcpFail(execution.detail);
   logOp("merge_pr", { number: num });
 
-  const handoff = await handOffAfterMerge({ repo: REPO, number: num, ending: endingIdentity() });
+  const handoff = await handOffAfterMerge({
+    repo: REPO,
+    number: num,
+    ending: endingIdentity(),
+    onClosed: (issue) => resumeWaiters(REPO, issue),
+  });
   return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
 }
 

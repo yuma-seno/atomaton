@@ -13,6 +13,7 @@ import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee
 import { mentionPrefix } from "../../../domain/work/mention.ts";
 import { endingIdentity } from "../../tools/lib/turn-identity.ts";
 import type { QueuePorts } from "../merge-queue.ts";
+import { resumeWaiters } from "../resume-waiting-issue.ts";
 import { applyTurnLabels } from "./turn-labels.ts";
 
 const OPENED_BY = /_Opened by \[?`([^`\n]+)`/;
@@ -62,7 +63,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       };
     },
     afterMerge: async (number) => {
-      await handOffAfterMerge({ repo, number, ending: endingIdentity() });
+      await handOffAfterMerge({ repo, number, ending: endingIdentity(), onClosed: (issue) => resumeWaiters(repo, issue) });
     },
     mergeBase: (branch, base) => {
       const result = gh("api", `repos/${repo}/merges`, "--method", "POST", "-f", `base=${branch}`, "-f", `head=${base}`);

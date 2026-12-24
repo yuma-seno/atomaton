@@ -294,6 +294,15 @@ export const ISSUE_ARGS_SCHEMA = z.object({
  * use for a second edge to an issue that waits for it.
  */
 export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
+  path: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe(
+      "Repository path of the file the defect is in, or `null` when the issue is about no file (a decision, a " +
+        "missing tool). Required. Outside yuma-seno/atomaton, a file a release delivered here is refused: nothing " +
+        "is filed, and the text for yuma-seno/atomaton is posted on this run's issue for a person to file.",
+    ),
   defect: z
     .object({
       source: z.string().min(1).describe(
@@ -319,20 +328,10 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
     .positive()
     .optional()
     .describe(
-      "Number of an issue that is waiting for this one. When this issue is closed as completed, the " +
-        "machinery comments on that issue and starts an agent on it again; closed as not planned, " +
-        "nothing is started. Omit it when nothing waits.",
-    ),
-});
-
-/** `report_to_owner`'s arguments: the report, and nothing else, because the owner is found from the run's own node. */
-export const REPORT_TO_OWNER_SCHEMA = z.object({
-  body: z
-    .string()
-    .describe(
-      "The report, in prose: what is wrong in the tree's code, how to reproduce it, and where. " +
-        "Written for the owner's agent, which decides whether to fix it or split it into a child. " +
-        "Required in substance: an empty body is refused.",
+      "This run's own issue (on a pull request run, the issue it delivers), when it cannot go on until the " +
+        "new one is fixed. It starts waiting as it would for a child and THIS SESSION ENDS, so " +
+        "commit_and_push anything worth keeping first. Closed as completed, an agent is started on it " +
+        "again; closed any other way, it is handed to a person. Omit it when nothing waits.",
     ),
 });
 

@@ -60,7 +60,7 @@ function tagParentOf(repo: string, number: number): ParentIssue {
 }
 
 /** When the stop standing on this node was written, `undefined` when none stands. */
-function standingStopAt(repo: string, number: number, ownRun: number | undefined): number | undefined | "unreadable" {
+export function standingStopAt(repo: string, number: number, ownRun: number | undefined): number | undefined | "unreadable" {
   const entries = threadOrUnreadable(repo, number);
   if (entries === undefined) return "unreadable";
   const standing = readThreadStanding({

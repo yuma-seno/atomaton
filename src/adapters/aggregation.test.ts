@@ -415,6 +415,22 @@ describe("aggregation.ts dispatch gate", () => {
     expect(ghCalls.some((c) => c.includes("comment") && c.some((a) => a.includes("was not started")))).toBe(false);
   });
 
+  for (const [held, tags] of [
+    ["waiting for an open environment issue", "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->"],
+    ["held after one closed unfixed", "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=40 -->"],
+  ] as const) {
+    test(`a parent ${held} is not woken, and nothing is claimed`, () => {
+      const thread: FakeGhRule = {
+        match: ["api", "issues/5/comments", "--paginate"],
+        stdout: JSON.stringify([{ id: 3, body: tags, user: { type: "Bot" } }]),
+      };
+      const { kind, ghCalls } = runGate([...NO_SIBLINGS, thread, DISPATCH_WORKS, PARENT_IS_OPEN]);
+      expect(kind).toBe("parent-held");
+      expect(wroteMarker(ghCalls)).toBe(false);
+      expect(dispatched(ghCalls)).toBe(false);
+    });
+  }
+
   test("siblings still open is `waiting`, and nothing is claimed", () => {
     const { kind, ghCalls } = runGate([
       ...subIssues(11),
@@ -1006,10 +1022,9 @@ describe("the aggregation scenes of #1196", () => {
    * a peer forever, every later close on this parent would stand down as "the normal
    * race" — not woken, nothing on the thread, which is the scene this issue was filed
    * about. So "peer" means "young enough to still be carrying its dispatch", and a marker
-   * past that window falls to the standing-ask judgement, which settles it where a person
-   * can see it and then dispatches.
+   * past that window falls to the standing-ask judgement, which passes it and dispatches.
    */
-  test("a peer marker no run ever came for is settled, and the parent is still woken", () => {
+  test("a peer marker no run ever came for is passed, and the parent is still woken", () => {
     const hoursAgo = new Date(Date.now() - 120 * 60_000).toISOString();
     const { kind, ghCalls } = runGate([
       ...NO_SIBLINGS,
@@ -1027,8 +1042,8 @@ describe("the aggregation scenes of #1196", () => {
     expect(dispatched(ghCalls)).toBe(true);
     expect(
       ghCalls.some((c) => c[0] === "issue" && c[1] === "comment"),
-      "and the dead claim is written off on the thread, not left standing",
-    ).toBe(true);
+      "and nothing says no run is coming, newer than the marker that starts one (#2095)",
+    ).toBe(false);
   }, 15_000);
 
   /**

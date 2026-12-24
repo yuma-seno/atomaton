@@ -28,32 +28,32 @@
  *     reads a session;
  *   - `mergeSignals` — `gatherMergeSignals`, whose failures throw by design and are
  *     carried as the read's own `read: false` by the canonical read above;
- *   - `siblings` — `issueLinks` for how the children stand, `wasLaunchedByAgentOn` for
- *     whether an AGENT started a run on each, `findSubIssueReport` for whether each has
- *     posted its report here, and `mergedPullRequestOf` for whether its own pull request
- *     merged — the three facts `childStillWorking` folds (#1278, #1283).
+ *   - `siblings` — `issueLinks`, for the children and pull requests under the node and
+ *     whether each is open.
  */
+import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
 import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
 import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
-import { findSubIssueReport } from "../../../adapters/github/sub-issue-report.ts";
-import { mergedPullRequestOf } from "../../../adapters/github/sibling-check.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { STOP_TAG } from "../../../adapters/github/tags.ts";
-import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "../../../adapters/github/thread.ts";
+import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
 import type { NodeType } from "../../../domain/work/node-type.ts";
 import type { WatchComment } from "../../../domain/work/run-report.ts";
 import {
   readThreadStanding,
+  withFactsBeside,
   type CheckStanding,
   type MergeSignalsRead,
+  type ReadableStanding,
   type SessionLedger,
   type SiblingsRead,
   type ThreadFacts,
   type ThreadStanding,
+  type ThreadStandingReads,
 } from "../../../domain/work/thread-standing.ts";
 import { listSessionRefs } from "./atomaton-data.ts";
 import { checksOnHead } from "./handoff-validation.ts";
@@ -91,7 +91,7 @@ export interface ThreadStandingSource {
   readonly sessions?: NodeType;
   /** Read what the node's pull request says of itself and its head (#1144). */
   readonly mergeSignals?: boolean;
-  /** Read the node's children and whether each posted its completion report here (#1144). */
+  /** Read the node's sub-issues and pull requests, and whether each is open (#1144). */
   readonly siblings?: boolean;
 }
 
@@ -111,15 +111,38 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
     stopRequested: (body) => STOP_TAG.hasProse(body),
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
-    ...(source.runLiveness === true
-      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, Number(number), facts.openClaim, source.runListing) }
-      : {}),
+    ...besideReads(source),
     ...(sessions !== undefined ? { sessions: () => sessionsOn(sessions, number) } : {}),
     ...(source.mergeSignals === true
       ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
       : {}),
-    ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, Number(number)) } : {}),
   });
+}
+
+/**
+ * The same standing with a run's life or the children read now, the thread not read again
+ * (`withFactsBeside`). For a path whose own reading of the thread decides whether it needs
+ * them — a run's life only matters to a turn an agent claimed, the children only to a
+ * hand-back — so the listing and the link reads are made where they are consulted.
+ */
+export function standingBeside(
+  standing: ReadableStanding,
+  source: Pick<ThreadStandingSource, "repo" | "number" | "runLiveness" | "runListing" | "siblings">,
+): ReadableStanding {
+  return withFactsBeside(standing, besideReads(source));
+}
+
+/** The two reads beside the thread that a path asks for by flag, wired to GitHub. */
+function besideReads(
+  source: Pick<ThreadStandingSource, "repo" | "number" | "runLiveness" | "runListing" | "siblings">,
+): Pick<ThreadStandingReads, "runLiveness" | "siblings"> {
+  const number = Number(source.number);
+  return {
+    ...(source.runLiveness === true
+      ? { runLiveness: (facts: ThreadFacts) => runLivenessOn(source.repo, number, facts.openClaim, source.runListing) }
+      : {}),
+    ...(source.siblings === true ? { siblings: () => siblingsOn(source.repo, number) } : {}),
+  };
 }
 
 /** Whether the node closed. An unreadable state is not a closed one. */
@@ -162,20 +185,11 @@ function mergeStandingOn(repo: string, number: number): MergeSignalsRead {
 }
 
 /**
- * How the children stand, whether each was started, and whether each is finished.
- *
- * The three finished-or-not facts are `domain/work/thread-standing.ts`'s
- * `childStillWorking`, which the aggregation gate asks of the same children
- * (`adapters/github/sibling-check.ts`): a child no AGENT started is not work in progress
- * — a later phase waits unlaunched, and a child a person started is running on their
- * account — so a parent holding on either waits for a turn nothing sends (#1278, #1283).
+ * The children and pull requests under a node, and whether each is open.
  *
  * `issueLinks` reports a failed read as `unavailable` instead of throwing, which is its
  * answer and not this one's to invent: it becomes the read's own "could not look", so a
- * judgment cannot read an unanswered tree as a node with no children. A report or a
- * launch read that throws is left to the canonical read for the same reason
- * `mergeStandingOn` does — and `mergedPullRequestOf` answers `false` for a link list it
- * could not read, which keeps the child counted, the direction that holds the node.
+ * judgment cannot read an unanswered tree as a node with no children.
  */
 function siblingsOn(repo: string, parent: number): SiblingsRead {
   const links = issueLinks(repo, parent);
@@ -185,13 +199,8 @@ function siblingsOn(repo: string, parent: number): SiblingsRead {
   return {
     source: "issue-tree",
     read: true,
-    children: links.children.map((child) => ({
-      number: child.number,
-      state: child.state,
-      launched: wasLaunchedByAgentOn(repo, child.number),
-      reported: findSubIssueReport(repo, parent, child.number) !== undefined,
-      merged: mergedPullRequestOf(repo, child.number),
-    })),
+    awaited: awaitedOpenOn(repo, parent),
+    children: links.children.map((child) => ({ number: child.number, state: child.state })),
     // The pull requests attached under the node, which a turn parks on just as it parks
     // on a child (`create_pr` waits on what it opened, #1145 review).
     pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),

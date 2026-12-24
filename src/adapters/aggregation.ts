@@ -37,6 +37,7 @@
  */
 import { gh } from "./github/gh.ts";
 import { countOpenSiblings } from "./github/sibling-check.ts";
+import { heldFromAutoWake } from "./github/awaited-issues.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
 import { resolveNotify } from "./github/notify.ts";
 import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
@@ -200,7 +201,13 @@ export type DispatchGateResult =
    * gate posts the reason on the parent's thread, which is why this kind carries no
    * `why`: `withNotice`'s shape already says what a person can do about it.
    */
-  | { kind: "parent-stopped" };
+  | { kind: "parent-stopped" }
+  /**
+   * The parent waits for an environment issue, or one closed unfixed and a person holds
+   * it, so no atomaton was started and no marker written. Whatever ends the wait has its
+   * own route: the close resumes the parent, or a person was already told.
+   */
+  | { kind: "parent-held" };
 
 /** True when the atomaton was not started and something is left undone. */
 export function needsAttention(result: DispatchGateResult): boolean {
@@ -273,6 +280,11 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
         `since, so no agent was started. Nothing will start it on its own: comment \`!resume\` on ${which} ` +
         `to run the aggregation. The reason is on the thread.`
       );
+    case "parent-held":
+      return (
+        `All sub-tasks of ${which} complete, but ${which} is waiting for an environment issue, or one it ` +
+        `waited for closed unfixed, so no agent was started.`
+      );
   }
 }
 export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
@@ -303,9 +315,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     return { kind: "not-attributed" };
   }
 
-  // No exclusion (#1149). The count reads each sibling's own record — its completion
-  // report on this thread, or its merged pull request — so the child whose completion
-  // woke this gate is already counted as done, whichever event said so.
+  // No exclusion (#2060): an open child an agent launched counts, the one that woke this
+  // gate included, whatever its report or pull request says.
   const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent });
 
   // `countOpenSiblings` throws when the sub-issue links could not be read, while every other
@@ -428,6 +439,14 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // unclaimed and a close after the person resumes aggregates it.
   if (standing.standingStop !== undefined) {
     return stoppedParentNotice(opts, standing.standingStop.id);
+  }
+
+  try {
+    if (heldFromAutoWake(opts.repo, opts.parent)) return { kind: "parent-held" };
+  } catch (error) {
+    const why = `could not read what #${opts.parent} waits for: ${(error as Error).message}`;
+    console.error(why);
+    return withNotice(opts, { kind: "undetermined", why });
   }
 
   // The exit code matters here too, and used to be discarded.
@@ -605,6 +624,15 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // `dispatchRunner` deleted it, because the marker it was given is the one it removes
   // on this outcome — so there is no DELETE here, and a second one would answer 404.
   if (outcome === "refused-outstanding") return { kind: "parent-busy" };
+  // A sub-issue started between the count above and the dispatch. Its own close reaches
+  // this gate, and the marker is already gone.
+  if (outcome === "refused-working-children") {
+    try {
+      return { kind: "waiting", remaining: count() };
+    } catch (error) {
+      return withNotice(opts, { kind: "undetermined", why: `could not count #${opts.parent}'s open sub-issues: ${(error as Error).message}` });
+    }
+  }
   // Work is still running under the parent (#2083). The claim is taken back so a later
   // close aggregates, and the thread is told: a child a person started wakes nobody.
   if (outcome === "refused-busy") {
@@ -660,7 +688,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
  * woken by this close, and nothing is left on the thread to say why, which is the defect
  * #1196 was filed for, reached one crash later. Answering "not a peer" hands it to the
  * standing-ask judgement instead, which finds no claim, no answer, no run, an age past
- * the grace — and settles it on the thread before dispatching.
+ * the grace — and dispatches past it.
  *
  * The same window a dispatch that never fired gets, from `stale-lock.ts`: one number for
  * "a run that is real and not yet visible", so the two readers of that question cannot

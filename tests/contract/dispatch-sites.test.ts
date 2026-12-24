@@ -85,8 +85,7 @@ describe("the workflows themselves", () => {
    *
    * `dist/` is the build of every generated workflow, which is what ships; the copies
    * under `.github/workflows/` are the same files applied by a release. `release.yml`
-   * is not generated and is not read here — `release.test.ts` holds it, and its
-   * occurrences of `gh workflow run` are messages printed for a person.
+   * is not generated and is not read here — `release.test.ts` holds it.
    */
   test("no generated workflow starts a run from its own bash", () => {
     const dir = "dist/.github/workflows";

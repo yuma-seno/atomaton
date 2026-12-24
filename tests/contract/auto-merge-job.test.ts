@@ -6,7 +6,7 @@
  * safe is its shape: it runs only after the verdict, only for a marked pull request,
  * only machinery from the default branch, and it is the one job here with the secret.
  * The provenance status it reads (`atomaton/auto-merge`) is proof only while nothing an
- * agent runs can write one, so `statuses: write` is pinned to the two workflows that do.
+ * agent runs can write one, so `statuses: write` is pinned to the one shipped workflow that does.
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
@@ -41,8 +41,11 @@ const job = validate.jobs["auto-merge"] as Job;
 describe("the auto-merge job", () => {
   test("it runs after the verdict, and only for a pull request the verdict marked and passed", () => {
     expect(job.needs).toEqual(["validate"]);
-    // No status function: a `validate` that failed is not merged.
-    expect(job.if).toBe("needs.validate.outputs.auto_merge == 'true'");
+    // `!cancelled()` so a skipped `definitions` does not skip this job; the result check
+    // so a `validate` that failed is not merged.
+    expect(job.if).toBe(
+      "((!cancelled()) && (needs.validate.result == 'success')) && (needs.validate.outputs.auto_merge == 'true')",
+    );
     expect(validate.jobs.validate?.outputs?.auto_merge).toBe("${{ steps.validate.outputs.auto_merge }}");
   });
 
@@ -75,12 +78,16 @@ describe("the auto-merge job", () => {
     expect(dispatch?.if).toBe("steps.validate.outputs.next_agent != ''");
     expect(JSON.stringify(steps)).not.toContain("auto-merge.ts");
   });
+
+  test("the verdict job reads the provenance status it decides on", () => {
+    expect(validate.jobs.validate?.permissions?.statuses).toBe("read");
+  });
 });
 
 describe("statuses: write", () => {
-  const GRANTED_TO = new Set(["atomaton-merge-queue.yml", "atomaton-release.yml", "atomaton-update.yml"]);
+  const GRANTED_TO = new Set(["atomaton-update.yml"]);
 
-  test("only the release, update and merge queue workflows grant it", () => {
+  test("only the update workflow grants it", () => {
     const granting = readdirSync(DIR)
       .filter((file) => file.endsWith(".yml"))
       .filter((file) => {
@@ -94,5 +101,30 @@ describe("statuses: write", () => {
 
   test("an agent's jobs do not get it", () => {
     expect((ATOMATON_WORKFLOW_PERMISSIONS as Record<string, string>).statuses).toBeUndefined();
+  });
+});
+
+/**
+ * A job with no status function in its `if:` gets `success()`, which is false when any
+ * ancestor was skipped -- also one behind a `needs` that itself ran past the skip.
+ */
+describe("a job behind one that runs past a skipped ancestor", () => {
+  const STATUS = /\b(always|cancelled|failure|success)\(\)/;
+
+  test("says which results it accepts, in every workflow", () => {
+    const skipped = readdirSync(DIR)
+      .filter((file) => file.endsWith(".yml"))
+      .flatMap((file) => {
+        const jobs: Record<string, Job> = load(file).jobs;
+        const needs = (name: string): string[] => [jobs[name]?.needs ?? []].flat();
+        const ancestors = (name: string): string[] => needs(name).flatMap((n) => [n, ...ancestors(n)]);
+        const hasStatus = (name: string): boolean => STATUS.test(String(jobs[name]?.if ?? ""));
+        const runsPastASkip = (name: string): boolean =>
+          hasStatus(name) && ancestors(name).some((a) => jobs[a]?.if !== undefined);
+        return Object.keys(jobs)
+          .filter((name) => !hasStatus(name) && ancestors(name).some(runsPastASkip))
+          .map((name) => `${file}: ${name}`);
+      });
+    expect(skipped).toEqual([]);
   });
 });

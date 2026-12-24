@@ -168,14 +168,16 @@ import { ciWaitExpired, ciWaitSummary, pendingCiWait, readCiWaitSummary } from "
 
 // Kept importable from here: the validation's own tests and the update machinery name them here.
 export { findReusableCiRun, pickDispatchedRun, type RunRef };
-import { readBranchRules } from "../../adapters/github/branch-rules.ts";
+import { readBranchRules, type BranchRules } from "../../adapters/github/branch-rules.ts";
+import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
+import { reportValidationFailure } from "./lib/validation-failure.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/work/thread.ts";
 import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
-import { actorOfUserType } from "../../adapters/github/actor.ts";
+import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
 import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
@@ -187,7 +189,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
-import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
+import { autoMergeEligibilityOn } from "../../adapters/github/merge-execution.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -666,7 +668,7 @@ function listCheckRuns(repo: string, headSha: string, name: string): ListedCheck
 /**
  * Send one check-run write — a `POST` that creates it or a `PATCH` that moves the one
  * already there — retrying a failed write after each of `writeBackoffSeconds`. Returns
- * whether it landed.
+ * GitHub's refusal, or "" where the write landed.
  *
  * Transport only: what goes in the body is the caller's, and a creation's body is built
  * by `mirrorCheckRunBody` so the marker identifying it cannot be left out.
@@ -691,7 +693,7 @@ function sendCheckRun(
   verb: "POST" | "PATCH",
   path: string,
   fields: CheckRunFields,
-): boolean {
+): string {
   const send = () =>
     gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
 
@@ -707,10 +709,10 @@ function sendCheckRun(
       `::error::could not write the required check "${name}" on ${headSha.slice(0, 7)}: ` +
         `${written.stderr || written.stdout}`,
     );
-    return false;
+    return written.stderr || written.stdout || "gh said nothing";
   }
   log(verb === "PATCH" ? `updated check "${name}" as ${conclusion}` : `wrote check "${name}" as ${conclusion}`);
-  return true;
+  return "";
 }
 
 /**
@@ -772,7 +774,7 @@ export function mirrorNames(requiredContexts: readonly string[]): string[] {
  * stuck by the old behaviour is repaired by the next validation rather than needing a
  * new push, which is what makes this fix reach the commits it is about.
  */
-function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): boolean {
+function writeCheckRun(repo: string, headSha: string, name: string, conclusion: string, ciConclusion: string): string {
   const listed = listCheckRuns(repo, headSha, name);
   // Which of these runs is this repository's to write. The identification is not this
   // script's rule to hold: `standing-verdict.ts` is where a mirror is told apart from a
@@ -799,11 +801,11 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
         ...recorded,
       }),
     );
-    return landed.every(Boolean);
+    return landed.find(Boolean) ?? "";
   }
   if (mirrors.length > 0) {
     log(`check "${name}" is already ${conclusion} on ${headSha.slice(0, 7)}`);
-    return true;
+    return "";
   }
 
   return sendCheckRun(
@@ -822,9 +824,9 @@ function writeCheckRun(repo: string, headSha: string, name: string, conclusion: 
 
 /**
  * Write the pending wait on the head's mirror, creating one where there is none. Returns
- * whether it landed.
+ * GitHub's refusal, or "" where it landed.
  */
-function recordCiWait(repo: string, headSha: string, summary: string): boolean {
+function recordCiWait(repo: string, headSha: string, summary: string): string {
   const mirrors = mirrorCheckRuns(listCheckRuns(repo, headSha, CHECK_JOB_NAME) ?? []);
   if (mirrors.length === 0) {
     return sendCheckRun(
@@ -849,7 +851,7 @@ function recordCiWait(repo: string, headSha: string, summary: string): boolean {
         pendingMirrorOutput(run.output?.title || "CI: waiting", summary),
       ),
     )
-    .every(Boolean);
+    .find(Boolean) ?? "";
 }
 
 /**
@@ -1048,9 +1050,10 @@ function runCiAndWait(
       since,
       ...(run === undefined ? {} : { run }),
     });
-    if (!recordCiWait(repo, headSha, summary)) {
-      // Nothing could resume this validation; the patrol starts one again.
-      process.exit(1);
+    const refusal = recordCiWait(repo, headSha, summary);
+    if (refusal) {
+      // Nothing could resume this validation.
+      throw new ValidationFailed("the record that resumes it after CI could not be written", refusal);
     }
     return { conclusion: "", runId: run ?? 0, runStatus: "in_progress", runUrl: "", refused: "", parked: true };
   };
@@ -1081,8 +1084,7 @@ function runCiAndWait(
   if (signalled && ciRunId > 0) {
     const named = readCiRun(repo, ciRunId);
     if (named === undefined) {
-      log(`::error::CI run ${ciRunId} could not be read, so no verdict was reached`);
-      process.exit(2);
+      throw new ValidationFailed(`CI run ${ciRunId} could not be read`, "", 2);
     }
     if (named.event === "workflow_dispatch" && named.path.endsWith(`/${workflow}`) && aboutHead(named, headSha)) {
       const answer = answerOf(named);
@@ -1136,14 +1138,14 @@ function runCiAndWait(
     // and a refusal with a reason everywhere else.
     const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
     if (dispatch.form === "refused") {
-      log(`::error::${dispatch.reason}`);
       if (dispatch.kind === "machinery") {
         // No form to start CI in, and no run to wait for: the check did not happen.
         // Exit 2 rather than a verdict, so the workflow's steps never read this as one
-        // (see this function's doc). Nothing is written on the pull request, which is
-        // the half that keeps a failed read from looking like a red verdict.
-        process.exit(2);
+        // (see this function's doc). No check is written, which is the half that keeps a
+        // failed read from looking like a red verdict.
+        throw new ValidationFailed("there is no form to start CI in", dispatch.reason, 2);
       }
+      log(`::error::${dispatch.reason}`);
       return { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: dispatch.reason };
     }
     // Before the dispatch, so that no CI run can finish ahead of the record it reads.
@@ -1153,12 +1155,10 @@ function runCiAndWait(
     //
     // Retried like the agent hand-off is, because a rate limit that refuses this one call
     // leaves the pull request holding for a CI run nobody started. What outlasts the retries
-    // exits red with the refusal in the log as GitHub sent it, and the hold is left standing
-    // on purpose: the patrol (`patrol-turns.ts`) is what starts the validation again.
+    // is reported on the pull request with the refusal as GitHub sent it.
     const started = dispatchWorkflowRetrying(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, { log });
     if (!started.started) {
-      log(`::error::CI was not started for ${branch} after ${started.attempts} attempt(s): ${started.cause}`);
-      process.exit(1);
+      throw new ValidationFailed(`CI was not started for ${branch} after ${started.attempts} attempt(s)`, started.cause);
     }
     if (parked) {
       // The workflow's page rather than the run's: `gh workflow run` names no run, and
@@ -1363,6 +1363,33 @@ function liftChecksPark(args: { repo: string; number: string; askId: number }): 
   return posted.id ?? undefined;
 }
 
+/** Why this run fails; `main` reports it on the pull request. */
+class ValidationFailed extends Error {
+  constructor(
+    why: string,
+    readonly detail: string,
+    readonly exitCode = 1,
+  ) {
+    super(why);
+  }
+}
+
+/**
+ * The branch rules, read again after a wait while GitHub's refusal is a passing one. Longer
+ * than `ghRead`'s own retry, which does not see the 403 a rate limit arrives as, and on the
+ * check writes' schedule.
+ */
+function readRulesWaiting(repo: string, baseRef: string): BranchRules {
+  let rules = readBranchRules(repo, baseRef);
+  for (const seconds of writeBackoffSeconds()) {
+    if (rules.known || classifyDispatchRejection(rules.why) !== "transient") break;
+    log(`${rules.why}; reading them again in ${seconds}s`);
+    Bun.sleepSync(seconds * 1000);
+    rules = readBranchRules(repo, baseRef);
+  }
+  return rules;
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -1384,6 +1411,27 @@ function main(): void {
     },
   });
 
+  try {
+    validate(values);
+  } catch (error) {
+    const failed = error instanceof ValidationFailed ? error : undefined;
+    const why = failed ? failed.message : "the validation script stopped on an unexpected error";
+    const cause = failed ? failed.detail : String((error as Error).stack ?? error);
+    log(`::error::validation failed: ${why}: ${cause}`);
+    const reported = reportValidationFailure({
+      repo: values.repo ?? "",
+      number: values.number ?? "",
+      ask: (values.ask ?? "").trim(),
+      why,
+      cause,
+    });
+    // Unreported, the workflow's own failure step tries once more.
+    if (reported) writeStepOutput({ failure_reported: true });
+    process.exit(failed?.exitCode ?? 1);
+  }
+}
+
+function validate(values: Record<string, string | undefined>): void {
   const repo = values.repo ?? "";
   const branch = values.branch ?? "";
   const defDir = values["def-dir"] ?? "";
@@ -1556,8 +1604,7 @@ function main(): void {
   const headSha = prRead.known ? (prRead.value.headRefOid ?? "") : "";
   const baseRef = prRead.known ? (prRead.value.baseRefName ?? "") : "";
   if (!headSha) {
-    log("could not read the pull request's head SHA");
-    process.exit(1);
+    throw new ValidationFailed("the pull request's head commit could not be read", prRead.known ? "" : prRead.why);
   }
 
   // An unknown answer stops the run rather than standing in for "nothing is
@@ -1565,11 +1612,8 @@ function main(): void {
   // check run per required context, and `passed` below is `every()` over that
   // list, which is `true` for an empty one. So a failed read would report a
   // FAILING run as passed and suppress the failure comment that names the defect.
-  const required = readBranchRules(repo, baseRef);
-  if (!required.known) {
-    log(`cannot validate: ${required.why}`);
-    process.exit(1);
-  }
+  const required = readRulesWaiting(repo, baseRef);
+  if (!required.known) throw new ValidationFailed(`the branch rules for ${baseRef} could not be read`, required.why);
   const requiredContexts = required.contexts;
   log(`required contexts on ${baseRef}: ${requiredContexts.join(", ") || "(none)"}`);
   if (!required.enforceable) {
@@ -1587,6 +1631,25 @@ function main(): void {
       `::warning::${baseRef} requires no status checks, so CI results gate nothing here. ` +
         "Import .github/atomaton/rulesets/main.json if that was not intended.",
     );
+  }
+
+  // What the update replaced, filed for a person to restore (#1374). An update overwrites
+  // the delivery tree with the release's files, so what this repository had written there
+  // is recomputed from the overwrite commit's own parent — never from the pull request's
+  // body, which is a claim — and filed as one issue per branch, which a re-validation finds.
+  //
+  // Here, before CI is asked for (#2203): a validation that stops to wait for CI returns
+  // below, and one cancelled after writing the checks would leave a green head with no
+  // issue. A follow-up that could not be established is therefore no pass. A tree that is
+  // already red keeps its own problems as the reason. Not moved to CI's green side: that
+  // is a second place filing the same issue, and CI would need to write issues.
+  if (updateExempt !== "") {
+    const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });
+    if (!followUp.done) {
+      const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;
+      log(`${why}`);
+      if (machineryProblems.length === 0 && deliverableProblems.length === 0) cannotCheck = why;
+    }
   }
 
   // Not dispatched at all when the deliverable itself is inconsistent. CI would
@@ -1671,8 +1734,12 @@ function main(): void {
       ? undefined
       : { agent: threadRequest.newestRequest.agent, claim: requestClaim };
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
-  // verdict is mostly decided, and an empty body only means the origin agent is unknown.
-  const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
+  // verdict is mostly decided, and an empty read only means the origin agent is unknown and
+  // the pull request is not taken for the auto-merge job's.
+  const bodyRead = readPullRequest<{ body?: string; author?: { is_bot?: boolean } }>(repo, Number(values.number), [
+    "body",
+    "author",
+  ]);
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
   // A tag naming an agent with no definition is the same answer as no tag: a person
   // cannot ask for it, and the summary must not offer a name nothing can start.
@@ -1728,12 +1795,26 @@ function main(): void {
         ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
         : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
   }
-  // A green verdict on a pull request marked for auto-merge belongs to the `auto-merge`
+  // A green verdict on a pull request the machinery merges belongs to the `auto-merge`
   // job, which merges it or hands it to a person with the reason. So this run starts
   // nobody and moves no label: a reviewer dispatched here would race the merge, and a
   // label written here would be the opposite of what the job then writes. Red is not
   // the job's — the failure brief and its dispatch are unchanged.
-  const autoMerge = autoMergeMarkerKind(prBody) !== undefined && contextsPassed(outcome.verdict);
+  //
+  // A read that fails here, the statuses' included, reads as "not merged by the machinery",
+  // unlike the job, which refuses and hands to a person. The two errors are not equal: a
+  // merge not made is one a person can still make, while a person's `/<agent>` comment taken
+  // down below for a merge that never comes is lost.
+  let autoMerge = false;
+  if (contextsPassed(outcome.verdict)) {
+    const eligibility = autoMergeEligibilityOn(repo, {
+      body: prBody,
+      authoredByBot: bodyRead.known && actorOfIsBot(bodyRead.value.author?.is_bot) === "machinery",
+      headSha,
+    });
+    autoMerge = eligibility.ok;
+    if (!eligibility.ok) log(eligibility.detail);
+  }
   if (autoMerge || queued) {
     const { next: _dropped, ...unhanded } = outcome;
     outcome = unhanded;
@@ -1752,10 +1833,10 @@ function main(): void {
   // a stacked pull request's included, where the required list is empty and nothing
   // would otherwise be written anywhere readable from the head (#910).
   const conclusionForContexts = contextsPassed(outcome.verdict) ? "success" : "failure";
-  // Every name is attempted; whether all of them landed decides the exit code at the end.
-  const mirrorsLanded = mirrorNames(requiredContexts)
+  // Every name is attempted; a refusal fails the run at the end.
+  const mirrorRefusal = mirrorNames(requiredContexts)
     .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
-    .every(Boolean);
+    .find(Boolean);
 
   // The hold markers this pull request was being validated under (#965), taken back before
   // the brief is posted.
@@ -1898,33 +1979,12 @@ function main(): void {
   // checks the author and the body itself, and keeps anything claimed or answered in
   // the meantime. An agent-asked validation names a machinery comment as its ask, and
   // does not get here at all.
+  //
+  // For the auto-merge job's the comment is kept and only answered: the job can still refuse
+  // the pull request (behind its base, say), and nothing here knows that yet.
   if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
-    closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
-  }
-
-  // The update's follow-up, and the one thing the first-stage check makes possible
-  // (#1374).
-  //
-  // An update overwrites the delivery tree with the release's own files, so a path this
-  // repository had written itself is replaced by the release's copy. The verdict above
-  // says the machinery a passing update deploys is the release's, byte for byte; what it
-  // cannot say is what the copy replaced. That is recomputed from the overwrite commit's
-  // own parent — never from the pull request's body, which is a claim — and filed as one
-  // issue per branch, so a re-validation finds the issue it would have written rather
-  // than opening another.
-  //
-  // Gated on the first stage's answer and not on the whole verdict: the restoring work is
-  // the same whether CI is green yet, and filing earlier is the safe direction, because
-  // the branch must not merge with the paths still missing. A pull request that is not an
-  // update writes nothing here — `updateExempt` is empty for it, and there would be no
-  // overwrite commit to read.
-  if (updateExempt !== "") {
-    fileUpdateFollowUp({
-      repo,
-      pullRequest: Number(values.number ?? 0),
-      branch,
-      headTree,
-    });
+    const closing = autoMerge ? ({ kind: "auto-merge" } as const) : ({ kind: "never-run", reason: outcome.summary } as const);
+    closeAsk({ repo, number: values.number ?? "", askId, closing, log });
   }
 
   if (queueNotStarted) leaveUnstartedQueueToPerson(repo, values.number ?? "");
@@ -1979,7 +2039,8 @@ function main(): void {
   // Red only now, with everything above written: a run that ends green while the head
   // carries no required check is how #1987 hid a rate limit. The outputs and comments are
   // already out, so the failure costs the steps gated on a green step, not the record.
-  if (!mirrorsLanded) process.exitCode = 1;
+  // Those steps are what would have started somebody, so the turn goes to a person.
+  if (mirrorRefusal) throw new ValidationFailed("the required check could not be written", mirrorRefusal);
 }
 
 if (import.meta.main) main();

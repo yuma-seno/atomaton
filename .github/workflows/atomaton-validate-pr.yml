@@ -33,6 +33,11 @@ run-name: '#${{ inputs.number }}'
         required: false
         type: string
         default: 'false'
+      ci_run:
+        description: CI run id that resumes a validation waiting on the shipped CI, set by that run's last job or by the patrol. Empty otherwise
+        required: false
+        type: string
+        default: ''
 permissions:
   actions: write
   issues: write
@@ -54,6 +59,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -74,21 +80,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Check an update pull request's machinery against the release it overwrote from
         id: overwrite
         shell: bash
@@ -161,6 +176,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -185,25 +201,34 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Install Atoma CLI
         shell: bash
         run: |
-          VERSION="v0.12.6"
+          VERSION="v0.12.8"
           if [ "$VERSION" = "source" ]; then
             echo "Building Atoma from source (atoma-src/) ..."
             cargo install --path atoma-src --force --locked
@@ -292,6 +317,7 @@ jobs:
       pull-requests: write
       contents: write
       checks: write
+      statuses: read
     outputs:
       auto_merge: ${{ steps.validate.outputs.auto_merge }}
     if: always()
@@ -303,6 +329,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, whose machinery this is
         uses: actions/checkout@v4
         with:
@@ -323,25 +350,34 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Install Atoma CLI
         shell: bash
         run: |
-          VERSION="v0.12.6"
+          VERSION="v0.12.8"
           if [ "$VERSION" = "source" ]; then
             echo "Building Atoma from source (atoma-src/) ..."
             cargo install --path atoma-src --force --locked
@@ -447,8 +483,9 @@ jobs:
             fi
           fi
           bun run "./.github/atomaton-runtime/scripts/validate-pull-request.ts" --repo "${{ github.repository }}" --number "${{ inputs.number }}" --branch "${{ inputs.branch }}" --def-dir "./.github/atomaton/agent-definitions" \
-            --asked-by-person "${{ inputs.asked_by_person }}" --ask "${{ inputs.ask }}" --deliverable-report "${RUNNER_TEMP}/atomaton-deliverable-problems.txt" --cannot-check "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt" \
-            --head-tree "pr-head" --definitions-report "${RUNNER_TEMP}/atomaton-definitions-problems.txt" --update-report "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt" --update-exempt "${RUNNER_TEMP}/atomaton-update-exempt.txt"
+            --asked-by-person "${{ inputs.asked_by_person }}" --ask "${{ inputs.ask }}" --ci-run "${{ inputs.ci_run }}" --deliverable-report "${RUNNER_TEMP}/atomaton-deliverable-problems.txt" \
+            --cannot-check "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.txt" --head-tree "pr-head" --definitions-report "${RUNNER_TEMP}/atomaton-definitions-problems.txt" --update-report "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt" \
+            --update-exempt "${RUNNER_TEMP}/atomaton-update-exempt.txt"
       - name: Dispatch the agent the result calls for
         shell: bash
         env:
@@ -487,7 +524,17 @@ jobs:
           CI_RUN: ${{ steps.validate.outputs.ci_run }}
         run: |
           bun run "./.github/atomaton-runtime/scripts/expire-checks-wait.ts" --repo "${REPO}" --number "${NUMBER}" --why "no-conclusion" --ask "${ASK}" --ci-run "${CI_RUN}"
-        if: steps.validate.outputs.next_agent == '' && steps.validate.outputs.conclusion == '' && steps.validate.outputs.cannot_check != 'true' && inputs.asked_by_person != 'true'
+        if: steps.validate.outputs.next_agent == '' && steps.validate.outputs.conclusion == '' && steps.validate.outputs.cannot_check != 'true' && steps.validate.outputs.parked != 'true' && inputs.asked_by_person != 'true'
+      - name: 'Hand the node back: the validation failed'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ inputs.number }}
+          ASK: ${{ inputs.ask }}
+        run: |
+          bun run "./.github/atomaton-runtime/scripts/report-validation-failure.ts" --repo "${REPO}" --number "${NUMBER}" --ask "${ASK}"
+        if: always() && job.status == 'failure' && steps.validate.outputs.failure_reported != 'true' && steps.validate.outputs.parked != 'true'
       - name: Total this job's gh calls
         continue-on-error: true
         timeout-minutes: 2
@@ -506,7 +553,7 @@ jobs:
         if: always()
   auto-merge:
     runs-on: ${{ fromJSON(github.event.repository.private && vars.ATOMATON_RUNS_ON || '["ubuntu-latest"]') }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
       pull-requests: write
@@ -517,7 +564,7 @@ jobs:
     concurrency:
       group: atomaton-auto-merge-${{ inputs.number }}
       cancel-in-progress: false
-    if: needs.validate.outputs.auto_merge == 'true'
+    if: ((!cancelled()) && (needs.validate.result == 'success')) && (needs.validate.outputs.auto_merge == 'true')
     needs:
       - validate
     steps:
@@ -525,6 +572,7 @@ jobs:
         shell: bash
         run: |
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/gh-calls.jsonl" >> "$GITHUB_ENV"
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout the default branch, which holds the machinery
         uses: actions/checkout@v4
         with:
@@ -539,21 +587,30 @@ jobs:
           echo "key=bun-1.4.2-$RUNNER_OS-$RUNNER_ARCH-$cpu-$layout" >> "$GITHUB_OUTPUT"
       - name: Restore Bun
         id: bun-cache-restore
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/restore@v4
+      - name: Discard a partly restored Bun
+        shell: bash
+        run: |
+          rm -f ~/.bun/bin/bun
+        if: steps.bun-cache-restore.outcome != 'success'
       - name: Setup Bun
         with:
           bun-version: 1.4.2
           no-cache: true
         uses: oven-sh/setup-bun@v2
       - name: Save Bun
+        timeout-minutes: 1
+        continue-on-error: true
         with:
           path: ~/.bun/bin/bun
           key: ${{ steps.bun-cache-key.outputs.key }}
         uses: actions/cache/save@v4
-        if: steps.bun-cache-restore.outputs.cache-hit != 'true'
+        if: (steps.bun-cache-restore.outcome == 'success') && (steps.bun-cache-restore.outputs.cache-hit != 'true')
       - name: Merge the pull request, or leave it to a person with the reason
         shell: bash
         env:

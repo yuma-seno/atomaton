@@ -39,9 +39,20 @@
  * of it runs means the entry is the file setup-bun installed and nothing else, and
  * an entry is never rewritten afterwards -- a key, once saved, is not saved again.
  * (setup-bun's own cache saved at the end of the job.)
+ *
+ * ## The cache is given a minute
+ *
+ * A slow cache service once held a restore for minutes and the job's own timeout
+ * then cancelled it (#2123), so both cache steps are bounded and may fail: the
+ * download is always there to fall back on. A restore that did not succeed is not
+ * followed by a save, which would wait on the same service again.
+ *
+ * It may also leave a partial binary, which is deleted: setup-bun keeps whatever
+ * answers `--revision` with the version asked for, as a binary cut short by a few
+ * KB still does, and fails the step on one it cannot execute.
  */
 import type { Step } from "@github-actions-workflow-ts/lib";
-import { CustomAction, TypedOutputsStep } from "./base.ts";
+import { Condition, CustomAction, TypedOutputsStep } from "./base.ts";
 import { CacheRestoreAction, CacheSaveAction } from "./cache.ts";
 
 export const BUN_VERSION = "1.4.2";
@@ -77,6 +88,9 @@ class SetupBunAction extends CustomAction<SetupBunInputs> {
   }
 }
 
+/** A step that hits this is a failed step, and the job goes on. */
+const BOUNDED = { "timeout-minutes": 1, "continue-on-error": true };
+
 /**
  * Key, restore, install, save on a miss. Fresh instances per call: a step belongs to
  * the job it is added to, and the step ids are fixed, so a job includes these once.
@@ -87,11 +101,18 @@ export function setupBunSteps(): Step[] {
     ["key"],
   );
   const cached = { path: BUN_PATH, key: key.outputs.key };
-  const restore = new CacheRestoreAction({ name: "Restore Bun", id: RESTORE_STEP_ID, with: cached });
+  const restore = new CacheRestoreAction({ name: "Restore Bun", id: RESTORE_STEP_ID, ...BOUNDED, with: cached });
+  const discard = new TypedOutputsStep({
+    name: "Discard a partly restored Bun",
+    if: Condition.isNot(restore.rawOutcome, "success"),
+    shell: "bash",
+    run: `rm -f ${BUN_PATH}\n`,
+  });
   const save = new CacheSaveAction({
     name: "Save Bun",
-    if: `${restore.rawOutputs["cache-hit"]} != 'true'`,
+    if: Condition.is(restore.rawOutcome, "success").and(Condition.isNot(restore.rawOutputs["cache-hit"], "true")),
+    ...BOUNDED,
     with: cached,
   });
-  return [key, restore, new SetupBunAction(), save];
+  return [key, restore, discard, new SetupBunAction(), save];
 }

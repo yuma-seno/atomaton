@@ -1,8 +1,8 @@
 /**
  * auto-merge.ts — which pull requests the machinery may merge without a person.
  *
- * The machinery's merges skip the person-merger half of the gate on purpose (the release
- * bumps `package.json`, the update rewrites `.github/**`), so what bounds them is the pull
+ * The machinery's merges skip the person-merger half of the gate on purpose (a release
+ * bumps a version, the update rewrites `.github/**`), so what bounds them is the pull
  * request: it must be one the machinery marked for its own merge, and one an agent could
  * not have produced.
  *
@@ -12,14 +12,14 @@
  * `statuses: write`, a person can only write one under their own login, and a push changes
  * the head SHA, which drops it.
  *
+ * `autoMergeEligibility` is the one answer to "is this pull request merged by the
+ * machinery", asked by the validation and by the merge itself.
+ *
  * Eligible only when ALL hold: the body carries a marker whose kind is in
  * `AUTO_MERGE_KINDS`; the author is a bot; the head SHA carries the provenance status from
- * `PROVENANCE_CREATOR`; and the kind's own file check passes. CI green on the head is
- * `decideMergeReadiness`'s, asked before this.
+ * `PROVENANCE_CREATOR`. CI green on the head is `decideMergeReadiness`'s, asked before
+ * this.
  */
-
-import { pathClaimedBy } from "./path-patterns.ts";
-import type { MergeDecision } from "../machinery/final-verdict.ts";
 
 /** The commit status that says the release or update job wrote this head. */
 export const PROVENANCE_CONTEXT = "atomaton/auto-merge";
@@ -27,30 +27,14 @@ export const PROVENANCE_CONTEXT = "atomaton/auto-merge";
 /** The login a status written with `GITHUB_TOKEN` is attributed to (seen on a live head, #2116). */
 export const PROVENANCE_CREATOR = "github-actions[bot]";
 
-const MARKER = /<!--\s*atomaton:auto-merge=([A-Za-z0-9_-]+)\s*-->/;
-
-/** The kind named by the body's marker, or undefined when it carries none. */
-export function autoMergeMarkerKind(body: string): string | undefined {
-  return MARKER.exec(body)?.[1];
-}
-
 /** Which credential the kind merges with: the workflow's own, or the update's personal token. */
 export type AutoMergeToken = "workflow" | "update";
 
-/** What the caller knows that the pull request cannot say about itself. */
-export interface AutoMergeParams {
-  /** `release.bump.paths`: the only files a release pull request may change. */
-  readonly releasePaths: readonly string[];
-  /** The update's `updateMergeVerdict`: nothing to restore, no dropped `checks` entry. */
-  readonly update?: MergeDecision;
-}
-
 /** The pull request, as the eligibility reads it. */
 export interface AutoMergeFacts {
-  readonly body: string;
+  /** The kind the body's marker names (`AUTO_MERGE_TAG`, read outside fences), if any. */
+  readonly markerKind: string | undefined;
   readonly authoredByBot: boolean;
-  /** Every changed path, or undefined when the list could not be read. */
-  readonly changedPaths: readonly string[] | undefined;
   readonly headSha: string;
   /**
    * `headSha`'s commit statuses, newest first, or undefined when they could not be read.
@@ -59,30 +43,13 @@ export interface AutoMergeFacts {
   readonly statuses?: readonly { context: string; state: string; creator: string | undefined }[];
 }
 
-interface AutoMergeKind {
-  readonly token: AutoMergeToken;
-  /** Why the files do not qualify, or "" when they do. */
-  readonly filesProblem: (facts: AutoMergeFacts, params: AutoMergeParams) => string;
-}
-
-export const AUTO_MERGE_KINDS: Readonly<Record<string, AutoMergeKind>> = {
-  release: {
-    token: "workflow",
-    filesProblem: ({ changedPaths }, { releasePaths }) => {
-      if (changedPaths === undefined) return "the changed files could not be read";
-      if (releasePaths.length === 0) return "`release.bump.paths` is not set";
-      if (changedPaths.length === 0) return "it changes no file";
-      const outside = changedPaths.filter((path) => !pathClaimedBy(path, releasePaths));
-      return outside.length === 0 ? "" : `it changes files outside \`release.bump.paths\`: ${outside.join(", ")}`;
-    },
-  },
-  update: {
-    token: "update",
-    filesProblem: (_facts, { update }) => {
-      if (update === undefined) return "no final verdict was given for the update";
-      return update.merge ? "" : update.why;
-    },
-  },
+/**
+ * No kind carries a file check: the job that writes the provenance status has judged the
+ * files of the head it vouches for, and a push drops the status.
+ */
+export const AUTO_MERGE_KINDS: Readonly<Record<string, AutoMergeToken>> = {
+  release: "workflow",
+  update: "update",
 };
 
 export type AutoMergeEligibility =
@@ -90,16 +57,16 @@ export type AutoMergeEligibility =
   | { ok: false; detail: string };
 
 /** The refusing condition, in a sentence a person reads off the pull request. */
-export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergeParams): AutoMergeEligibility {
+export function autoMergeEligibility(facts: AutoMergeFacts): AutoMergeEligibility {
   const refuse = (why: string): AutoMergeEligibility => ({
     ok: false,
     detail: `the machinery merges only a pull request marked for auto-merge and proven by its own job: ${why}`,
   });
 
-  const kindName = autoMergeMarkerKind(facts.body);
+  const kindName = facts.markerKind;
   if (kindName === undefined) return refuse("the body carries no `atomaton:auto-merge=<kind>` marker");
-  const kind = Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
-  if (kind === undefined) return refuse(`the marker kind \`${kindName}\` is not one the machinery merges`);
+  const token = Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
+  if (token === undefined) return refuse(`the marker kind \`${kindName}\` is not one the machinery merges`);
 
   if (!facts.authoredByBot) return refuse("it was not opened by a bot");
 
@@ -115,7 +82,5 @@ export function autoMergeEligibility(facts: AutoMergeFacts, params: AutoMergePar
     return refuse(`the \`${PROVENANCE_CONTEXT}\` status was written by \`${status.creator}\`, not \`${PROVENANCE_CREATOR}\``);
   }
 
-  const problem = kind.filesProblem(facts, params);
-  if (problem !== "") return refuse(problem);
-  return { ok: true, kind: kindName, token: kind.token };
+  return { ok: true, kind: kindName, token };
 }

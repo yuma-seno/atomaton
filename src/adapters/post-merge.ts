@@ -42,6 +42,12 @@ export interface PostMergeRequest {
    * to say, since only it knows whether it is a run that holds a turn.
    */
   ending: { answers?: number; run?: number };
+  /**
+   * Called once this has closed an issue: resumes whoever waits for it, which no
+   * `issues: closed` event will do for a close made with a run's token. Passed in because
+   * the module that does it is an entrypoint, which an adapter may not import.
+   */
+  onClosed: (issue: number) => void;
 }
 
 /** What became of the parent issue. `parent_outcome` names which happened. */
@@ -52,6 +58,7 @@ export interface PostMergeOutcome {
     | "no-parent"
     | "already-closed"
     | "reinvoked"
+    | "held"
     | "busy"
     | "unreadable"
     | "not-started"
@@ -105,10 +112,20 @@ export async function handOffAfterMerge(request: PostMergeRequest): Promise<Post
       if (outcome === "dispatched") {
         return { closed_issue: null, parent_issue: handoff.parentIssue, parent_outcome: "reinvoked", reinvoked_agent: agent };
       }
+      // Sub-issues are still working there (#2073). Not a failed hand-off: closing the
+      // issue instead would close the work under it.
+      if (outcome === "refused-working-children") {
+        return {
+          closed_issue: null,
+          parent_issue: handoff.parentIssue,
+          parent_outcome: "held",
+          note: `No agent was started on #${handoff.parentIssue}, because sub-issues there are still working. It is not closed; it is taken up when they finish.`,
+        };
+      }
       // Nothing judged the merge, so closing here would complete an issue nobody looked at.
       const [parentOutcome, why] =
         outcome === "refused-busy"
-          ? (["busy", "work under it is running, or could not be read. The reason is on its thread."] as const)
+          ? (["busy", "work under it is running, it is waiting for an environment issue, or one of those could not be read. The reason is on its thread."] as const)
           : outcome === "refused-unreadable"
             ? (["unreadable", "its state could not be read. How to start it is on its thread, unless that write failed too."] as const)
             : (["not-started", `the start answered \`${outcome}\`. Say so in your report, because the write to its thread may have failed too.`] as const);
@@ -210,6 +227,7 @@ function closeIssue(request: PostMergeRequest, num: number): CloseOutcome {
   const { code, stdout, stderr } = gh("issue", "close", String(num), "--repo", repo);
   if (code) throw new Error(stderr || stdout);
   logOp("close_issue", { number: num, closed: true });
+  request.onClosed(num);
   return "closed";
 }
 

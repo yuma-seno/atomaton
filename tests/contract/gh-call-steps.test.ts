@@ -162,7 +162,6 @@ describe("a tool server's gh calls", () => {
  *
  * - `atomaton-runner.yml:run` sets up the project's environment and runs its agent.
  * - `atomaton-deploy.yml:deploy-w*` run the project's deploy commands.
- * - `atomaton-release.yml:release` checks out without credentials.
  * - every other job has `contents: read`; none is given more to push.
  */
 const PUSH_JOBS = [
@@ -171,6 +170,7 @@ const PUSH_JOBS = [
   "atomaton-merge-queue.yml:advance",
   "atomaton-patrol.yml:collect",
   "atomaton-patrol.yml:dashboard",
+  "atomaton-patrol.yml:prune-rescue",
   "atomaton-pr-closed.yml:aggregate-sub-issues",
   "atomaton-pr-closed.yml:notify-parent",
   "atomaton-pr-closed.yml:notify-rejected",

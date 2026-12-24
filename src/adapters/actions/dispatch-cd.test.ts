@@ -7,8 +7,20 @@
  * so a merge would be deployed by whatever the merged branch happened to carry. The
  * deployment is started at the default branch and told which ref it is for (#813).
  */
-import { describe, expect, test } from "bun:test";
-import { makeConfigDir, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { makeConfigDir, removeTemp, runWithFakeGh } from "../../entrypoints/machinery/testing/harness.ts";
+
+/** `dispatchCd` alone in a process of its own, which is what a fake `gh` can stand in front of. */
+const CALLER = mkdtempSync(join(tmpdir(), "atomaton-dispatch-cd-"));
+const SCRIPT = join(CALLER, "call.ts");
+writeFileSync(
+  SCRIPT,
+  `import { dispatchCd } from ${JSON.stringify(resolve("src/adapters/actions/dispatch-targets.ts"))};\ndispatchCd(Bun.argv[2]);\n`,
+);
+afterAll(() => removeTemp(CALLER));
 
 const MERGE_CONFIG = { deploy: { on_merge: [{ name: "release", commands: ["./release.sh"] }] } };
 
@@ -24,9 +36,8 @@ const DECLARES_REF = `
 `;
 
 /**
- * The shipped workflow as the release that PREDATES the `ref` input declares it — the
- * state `release.yml` dispatches into, because it runs this script out of the source
- * tree before the update pull request has applied the new workflow.
+ * The shipped workflow as the release that PREDATES the `ref` input declares it: the
+ * state of a tree whose machinery is newer than its default branch's deployment.
  */
 const DECLARES_NO_REF = `
 'on':
@@ -42,7 +53,7 @@ const DECLARES_NO_REF = `
 function dispatch(config: Record<string, unknown>, viewYaml = DECLARES_REF, branch = "main") {
   const dir = makeConfigDir(config);
   try {
-    return runWithFakeGh(scriptPath("dispatch-cd.ts"), ["--repo", "o/r", "--ref", branch], {
+    return runWithFakeGh(SCRIPT, [branch], {
       cwd: dir,
       rules: [
         { match: ["workflow", "view"], stdout: viewYaml },
@@ -56,7 +67,7 @@ function dispatch(config: Record<string, unknown>, viewYaml = DECLARES_REF, bran
 
 const sent = (calls: string[][]) => calls.find((call) => call[0] === "workflow" && call[1] === "run") ?? [];
 
-describe("dispatch-cd.ts", () => {
+describe("dispatchCd", () => {
   test("the deployment is started at the default branch, with the branch as an input", () => {
     const r = dispatch(MERGE_CONFIG);
     expect(r.status).toBe(0);
@@ -70,12 +81,8 @@ describe("dispatch-cd.ts", () => {
   });
 
   /**
-   * The window a release runs in. `release.yml` starts this deploy between merging the
-   * release pull request and dispatching the update that applies the release, so the
-   * default branch's `atomaton-deploy.yml` is still the copy from before the `ref` input
-   * existed. GitHub refuses a dispatch naming an input a workflow does not declare, and
-   * that refusal would be the release failing to deploy itself — the exact defect
-   * #813's own review found one layer up.
+   * GitHub refuses a dispatch naming an input a workflow does not declare, and that
+   * refusal would be a merge that deploys nothing (#813).
    */
   test("a default branch that has not got the input yet is dispatched the old way", () => {
     const r = dispatch(MERGE_CONFIG, DECLARES_NO_REF);
@@ -90,7 +97,7 @@ describe("dispatch-cd.ts", () => {
   test("a read that could not answer counts as the old way, which every repository had", () => {
     const dir = makeConfigDir(MERGE_CONFIG);
     try {
-      const r = runWithFakeGh(scriptPath("dispatch-cd.ts"), ["--repo", "o/r", "--ref", "main"], {
+      const r = runWithFakeGh(SCRIPT, ["main"], {
         cwd: dir,
         rules: [
           { match: ["workflow", "view"], code: 1, stdout: "" },

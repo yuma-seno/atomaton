@@ -7,8 +7,12 @@ import { gh, ghGraphql } from "../../../../../adapters/github/gh.ts";
 import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
-import { DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
-import { positiveInt, z } from "../../../../../adapters/mcp/mcp-tool.ts";
+import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
+import { postTurnComment, postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
+import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
+import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
+import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
 import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
@@ -21,15 +25,18 @@ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
 import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
 import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
-import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
-import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
-import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
+import { readFileSync } from "node:fs";
+import { posix } from "node:path";
+import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
+import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
+import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
 import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
 import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
-import { DEFAULTS_FILE } from "../../../../../domain/machinery/machinery-layout.ts";
-import { machineryPath } from "../../../../../adapters/runner/machinery.ts";
-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
+import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
+import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -98,7 +105,7 @@ function refuseTurnLabels(labels: readonly string[], what: string): void {
   );
 }
 
-export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Promise<string> {
+export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Promise<McpToolResult> {
   const title = a.title;
 
   // A pull request run does not create sub-issues. It reviews or fixes one pull
@@ -373,7 +380,7 @@ export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): 
  * no tree. Refusing there and creating here is the same behaviour with the destination
  * named.
  */
-export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>): Promise<string> {
+export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>): Promise<McpToolResult> {
   const title = a.title;
   const labels = a.labels ?? [];
 
@@ -404,7 +411,10 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 
   refuseTurnLabels(labels, "A root issue");
 
+  const waiting = a.waiting_issue;
+  if (waiting !== undefined) refuseForeignWaiter(waiting);
   const defectKey = a.defect === null ? undefined : checkedDefectKey(a.defect);
+  if (a.path !== null) refuseDeliveredCopy(a.path, title, a.body ?? "");
 
   // Before anything is created. Two agents finding one defect used to file it twice,
   // and each filing now starts a run — so the duplicate check is what keeps that one
@@ -413,18 +423,20 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // refusal here would be a tool failure wearing the second one's clothes.
   const sameDefect = defectKey === undefined ? 0 : findOpenIssueWithDefect(REPO, defectKey);
   if (sameDefect !== null && sameDefect > 0) {
+    if (sameDefect === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
     // No run: the issue that carries this key has had its own.
     return linkToExisting(sameDefect, title, body, {
       filedBy: "create_root_issue",
       start: false,
       defectKey,
-      waiting: a.waiting_issue,
+      waiting,
     });
   }
 
   const duplicate = findOpenIssueWithTitle(REPO, title);
   if (duplicate !== null && duplicate > 0) {
-    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting: a.waiting_issue });
+    if (duplicate === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
+    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
   }
   const unchecked = duplicate === null || sameDefect === null;
 
@@ -432,7 +444,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
   // argument files a body byte-identical to before.
   const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
-  const filedBody = a.waiting_issue === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
+  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
   const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
   for (const l of labels) cmd.push("--label", l);
 
@@ -441,6 +453,8 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
 
+  // Before the agent is started, so its issue cannot close ahead of the wait.
+  const wait = waiting === undefined ? undefined : enterWait(waiting, num);
   const autoStart = startAgentOn(num);
 
   logOp("create_root_issue", {
@@ -453,7 +467,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // result JSON should not have to infer "created as a root" from a missing field --
   // and the one-line note says it in words, since having no parent is what was asked
   // for rather than a link that failed.
-  return JSON.stringify({
+  return filedResult({
     number: num,
     url: stdout.trim(),
     parent: null,
@@ -461,7 +475,155 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
     ...(unchecked ? { duplicate_check: "unreadable" as const } : {}),
     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
     note: "Created as a root issue: it has no parent, by design rather than because a link failed.",
+  }, waiting, wait);
+}
+
+/** The issue this run works on: a pull request run's is the one its pull request delivers. */
+function runIssue(node: number): number | undefined {
+  if (!isPrRun()) return node;
+  const read = readPullRequest<{ body?: string }>(REPO, node, "body");
+  return read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
+}
+
+/** Only the caller can wait: parking another issue would stop a turn this run does not hold. */
+function refuseForeignWaiter(waiting: number): void {
+  const node = nodeNumber();
+  const own = node === undefined ? undefined : runIssue(node);
+  if (waiting !== own) {
+    mcpFail(
+      `waiting_issue must be this run's own issue${own === undefined ? ", which could not be found" : ` (#${own})`}, ` +
+        `not #${waiting}: the call ends this run and parks that issue. Nothing was filed.`,
+    );
+  }
+}
+
+/**
+ * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
+ * `waiting` ending on the thread, the in-progress label kept, and the run over.
+ */
+function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
+  const text =
+    `Atomaton: waiting for #${on}. This issue is resumed when that one is closed as completed, ` +
+    "and handed to a person when it is closed any other way.";
+  const pr = isPrRun() ? nodeNumber() : undefined;
+  const posted = postTurnCommentDetailed({
+    number: String(waiting),
+    repo: REPO,
+    body: `${turnCommentBody({
+      ended: "waiting",
+      audience: "model",
+      agent: runAgent(),
+      // A pull request run holds no claim on the issue it delivers.
+      ...(pr === undefined ? endingIdentity() : {}),
+      body: text,
+    })}\n${AWAITS_TAG.write(on)}`,
+    sessionEnds: pr === undefined,
   });
+  if (!posted.ok) return { entered: false, error: posted.error };
+  if (pr !== undefined) {
+    // Nothing will wake the pull request itself, so its own turn ends as done.
+    postTurnComment({
+      number: String(pr),
+      repo: REPO,
+      body: turnCommentBody({
+        ended: "done",
+        audience: "model",
+        agent: runAgent(),
+        ...endingIdentity(),
+        body: `Atomaton: the issue this pull request delivers (#${waiting}) is waiting for #${on}.`,
+      }),
+      sessionEnds: true,
+    });
+    applyTurnLabels("running", REPO, String(waiting));
+  }
+  return { entered: true };
+}
+
+/** The result of a filing, ending the session when the run's issue now waits on it. */
+function filedResult(
+  result: { number: number; note: string } & Record<string, unknown>,
+  waiting: number | undefined,
+  wait: ReturnType<typeof enterWait> | undefined,
+): McpToolResult {
+  if (waiting === undefined || wait === undefined) return JSON.stringify(result);
+  const note = wait.entered
+    ? `${result.note} #${waiting} now waits for #${result.number}: this session ends here.`
+    : `${result.note} But #${waiting} is NOT waiting: the comment that parks it could not be posted (${wait.error}). ` +
+      "Call this again with the same arguments; the issue is not filed twice.";
+  return { text: JSON.stringify({ ...result, waiting: wait.entered, note }), ...(wait.entered ? { meta: { session_ends: true } } : {}) };
+}
+
+/**
+ * Refuse an issue about a file a release delivered here, and leave the text for upstream.
+ *
+ * Judged by where the file came from, not by the repository: a project's own workflow is an
+ * update-overwritten path too, and filing about it here is its right. So a path is refused
+ * only when the release manifest lists it. Upstream itself writes these files' sources, so
+ * it files as before. The manifest is read from the machinery tree, which the branch under
+ * work cannot edit, and an unreadable one refuses: it cannot be told whose the file is.
+ *
+ * Nothing is filed in another repository: a person checks upstream's issues and files there.
+ */
+function refuseDeliveredCopy(given: string, title: string, body: string): void {
+  if (REPO === UPSTREAM_REPOSITORY) return;
+  // The spellings a run reads a path in: absolute under the checkout or under the machinery
+  // tree the tools run from, that tree's variable left unexpanded, `./`, or `file:line`.
+  const unexpanded = new RegExp(`^\\$(\\{${MACHINERY_ROOT_VAR}[^}]*\\}|${MACHINERY_ROOT_VAR})/`);
+  const bare = posix.normalize(given.replace(/(:\d+)+$/, "").replace(unexpanded, ""));
+  const root = machineryRoot();
+  const inMachinery = root === undefined ? "" : posix.relative(posix.resolve(root), posix.resolve(bare));
+  const base = inMachinery && !inMachinery.startsWith("../") ? posix.resolve(root!) : process.cwd();
+  const path = posix.isAbsolute(bare) ? posix.relative(base, bare) : bare;
+  if (!isOverwrittenByUpdate(path)) return;
+
+  let manifest: { version?: unknown; files?: unknown };
+  try {
+    manifest = JSON.parse(readFileSync(machineryPath(RELEASE_MANIFEST), "utf8"));
+  } catch (error) {
+    mcpFail(`Nothing was filed: ${RELEASE_MANIFEST} could not be read, so whether \`${path}\` is a delivered copy is unknown (${(error as Error).message}).`);
+  }
+  if (!Array.isArray(manifest.files)) {
+    mcpFail(`Nothing was filed: ${RELEASE_MANIFEST} lists no files, so whether \`${path}\` is a delivered copy is unknown.`);
+  }
+  if (!manifest.files.includes(path)) return;
+
+  // Fenced, so no mention, command line or tag in it acts from this thread; the fence is
+  // longer than any the text holds.
+  const filing = `Title: ${title}\n\nInstalled version: ${String(manifest.version)}\nPath: ${path}\n\n${withoutTags(body)}`;
+  const fence = "`".repeat(Math.max(3, ...(filing.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  const comment = [
+    `\`${path}\` is a copy a release delivered, so nothing was filed here and the copy is not to be patched.`,
+    "",
+    `**For a person:** check [${UPSTREAM_REPOSITORY}'s issues](https://github.com/${UPSTREAM_REPOSITORY}/issues?q=is%3Aissue), ` +
+      "open and closed, for the same defect. If there is none, file the text below there.",
+    "",
+    fence,
+    filing,
+    fence,
+  ].join("\n");
+
+  const node = nodeNumber();
+  const posted = node !== undefined && commentOnDetailed(REPO, node, comment).ok;
+  let unmarked = "this run has no issue or pull request";
+  if (node !== undefined) {
+    try {
+      // No hand-off check: the run is still going, and its own ending makes that one.
+      applyTurnLabels("with-person", REPO, String(node), { handoffCheck: false });
+      unmarked = "";
+    } catch (error) {
+      unmarked = (error as Error).message;
+    }
+  }
+  logOp("create_root_issue_refused", { path, posted, marked: unmarked === "" });
+  mcpFail(
+    `Nothing was filed: \`${path}\` is a copy a release delivered. Do not patch it; stop the work this defect blocks. ` +
+      (posted
+        ? `The text to file in ${UPSTREAM_REPOSITORY} is now a comment on #${node}. `
+        : `The text could NOT be posted as a comment, so put it in your closing message:\n\n${comment}\n\n`) +
+      (unmarked && `The waiting-for-person mark could NOT be set (${unmarked}); say so in your closing message. `) +
+      `If ${UPSTREAM_REPOSITORY} already has an issue for this (open or closed), give its number in your report. ` +
+      "End with no agent call, so the issue waits for a person.",
+  );
 }
 
 /**
@@ -493,90 +655,6 @@ function reportingRun(): ReportingRun {
     runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
     agent: (process.env.AGENT ?? "").trim(),
   };
-}
-
-/**
- * The issue that owns the tree this run works in, or why this run is not inside one.
- *
- * The owner is the parent of the run's issue, from an issue run and a pull request run
- * alike. A pull request has nothing under it, so a pull request run's issue is the one it
- * delivers, named in its own body; that issue is the child, and the tree is its parent's.
- */
-function treeOwner(node: number): { owner: number } | { problem: string } {
-  let issue = node;
-  if (isPrRun()) {
-    const read = readPullRequest<{ body?: string }>(REPO, node, "body");
-    const delivered = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
-    if (delivered === undefined) {
-      return { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` };
-    }
-    issue = delivered;
-  }
-  const found = parentIssueOf(REPO, issue);
-  if (!found.known) return { problem: `${found.why}, so the owner of the tree could not be found.` };
-  if (found.parent === 0) {
-    return { problem: `#${issue} has no parent: this run's issue owns its tree, so it decides about the defect itself.` };
-  }
-  return { owner: found.parent };
-}
-
-/**
- * Report a defect found in a work tree to the issue that owns the tree, and wake its agent.
- *
- * `create_root_issue` filed these as issues with no parent, which no tree counts and no
- * owner chose: the code belongs to a tree, and what happens to a tree's code is its
- * owner's decision. This writes the report on the owner's thread instead, asks the agent
- * that was on it to take it up, and creates no issue. It starts one run on an agent
- * already running work, never a new kind of one.
- *
- * A run with no owner is refused rather than redirected: a root issue's run IS the owner,
- * and `create_sub_issue` is how it hands a defect to a child.
- */
-export async function reportToOwner(a: z.infer<typeof REPORT_TO_OWNER_SCHEMA>): Promise<string> {
-  const node = nodeNumber();
-  if (node === undefined) {
-    mcpFail("report_to_owner finds the owner from the node this run sits on, and this run has no node number in its environment.");
-  }
-  const body = checkedIssueBody(
-    a.body,
-    "A report goes on the owner's thread for its agent to read, so describe the defect in prose.",
-    "A report is what the owner's agent reads to decide about the defect.",
-  );
-
-  const found = treeOwner(node);
-  if ("problem" in found) {
-    mcpFail(`${found.problem} Use create_sub_issue under this run's issue for work of its own, or create_root_issue for a defect in the tools or the environment.`);
-  }
-  const owner = found.owner;
-
-  const agent = mostRecentAgentOn(REPO, owner);
-  const report: ReportingRun = {
-    node,
-    runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
-    agent: (process.env.AGENT ?? "").trim(),
-  };
-  if (agent === "") {
-    // Nobody to ask, but the report must still reach the thread: a person reads it there.
-    const posted = commentOnDetailed(REPO, owner, `A defect was reported from #${node}; no agent is known on this issue to take it up.\n\n---\n\n${withoutTags(body)}`);
-    if (!posted.ok) mcpFail(`The report could not be posted on #${owner}: ${(posted.stderr || posted.stdout).trim().slice(0, 300)}`);
-    logOp("report_to_owner", { owner, from: node, outcome: "no-agent" });
-    return JSON.stringify({ owner, reported: true, auto_start: { outcome: "no-agent" }, note: `The report is on #${owner}, but no agent was found there to start.` });
-  }
-
-  const outcome = dispatchAgentOnOwnerReport(REPO, owner, agent, {
-    body,
-    notify: (process.env.NOTIFY ?? "").trim(),
-    report,
-  });
-  logOp("report_to_owner", { owner, from: node, agent, outcome });
-  const note = filedIssueStartNote(outcome, agent);
-  return JSON.stringify({
-    owner,
-    reported: outcome !== "failed",
-    created: false,
-    auto_start: { agent, outcome, ...(note === "" ? {} : { note }) },
-    note: `The report was put on #${owner}'s thread; no issue was created. The owner decides whether to fix it or split it into a child.`,
-  });
 }
 
 /**
@@ -629,7 +707,7 @@ function linkToExisting(
   title: string,
   body: string,
   found: { filedBy: string; start: boolean; defectKey?: string; waiting?: number },
-): string {
+): McpToolResult {
   const same = found.defectKey === undefined ? "this title" : `the defect key \`${found.defectKey}\``;
   const waiting = found.waiting === number ? undefined : found.waiting;
   const origin = reportedFromLine(reportingRun());
@@ -656,6 +734,8 @@ function linkToExisting(
   // request is already outstanding there, which is the ordinary case for a defect some
   // earlier filing already started a run on -- and that refusal is reported, not worked
   // around.
+  // Parked only once the waiter is on record, or nothing would ever resume it.
+  const wait = waiting !== undefined && posted.ok ? enterWait(waiting, number) : undefined;
   const autoStart = found.start ? startAgentOn(number) : undefined;
 
   logOp(found.filedBy, {
@@ -664,7 +744,7 @@ function linkToExisting(
     duplicate_of: number,
     ...(autoStart === undefined ? {} : { auto_started: autoStart }),
   });
-  return JSON.stringify({
+  return filedResult({
     number,
     url: `https://github.com/${REPO}/issues/${number}`,
     created: false,
@@ -678,7 +758,7 @@ function linkToExisting(
         `report could NOT be posted on it as a comment (${(posted.stderr || posted.stdout).trim().slice(0, 300) || "gh exited non-zero and said nothing"}), ` +
         "so it reached nobody. Call this again with the same title and body to retry the comment; the " +
         "issue is not filed twice.",
-  });
+  }, waiting, wait);
 }
 
 /**

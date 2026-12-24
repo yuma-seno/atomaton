@@ -9,9 +9,9 @@
  * the next run's start. It collects every issue with its sub-issue parent, its pull
  * requests and the people in both, and pushes `data.json` with the page that draws it to
  * the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
- * nothing more than "branch: atomaton-dashboard / root". The page holds no data
- * (`domain/record/issue-tree-dashboard-page.ts`). `state.json`, which `data.json` is built
- * from, goes in the same commit (schemas: `docs/concepts/issue-tree.md`).
+ * nothing more than "branch: atomaton-dashboard / root". The page also holds the same
+ * data itself (`domain/record/issue-tree-dashboard-page.ts`). `state.json`, which the data
+ * is built from, goes in the same commit (schemas: `docs/concepts/issue-tree.md`).
  *
  * Usage:
  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] (--node N | --rebuild-if-stale)
@@ -26,9 +26,8 @@
  * `WriteDashboardArgs`).
  *
  * `--stdout` prints instead of pushing, which is how to look at the page without
- * touching the branch: the page alone (it reads nothing), or `data.json` with `--json`
- * (it reads everything, since it does not fetch the branch). Save both into one folder
- * and serve it over HTTP.
+ * touching the branch: the page, or `data.json` with `--json`. Either reads everything,
+ * since it does not fetch the branch.
  *
  * ## A dashboard must never be the thing that breaks the run
  *
@@ -46,6 +45,12 @@
  * which agent holds the node. Three comments is what that needs — the run that just ended,
  * and the claim the machinery posts after it. Asking for more would put every agent's full
  * report in the response, for names that are in the footers anyway.
+ *
+ * An issue also brings who wrote its last `HUMAN_WINDOW` comments and when, without the bodies,
+ * for `lastHumanComment`: bot comments come in runs, so three would miss the person before them.
+ * A read of everything pages further back on a thread where that window holds no person. A
+ * write around a node does not, having a request bound: it says nothing about such an issue,
+ * and the state keeps what it had (anything newer than that would be inside the window).
  *
  * A pull request is attached to the issue its `atomaton/issue-N` branch names, else to the
  * issues its body names, and is rendered as a row of its own under its issue. One that
@@ -79,13 +84,17 @@ import { ghGraphqlRead, ghGraphqlReadLookups, gitRun, type RunResult } from "../
 import { defineScript } from "./lib/script-ref.ts";
 import { AGENT_NAME_PATTERN } from "../../domain/work/agent-name.ts";
 import type {
+  HumanComment,
   MachineState,
   Person,
   PrData,
 } from "../../domain/record/issue-tree-dashboard.ts";
 import { renderDashboardPage } from "../../domain/record/issue-tree-dashboard-page.ts";
 import {
+  DASHBOARD_BRANCH,
+  DASHBOARD_DATA_PATH,
   renderDashboardData,
+  type DashboardData,
   type IssueRecord,
   type LinkedPr,
   type Snapshot,
@@ -120,17 +129,13 @@ export interface WriteDashboardArgs {
 
 export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
 
-/** The orphan branch the dashboard is the only thing on. */
-const BRANCH = "atomaton-dashboard";
 /** The page's name on that branch, at the root so Pages can serve the branch as-is. */
 const PAGE_PATH = "index.html";
-/** The tree as data, beside the page that draws it. */
-const DATA_PATH = "data.json";
 /** What `data.json` is built from, with each item's read time (`issue-tree-dashboard-state.ts`). */
 const STATE_PATH = "state.json";
 
 /**
- * Bound on a walk (80 items a page), so a pathological repo cannot make the step unbounded.
+ * Bound on a walk (a page of the walk each), so a pathological repo cannot make the step unbounded.
  * Hitting it is reported and marked in `data.json`, never silent.
  */
 const MAX_PAGES = 200;
@@ -146,16 +151,17 @@ export const MAX_REQUESTS = 10;
 /**
  * How many of the most recently updated issues, and of pull requests, a write around a node reads.
  *
- * The page sizes here sit just under where GitHub charges another point for a request,
- * measured with `rateLimit(dryRun: true)` on these fields: the recent page costs 3 at 50
- * and 2 at 49, a page of the walk over issues 2 at 76 and 1 at 74, and one over pull
- * requests 2 at 50 and 1 at 49. GraphQL has its own hourly bucket, and these reads were a
- * large part of what emptied it. A field added to `ISSUE_FIELDS` or `PR_FIELDS` moves the
- * boundary, so measure again when one is.
+ * The page sizes here sit just under where GitHub charges another point for a request.
+ * GitHub's cost is the number of connection requests (one for each list, plus one per parent
+ * for each list nested in it) divided by 100 and rounded: the recent page costs 2 at 41 and
+ * 3 at 42, a page of the walk over issues 1 at 49 and 2 at 50, and one over pull requests
+ * 1 at 49 and 2 at 50. GraphQL has its own hourly bucket, and these reads were a large part
+ * of what emptied it. A list added to `ISSUE_FIELDS` or `PR_FIELDS` moves the boundary, so
+ * work it out again when one is.
  */
-export const RECENT = 49;
+export const RECENT = 41;
 /** Issues in one page of the walk over everything. See `RECENT`. */
-export const ISSUES_PAGE = 74;
+export const ISSUES_PAGE = 49;
 /** Pull requests in one page of the walk over everything. See `RECENT`. */
 export const PRS_PAGE = 49;
 /** Issues and pull requests asked by number in one request, one alias each. */
@@ -164,6 +170,8 @@ const BY_NUMBER_BATCH = 25;
 const PARENTS_MAX = 25;
 /** How many of a node's most recent comments the walk asks for. */
 const COMMENTS = 3;
+/** How many comments back an issue is searched for a person's: the most one connection gives. */
+const HUMAN_WINDOW = 100;
 /** How many commenters a row has room for, beside the person who opened it. */
 const COMMENTERS_SHOWN = 2;
 
@@ -190,6 +198,19 @@ export interface CommentNode {
   body: string;
 }
 
+/** A comment as far as telling a person's apart needs it. */
+export interface AuthoredAt {
+  /** `__typename` is the REST API's `user.type`. */
+  author: { __typename: string; login: string } | null;
+  createdAt: string;
+}
+
+/** One page of a thread read backwards from its newest comment; `nodes` oldest first. */
+export interface ThreadPage {
+  pageInfo: { hasPreviousPage: boolean; startCursor: string | null };
+  nodes: AuthoredAt[];
+}
+
 export interface IssueNode {
   number: number;
   title: string;
@@ -198,6 +219,7 @@ export interface IssueNode {
   labels: { nodes: { name: string }[] };
   author?: PersonNode | null;
   comments?: { nodes: CommentNode[] };
+  thread?: ThreadPage;
 }
 
 export interface PrNode {
@@ -226,12 +248,15 @@ interface GraphqlPage {
 /** The one read the walk makes, injectable so the mapping can be tested without a network. */
 export type GraphqlReader = <T>(query: string, variables: Record<string, string | number>) => T;
 
+const THREAD_FIELDS = "pageInfo { hasPreviousPage startCursor } nodes { createdAt author { __typename login } }";
+
 /** What is read of an issue, by every query here: the walk, the recent page and a read by number. */
 const ISSUE_FIELDS = `
           number title state updatedAt
           labels(first: 40) { nodes { name } }
           author { login avatarUrl }
-          comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }`;
+          comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
+          thread: comments(last: ${HUMAN_WINDOW}) { ${THREAD_FIELDS} }`;
 
 /** What is read of a pull request, likewise. */
 const PR_FIELDS = `
@@ -291,6 +316,16 @@ const byNumberQuery = (numbers: readonly number[]): string => `
         }
       }`)
       .join("")}
+    }
+  }`;
+
+/** The comments before those already searched, of one issue. */
+const EARLIER_COMMENTS_QUERY = `
+  query($owner: String!, $name: String!, $number: Int!, $cursor: String!) {
+    repository(owner: $owner, name: $name) {
+      issue(number: $number) {
+        comments(last: ${HUMAN_WINDOW}, before: $cursor) { ${THREAD_FIELDS} }
+      }
     }
   }`;
 
@@ -384,9 +419,43 @@ export function commentersOf(
   return people;
 }
 
+/**
+ * The newest comment in `page` a person wrote: `null` when the thread holds none, `undefined`
+ * when the page holds none and the thread goes back further.
+ *
+ * A person is `user.type` "User". That leaves out the machinery, which posts as an app, and
+ * every `[bot]` login, since no user's login can hold a bracket.
+ */
+export function lastHumanCommentOf(page: ThreadPage | undefined): HumanComment | null | undefined {
+  for (let i = (page?.nodes.length ?? 0) - 1; i >= 0; i--) {
+    const { author, createdAt } = page!.nodes[i]!;
+    if (author?.__typename === "User") return { login: author.login, at: createdAt };
+  }
+  return page?.pageInfo.hasPreviousPage ? undefined : null;
+}
+
+/** `lastHumanCommentOf` over the whole thread, reading further back until it can answer. */
+function searchThread(coords: RepoCoordinates, issue: IssueNode, read: GraphqlReader): HumanComment | null | undefined {
+  let page = issue.thread;
+  let found = lastHumanCommentOf(page);
+  for (let n = 0; found === undefined && page?.pageInfo.startCursor && n < MAX_PAGES; n++) {
+    page = read<{ repository: { issue: { comments: ThreadPage } | null } | null }>(EARLIER_COMMENTS_QUERY, {
+      owner: coords.owner,
+      name: coords.name,
+      number: issue.number,
+      cursor: page.pageInfo.startCursor,
+    }).repository?.issue?.comments;
+    if (!page) throw new Error(`GraphQL returned no comments for #${issue.number}`);
+    found = lastHumanCommentOf(page);
+  }
+  return found;
+}
+
 /** An issue as the page takes it, before its pull requests are attached. */
 export function issueDataOf(issue: IssueNode, parentNumber?: number): IssueRecord {
+  const lastHumanComment = lastHumanCommentOf(issue.thread);
   return {
+    ...(lastHumanComment === undefined ? {} : { lastHumanComment }),
     number: issue.number,
     title: issue.title,
     labels: issue.labels.nodes.map((l) => l.name),
@@ -420,7 +489,10 @@ function withParents(coords: RepoCoordinates, issues: readonly IssueNode[], read
   // The parent is the replayed one (`link-history.ts`), not GitHub's present link: a person
   // re-parenting a tree that has started must not move it on the page either.
   const parents = replayedParents(`${coords.owner}/${coords.name}`, issues.map((i) => i.number), read);
-  return issues.map((issue) => issueDataOf(issue, parents.get(issue.number)));
+  return issues.map((issue) => ({
+    ...issueDataOf(issue, parents.get(issue.number)),
+    lastHumanComment: searchThread(coords, issue, read) ?? null,
+  }));
 }
 
 const linkedPr = (pr: PrNode): LinkedPr => ({ ...prDataOf(pr), issues: issuesForPr(pr) });
@@ -538,7 +610,7 @@ export function publishDashboard(
   /** Every command in the worktree, via `-C` so nothing here depends on the caller's cwd. */
   const inTree = (...args: string[]): RunResult => gitRun("-C", worktreeDir, ...args);
   try {
-    const listed = inRepo("ls-remote", "--exit-code", "origin", BRANCH);
+    const listed = inRepo("ls-remote", "--exit-code", "origin", DASHBOARD_BRANCH);
     // `--exit-code` makes 2 mean "no such branch"; anything else non-zero is a failure to
     // ask, which must not be read as an absent branch and answered by creating one.
     if (listed.code === 2) {
@@ -549,19 +621,19 @@ export function publishDashboard(
       inRepo("config", "user.email", "action@github.com");
       inRepo("config", "user.name", "GitHub Actions");
       // 4b825dc6... is Git's canonical empty-tree SHA (never changes).
-      const treeCommit = inRepo("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${BRANCH} dashboard`);
+      const treeCommit = inRepo("commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", `init: ${DASHBOARD_BRANCH} dashboard`);
       if (treeCommit.code !== 0 || !treeCommit.stdout) {
-        return `could not start ${BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || "(no output)"}`;
+        return `could not start ${DASHBOARD_BRANCH}: commit-tree failed ${treeCommit.stderr || treeCommit.stdout || "(no output)"}`;
       }
       // Refused when another writer created it first, which is as good: the fetch below takes theirs.
-      inRepo("push", "origin", `${treeCommit.stdout}:refs/heads/${BRANCH}`);
+      inRepo("push", "origin", `${treeCommit.stdout}:refs/heads/${DASHBOARD_BRANCH}`);
     } else if (listed.code !== 0) {
-      return `could not ask for ${BRANCH}: ${listed.stderr || listed.stdout || `exit ${listed.code}`}`;
+      return `could not ask for ${DASHBOARD_BRANCH}: ${listed.stderr || listed.stdout || `exit ${listed.code}`}`;
     }
-    const fetched = inRepo("fetch", "origin", BRANCH);
-    if (fetched.code !== 0) return `could not fetch ${BRANCH}: ${fetched.stderr || fetched.stdout}`;
-    if (inRepo("worktree", "add", "--detach", worktreeDir, `origin/${BRANCH}`).code !== 0) {
-      return `could not check out ${BRANCH}`;
+    const fetched = inRepo("fetch", "origin", DASHBOARD_BRANCH);
+    if (fetched.code !== 0) return `could not fetch ${DASHBOARD_BRANCH}: ${fetched.stderr || fetched.stdout}`;
+    if (inRepo("worktree", "add", "--detach", worktreeDir, `origin/${DASHBOARD_BRANCH}`).code !== 0) {
+      return `could not check out ${DASHBOARD_BRANCH}`;
     }
     // A detached worktree of a fetched branch has no identity of its own; the
     // commit here is machinery, so the identity is the Actions one (same as
@@ -579,9 +651,9 @@ export function publishDashboard(
     for (let attempt = 0; attempt < PUSH_ATTEMPTS; attempt++) {
       if (attempt > 0) {
         pause(attempt);
-        const refetched = inTree("fetch", "origin", BRANCH);
-        if (refetched.code !== 0) return `could not fetch ${BRANCH}: ${refetched.stderr || refetched.stdout}`;
-        inTree("reset", "--hard", `origin/${BRANCH}`);
+        const refetched = inTree("fetch", "origin", DASHBOARD_BRANCH);
+        if (refetched.code !== 0) return `could not fetch ${DASHBOARD_BRANCH}: ${refetched.stderr || refetched.stdout}`;
+        inTree("reset", "--hard", `origin/${DASHBOARD_BRANCH}`);
       }
       const built = build(published);
       if (built === undefined) return undefined;
@@ -591,23 +663,23 @@ export function publishDashboard(
       // An unchanged page is success, the way `lib/atomaton-data.ts` reads it.
       if (inTree("diff", "--cached", "--quiet").code === 0) return undefined;
       if (inTree("commit", "-m", message).code !== 0) return "could not commit the page";
-      const pushed = inTree("push", "origin", `HEAD:${BRANCH}`);
+      const pushed = inTree("push", "origin", `HEAD:${DASHBOARD_BRANCH}`);
       if (pushed.code === 0) return undefined;
       refused = pushed.stderr || pushed.stdout;
     }
-    return `could not push to ${BRANCH} in ${PUSH_ATTEMPTS} attempts: ${refused}`;
+    return `could not push to ${DASHBOARD_BRANCH} in ${PUSH_ATTEMPTS} attempts: ${refused}`;
   } finally {
     rmSync(worktreeDir, { recursive: true, force: true });
     inRepo("worktree", "prune");
   }
 }
 
-/** `data.json` for `snapshot`, as of `now`. */
-function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number): string {
+/** The dashboard's data for `snapshot`, as of `now`. */
+function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number, fullReadAt: string | undefined): DashboardData {
   if (snapshot.truncated.length > 0) {
     console.log(`::warning::Issue tree dashboard is incomplete: the ${snapshot.truncated.join(" and ")} walk hit its page bound`);
   }
-  return `${JSON.stringify(renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString()), null, 2)}\n`;
+  return renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString(), fullReadAt);
 }
 
 export interface WriteDashboardOptions {
@@ -621,6 +693,10 @@ export interface WriteDashboardOptions {
   repoDir?: string;
   clock?: () => number;
   pause?: (attempt: number) => void;
+}
+
+function dataFile(data: DashboardData): string {
+  return `${JSON.stringify(data, null, 2)}\n`;
 }
 
 /** One write of the branch. Returns why nothing was written, or `undefined` when it was (or had no need to be). */
@@ -654,21 +730,21 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
       const next = applyReading(state ?? emptyState(repo), reading);
       const snapshot = snapshotOf(next);
       count = snapshot.issues.length;
-      const data = renderData(snapshot, repo, runNumber, Date.parse(reading.readAt));
+      const data = renderData(snapshot, repo, runNumber, Date.parse(reading.readAt), next.fullReadAt);
       // The commit says which run wrote the page, and a writer that is not a run says
       // only when — a close between two runs is the case that has no number.
       const message = runNumber === undefined
         ? `dashboard: between runs (${count} issues)`
         : `dashboard: after run ${runNumber} (${count} issues)`;
       return {
-        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG), [DATA_PATH]: data, [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
+        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG, data), [DASHBOARD_DATA_PATH]: dataFile(data), [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
         message,
       };
     },
     options.repoDir,
     options.pause,
   );
-  if (!why) log(`wrote ${BRANCH} (${count} issues)`);
+  if (!why) log(`wrote ${DASHBOARD_BRANCH} (${count} issues)`);
   return why;
 }
 
@@ -689,8 +765,10 @@ async function main(): Promise<void> {
   const runNumber = values["run-number"];
 
   if (values.stdout) {
-    // The page holds no data, so printing it reads nothing.
-    console.log(values.json ? renderData(collectAll(repoCoordinates(repo)), repo, runNumber, Date.now()) : renderDashboardPage(LOGO_SVG));
+    // Everything is collected here, so this is also when everything was last read.
+    const now = Date.now();
+    const data = renderData(collectAll(repoCoordinates(repo)), repo, runNumber, now, new Date(now).toISOString());
+    console.log(values.json ? dataFile(data) : renderDashboardPage(LOGO_SVG, data));
     return;
   }
 

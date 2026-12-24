@@ -103,7 +103,7 @@
  *   update-atomaton.ts --repo OWNER/REPO [--source N] [--tag vX.Y.Z]
  */
 import { parseArgs } from "node:util";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
@@ -111,11 +111,11 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
-import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
-import { REFUSED_TRAILER } from "./lib/git-read.ts";
+import { REFUSED_TRAILER, commitId, committedPaths, treeContents } from "./lib/git-read.ts";
 import { classifyLeftovers } from "../../domain/machinery/abandoned-files.ts";
 import { leftoversOf, type UpdatePlan } from "../../domain/machinery/update-plan.ts";
 import { overwritePlan } from "./lib/overwrite-plan.ts";
@@ -143,10 +143,8 @@ import {
   UPSTREAM_REPOSITORY,
   latestReleaseTag,
   readLocalManifest,
-  readTreeFiles,
   type ReleaseFiles,
   releaseFiles,
-  treePaths,
 } from "./lib/release-files.ts";
 
 export interface UpdateAtomatonArgs {
@@ -229,7 +227,7 @@ export function updateBody(report: UpdateReport): string {
   const { plan } = report;
   const differences = plan.localDifferences.length;
   const lines: string[] = [
-    "<!-- atomaton:auto-merge=update -->",
+    AUTO_MERGE_TAG.write("update"),
     differences === 0
       ? `Taking ${plan.target} onto this tree overwrote the machinery — the runtime, the workflows and the ` +
           `release ledger — with the release's own files. Nothing of this repository's stood in the way on ` +
@@ -336,7 +334,8 @@ export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
 
 /**
  * What the target release's rules find wrong in this tree's `config.yaml`: a key the release
- * no longer reads, a value outside a closed set.
+ * does not know, a value outside a closed set. A removed setting is not one of them
+ * (`configWarnings`): its line does no harm, so the update neither lists nor deletes it.
  *
  * Absent when there is none — unlike the definitions' diff, a warning with nothing to say
  * is noise. `config.yaml` is the project's own and is never rewritten here, so this section
@@ -370,8 +369,9 @@ function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
     log(`WARN config.yaml not checked against ${targetTag}: ${judged.why}`);
     return [];
   }
-  const text = readTreeFiles([CONFIG_FILE]).get(CONFIG_FILE);
-  if (text === undefined) return [];
+  const onDisk = machineryPath(CONFIG_FILE);
+  if (!existsSync(onDisk)) return [];
+  const text = readFileSync(onDisk, "utf8");
   const read = readConfigText(text, CONFIG_FILE);
   if (read.status !== "read" || read.config === undefined) {
     log(`WARN config.yaml not checked against ${targetTag}: it could not be read as YAML`);
@@ -776,7 +776,18 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
   );
 
   const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
-  const tree = readTreeFiles(paths);
+  // This repository's side of every comparison below is the commit the update starts from,
+  // not the files on disk (`treeContents`). All of it is read before anything is written,
+  // and a read that fails stops the run: an unread file must not count as an edited one.
+  const root = machineryPath(".");
+  const unreadable = (why: string): never => {
+    console.error(`::error::this repository's own files could not be read: ${why}. Nothing was written.`);
+    process.exit(1);
+  };
+  const head = commitId(root, "HEAD");
+  if ("why" in head) return unreadable(head.why);
+  const tree = treeContents(root, head.id, paths);
+  if ("why" in tree) return unreadable(tree.why);
   // `plan` is the machinery's: what this branch writes, and what it replaced. The
   // definitions are never written, only shown: the diff between the two releases.
   const plan = overwritePlan(local.manifest.version, targetTag, baseRelease.files.files, targetRelease.files.files, tree);
@@ -822,14 +833,18 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
   // Leftovers are sorted by the release the tree came from: what it shipped and the tree
   // still holds unedited is removed with the rest; the paths are `.github/` ones, workflows
   // included. Its files are already read, so this downloads nothing.
-  const leftovers = leftoversOf(targetRelease.files.manifest, treePaths());
-  const { abandoned, modified } = classifyLeftovers(leftovers, baseRelease.files.files, readTreeFiles(leftovers));
+  const listed = committedPaths(root, head.id, ".github");
+  if ("why" in listed) return unreadable(listed.why);
+  const leftovers = leftoversOf(targetRelease.files.manifest, listed.paths);
+  const leftoverContents = treeContents(root, head.id, leftovers);
+  if ("why" in leftoverContents) return unreadable(leftoverContents.why);
+  const { abandoned, modified } = classifyLeftovers(leftovers, baseRelease.files.files, leftoverContents);
   const notice = findOpenNotice(repo);
   // The machinery, and only the machinery. Handing `applyPlan` the whole release would
   // write the definitions over this tree's own, so both sides of the apply are the overwrite class: the plan that
   // decided what to write and the map of what there is to write.
   const applied = applyPlan(
-    machineryPath("."),
+    root,
     plan,
     new Map([...targetRelease.files.files].filter(([path]) => isOverwrittenByUpdate(path))),
     abandoned,
@@ -1062,7 +1077,8 @@ function main(): void {
   // only vouches for the pull request: the provenance status says this workflow wrote
   // the head, and it is written only on a verdict that merges (`updateMergeVerdict`:
   // nothing of this repository's was replaced, and the green covers the tree). A verdict
-  // that does not merge leaves no status, so the job refuses and a person merges.
+  // that does not merge leaves no status, so validation does not take the pull request for
+  // the job's and a person merges.
   const decision = updateMergeVerdict({ localDifferences, checks });
   let merging = false;
   if (!decision.merge) {

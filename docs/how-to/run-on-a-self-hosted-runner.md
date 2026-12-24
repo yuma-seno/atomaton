@@ -88,10 +88,13 @@ A queued run that has no job at all is not waiting for a runner: GitHub accepted
 never created a job, so adding a runner does not help, and GitHub refuses to cancel,
 force-cancel or delete it. The patrol checks each stalled run's jobs and puts those runs on
 a separate issue titled *Atomaton: workflow runs with no jobs are stuck and cannot be
-cleared*. It says once per run ID: the run IDs it has listed are kept in the issue body, a
-pass that finds only those changes nothing, and a new run adds a line. The issue explains
-that the only remedy is to contact GitHub Support with the run IDs. It closes when no such
-run is left. If the job count cannot be read, the run is treated as waiting for a runner.
+cleared*. The issue explains that the only remedy is to contact GitHub Support with the run
+IDs, so its list is meant to be sent as it stands. A pass adds newly found runs and removes
+a listed run once it reads that the run is no longer queued, has a job, or no longer exists.
+A listed run whose status or job count cannot be read stays. A pass that changes nothing in
+the list does not edit the issue, removing runs mentions nobody, and the issue closes when
+the list is empty. A run that is not listed yet and whose job count cannot be read is
+treated as waiting for a runner.
 
 The patrol is a job too. With every job on one pool and no runner on it, the patrol
 waits in the same queue and says nothing. Give the patrol and `atomaton-run-watch`

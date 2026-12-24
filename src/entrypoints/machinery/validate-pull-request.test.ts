@@ -1,6 +1,8 @@
 import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { describe, expect, test } from "bun:test";
+import { readers } from "../../adapters/github/thread.ts";
+import { askStanding, latestRequest, requestOutstanding, shapedThread } from "../../domain/work/thread.ts";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,6 +23,9 @@ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+import { ASSET_NAME } from "./lib/release-files.ts";
+import { BASE, TARGET, overwriteHistory } from "./testing/overwrite-history.ts";
+import { zipOf } from "./testing/update-fixture.ts";
 import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
 
 /**
@@ -345,6 +350,18 @@ describe("notifyCiWaiting, through the whole script", () => {
    */
   const redVerdict = { existing: ciActionRun("completed", "failure"), poll: ciActionRun("completed", "failure") };
 
+    /** The run listing and the pull request's state: what has to be readable for the turn to be handed back. */
+    const readable: FakeGhRule[] = [
+      { match: ["run", "list"], stdout: "[]" },
+      // Read back by the label move that goes with the hand-over.
+      {
+        match: ["repos/o/r/issues/7"],
+        notMatch: ["comments", "/labels"],
+        stdout: JSON.stringify({ state: "open", body: "", labels: [], user: { login: "o", type: "User" } }),
+      },
+      { match: ["issue", "comment"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" },
+    ];
+
   interface Validation {
     status: number | null;
     /** Every comment posted, as the `--body` each `gh issue comment` carried. */
@@ -353,6 +370,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     ghCalls: string[][];
     /** The script's own log, where its warnings and error annotations land. */
     stderr: string;
+    /** Where the GitHub annotations a shared module prints land. */
+    stdout: string;
     out: Record<string, string>;
   }
 
@@ -380,6 +399,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     agents?: string[];
     extraRules?: FakeGhRule[];
     headTree?: Record<string, string>;
+    /**
+     * For an exempted update given no `headTree`: whether its overwrite replaced something
+     * this repository had written. `false` leaves nothing to follow up.
+     */
+    overwrote?: boolean;
     /** What `validate-deliverable.ts` would have said when it could not check the tree. */
     cannotCheck?: string;
     /**
@@ -437,6 +461,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     const agents = options.agents ?? [];
     const extraRules = options.extraRules ?? [];
     const headTreeFiles = options.headTree ?? {};
+    // An exempted pull request is an update, so its tree has to carry an overwrite to read.
+    const history =
+      (options.update?.exempt ?? "") !== "" && options.headTree === undefined
+        ? overwriteHistory({ adopter: options.overwrote === true })
+        : undefined;
     // One read, scoped to the workflow. It is NOT filtered by `head_sha` any more: the
     // run this script dispatches is on the default branch, and the commit under test is
     // in its title.
@@ -523,6 +552,15 @@ describe("notifyCiWaiting, through the whole script", () => {
       // the script red (#1987). Only `the mirrored check` tests override this, in front.
       { match: ["POST", "check-runs"], stdout: "{}" },
       { match: ["PATCH", "check-runs"], stdout: "{}" },
+      // The follow-up of an exempted update: the two releases its history names, and the issue.
+      ...(history === undefined
+        ? []
+        : [
+            { match: ["v0.1.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("base.zip", "v0.1.0", BASE) }] },
+            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("target.zip", "v0.2.0", TARGET) }] },
+            { match: ["issue", "list"], stdout: "[]" },
+            { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/1502\n" },
+          ]),
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
     // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832
@@ -591,7 +629,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--def-dir", defDir,
           "--deliverable-report", report,
           "--cannot-check", cannotCheck,
-          "--head-tree", headTreeDir,
+          "--head-tree", history ?? headTreeDir,
           "--definitions-report", definitionsReport,
           "--update-report", updateReport,
           "--update-exempt", updateExempt,
@@ -614,14 +652,19 @@ describe("notifyCiWaiting, through the whole script", () => {
         status: result.status,
         comments,
         ghCalls: result.ghCalls,
+        stdout: result.stdout,
         stderr: result.stderr,
         out: parseGithubOutput(readFileSync(outputFile, "utf8")),
       };
     } finally {
+      if (history !== undefined) removeTemp(history);
       removeTemp(dir);
       removeTemp(configDir);
     }
   }
+
+  /** The fields of every check-run write this validation made. */
+  const mirrored = (calls: string[][]): string[] => calls.filter((call) => call.some((arg) => arg.includes("check-runs"))).flat();
 
   const waiting = (bodies: string[]): string | undefined =>
     bodies.find((body) => body.includes("CI is running on this pull request"));
@@ -691,10 +734,13 @@ describe("notifyCiWaiting, through the whole script", () => {
    * written — a reviewer started beside the merge would race it.
    */
   const MARKED = "<!-- atomaton:auto-merge=release -->\n/reviewer\n";
-  const markedRules = [
-    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED }) },
-    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: MARKED },
+  const VOUCHED = [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }];
+  const pullRules = ({ body = MARKED, bot = true, statuses = VOUCHED as object[] } = {}): FakeGhRule[] => [
+    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body, author: { is_bot: bot } }) },
+    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: body },
+    { match: [`commits/${HEAD}/statuses`], stdout: JSON.stringify(statuses) },
   ];
+  const markedRules = pullRules();
   const openedThread = [
     {
       id: 600,
@@ -713,6 +759,25 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.next_agent).toBe("");
     expect(v.out.hand_to_person).toBe("false");
     expect(v.out.auto_merge).toBe("true");
+  });
+
+  /**
+   * A marker is a claim. Without what backs it the pull request is nobody's to merge, so it
+   * goes on to the next agent like any other.
+   */
+  test.each([
+    ["the marker is only inside a fence (a quoted release script)", { body: "```yaml\n<!-- atomaton:auto-merge=release -->\n```\n/reviewer\n" }],
+    ["a person opened it", { bot: false }],
+    ["the head has no provenance status", { statuses: [] }],
+  ])("a green pull request is not the auto-merge job's when %s", (_name, facts) => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: openedThread,
+      extraRules: pullRules(facts),
+    });
+    expect(v.out.auto_merge).toBe("false");
+    expect(v.out.next_agent).toBe("reviewer");
   });
 
   test("a red marked pull request is not the auto-merge job's", () => {
@@ -781,12 +846,14 @@ describe("notifyCiWaiting, through the whole script", () => {
           { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
           ...approvedRules,
           { match: ["issue", "comment"], notMatch: ["--paginate"], stdout: "" },
-          // The label move's state read, which the read-back judges the move by.
-          {
+          // The label move's state read, and after it the read-back that judges the move. The
+          // first still wears the run's label, or there would be no move to make.
+          ...["atomaton/in-progress", "atomaton/waiting-for-person"].map((name, index) => ({
             match: ["repos/o/r/issues/7"],
             notMatch: ["--jq", "labels", "comments"],
-            stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/waiting-for-person" }] }),
-          },
+            ...(index === 0 ? { attempt: 1 } : {}),
+            stdout: JSON.stringify({ state: "open", labels: [{ name }] }),
+          })),
         ],
       });
       const handedOver = v.comments.filter((body) => body.includes("merge queue could not be started. It is yours"));
@@ -1054,18 +1121,19 @@ jobs:
    * script inventing a verdict. `atomaton-validate-pr` reserves exit codes above 1 for
    * exactly this: the check did not happen.
    */
-  test("a declaration that cannot be read ends the run with exit 2 and writes nothing", () => {
+  test("a declaration that cannot be read ends the run with exit 2 and writes no verdict", () => {
     const v = runValidation({
       asked: false,
       exit: 2,
-      extraRules: [{ match: ["workflow", "view", CI, "--yaml"], code: 1, stdout: "HTTP 404: Not Found" }],
+      extraRules: [{ match: ["workflow", "view", CI, "--yaml"], code: 1, stdout: "HTTP 404: Not Found" }, ...readable],
     });
     expect(dispatchedCi(v.ghCalls)).toBe(false);
     expect(v.stderr).toContain("::error::");
     expect(v.stderr).toContain(`could not read ${CI} at the default branch`);
-    expect(v.comments).toEqual([]);
+    expect(v.comments).toHaveLength(1);
+    expect(v.comments[0]).toContain("validation of this pull request failed");
     expect(v.ghCalls.some((call) => call.includes("POST") && call.join(" ").includes("check-runs"))).toBe(false);
-    expect(v.out).toEqual({});
+    expect(v.out).toEqual({ failure_reported: "true" });
   }, WAIT);
 
   /**
@@ -1171,26 +1239,48 @@ jobs:
   }, WAIT);
 
   /**
-   * The follow-up (#1374): the first-stage exemption is the moment the head's machinery is
-   * known to be the release's, and it is where the replaced paths are read back.
-   *
-   * What this pins is the wiring rather than the filing — the release download is a
-   * network seam, and `lib/update-follow-up.test.ts` covers the whole path with it
-   * injected. Here the tree is a real checkout whose history carries no update commit,
-   * so the recomputation refuses: no issue reaches `gh`, and the run still ends green,
-   * because a follow-up that could not be established is not a CI verdict.
+   * The follow-up (#1374, #2203): filed before CI is asked for, and no passing check
+   * without it. The head tree is a real update history and the releases are real assets,
+   * so the script reads both as it does in a runner.
    */
-  test("an exempted update reads its own history for the follow-up, and refuses rather than opening one", () => {
+  const exempted = { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" };
+
+  test("the follow-up issue stands before CI is dispatched, on a run that stops to wait for it", () => {
+    const v = runValidation({ asked: false, update: exempted, overwrote: true });
+    const at = (first: string, second: string) => v.ghCalls.findIndex((call) => call[0] === first && call[1] === second);
+    expect(v.out.parked).toBe("true");
+    expect(at("issue", "create")).toBeGreaterThanOrEqual(0);
+    expect(at("issue", "create")).toBeLessThan(at("workflow", "run"));
+  }, WAIT);
+
+  test("an update with nothing to restore goes green with no issue", () => {
+    const v = runValidation({ update: exempted, existing: ciActionRun("completed", "success") });
+    expect(v.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+    expect(v.out.conclusion).toBe("success");
+    expect(mirrored(v.ghCalls)).toContain("conclusion=success");
+  }, WAIT);
+
+  test.each([
+    ["searched for", { match: ["issue", "list"], code: 1, stderr: "HTTP 403: search refused" }],
+    ["created", { match: ["issue", "create"], code: 1, stderr: "HTTP 403: create refused" }],
+  ])("a follow-up that cannot be %s is a red check with the reason, and CI is not asked for", (_what, refusal) => {
+    const v = runValidation({ asked: false, update: exempted, overwrote: true, extraRules: [refusal] });
+    expect(dispatchedCi(v.ghCalls)).toBe(false);
+    expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+    expect(mirrored(v.ghCalls)).not.toContain("conclusion=success");
+    expect(v.comments.join("\n")).toContain(refusal.stderr);
+  }, WAIT);
+
+  test("an update whose history says nothing about the overwrite is not passed", () => {
     const v = runValidation({
       asked: false,
-      update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+      update: exempted,
       headTree: { ".github/workflows/atomaton-check.yml": "name: check\n" },
       headTreeGit: true,
       existing: ciActionRun("completed", "success"),
     });
-    expect(v.status).toBe(0);
-    expect(v.stderr).toContain("no follow-up issue was opened");
-    expect(v.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+    expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+    expect(v.comments.join("\n")).toContain("the follow-up issue for what this update replaced could not be established");
   }, WAIT);
 
   /**
@@ -1515,6 +1605,42 @@ jobs:
       expect(notice).toContain("atomaton:quotes=9");
       expect(notice).toContain("@mocha");
       expect(notice).toContain("nothing was dispatched");
+    }, WAIT);
+
+    test("a pull request handed to the auto-merge job keeps the person's command and answers it", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        agents: ["reviewer"],
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: [...askRules(9), ...markedRules],
+      });
+      expect(v.out.auto_merge).toBe("true");
+      expect(removed(v.ghCalls)).toBe(false);
+      // Asked of the thread as the patrol and the guard read it: the job may yet refuse.
+      const record = v.comments.find((body) => body.includes("auto-merge job")) ?? "";
+      const thread = [
+        { id: 9, body: "/reviewer", isHuman: true },
+        { id: 10, body: record, isHuman: false },
+      ];
+      expect(askStanding(thread, readers, 9)).toBe("answered");
+      expect(latestRequest("", thread, readers)).toBeUndefined();
+      expect(requestOutstanding(shapedThread(thread, readers).events)).toBe(false);
+    }, WAIT);
+
+    test("a marked pull request the machinery does not merge keeps the person's command", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        agents: ["reviewer"],
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: [
+          ...askRules(9),
+          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED, author: { is_bot: false } }) },
+        ],
+      });
+      expect(v.out.next_agent).toBe("reviewer");
+      expect(removed(v.ghCalls)).toBe(false);
     }, WAIT);
 
     /**
@@ -2584,5 +2710,74 @@ jobs:
       expect(v.status).toBe(0);
       expect(posts(v).length).toBe(3);
     }, WAIT);
+  });
+
+  describe("a validation that fails (#2195)", () => {
+    const RULES = "repos/o/r/rules/branches/main";
+    const RATE_LIMITED = "gh: API rate limit exceeded for installation (HTTP 403)";
+    const FORBIDDEN = "gh: Resource not accessible by integration (HTTP 403)";
+    const refusing = (stderr: string): FakeGhRule => ({ match: [RULES], code: 1, stderr });
+    const ruleReads = (calls: string[][]): number => calls.filter((call) => call.includes(RULES)).length;
+    const report = (bodies: string[]): string | undefined => bodies.find((body) => body.includes("validation of this pull request failed"));
+    const person = (id: number, body: string) => ({ id, body, user: { type: "User" } });
+    /** `create_pr`'s end: the turn is the machinery's, waiting on the checks. */
+    const waiting = {
+      id: 600,
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
+      user: { type: "Bot" },
+    };
+    test("a passing refusal of the rules is waited out, and nothing is reported", () => {
+      const v = runValidation({ extraRules: [{ ...refusing(RATE_LIMITED), attempt: 1 }] });
+      expect(ruleReads(v.ghCalls)).toBe(2);
+      expect(dispatchedCi(v.ghCalls)).toBe(true);
+      expect(report(v.comments)).toBeUndefined();
+    });
+
+    test.each([
+      ["after an engineer ended waiting", false, [waiting]],
+      ["for a person's request", true, [waiting, person(601, "/reviewer")]],
+    ])("a refusal that stays is quoted and the turn goes to a person, %s", (_name, asked, thread) => {
+      const v = runValidation({ exit: 1, asked, thread, extraRules: [refusing(RATE_LIMITED), ...readable] });
+      expect(ruleReads(v.ghCalls)).toBe(4);
+      expect(dispatchedCi(v.ghCalls)).toBe(false);
+      expect(v.stderr).toContain(RATE_LIMITED);
+      expect(v.out.failure_reported).toBe("true");
+      const body = report(v.comments) ?? "";
+      expect(body).toContain(RATE_LIMITED);
+      expect(body).toContain("atomaton:validation-refused=");
+      expect(body).toContain("atomaton:ended=done");
+      const after = [...thread, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")];
+      expect(judgedByGuard(after, 701).removed).toBe(false);
+    });
+
+    test("a permission refusal is reported without waiting", () => {
+      const v = runValidation({ exit: 1, extraRules: [refusing(FORBIDDEN), ...readable] });
+      expect(ruleReads(v.ghCalls)).toBe(1);
+      expect(report(v.comments)).toContain(FORBIDDEN);
+    });
+
+    test("a required check that cannot be written is quoted and the turn goes to a person, green verdict or not", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        exit: 1,
+        thread: [waiting],
+        extraRules: [{ match: ["POST", "check-runs"], code: 1, stderr: RATE_LIMITED }, ...readable],
+      });
+      expect(v.out.failure_reported).toBe("true");
+      const body = report(v.comments) ?? "";
+      expect(body).toContain("the required check could not be written");
+      expect(body).toContain(RATE_LIMITED);
+      expect(body).toContain("atomaton:ended=done");
+      expect(judgedByGuard([waiting, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")], 701).removed).toBe(false);
+    }, WAIT);
+
+    test("a report that cannot be posted is an error, and the workflow's step is left to try", () => {
+      const v = runValidation({
+        exit: 1,
+        extraRules: [refusing(FORBIDDEN), { match: ["issue", "comment"], code: 1, stderr: "HTTP 403" }],
+      });
+      expect(v.stdout).toContain("::error::the failed validation could not be reported");
+      expect(v.out.failure_reported).toBeUndefined();
+    });
   });
 });

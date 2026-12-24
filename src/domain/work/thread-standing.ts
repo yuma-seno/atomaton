@@ -46,9 +46,10 @@
  * leaves when nothing is there to honour it (a `!stop` that lands after the run exited
  * `0`, measured on #1175): the thread reads "a run holds this node" while nothing is
  * running. What reacts there is the run-side decision — `domain/work/reask-decision.ts`
- * refuses the second turn on this fact — and the scheduled pass does not: `patrol-turns.ts`
- * skips only a node whose ball is a person's, so a stop leaves it going on to the dispatch
- * hold, which reads the claimed ask as `fresh` and stands down there.
+ * refuses the second turn on this fact. The scheduled pass does not read this field:
+ * `patrol-turns.ts` cancels a run that is still going under an old stop, and otherwise a
+ * stop leaves the node going on to the dispatch hold, which reads the claimed ask as
+ * `fresh` and stands down there.
  *
  * A stop followed by anything that took the turn is not standing. The thread has moved on,
  * and whether that ending honoured the stop is not a question this fold can answer.
@@ -242,52 +243,10 @@ export type MergeSignalsRead =
   | { readonly source: "merge-signals"; readonly read: true; readonly signals: MergeStanding }
   | { readonly source: "merge-signals"; readonly read: false; readonly why: string };
 
-/** One child of this node, as the tree and this node's thread say it stands (#1144). */
+/** A sub-issue or pull request under this node, and how it stands (#1144). */
 export interface SiblingStanding {
   readonly number: number;
   /** How the work there stands, in the tree's own vocabulary. */
-  readonly state: NodeState;
-  /**
-   * Whether an AGENT started a run on this child (`wasLaunchedByAgentOn`, #1283).
-   *
-   * A run a person started by hand is theirs: the parent does not wait for it, and its
-   * close does not wake the parent. A child nothing started at all is neither.
-   */
-  readonly launched: boolean;
-  /** Whether that child's completion report stands on this node's thread. */
-  readonly reported: boolean;
-  /** Whether the child's own pull request merged. */
-  readonly merged: boolean;
-}
-
-/**
- * Whether an open child is work its parent still waits for (#1278).
- *
- * One definition, because two readers ask it of the same child and must not answer
- * differently: the park's read (`domain/work/turn-standing.ts`, `launchedOpenUnder`) and
- * the aggregation gate that re-invokes the parent (`adapters/github/sibling-check.ts`).
- *
- * A child no agent started is not work in progress — a later phase of a plan sits
- * unlaunched until the phase before it finishes, and no run and no aggregation
- * re-invocation is coming for it (#1278); a child a person started is running on their
- * account, and is not the parent's to wait for (#1283). A child that posted its
- * completion report, or whose own pull request merged, is finished whatever its state
- * still says.
- */
-export function childStillWorking(
-  child: Pick<SiblingStanding, "launched" | "reported" | "merged">,
-): boolean {
-  return child.launched && !child.reported && !child.merged;
-}
-
-/**
- * A pull request opened against this node, and how it stands.
- *
- * Its own shape rather than a `SiblingStanding`, because a pull request posts no
- * completion report: it closes, and that is the whole of what it says.
- */
-export interface LinkedPullStanding {
-  readonly number: number;
   readonly state: NodeState;
 }
 
@@ -298,22 +257,29 @@ export interface LinkedPullStanding {
  * this node and waits for it, and `create_pr` waits on the pull request it just opened.
  * A leaf issue has no children at all, so a read that carried only children would call
  * that park "nothing is open under this node" and release a node a reviewer is working
- * (#1145 review — the reader this replaces counted both, `openUnderOf`).
- *
- * The children's second fact — whether each has posted its report here — is beside it in
- * `SiblingStanding` because only children report: GitHub's sub-issue links say how a child
- * stands, and the parent's own comments say whether that child's report reached it. A
- * report nobody could look for is not a missing report, so that failure is this read's
- * `read: false` rather than `reported: false` on a child.
+ * (#1145 review).
  */
 export type SiblingsRead =
   | {
       readonly source: "issue-tree";
       readonly read: true;
       readonly children: readonly SiblingStanding[];
-      readonly pullRequests: readonly LinkedPullStanding[];
+      readonly pullRequests: readonly SiblingStanding[];
+      /** Open environment issues the turn is parked on (`adapters/github/awaited-issues.ts`). */
+      readonly awaited?: readonly number[];
     }
   | { readonly source: "issue-tree"; readonly read: false; readonly why: string };
+
+/**
+ * How much under this node is still open (#2060).
+ *
+ * Open is the whole test: whether anything was started there, and whether it has reported
+ * or merged, do not matter. A parent waits until what is under it is closed, and both its
+ * labels and the end of its run ask this.
+ */
+export function openUnder(siblings: Extract<SiblingsRead, { readonly read: true }>): number {
+  return [...siblings.children, ...siblings.pullRequests].filter((node) => node.state === "open").length;
+}
 
 /**
  * The claim the walk leaves open: the unanswered ask and the run that holds it.
@@ -367,7 +333,7 @@ export interface ThreadStandingReads {
   readonly sessions?: (facts: ThreadFacts) => SessionLedger;
   /** What the pull request says of itself and its head, read now (#1144). */
   readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
-  /** This node's children, and whether each posted its completion report here (#1144). */
+  /** This node's sub-issues and pull requests, and whether each is open (#1144). */
   readonly siblings?: (facts: ThreadFacts) => SiblingsRead;
   /**
    * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.
@@ -489,6 +455,30 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
     sessions,
     mergeSignals,
     siblings,
+  };
+}
+
+/**
+ * The same standing, with facts beside the thread read now over the fold already made.
+ *
+ * For a path that learns from the thread itself whether it needs a fact beside it: whose
+ * the ball is decides whether a run's life is a question at all, and only a hand-back
+ * asks after the children. Reading those up front costs a run listing and the link reads
+ * on every call, most of which never consult them. The thread is not read again — the
+ * standing is the one read the caller judged on — and each fact asked is read the way
+ * `readThreadStanding` reads it: a read that throws is that fact's own "could not be
+ * read". A fact not asked keeps whatever the standing already carried.
+ */
+export function withFactsBeside(
+  standing: ReadableStanding,
+  reads: Pick<ThreadStandingReads, "runLiveness" | "siblings">,
+): ReadableStanding {
+  return {
+    ...standing,
+    ...(reads.runLiveness !== undefined
+      ? { runLiveness: readOrUnreadable(reads.runLiveness, unreadableLiveness, standing) }
+      : {}),
+    ...(reads.siblings !== undefined ? { siblings: readOrUnreadable(reads.siblings, unreadableSiblings, standing) } : {}),
   };
 }
 

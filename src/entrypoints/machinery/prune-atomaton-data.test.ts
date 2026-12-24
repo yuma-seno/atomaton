@@ -11,20 +11,25 @@ import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testi
  *
  * A unit test of `domain/machinery/atomaton-data-pruning.ts` checks the decision and can never see
  * what this does — whether the file asks GitHub the right question at all. It exists
- * because it did not. `ghPaginated` takes the argv of a `gh` call and the first word has
- * to be `api`; the first version omitted it and every run died with
- * `unknown command "repos/…"`. Typecheck cannot see a wrong string in a variadic
+ * because it did not: the first version built a `gh` argv without `api`, and every run
+ * died with `unknown command "repos/…"`. Typecheck cannot see a wrong string in a variadic
  * `...string[]`, and the failure only appeared when an issue was closed in production.
  *
  * The repository is built here rather than borrowed from the checkout, because a test
  * that reads the real `atomaton-data` would depend on what that branch happens to hold and
  * on the network being there.
  */
-const ISSUES = JSON.stringify([
-  { number: 1, state: "open", labels: [] },
-  { number: 2, state: "closed", labels: [] },
-  { number: 3, state: "closed", labels: [{ name: "atomaton/in-progress" }] },
-]);
+/** The lookup's answer for the issues the store holds files for: #1 open, #2 and #3 closed. */
+const ISSUES = JSON.stringify({
+  data: {
+    repository: {
+      n1: { __typename: "Issue", state: "OPEN" },
+      n2: { __typename: "Issue", state: "CLOSED" },
+      n3: { __typename: "Issue", state: "CLOSED" },
+    },
+  },
+});
+const LOOKUP = { match: ["api", "graphql"], stdout: ISSUES };
 
 let repo: string;
 
@@ -32,36 +37,43 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync("git", args, { cwd, stdio: "pipe", env: hermeticEnv() });
 }
 
+/**
+ * A store holding `paths`: one directory serving as both the checkout and its own
+ * `origin`, which is all the script needs -- it fetches `origin/atomaton-data` and lists it.
+ */
+function seedStore(paths: readonly string[]): string {
+  const dir = mkdtempSync(join(tmpdir(), "atomaton-prune-test-"));
+  git(dir, "init", "--quiet", "--initial-branch=atomaton-data");
+  git(dir, "config", "user.email", "test@example.com");
+  git(dir, "config", "user.name", "Test");
+  for (const path of paths) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), "{}");
+  }
+  git(dir, "add", "--all");
+  git(dir, "commit", "--quiet", "-m", "seed");
+  git(dir, "remote", "add", "origin", dir);
+  git(dir, "fetch", "--quiet", "origin", "atomaton-data");
+  return dir;
+}
+
 beforeAll(() => {
-  // One directory serving as both the checkout and its own `origin`, which is all the
-  // script needs: it fetches `origin/atomaton-data` and lists it.
-  repo = mkdtempSync(join(tmpdir(), "atomaton-prune-test-"));
-  git(repo, "init", "--quiet", "--initial-branch=atomaton-data");
-  git(repo, "config", "user.email", "test@example.com");
-  git(repo, "config", "user.name", "Test");
-  for (const path of [
+  repo = seedStore([
     "sessions/issue-2/engineer.json",
     "workspace/issue-1/notes.md",
     "workspace/issue-2/probe/check.sh",
     "workspace/issue-3/scratch.txt",
     "search/issue-index.json",
-  ]) {
-    mkdirSync(join(repo, path, ".."), { recursive: true });
-    writeFileSync(join(repo, path), "{}");
-  }
-  git(repo, "add", "--all");
-  git(repo, "commit", "--quiet", "-m", "seed");
-  git(repo, "remote", "add", "origin", repo);
-  git(repo, "fetch", "--quiet", "origin", "atomaton-data");
+  ]);
 });
 
 afterAll(() => {
   rmSync(repo, { recursive: true, force: true });
 });
 
-function run(rules: FakeGhRule[]) {
+function run(rules: FakeGhRule[], cwd = repo) {
   // `running` is read from the thread now, not the `atomaton/in-progress` label, so
-  // every run needs the comment reads answered. They go FIRST: the `["api", "issues"]`
+  // every run needs the comment reads answered. They go FIRST: a broader `["api", ...]`
   // rule a caller passes matches `issues/3/comments` too, and rules are first-match.
   //
   // A closed issue a run is still working on -- a dispatch marker is the last
@@ -77,7 +89,7 @@ function run(rules: FakeGhRule[]) {
   ];
   return runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
     rules: [...comments, ...rules],
-    cwd: repo,
+    cwd,
     // git work happens in the temp repository above; `config.yaml` is read from the
     // real checkout, which is what `ATOMATON_MACHINERY_ROOT` exists to separate. Without
     // it the label lookup reads the temp directory and throws on a file that is not
@@ -87,28 +99,37 @@ function run(rules: FakeGhRule[]) {
 }
 
 describe("prune-atomaton-data.ts", () => {
-  test("asks the issues API the way gh expects to be asked", () => {
-    const asked = run([{ match: ["api", "issues"], stdout: ISSUES }]).ghCalls.filter((argv) =>
-      argv.some((part) => part.includes("issues")),
-    );
-    expect(asked.length, "it should read the issues at all").toBeGreaterThan(0);
-    for (const argv of asked) {
-      // The bug this test exists for: without `api`, gh reads the path as a subcommand.
-      expect(argv[0]).toBe("api");
-      expect(argv).toContain("--paginate");
-    }
+  /**
+   * One lookup, about the issues the store holds files for and nothing else. The listing of
+   * every issue the repository has grew with the repository — forty-odd requests at two
+   * thousand issues — to answer for a store of a few dozen.
+   */
+  test("asks about the issues it stores, in one lookup, the way gh expects to be asked", () => {
+    const calls = run([LOOKUP]).ghCalls;
+    const lookups = calls.filter((argv) => argv.includes("graphql"));
+    expect(lookups).toHaveLength(1);
+    // The bug this file exists for: without `api`, gh reads the rest as a subcommand.
+    expect(lookups[0]?.[0]).toBe("api");
+    const query = lookups[0]?.join(" ") ?? "";
+    for (const n of [1, 2, 3]) expect(query).toContain(`n${n}: issueOrPullRequest(number: ${n})`);
+    // The search index is not an issue's file, so it is not asked about.
+    expect(query.match(/issueOrPullRequest/g)).toHaveLength(3);
+    expect(calls.some((argv) => argv.some((part) => part.includes("state=")))).toBe(false);
   });
 
-  test("reads both open and closed, since one call returns neither", () => {
-    const queried = run([{ match: ["api", "issues"], stdout: ISSUES }])
-      .ghCalls.map((argv) => argv.join(" "))
-      .join("\n");
-    expect(queried).toContain("state=open");
-    expect(queried).toContain("state=closed");
+  // A number that no longer resolves to an issue is not evidence that its work is over.
+  test("keeps the files of a number the lookup does not resolve", () => {
+    const gone = JSON.stringify({
+      data: { repository: { n1: { __typename: "Issue", state: "OPEN" }, n2: null, n3: { __typename: "Issue", state: "CLOSED" } } },
+      errors: [{ type: "NOT_FOUND", path: ["repository", "n2"] }],
+    });
+    const printed = run([{ match: ["api", "graphql"], stdout: gone, code: 1 }]).stderr;
+    expect(printed).toContain("#2 could not be read");
+    expect(printed).not.toContain("workspace/issue-2/probe/check.sh");
   });
 
   test("takes the closed issue, leaves the open one and the one still running", () => {
-    const printed = run([{ match: ["api", "issues"], stdout: ISSUES }]).stderr;
+    const printed = run([LOOKUP]).stderr;
     expect(printed).toContain("workspace/issue-2/probe/check.sh");
     expect(printed).not.toContain("workspace/issue-1/notes.md");
     expect(printed).not.toContain("workspace/issue-3/scratch.txt");
@@ -120,13 +141,13 @@ describe("prune-atomaton-data.ts", () => {
    * measurement substrate this project has, and they compress to 4.7 MB.
    */
   test("never takes a session, whatever its issue says", () => {
-    const printed = run([{ match: ["api", "issues"], stdout: ISSUES }]).stderr;
+    const printed = run([LOOKUP]).stderr;
     expect(printed).not.toContain("sessions/");
   });
 
   /** Regenerable, owned by nobody, and named `issue-index.json`. */
   test("never reaches the search index", () => {
-    expect(run([{ match: ["api", "issues"], stdout: ISSUES }]).stderr).not.toContain("search/");
+    expect(run([LOOKUP]).stderr).not.toContain("search/");
   });
 
   /**
@@ -135,8 +156,39 @@ describe("prune-atomaton-data.ts", () => {
    */
   test("--dry-run pushes nothing", () => {
     const before = execFileSync("git", ["rev-parse", "atomaton-data"], { cwd: repo, encoding: "utf8" });
-    run([{ match: ["api", "issues"], stdout: ISSUES }]);
+    run([LOOKUP]);
     const after = execFileSync("git", ["rev-parse", "atomaton-data"], { cwd: repo, encoding: "utf8" });
     expect(after).toBe(before);
+  });
+});
+
+/**
+ * A store holding files for more issues than one lookup asks about. Every number has to
+ * be asked about somewhere: a number left out is never read, so its files are kept for
+ * good -- the old listing reached every issue, and this must not quietly reach fewer.
+ */
+describe("prune-atomaton-data.ts, a store past one lookup", () => {
+  const STORED = 101;
+  let big: string;
+
+  beforeAll(() => {
+    big = seedStore([
+      ...Array.from({ length: STORED }, (_, i) => `workspace/issue-${i + 1}/notes.md`),
+      // Past GraphQL's `Int`: no issue has it, and asking would fail the lookup it is in.
+      "workspace/issue-2147483648/notes.md",
+    ]);
+  });
+
+  afterAll(() => {
+    rmSync(big, { recursive: true, force: true });
+  });
+
+  test("asks about every stored number, a hundred to a lookup", () => {
+    const empty = JSON.stringify({ data: { repository: {} } });
+    const lookups = run([{ match: ["api", "graphql"], stdout: empty }], big).ghCalls.filter((argv) => argv.includes("graphql"));
+    expect(lookups).toHaveLength(2);
+    const asked = lookups.map((argv) => [...argv.join(" ").matchAll(/issueOrPullRequest\(number: (\d+)\)/g)].map((m) => Number(m[1])));
+    for (const one of asked) expect(one.length).toBeLessThanOrEqual(100);
+    expect(asked.flat().sort((a, b) => a - b)).toEqual(Array.from({ length: STORED }, (_, i) => i + 1));
   });
 });

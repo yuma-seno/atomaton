@@ -57,6 +57,12 @@ export interface PrData {
   agent?: string;
 }
 
+/** The newest comment a person wrote on an issue; `at` is when it was posted, ISO 8601. */
+export interface HumanComment {
+  login: string;
+  at: string;
+}
+
 export interface IssueData {
   number: number;
   title: string;
@@ -70,6 +76,11 @@ export interface IssueData {
   author?: Person;
   /** Who joined the thread, most recent first. */
   commenters: readonly Person[];
+  /**
+   * `null` when no person has commented. Absent when the read did not reach far enough back
+   * to say, so that the state keeps what it knew.
+   */
+  lastHumanComment?: HumanComment | null;
   /**
    * The agent named by the node's last run, read from the footer the run left on its
    * comment. It is who last held the row; whether a run is on it NOW is the label's
