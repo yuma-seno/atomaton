@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T22:19:32.118Z",
+  "generatedAt": "2026-12-24T22:22:00.798Z",
   "fullReadAt": "2026-12-24T21:37:20.125Z",
   "runNumber": "4444",
   "truncated": [],
@@ -1894,10 +1894,9 @@
           "number": 2301,
           "title": "上限で落ちた引き継ぎと新規 Issue の依頼を残し、patrol の打ち切りを上限の回復に合わせる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2301",
-          "state": "running",
-          "subtreeState": "running",
+          "state": "done",
+          "subtreeState": "done",
           "labels": [
-            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -1914,7 +1913,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T22:19:11Z",
+          "updatedAt": "2026-12-24T22:21:59Z",
           "prs": [
             {
               "number": 2312,
@@ -2601,10 +2600,10 @@
         }
       ],
       "progress": {
-        "done": 9,
+        "done": 10,
         "total": 10
       },
-      "updatedAt": "2026-12-24T17:11:37Z",
+      "updatedAt": "2026-12-24T22:21:10Z",
       "prs": [
         {
           "number": 2019,
