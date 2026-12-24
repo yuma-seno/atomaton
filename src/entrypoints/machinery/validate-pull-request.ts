@@ -178,7 +178,8 @@ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
 import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
-import { turnHeader } from "../../adapters/github/turn-comment.ts";
+import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
+import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
@@ -1271,6 +1272,31 @@ export function checksPassedRecord(claim: ParkClaim): string {
 }
 
 /**
+ * The merge queue did not start, so a person takes the pull request: told by name, with an
+ * ending on the thread. The labels move without the hand-off check, which would find the
+ * head's required check red, start this validation again and fail here again, for good.
+ */
+function leaveUnstartedQueueToPerson(repo: string, number: string): void {
+  let mention = "";
+  try {
+    mention = mentionPrefix(resolveNotify(repo, Number(number)));
+  } catch (error) {
+    log(`WARN could not resolve who to notify: ${(error as Error).message}`);
+  }
+  const posted = commentOnDetailed(
+    repo,
+    Number(number),
+    turnCommentBody({
+      ended: "done",
+      audience: "person",
+      body: `${mention}Atomaton: this pull request is approved, but the merge queue could not be started. It is yours to take up.`,
+    }),
+  );
+  applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+  if (!posted.ok) throw new Error(`could not hand #${number} to a person: ${posted.stderr}`);
+}
+
+/**
  * Write the park off, when the verdict that ended the wait dispatched nobody (#1347).
  *
  * A validation holds its node with a `waiting` ending whose claim nothing closes until a
@@ -1772,8 +1798,13 @@ function main(): void {
   // taken here, with the ask as this validation's own identity; a verdict that started
   // somebody carries no such clause to judge, and one that names no ask has no identity
   // to judge against.
+  // Dispatched ahead of the brief, which has to say whether the queue is coming, and after
+  // the check runs and hold take-down the queue reads.
+  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
   const brief = queued
-    ? "CI did not pass on an approved head. The merge queue decides what happens next."
+    ? queueNotStarted
+      ? "CI did not pass on an approved head, and the merge queue could not be started."
+      : "CI did not pass on an approved head. The merge queue decides what happens next."
     : outcome.handOver === undefined
       ? outcome.summary
       : failureBrief(
@@ -1896,8 +1927,7 @@ function main(): void {
     });
   }
 
-  // Last, because the queue reads the check runs and the holds written above.
-  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
+  if (queueNotStarted) leaveUnstartedQueueToPerson(repo, values.number ?? "");
 
   writeStepOutput({
     next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
@@ -1928,7 +1958,7 @@ function main(): void {
     // step output rather than something the label step re-derives, because the hold is
     // read here and re-reading it after the dispatch step could see a thread this
     // validation just changed.
-    hand_to_person: queueNotStarted || (!autoMerge && !queued && handsToPerson(outcome, hold)),
+    hand_to_person: !autoMerge && !queued && handsToPerson(outcome, hold),
     // Whether the `auto-merge` job takes this pull request: marked, and green.
     auto_merge: autoMerge,
     // The record this verdict wrote over the park it ended (#1347), so the label move

@@ -762,15 +762,42 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(startedQueue(v.ghCalls)).toBe(false);
   });
 
-  test("a queue that cannot be started leaves an approved head to a person", () => {
-    const v = runValidation({
-      existing: ciActionRun("completed", "success"),
-      asked: false,
-      thread: openedThread,
-      extraRules: [{ match: ["workflow", "run", "atomaton-merge-queue.yml"], code: 1, stdout: "HTTP 404" }, ...approvedRules],
-    });
-    expect(v.out.hand_to_person).toBe("true");
-  }, 30_000);
+  test.each([
+    ["green", { existing: ciActionRun("completed", "success") }],
+    ["red", redVerdict],
+  ])(
+    "a queue that cannot be started on a %s approved head is handed to a person by name, once",
+    (_name, verdict) => {
+      const v = runValidation({
+        ...verdict,
+        asked: false,
+        thread: openedThread,
+        extraRules: [
+          { match: ["workflow", "run", "atomaton-merge-queue.yml"], code: 1, stdout: "HTTP 404" },
+          { match: ["repos/o/r/issues/7", "--jq", ".user.login"], stdout: "alice" },
+          // A required check left red: what the hand-off check would start validation again on.
+          { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+          ...approvedRules,
+          { match: ["issue", "comment"], stdout: "" },
+          // The label move's state read, which the read-back judges the move by.
+          {
+            match: ["repos/o/r/issues/7"],
+            notMatch: ["--jq", "labels", "comments"],
+            stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/waiting-for-person" }] }),
+          },
+        ],
+      });
+      const handedOver = v.comments.filter((body) => body.includes("merge queue could not be started. It is yours"));
+      expect(handedOver.length).toBe(1);
+      expect(handedOver[0]).toContain("atomaton:ended=done");
+      expect(handedOver[0]).toMatch(/@[\w-]+ Atomaton:/);
+      expect(v.ghCalls.some((c) => c.join(" ").includes("atomaton-validate-pr.yml") && c[0] === "workflow")).toBe(false);
+      // The script moved the labels itself; the workflow step, which runs the hand-off check, must not.
+      expect(v.out.hand_to_person).toBe("false");
+      expect(v.ghCalls.some((c) => c.includes("labels[]=atomaton/waiting-for-person"))).toBe(true);
+    },
+    30_000,
+  );
 
   test("a head with no approval starts the named agent and no queue", () => {
     const v = runValidation({
