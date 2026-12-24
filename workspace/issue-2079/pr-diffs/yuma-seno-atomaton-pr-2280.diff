@@ -1,0 +1,258 @@
+diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
+index 8cf9dd58dd..d7acfbc242 100644
+--- a/src/entrypoints/machinery/resume-waiting-issue.ts
++++ b/src/entrypoints/machinery/resume-waiting-issue.ts
+@@ -20,8 +20,9 @@
+  * that one's close wakes it. One whose sub-issues are still working is refused by the
+  * dispatch, and the close is noted on its thread.
+  *
+- * Not gated on who closed it: an environment issue is closed by an agent's merged pull
+- * request about as often as by a person.
++ * Not gated on who closed it: agents close environment issues about as often as people do.
++ * A person's close starts the workflow that runs this; an agent's does not, so the closing
++ * tools call `resumeWaiters` themselves.
+  *
+  * Usage: resume-waiting-issue.ts --number N
+  */
+@@ -54,14 +55,14 @@ function settle(repo: string, closed: number, reason: string, waiting: number):
+     return false;
+   }
+   if (state.state !== "open") {
+-    console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
++    console.error(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
+     return true;
+   }
+   // Before the other work is looked at: a child or another environment issue finishing
+   // later would otherwise wake the waiter into the same wall, and nobody would be told.
+   if (reason !== "completed") {
+     if (!parkedAwaiting(repo, waiting, closed)) {
+-      console.log(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
++      console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
+       return true;
+     }
+     const notify = resolveNotify(repo, waiting);
+@@ -73,28 +74,28 @@ function settle(repo: string, closed: number, reason: string, waiting: number):
+     const header = turnHeader({ ended: "done", audience: "person", answers });
+     if (!commentOn(repo, waiting, [...header, UNFIXED_TAG.write(closed), text].join("\n"))) return false;
+     applyTurnLabels("with-person", repo, String(waiting));
+-    console.log(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
++    console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
+     return true;
+   }
+ 
+   // `heldFromAutoWake` covers the other environment issues, open or closed unfixed.
+   if (heldFromAutoWake(repo, waiting)) {
+-    console.log(`#${waiting} is held by another environment issue or by a person. Left alone.`);
++    console.error(`#${waiting} is held by another environment issue or by a person. Left alone.`);
+     return true;
+   }
+ 
+   if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
+-    console.log(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
++    console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
+     return true;
+   }
+ 
+   const { agent } = getAgentIssueLauncher();
+   if (agent === "") {
+-    console.log(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
++    console.error(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
+     return true;
+   }
+   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
+-  console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);
++  console.error(`Resumed #${waiting} for #${closed}: ${outcome}`);
+   // The directive is taken down with the refusal (#2073), and the close would then be on
+   // no thread the waiting issue's next agent reads.
+   if (outcome === "refused-working-children") {
+@@ -111,35 +112,41 @@ function settle(repo: string, closed: number, reason: string, waiting: number):
+   return outcome !== "failed" && outcome !== "unconfirmed";
+ }
+ 
+-function main(): void {
+-  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
+-  if (!values.number) {
+-    console.error("usage: resume-waiting-issue.ts --number N");
+-    process.exit(2);
+-  }
+-  const repo = process.env.GITHUB_REPOSITORY ?? "";
+-  const closed = Number(values.number);
+-
++/**
++ * Settle everyone waiting for `closed`. `false` when one of them could not be.
++ *
++ * Also called by the tools that close an issue: a `GITHUB_TOKEN` close raises no
++ * `issues: closed`, so the workflow running this never starts for them. Dispatching that
++ * workflow instead would run its other jobs too, one of which stops the run on the issue.
++ */
++export function resumeWaiters(repo: string, closed: number): boolean {
+   // Read from the API rather than the event payload, so a re-run decides on what the
+   // issue is now.
+   const read = ghRead("api", `repos/${repo}/issues/${closed}`);
+   if (read.code !== 0) {
+     console.error(`::error::Could not read #${closed}: ${(read.stderr || read.stdout).trim()}`);
+-    process.exit(1);
++    return false;
+   }
+   const issue = JSON.parse(read.stdout) as { body?: string | null; state_reason?: string | null };
+ 
+   // A comment counts only from the machinery and only on its first line: a person's
+   // comment, or one that quotes the wire form, must not start an agent.
+-  const fromComments = listComments(repo, closed)
+-    .filter((c) => actorOfUserType(c.user?.type) !== "person")
+-    .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
++  let fromComments;
++  try {
++    fromComments = listComments(repo, closed)
++      .filter((c) => actorOfUserType(c.user?.type) !== "person")
++      .map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split("\n")[0]!));
++  } catch (error) {
++    // Not thrown: a tool calling this has already closed the issue and has its own work left.
++    console.error(`::error::Could not read who waits for #${closed}: ${(error as Error).message}`);
++    return false;
++  }
+   const waiters = new Set(
+     [WAITING_ISSUE_TAG.readProse(issue.body ?? ""), ...fromComments].filter((n) => n !== undefined),
+   );
+   if (waiters.size === 0) {
+-    console.log(`#${closed} names no waiting issue. Nothing to do.`);
+-    return;
++    console.error(`#${closed} names no waiting issue. Nothing to do.`);
++    return true;
+   }
+   let failed = false;
+   for (const waiting of waiters) {
+@@ -151,7 +158,16 @@ function main(): void {
+       failed = true;
+     }
+   }
+-  if (failed) process.exit(1);
++  return !failed;
++}
++
++function main(): void {
++  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
++  if (!values.number) {
++    console.error("usage: resume-waiting-issue.ts --number N");
++    process.exit(2);
++  }
++  if (!resumeWaiters(process.env.GITHUB_REPOSITORY ?? "", Number(values.number))) process.exit(1);
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/src/entrypoints/tools/lib/conclude-issue.ts b/src/entrypoints/tools/lib/conclude-issue.ts
+index 2875e62380..37620a1803 100644
+--- a/src/entrypoints/tools/lib/conclude-issue.ts
++++ b/src/entrypoints/tools/lib/conclude-issue.ts
+@@ -21,6 +21,7 @@ import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
+ import { reportSubIssueToParent } from "../../../adapters/github/sub-issue-report.ts";
+ import { endingIdentity } from "./turn-identity.ts";
++import { resumeWaiters } from "../../machinery/resume-waiting-issue.ts";
+ import type { GhIssueAuthor } from "../../../adapters/github/wire-types.ts";
+ 
+ export interface ConcludeIssueResult {
+@@ -241,6 +242,7 @@ export async function concludeIssue(
+     const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
+     mustSucceed(posted, `comment on issue #${issue}`);
+     mustSucceed(gh("issue", "close", String(issue), "--repo", repo), `close issue #${issue}`);
++    resumeWaiters(repo, issue);
+     commentId = commentIdFromUrl(posted.stdout);
+     console.error(`closed: issue=#${issue} (bot-authored)`);
+   }
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index 0a0ad2e8dd..a36e6dd55a 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -45,6 +45,7 @@ import { posix } from "node:path";
+ import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
+ import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
+ import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
++import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
+ import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
+ import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
+ import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
+@@ -1090,6 +1091,7 @@ function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): CloseOutcome {
+   const { code, stdout, stderr } = gh("issue", "close", String(num), "--repo", REPO);
+   if (code) mcpFail(stderr || stdout);
+   logOp("close_issue", { number: num, closed: true });
++  resumeWaiters(REPO, num);
+   return "closed";
+ }
+ 
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 17238b6f8f..118cf3a06a 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -5954,7 +5954,9 @@ describe("mcp/github.ts", () => {
+               // The pull request delivers #300 and tags NO origin agent: nothing
+               // re-invokes anything, so the merge closes the issue itself.
+               { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
+-              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
++              // #9 waited for #300. It is already closed, so reading it is all the close does to it.
++              { match: ["api", "repos/owner/repo/issues/9"], stdout: JSON.stringify({ state: "closed" }) },
++              { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:waiting-issue=9 -->" }) },
+               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+               { match: ["issue", "close", "300"], stdout: "" },
+             ]),
+@@ -5965,6 +5967,8 @@ describe("mcp/github.ts", () => {
+         expect(parsed).toMatchObject({ merged: true, parent_outcome: "closed" });
+ 
+         const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
++        // GitHub starts no `issues: closed` run for this close, so the tool settles the waiters.
++        expect(calls).toContainEqual(["api", "repos/owner/repo/issues/9"]);
+         const report = calls.find((c) => c[0] === "issue" && c[1] === "comment" && c[2] === "250");
+         expect(report, "a report on #300's parent #250").toBeDefined();
+         const body = report?.[report.indexOf("--body") + 1] ?? "";
+@@ -8068,6 +8072,51 @@ describe("mcp/atomaton.ts", () => {
+     }
+   });
+ 
++  // GitHub starts no `issues: closed` run for this close, so the tool resumes the waiter.
++  test("request_close_issue resumes the issue that was waiting for the closed one", async () => {
++    const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-waiter-"));
++    const log = join(dir, "gh.log");
++    try {
++      const r = await sendRequest(
++        "github.ts",
++        {
++          jsonrpc: "2.0", id: 2079, method: "tools/call",
++          params: { name: "request_close_issue", arguments: { summary: "Fixed." } },
++        },
++        {
++          ...fakeGhSeam(),
++          NUMBER: "5",
++          ATOMATON_MACHINERY_ROOT: configDir,
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(5),
++            ...issueLinksGraphql(9),
++            { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
++            { match: ["api", "issues/5/comments"], stdout: "[]" },
++            { match: ["api", "issues/5"], stdout: JSON.stringify({ state: "closed", state_reason: "completed", body: "<!-- atomaton:waiting-issue=9 -->" }) },
++            { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
++            { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [] }) },
++            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
++            { match: ["matching-refs"], stdout: "[]" },
++            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
++            { match: ["issue", "close"], stdout: "" },
++            linkHistoryRule(5, null),
++            linkHistoryRule(9, null),
++          ]),
++        },
++      );
++      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
++      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++      const started = calls.filter((argv) => argv[0] === "workflow" && argv[1] === "run");
++      expect(started).toHaveLength(1);
++      expect(started[0]).toContain("number=9");
++    } finally {
++      removeTemp(dir);
++      removeTemp(configDir);
++    }
++  });
++
+   /**
+    * The converse, and the half the record's contract depends on: a parent that could
+    * not be read leaves the gate `undetermined`, the session open, and the model with
