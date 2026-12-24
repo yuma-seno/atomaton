@@ -377,6 +377,16 @@ export interface RunnerDispatch {
 }
 
 /**
+ * The repository `d` acts on, as `owner/name`. A caller may name none (a parent starting
+ * a child does not), and the placeholder is left only when nothing resolves one: `gh api`
+ * fills it in from the checkout, but `gh run list --repo`, which some reads here end in,
+ * sends it as written and gets a 404.
+ */
+function repoOf(d: Pick<RunnerDispatch, "repo">): string {
+  return d.repo ?? resolveRepoSlug() ?? "{owner}/{repo}";
+}
+
+/**
  * The chain identity a refused hand-off settles with (#194).
  *
  * `answers` names the ask the refused successor would have claimed; `run` names the run
@@ -617,7 +627,7 @@ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undef
 function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, directive: string, notice: string): void {
   const log = d.log ?? ((message: string) => console.error(message));
   const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(directive)}`);
-  const path = `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`;
+  const path = `repos/${repoOf(d)}/issues/comments/${markerId}`;
   const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
   if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
 }
@@ -681,7 +691,7 @@ function personCommandAt(d: RunnerDispatch): number | undefined {
   const id = askIdOf(d) ?? d.fulfils;
   if (id === undefined) return undefined;
   try {
-    const found = listComments(d.repo ?? "{owner}/{repo}", d.number).find((comment) => comment.id === id);
+    const found = listComments(repoOf(d), d.number).find((comment) => comment.id === id);
     if (found === undefined || actorOfUserType(found.user?.type) !== "person") return undefined;
     return Date.parse(found.created_at ?? "");
   } catch {
@@ -801,7 +811,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
   );
   const { code, stdout, stderr } = gh(
     "api",
-    `repos/${d.repo ?? "{owner}/{repo}"}/issues/${d.number}/comments`,
+    `repos/${repoOf(d)}/issues/${d.number}/comments`,
     "--method",
     "POST",
     "-f",
@@ -928,12 +938,7 @@ function refuseOutstandingRequest(
   ownMarker: boolean,
 ): "refused-outstanding" | "refused-peer" | "unconfirmed" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
-  // The repository as a `gh` path segment, the same way `postDispatchMarker` writes it.
-  // A caller that named none — the runner's own hand-off, via `dispatch-agent.ts` — gets
-  // the placeholder, which `gh api` fills in from the checkout: the same repository the
-  // POST reached. The judgement below is handed a real slug instead, for the one read here
-  // that is not `gh api`; see there.
-  const repoPath = d.repo ?? "{owner}/{repo}";
+  const repoPath = repoOf(d);
   const removeMarker = (): void => {
     if (markerId === undefined) return;
     gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${markerId}`);
@@ -1038,17 +1043,9 @@ function refuseOutstandingRequest(
 
   // The outstanding ask may be one nothing is coming for — see this function's doc.
   //
-  // The judgement is handed a real repository, not the placeholder: it reads the thread
-  // through `gh api` and also asks `gh run list --repo` whether a run of the node is
-  // coming, and that one takes a slug. The runner's own hand-off passes no `--repo`, so
-  // the placeholder used to reach the listing, fail, and read `unknown` — refused, on the
-  // very path #984 measured (#991's review). `resolveRepoSlug` is this repository's one
-  // spelling of "which repository is this"; nothing resolved keeps the placeholder, which
-  // is the unreadable answer it already was.
-  const judgedIn = d.repo ?? resolveRepoSlug() ?? repoPath;
   let read: { standing: StandingAsk | undefined; verdict: LockVerdict };
   try {
-    read = standingAskVerdict(judgedIn, d.number, runLivenessOn(judgedIn, Number(d.number)), markerId);
+    read = standingAskVerdict(repoPath, d.number, runLivenessOn(repoPath, Number(d.number)), markerId);
   } catch (e) {
     removeMarker();
     log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${e}`);
@@ -1195,10 +1192,7 @@ function verifyClaim(d: RunnerDispatch, claim: RequestClaim): "superseded" | "un
 /** The `comment` arm: the ask's own identity, asked the one question `askSuperseded` answers. */
 function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
-  // The repository as a `gh` path segment, the same way `postDispatchMarker` writes
-  // it. Only `gh api` reads this one, which fills the placeholder in from the checkout;
-  // the run listing `refuseOutstandingRequest` reads is the one that needs a real slug.
-  const repoPath = d.repo ?? "{owner}/{repo}";
+  const repoPath = repoOf(d);
 
   // Widening, like the marker check's: the point is to outlast a lag, not to sit out
   // an outage. A run holds a runner while this sleeps, so the total is bounded.
@@ -1280,9 +1274,7 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
  */
 function verifyBodyClaim(d: RunnerDispatch, claim: { kind: "body"; agent: string }): "superseded" | "unidentified" | undefined {
   const log = d.log ?? ((message: string) => console.error(message));
-  // A real slug where the caller has one: the hold is judged by the run behind it and by
-  // the work open under the node, and both are API reads `{owner}/{repo}` cannot answer.
-  const repo = d.repo ?? resolveRepoSlug() ?? "{owner}/{repo}";
+  const repo = repoOf(d);
   let read: ReturnType<typeof readThreadRequest>;
   try {
     read = readThreadRequest(repo, d.number);
@@ -1431,7 +1423,7 @@ function settleHandover(d: RunnerDispatch, ending: RefusalEnding): WrapUp | unde
       // Shaped, because `endingWalkReaders` reads the machinery's records: a `took` or an
       // `ended` line a person typed is prose, and taken for a record it settles nothing
       // (#1192).
-      bodies: listComments(d.repo ?? "{owner}/{repo}", d.number).map((comment) => shapeComment(comment).body),
+      bodies: listComments(repoOf(d), d.number).map((comment) => shapeComment(comment).body),
       readers: endingWalkReaders,
       ask: ending.answers,
       run: ending.run,
@@ -1456,7 +1448,7 @@ function dispatchStandingAt(d: RunnerDispatch, log: (message: string) => void): 
   try {
     const standing = readThreadStanding({
       readers: threadReaders,
-      thread: () => readRunWatchThread(d.repo ?? "{owner}/{repo}", d.number).entries,
+      thread: () => readRunWatchThread(repoOf(d), d.number).entries,
     });
     if (!standing.readable) return { kind: "unreadable" };
     const claim = standing.openClaim;
@@ -1511,7 +1503,7 @@ function refuseRejectedDispatch(
     return "failed";
   }
   if (markerId !== undefined) {
-    gh("api", "--method", "DELETE", `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${markerId}`);
+    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
   }
 
   const settlement = settleHandover(d, ending);
@@ -1589,7 +1581,7 @@ function refuseWhileChildrenWork(
       `so ${d.agent} was not started on #${target}`,
   );
   if (d.markerCommentId !== undefined && String(d.markerCommentId).trim() !== "") {
-    gh("api", "--method", "DELETE", `repos/${d.repo ?? "{owner}/{repo}"}/issues/comments/${d.markerCommentId}`);
+    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${d.markerCommentId}`);
   }
   return "refused-working-children";
 }
@@ -1618,7 +1610,7 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
 
   const target = Number(d.number);
   const commandedAt = personCommandAt(d);
-  const chain = readStartChain(d.repo ?? "{owner}/{repo}", target);
+  const chain = readStartChain(repoOf(d), target);
   const verdict = startBlocker(chain, commandedAt ?? Number.NEGATIVE_INFINITY);
   const commandedByPerson = commandedAt !== undefined;
   if (verdict.kind === "unreadable") {
@@ -1638,7 +1630,7 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
   if (refusedForChildren !== undefined) return refusedForChildren;
   // A pull request is a leaf, so only an issue has anything under it.
   if (d.type === "issue") {
-    const under = busyDescendants(d.repo ?? "{owner}/{repo}", target);
+    const under = busyDescendants(repoOf(d), target);
     if (under.kind === "unreadable" && defers(d, under.why)) return deferDispatch(d, under.why);
     if (under.kind !== "idle") return refuseBusyTarget(d, under, commandedByPerson);
   }

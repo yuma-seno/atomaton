@@ -71,7 +71,7 @@ const rest: FakeGhRule[] = [
   { match: ["api", "issues/comments/900"], stdout: JSON.stringify({ body: "/atomaton", login: "octocat", type: "User" }) },
   { match: ["issue", "comment"] },
   { match: ["workflow", "run"] },
-  { match: ["api", "repos/{owner}/{repo}/issues/"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+  { match: ["api", "repos/o/r/issues/"], stdout: JSON.stringify({ state: "open", labels: [] }) },
 ];
 
 function dispatch(rules: FakeGhRule[]) {
@@ -80,7 +80,7 @@ function dispatch(rules: FakeGhRule[]) {
     const r = runWithFakeGh(
       scriptPath("dispatch-agent.ts"),
       ["--agent", "atomaton", "--number", "12", "--type", "issue", "--fulfils", "900", "--context", "a person asked"],
-      { cwd, rules: [...rules, ...rest] },
+      { cwd, rules: [...rules, ...rest], env: { GITHUB_REPOSITORY: "o/r" } },
     );
     return {
       ...r,
