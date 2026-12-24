@@ -1562,6 +1562,25 @@ function main(): void {
     );
   }
 
+  // What the update replaced, filed for a person to restore (#1374). An update overwrites
+  // the delivery tree with the release's files, so what this repository had written there
+  // is recomputed from the overwrite commit's own parent — never from the pull request's
+  // body, which is a claim — and filed as one issue per branch, which a re-validation finds.
+  //
+  // Here, before CI is asked for (#2203): a validation that stops to wait for CI returns
+  // below, and one cancelled after writing the checks would leave a green head with no
+  // issue. A follow-up that could not be established is therefore no pass. A tree that is
+  // already red keeps its own problems as the reason. Not moved to CI's green side: that
+  // is a second place filing the same issue, and CI would need to write issues.
+  if (updateExempt !== "") {
+    const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });
+    if (!followUp.done) {
+      const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;
+      log(`${why}`);
+      if (machineryProblems.length === 0 && deliverableProblems.length === 0) cannotCheck = why;
+    }
+  }
+
   // Not dispatched at all when the deliverable itself is inconsistent. CI would
   // either fail for an unrelated-looking reason or pass and say nothing, and the
   // verdict is decided either way: `decideValidationOutcome` reads the problems
@@ -1860,31 +1879,6 @@ function main(): void {
   // does not get here at all.
   if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
     closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
-  }
-
-  // The update's follow-up, and the one thing the first-stage check makes possible
-  // (#1374).
-  //
-  // An update overwrites the delivery tree with the release's own files, so a path this
-  // repository had written itself is replaced by the release's copy. The verdict above
-  // says the machinery a passing update deploys is the release's, byte for byte; what it
-  // cannot say is what the copy replaced. That is recomputed from the overwrite commit's
-  // own parent — never from the pull request's body, which is a claim — and filed as one
-  // issue per branch, so a re-validation finds the issue it would have written rather
-  // than opening another.
-  //
-  // Gated on the first stage's answer and not on the whole verdict: the restoring work is
-  // the same whether CI is green yet, and filing earlier is the safe direction, because
-  // the branch must not merge with the paths still missing. A pull request that is not an
-  // update writes nothing here — `updateExempt` is empty for it, and there would be no
-  // overwrite commit to read.
-  if (updateExempt !== "") {
-    fileUpdateFollowUp({
-      repo,
-      pullRequest: Number(values.number ?? 0),
-      branch,
-      headTree,
-    });
   }
 
   writeStepOutput({

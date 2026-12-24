@@ -605,6 +605,15 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // `dispatchRunner` deleted it, because the marker it was given is the one it removes
   // on this outcome — so there is no DELETE here, and a second one would answer 404.
   if (outcome === "refused-outstanding") return { kind: "parent-busy" };
+  // A sub-issue started between the count above and the dispatch. Its own close reaches
+  // this gate, and the marker is already gone.
+  if (outcome === "refused-working-children") {
+    try {
+      return { kind: "waiting", remaining: count() };
+    } catch (error) {
+      return withNotice(opts, { kind: "undetermined", why: `could not count #${opts.parent}'s open sub-issues: ${(error as Error).message}` });
+    }
+  }
   // Work is still running under the parent (#2083). The claim is taken back so a later
   // close aggregates, and the thread is told: a child a person started wakes nobody.
   if (outcome === "refused-busy") {
@@ -660,7 +669,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
  * woken by this close, and nothing is left on the thread to say why, which is the defect
  * #1196 was filed for, reached one crash later. Answering "not a peer" hands it to the
  * standing-ask judgement instead, which finds no claim, no answer, no run, an age past
- * the grace — and settles it on the thread before dispatching.
+ * the grace — and dispatches past it.
  *
  * The same window a dispatch that never fired gets, from `stale-lock.ts`: one number for
  * "a run that is real and not yet visible", so the two readers of that question cannot

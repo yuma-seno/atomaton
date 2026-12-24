@@ -12,6 +12,8 @@ var GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
 function buildGhCallRecord(lines, env, at) {
   const counts = {};
   const coreUsed = {};
+  const graphqlUsed = {};
+  let notModified = 0;
   for (const text of lines) {
     if (text.trim() === "")
       continue;
@@ -23,10 +25,16 @@ function buildGhCallRecord(lines, env, at) {
     }
     for (const [key, n] of Object.entries(line.counts ?? {}))
       counts[key] = (counts[key] ?? 0) + n;
+    if (typeof line.notModified === "number")
+      notModified += line.notModified;
     if (line.coreUsed?.start !== undefined)
       coreUsed.start = line.coreUsed.start;
     if (line.coreUsed?.end !== undefined)
       coreUsed.end = line.coreUsed.end;
+    if (line.graphqlUsed?.start !== undefined)
+      graphqlUsed.start = line.graphqlUsed.start;
+    if (line.graphqlUsed?.end !== undefined)
+      graphqlUsed.end = line.graphqlUsed.end;
   }
   return {
     runId: env.GITHUB_RUN_ID ?? "",
@@ -35,14 +43,19 @@ function buildGhCallRecord(lines, env, at) {
     job: env.GITHUB_JOB ?? "",
     at,
     counts,
-    ...Object.keys(coreUsed).length > 0 ? { coreUsed } : {}
+    ...Object.keys(coreUsed).length > 0 ? { coreUsed } : {},
+    ...notModified > 0 ? { notModified } : {},
+    ...Object.keys(graphqlUsed).length > 0 ? { graphqlUsed } : {}
   };
 }
 function ghCallTotal(record) {
   return Object.values(record.counts).reduce((a, b) => a + b, 0);
 }
 function ghCallRecordLine(record) {
-  return `[gh-calls] workflow=${record.workflow} job=${record.job} total=${ghCallTotal(record)}`;
+  const free = record.notModified ? ` not-modified=${record.notModified}` : "";
+  const { start, end } = record.graphqlUsed ?? {};
+  const graphql = start !== undefined && end !== undefined ? ` graphql=${end - start}` : "";
+  return `[gh-calls] workflow=${record.workflow} job=${record.job} total=${ghCallTotal(record)}${free}${graphql}`;
 }
 
 // src/adapters/github/gh-call-file.ts
@@ -124,9 +137,13 @@ function endpointKey(args) {
 
 class CallCounter {
   counts = new Map;
-  record(args) {
+  notModified = 0;
+  record(args, requests = 1) {
     const key = endpointKey(args);
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + requests);
+  }
+  recordNotModified() {
+    this.notModified++;
   }
   snapshot() {
     return Object.fromEntries(this.counts);
@@ -141,24 +158,32 @@ class CallCounter {
     if (this.total === 0)
       return "";
     const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
+    const free = this.notModified > 0 ? ` not-modified=${this.notModified}` : "";
+    return `[gh-calls] total=${this.total}${free} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
   }
 }
 
+// src/adapters/github/gh-conditional.ts
+var VALUE_FLAGS2 = new Set(["--jq", "-q", "-H", "--header"]);
+
 // src/adapters/github/gh.ts
 var calls = new CallCounter;
+var RUN_TIMEOUT_MS = 10 * 60000;
 function run(cmd, env) {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: RUN_TIMEOUT_MS,
     ...env === undefined ? {} : { env }
   });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : ""
-  };
+  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
+  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
+  if (!proc.exitedDueToTimeout)
+    return { code: proc.exitCode ?? 1, stdout, stderr };
+  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
+  return { code: 1, stdout, stderr: stderr ? `${stderr}
+${reason}` : reason };
 }
 function gitRun(...args) {
   return run(["git", ...args]);

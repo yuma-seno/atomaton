@@ -156,9 +156,13 @@ function endpointKey(args) {
 
 class CallCounter {
   counts = new Map;
-  record(args) {
+  notModified = 0;
+  record(args, requests = 1) {
     const key = endpointKey(args);
-    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    this.counts.set(key, (this.counts.get(key) ?? 0) + requests);
+  }
+  recordNotModified() {
+    this.notModified++;
   }
   snapshot() {
     return Object.fromEntries(this.counts);
@@ -173,8 +177,49 @@ class CallCounter {
     if (this.total === 0)
       return "";
     const rows = [...this.counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    return `[gh-calls] total=${this.total} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
+    const free = this.notModified > 0 ? ` not-modified=${this.notModified}` : "";
+    return `[gh-calls] total=${this.total}${free} ${rows.map(([key, n]) => `${key}=${n}`).join(" ")}`;
   }
+}
+var DEBUG_LINE = /^(?:\* Request (?:at|to|took) |\[git(?:\.exe)? .*\]$)/;
+var REQUEST_LINE = /^\* Request to /;
+function splitDebugStderr(stderr) {
+  let requests = 0;
+  const kept = [];
+  for (const line of stderr.split(/\r?\n/)) {
+    if (REQUEST_LINE.test(line))
+      requests++;
+    if (!DEBUG_LINE.test(line))
+      kept.push(line);
+  }
+  return { requests, stderr: kept.join(`
+`).trim() };
+}
+function looksRateLimited(text) {
+  return /rate limit|HTTP 429/i.test(text);
+}
+function parseRateBuckets(response) {
+  const resources = response?.resources;
+  if (resources === null || typeof resources !== "object")
+    return [];
+  const buckets = [];
+  for (const [name, value] of Object.entries(resources)) {
+    const { limit, used, remaining, reset } = value ?? {};
+    if ([limit, used, remaining, reset].some((v) => typeof v !== "number"))
+      continue;
+    buckets.push({ name, limit, used, remaining, reset });
+  }
+  return buckets;
+}
+function refusalLine(error, buckets, resetAt) {
+  const said = error.split(/\r?\n/).find((line) => line.trim() !== "")?.trim() ?? "";
+  if (buckets.length === 0)
+    return `[rate-limit] refused: ${said} -- buckets unknown`;
+  const empty = buckets.filter((b) => b.remaining === 0);
+  const which = empty.length > 0 ? `empty: ${empty.map((b) => b.name).join(", ")}` : "no bucket empty, so a secondary limit";
+  const shown = buckets.filter((b) => b.name === "core" || b.name === "graphql" || b.remaining === 0);
+  const rows = shown.map((b) => `${b.name} used=${b.used}/${b.limit} reset=${resetAt(b.reset)}`);
+  return `[rate-limit] refused: ${said} -- ${which} -- ${rows.join(", ")}`;
 }
 
 // src/domain/record/gh-calls.ts
@@ -195,34 +240,249 @@ function appendGhCallLine(line, env = process.env) {
   } catch {}
 }
 
+// src/adapters/github/gh-conditional.ts
+import { createHash, randomBytes } from "crypto";
+import { existsSync as existsSync2, lstatSync, readFileSync as readFileSync2, renameSync, rmSync, writeFileSync } from "fs";
+import { join } from "path";
+var GH_ETAG_DIR_ENV = "ATOMATON_GH_ETAG_DIR";
+var PAGE_SIZE = 100;
+var VALUE_FLAGS2 = new Set(["--jq", "-q", "-H", "--header"]);
+function planRead(args, store, identity) {
+  if (store === null || args[0] !== "api")
+    return { kind: "plain" };
+  let path;
+  let paginate = false;
+  let jq = false;
+  const kept = [];
+  for (let i = 1;i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--paginate") {
+      paginate = true;
+      continue;
+    }
+    if (VALUE_FLAGS2.has(arg)) {
+      const value = args[i + 1];
+      if (value === undefined)
+        return { kind: "plain" };
+      if ((arg === "-H" || arg === "--header") && /^\s*if-(none-match|modified-since)\s*:/i.test(value)) {
+        return { kind: "plain" };
+      }
+      if (arg === "--jq" || arg === "-q")
+        jq = true;
+      kept.push(arg, value);
+      i++;
+      continue;
+    }
+    if (arg.startsWith("-"))
+      return { kind: "plain" };
+    if (path !== undefined)
+      return { kind: "plain" };
+    path = arg;
+  }
+  if (path === undefined)
+    return { kind: "plain" };
+  const bare = path.replace(/^\//, "").split(/[?#]/)[0];
+  if (bare === "graphql" || bare === "rate_limit")
+    return { kind: "plain" };
+  if (paginate && jq)
+    return { kind: "plain" };
+  if (paginate && !asksPageSizeOrNone(path))
+    return { kind: "plain" };
+  const key = createHash("sha256").update(JSON.stringify([args, identity.repo, identity.token])).digest("hex");
+  if (paginate && store.isPlain(key))
+    return { kind: "plain" };
+  const askedPath = paginate ? withPageSize(path) : path;
+  const read = store.get(key);
+  const argv = ["api", askedPath, ...kept, "-i"];
+  if (read !== null)
+    argv.push("-H", `If-None-Match: ${read.etag}`);
+  return { kind: "conditional", key, argv, kept: read, paginate };
+}
+function withPageSize(path) {
+  const [base, query = ""] = splitQuery(path);
+  if (pageSizes(query).length > 0)
+    return path;
+  return `${base}?${query === "" ? "" : `${query}&`}per_page=${PAGE_SIZE}`;
+}
+function asksPageSizeOrNone(path) {
+  return pageSizes(splitQuery(path)[1] ?? "").every((size) => size === String(PAGE_SIZE));
+}
+function pageSizes(query) {
+  return query === "" ? [] : query.split("&").filter((part) => part.startsWith("per_page=")).map((part) => part.slice("per_page=".length));
+}
+function splitQuery(path) {
+  const at = path.indexOf("?");
+  return at === -1 ? [path] : [path.slice(0, at), path.slice(at + 1)];
+}
+function splitIncluded(stdout) {
+  const status = /^HTTP\/[0-9.]+ ([0-9]{3})\b/.exec(stdout);
+  if (status === null)
+    return null;
+  const end = /\r?\n\r?\n/.exec(stdout);
+  const head = end === null ? stdout : stdout.slice(0, end.index);
+  const body = end === null ? "" : stdout.slice(end.index + end[0].length);
+  const headers = new Map;
+  for (const line of head.split(/\r?\n/).slice(1)) {
+    const colon = line.indexOf(":");
+    if (colon <= 0)
+      continue;
+    headers.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
+  }
+  return { status: Number(status[1]), headers, body: body.trim() };
+}
+function hasNextPage(link) {
+  return link !== undefined && /rel="next"/.test(link);
+}
+function settleRead(plan, result, store) {
+  const included = splitIncluded(result.stdout) ?? (/\bHTTP 304\b/.test(result.stderr) ? notModified() : null);
+  if (included === null) {
+    if (plan.paginate && result.code === 0) {
+      store.markPlain(plan.key);
+      return { kind: "reread" };
+    }
+    return { kind: "done", result };
+  }
+  if (included.status === 304) {
+    if (plan.kept === null)
+      return { kind: "reread" };
+    return { kind: "done", result: { code: 0, stdout: plan.kept.stdout, stderr: "" }, notModified: true };
+  }
+  const answered = { code: result.code, stdout: included.body, stderr: result.stderr };
+  if (included.status !== 200)
+    return { kind: "done", result: answered };
+  if (result.code !== 0) {
+    if (!plan.paginate)
+      return { kind: "done", result: answered };
+    store.markPlain(plan.key);
+    return { kind: "reread" };
+  }
+  if (plan.paginate && !isShortPage(included)) {
+    store.markPlain(plan.key);
+    store.drop(plan.key);
+    return { kind: "reread" };
+  }
+  const etag = included.headers.get("etag");
+  if (etag === undefined || etag === "")
+    store.drop(plan.key);
+  else
+    store.put(plan.key, { etag, stdout: included.body });
+  return { kind: "done", result: answered };
+}
+function notModified() {
+  return { status: 304, headers: new Map, body: "" };
+}
+function isShortPage(included) {
+  if (hasNextPage(included.headers.get("link")))
+    return false;
+  let parsed;
+  try {
+    parsed = JSON.parse(included.body === "" ? "null" : included.body);
+  } catch {
+    return false;
+  }
+  return Array.isArray(parsed) && parsed.length < PAGE_SIZE;
+}
+function openStore(env = process.env, uid = process.getuid?.() ?? null) {
+  const dir = (env[GH_ETAG_DIR_ENV] ?? "").trim();
+  if (dir === "")
+    return null;
+  try {
+    const stat = lstatSync(dir);
+    if (stat.isSymbolicLink() || !stat.isDirectory())
+      return null;
+    if (stat.uid !== uid)
+      return null;
+    if ((stat.mode & 511) !== 448)
+      return null;
+  } catch {
+    return null;
+  }
+  return fileStore(dir);
+}
+function fileStore(dir) {
+  const file = (key) => join(dir, `${key}.json`);
+  const plain = (key) => join(dir, `${key}.plain`);
+  return {
+    get(key) {
+      try {
+        const read = JSON.parse(readFileSync2(file(key), "utf8"));
+        return typeof read.etag === "string" && typeof read.stdout === "string" ? { etag: read.etag, stdout: read.stdout } : null;
+      } catch {
+        return null;
+      }
+    },
+    put(key, read) {
+      const aside = join(dir, `${key}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
+      try {
+        writeFileSync(aside, JSON.stringify(read), { mode: 384 });
+        renameSync(aside, file(key));
+      } catch {
+        try {
+          rmSync(aside, { force: true });
+        } catch {}
+      }
+    },
+    drop(key) {
+      try {
+        rmSync(file(key), { force: true });
+      } catch {}
+    },
+    isPlain(key) {
+      return existsSync2(plain(key));
+    },
+    markPlain(key) {
+      try {
+        writeFileSync(plain(key), "", { mode: 384 });
+      } catch {}
+    }
+  };
+}
+
 // src/adapters/github/gh.ts
 var calls = new CallCounter;
 var exitHookRegistered = false;
-function countCall(args) {
+function countCall(args, requests = 1) {
   if (!exitHookRegistered) {
     exitHookRegistered = true;
     process.on("exit", () => {
       const line = calls.summary();
-      if (line === "")
-        return;
-      console.error(line);
-      appendGhCallLine(ghCallLine({ counts: calls.snapshot() }));
+      if (line !== "")
+        console.error(line);
     });
   }
-  calls.record(args);
+  calls.record(args, requests);
+  appendGhCallLine(ghCallLine({ counts: { [endpointKey(args)]: requests } }));
 }
+var refusalExplained = false;
+function explainRefusal(result, env) {
+  if (result.code === 0 || refusalExplained || !looksRateLimited(result.text))
+    return;
+  refusalExplained = true;
+  const limits = ["api", "rate_limit"];
+  countCall(limits);
+  const read = run([...ghCommand(), ...limits], env);
+  let buckets = [];
+  try {
+    buckets = read.code === 0 ? parseRateBuckets(JSON.parse(read.stdout)) : [];
+  } catch {}
+  console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
+}
+var RUN_TIMEOUT_MS = 10 * 60000;
 function run(cmd, env) {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: RUN_TIMEOUT_MS,
     ...env === undefined ? {} : { env }
   });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : ""
-  };
+  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
+  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
+  if (!proc.exitedDueToTimeout)
+    return { code: proc.exitCode ?? 1, stdout, stderr };
+  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
+  return { code: 1, stdout, stderr: stderr ? `${stderr}
+${reason}` : reason };
 }
 function ghCommand() {
   const fake = (process.env.ATOMATON_FAKE_GH ?? "").trim();
@@ -242,12 +502,53 @@ function refuseDispatch(args) {
 }
 function runGh(args, env) {
   refuseDispatch(args);
+  const result = runCounted(args, env);
+  explainRefusal({ code: result.code, text: result.stderr || result.stdout }, env);
+  return result;
+}
+function runCounted(args, env) {
+  const plan = env === undefined ? planRead(args, readStore(), ambientIdentity()) : { kind: "plain" };
+  if (plan.kind === "plain")
+    return runPlain(args, env);
+  countCall(args);
+  const settled = settleRead(plan, run([...ghCommand(), ...plan.argv]), readStore());
+  if (settled.kind === "done") {
+    if (settled.notModified)
+      countNotModified();
+    return settled.result;
+  }
+  return runPlain(args);
+}
+function runPlain(args, env) {
+  if (args.includes("--paginate"))
+    return runPaginated(args, env);
   countCall(args);
   return run([...ghCommand(), ...args], env);
 }
+function countNotModified() {
+  calls.recordNotModified();
+  appendGhCallLine(ghCallLine({ notModified: 1 }));
+}
+var store;
+function readStore() {
+  if (store === undefined)
+    store = openStore();
+  return store;
+}
+function ambientIdentity() {
+  return { repo: `cwd:${process.cwd()}`, token: process.env.GH_TOKEN ?? "" };
+}
+function runPaginated(args, env) {
+  const result = run([...ghCommand(), ...args], { ...env ?? process.env, GH_DEBUG: "1" });
+  const { requests, stderr } = splitDebugStderr(result.stderr);
+  countCall(args, Math.max(1, requests));
+  return { ...result, stderr };
+}
 function runDispatch(argv) {
   countCall(argv);
-  return run([...ghCommand(), ...argv]);
+  const result = run([...ghCommand(), ...argv]);
+  explainRefusal({ code: result.code, text: result.stderr || result.stdout });
+  return result;
 }
 function ghAs(token, ...args) {
   return runGh(args, { ...process.env, GH_TOKEN: token });
@@ -422,6 +723,7 @@ var SUPERSEDE_TAG = makeCompoundTag("supersede", String.raw`(\d+)(?: by=(\d+) ru
 }, ({ supersede, by, run }) => by === undefined || run === undefined ? `${supersede}` : `${supersede} by=${by} run=${run}`, ({ supersede }) => `atomaton:supersede=${supersede}`);
 var PARENT_ISSUE_TAG = numericTag("parent-issue");
 var WAITING_ISSUE_TAG = numericTag("waiting-issue");
+var DEFECT_TAG = stringTag("defect", "[A-Za-z0-9_.-]+/[a-z_]+");
 var RESUMED_BY_TAG = numericTag("resumed-by");
 var NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 var ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
@@ -595,6 +897,15 @@ function verdictSentence(base, target, differenceCount) {
   return `Taking ${target} onto ${base} replaces ${differenceCount} path(s) where this tree differs from the ` + "release it came from: the release's copy stands there afterwards, and the follow-up issue the update " + "opens names each of them with its old content, so what was written here can be put back.";
 }
 
+// src/adapters/runner/machinery.ts
+function machineryRoot() {
+  return process.env[MACHINERY_ROOT_VAR]?.trim() || undefined;
+}
+function machineryPath(relative) {
+  const root = machineryRoot();
+  return root ? `${root}/${relative}` : relative;
+}
+
 // src/domain/machinery/machinery-code.ts
 var MACHINERY_CODE_ROOTS = [RUNTIME_ROOT, ".github/workflows"];
 function isMachineryCodePath(path) {
@@ -627,6 +938,67 @@ function changedDefinitionPaths(from, to) {
 // src/entrypoints/machinery/lib/overwrite-plan.ts
 function overwritePlan(base, target, baseFiles, targetFiles, ours) {
   return restrictPlan(planUpdate(base, target, baseFiles, targetFiles, ours), isOverwrittenByUpdate);
+}
+
+// src/entrypoints/machinery/lib/git-read.ts
+function git(root, args) {
+  const run = Bun.spawnSync({ cmd: ["git", "-C", root, ...args], stdout: "pipe", stderr: "pipe" });
+  return {
+    code: run.exitCode ?? 1,
+    bytes: run.stdout ?? Buffer.alloc(0),
+    text: run.stdout?.toString("utf8") ?? "",
+    stderr: run.stderr?.toString("utf8") ?? ""
+  };
+}
+function gitOrFail(root, args, what) {
+  const result = git(root, args);
+  if (result.code !== 0) {
+    return { why: `could not ${what}: ${result.stderr.trim() || `git exited ${result.code}`}` };
+  }
+  return { stdout: result.text };
+}
+function commitId(root, commit) {
+  const read = gitOrFail(root, ["rev-parse", "--verify", `${commit}^{commit}`], `find the commit ${commit}`);
+  return "why" in read ? read : { id: read.stdout.trim() };
+}
+function treeContents(root, commit, paths) {
+  const found = commitId(root, commit);
+  if ("why" in found)
+    return found;
+  const requests = [...paths].map((path) => ({ path, object: `${found.id}:${path}` }));
+  const contents = new Map;
+  if (requests.length === 0)
+    return contents;
+  const run = Bun.spawnSync({
+    cmd: ["git", "-C", root, "cat-file", "--batch"],
+    stdin: Buffer.from(requests.map(({ object }) => `${object}
+`).join(""), "utf8"),
+    stdout: "pipe",
+    stderr: "pipe"
+  });
+  const failed = (reason) => ({ why: `could not read ${found.id.slice(0, 12)}'s tree: ${reason}` });
+  if (run.exitCode !== 0)
+    return failed(run.stderr?.toString("utf8").trim() || `git exited ${run.exitCode}`);
+  const out = run.stdout ?? Buffer.alloc(0);
+  let cursor = 0;
+  for (const { path, object } of requests) {
+    const headerEnd = out.indexOf(10, cursor);
+    if (headerEnd < 0)
+      return failed(`git's answer ends before ${path}`);
+    const header = out.subarray(cursor, headerEnd).toString("utf8");
+    cursor = headerEnd + 1;
+    if (header === `${object} missing`)
+      continue;
+    const size = /^[0-9a-f]+ blob (\d+)$/.exec(header)?.[1];
+    if (size === undefined)
+      return failed(`git answered \`${header}\` for ${path}`);
+    const length = Number(size);
+    if (cursor + length >= out.length)
+      return failed(`git's answer is cut off inside ${path}`);
+    contents.set(path, out.subarray(cursor, cursor + length).toString("utf8"));
+    cursor += length + 1;
+  }
+  return contents;
 }
 
 // src/entrypoints/machinery/lib/script-ref.ts
@@ -783,7 +1155,7 @@ query($owner:String!, $name:String!, $number:Int!, $limit:Int!, $after:String!) 
 }`;
 
 // src/adapters/runner/config.ts
-import { readFileSync as readFileSync2 } from "fs";
+import { readFileSync as readFileSync3 } from "fs";
 
 // src/domain/delivery/path-patterns.ts
 var NEGATION = "!";
@@ -859,6 +1231,7 @@ var AGENT_ENV_NAMES = [
   "TYPE",
   "ATOMATON_RELOAD_COUNT",
   "ATOMATON_OPS_LOG",
+  "ATOMATON_GH_CALLS_FILE",
   "ATOMATON_RUN_DIR",
   "ATOMATON_RUN_URL",
   "ATOMATON_DISPATCHED_BY",
@@ -1021,7 +1394,6 @@ function planMinutes(waves) {
   return waveMinutes(waves) + WAVE_QUEUE_MINUTES * Math.max(waves.length, 1);
 }
 var DEFAULT_CHECK_WAIT_MINUTES = DEFAULT_CHECK_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
-var DEFAULT_DEPLOY_WAIT_MINUTES = DEFAULT_DEPLOY_TIMEOUT_MINUTES + WAVE_QUEUE_MINUTES;
 function waitProblem(entries) {
   const waves = wavePlan(entries);
   const work = waveMinutes(waves);
@@ -1112,7 +1484,7 @@ function resolveDeclaredJobs(raw, rules) {
     const gap = waveGapProblem(jobs.map((job) => job.wave));
     if (gap !== "")
       problems.push(`${rules.where} ${gap}`);
-    const wait = waitProblem(jobs);
+    const wait = rules.waitedFor ? waitProblem(jobs) : "";
     if (wait !== "")
       problems.push(`${rules.where}: ${wait}`);
   }
@@ -1202,6 +1574,7 @@ var CHECKS = {
   where: "checks.jobs",
   secrets: CHECK_JOB_RESERVED,
   defaultTimeoutMinutes: DEFAULT_CHECK_TIMEOUT_MINUTES,
+  waitedFor: true,
   extra: {
     keys: ["extras"],
     read: (entry, where, problems) => {
@@ -1691,9 +2064,9 @@ function configProblems(facts) {
 }
 
 // src/adapters/runner/deliverable-facts.ts
-import { existsSync as existsSync2, readdirSync, statSync } from "fs";
+import { existsSync as existsSync3, readdirSync, statSync } from "fs";
 function entriesIn(dir, cannot) {
-  if (!existsSync2(dir))
+  if (!existsSync3(dir))
     return [];
   if (!statSync(dir).isDirectory()) {
     throw new Error(`\`${dir}\` exists but is not a directory, so ${cannot}`);
@@ -1707,15 +2080,6 @@ function workflowFilesIn(workflowDir) {
   return entriesIn(workflowDir, "workflow files cannot be listed").filter((file) => file.endsWith(".yml") || file.endsWith(".yaml")).sort();
 }
 
-// src/adapters/runner/machinery.ts
-function machineryRoot() {
-  return process.env[MACHINERY_ROOT_VAR]?.trim() || undefined;
-}
-function machineryPath(relative) {
-  const root = machineryRoot();
-  return root ? `${root}/${relative}` : relative;
-}
-
 // src/adapters/runner/config.ts
 function configPath() {
   return machineryPath(CONFIG_FILE);
@@ -1727,7 +2091,7 @@ function parseConfig(text) {
 function readConfigFile(path) {
   let text;
   try {
-    text = readFileSync2(path, "utf8");
+    text = readFileSync3(path, "utf8");
   } catch (error) {
     if (error.code === "ENOENT")
       return { status: "missing", path };
@@ -1959,6 +2323,7 @@ function updateBranchFor(tag) {
 
 // src/adapters/runner/ops-log.ts
 var OPS_LOG_PATH = process.env.ATOMATON_OPS_LOG ?? "/tmp/atomaton_ops.log";
+
 // src/adapters/github/sub-issue-report.ts
 var REPORT_FOLD_OPEN = "<details><summary>Report</summary>";
 var REPORT_OPENING = `${LLM_CONTEXT_TAG.write("include")}
@@ -1977,12 +2342,12 @@ function dispatchUpdate(repo, source) {
 }
 
 // src/entrypoints/machinery/lib/release-files.ts
-import { existsSync as existsSync3, mkdtempSync, readFileSync as readFileSync4, readdirSync as readdirSync2, rmSync } from "fs";
+import { existsSync as existsSync4, mkdtempSync, readFileSync as readFileSync5, rmSync as rmSync2 } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { join as join2 } from "path";
 
 // src/entrypoints/machinery/lib/zip-read.ts
-import { readFileSync as readFileSync3 } from "fs";
+import { readFileSync as readFileSync4 } from "fs";
 import { inflateRawSync } from "zlib";
 var EOCD_SIG = 101010256;
 var CENTRAL_SIG = 33639248;
@@ -1991,7 +2356,7 @@ var EOCD_MAX_SEARCH = 22 + 65535;
 function readFileEntries(path) {
   let buf;
   try {
-    buf = readFileSync3(path);
+    buf = readFileSync4(path);
   } catch (error) {
     return { why: `could not read the archive at ${path}: ${error.message}` };
   }
@@ -2069,14 +2434,14 @@ function log4(message) {
 var UPSTREAM_REPOSITORY = "yuma-seno/atomaton";
 var ASSET_NAME = "atomaton-delivery.zip";
 function releaseFiles(tag) {
-  const dir = mkdtempSync(join(tmpdir(), "atomaton-release-"));
+  const dir = mkdtempSync(join2(tmpdir(), "atomaton-release-"));
   try {
     const downloaded = ghRead("release", "download", tag, "-R", UPSTREAM_REPOSITORY, "-p", ASSET_NAME, "-D", dir);
     if (downloaded.code !== 0) {
       return { why: `could not download ${tag}'s ${ASSET_NAME}: ${downloaded.stderr.trim() || `gh exited ${downloaded.code}`}` };
     }
-    const asset = join(dir, ASSET_NAME);
-    if (!existsSync3(asset)) {
+    const asset = join2(dir, ASSET_NAME);
+    if (!existsSync4(asset)) {
       return { why: `${tag}'s download reported success but left no ${ASSET_NAME}` };
     }
     const read = zipEntries(asset);
@@ -2108,29 +2473,17 @@ function releaseFiles(tag) {
     return { files: { manifest, files } };
   } finally {
     try {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      rmSync2(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     } catch {}
   }
-}
-function readTreeFiles(paths) {
-  const files = new Map;
-  for (const path of paths) {
-    const onDisk = machineryPath(path);
-    if (!existsSync3(onDisk))
-      continue;
-    try {
-      files.set(path, readFileSync4(onDisk, "utf8"));
-    } catch {}
-  }
-  return files;
 }
 function readLocalManifest() {
   const path = machineryPath(RELEASE_MANIFEST);
-  if (!existsSync3(path)) {
+  if (!existsSync4(path)) {
     return { why: `${path} is missing, so this tree cannot say which release it came from` };
   }
   try {
-    const parsed = JSON.parse(readFileSync4(path, "utf8"));
+    const parsed = JSON.parse(readFileSync5(path, "utf8"));
     if (typeof parsed.version !== "string" || !parsed.version || !Array.isArray(parsed.files)) {
       return { why: `${path} does not hold a version and a file list` };
     }
@@ -2423,15 +2776,19 @@ ${LLM_CONTEXT_TAG.write("exclude")}
     planWhy = `the target release (${latest.tag}) could not be read: ${targetRelease.why}`;
   } else {
     const paths = new Set([...baseRelease.files.files.keys(), ...targetRelease.files.files.keys()]);
-    const tree = readTreeFiles(paths);
-    const computed = overwritePlan(local.manifest.version, latest.tag, baseRelease.files.files, targetRelease.files.files, tree);
-    plan = {
-      take: computed.take,
-      add: computed.add,
-      deleted: computed.delete,
-      localDifferences: computed.localDifferences,
-      definitionChanges: changedDefinitionPaths(baseRelease.files.files, targetRelease.files.files)
-    };
+    const tree = treeContents(machineryPath("."), "HEAD", paths);
+    if ("why" in tree) {
+      planWhy = `this repository's own files could not be read: ${tree.why}`;
+    } else {
+      const computed = overwritePlan(local.manifest.version, latest.tag, baseRelease.files.files, targetRelease.files.files, tree);
+      plan = {
+        take: computed.take,
+        add: computed.add,
+        deleted: computed.delete,
+        localDifferences: computed.localDifferences,
+        definitionChanges: changedDefinitionPaths(baseRelease.files.files, targetRelease.files.files)
+      };
+    }
   }
   const input = {
     localVersion: local.manifest.version,

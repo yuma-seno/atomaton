@@ -36,15 +36,18 @@ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
 import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
 import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
 import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
-import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
-import { mostRecentAgentOn } from "../../../../../adapters/github/agent-on-issue.ts";
-import { dispatchAgentOnFiledIssue, dispatchAgentOnOwnerReport, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
 import type { DispatchOutcome } from "../../../../../adapters/actions/dispatch.ts";
+import { readFileSync } from "node:fs";
+import { posix } from "node:path";
+import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
+import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
+import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
 import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
 import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
-import { DEFAULTS_FILE } from "../../../../../domain/machinery/machinery-layout.ts";
-import { machineryPath } from "../../../../../adapters/runner/machinery.ts";
-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, REPORT_TO_OWNER_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
+import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
+import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -420,6 +423,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   refuseTurnLabels(labels, "A root issue");
 
   const defectKey = a.defect === null ? undefined : checkedDefectKey(a.defect);
+  if (a.path !== null) refuseDeliveredCopy(a.path, title, a.body ?? "");
 
   // Before anything is created. Two agents finding one defect used to file it twice,
   // and each filing now starts a run — so the duplicate check is what keeps that one
@@ -480,6 +484,79 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 }
 
 /**
+ * Refuse an issue about a file a release delivered here, and leave the text for upstream.
+ *
+ * Judged by where the file came from, not by the repository: a project's own workflow is an
+ * update-overwritten path too, and filing about it here is its right. So a path is refused
+ * only when the release manifest lists it. Upstream itself writes these files' sources, so
+ * it files as before. The manifest is read from the machinery tree, which the branch under
+ * work cannot edit, and an unreadable one refuses: it cannot be told whose the file is.
+ *
+ * Nothing is filed in another repository: a person checks upstream's issues and files there.
+ */
+function refuseDeliveredCopy(given: string, title: string, body: string): void {
+  if (REPO === UPSTREAM_REPOSITORY) return;
+  // The spellings a run reads a path in: absolute under the checkout or under the machinery
+  // tree the tools run from, that tree's variable left unexpanded, `./`, or `file:line`.
+  const unexpanded = new RegExp(`^\\$(\\{${MACHINERY_ROOT_VAR}[^}]*\\}|${MACHINERY_ROOT_VAR})/`);
+  const bare = posix.normalize(given.replace(/(:\d+)+$/, "").replace(unexpanded, ""));
+  const root = machineryRoot();
+  const inMachinery = root === undefined ? "" : posix.relative(posix.resolve(root), posix.resolve(bare));
+  const base = inMachinery && !inMachinery.startsWith("../") ? posix.resolve(root!) : process.cwd();
+  const path = posix.isAbsolute(bare) ? posix.relative(base, bare) : bare;
+  if (!isOverwrittenByUpdate(path)) return;
+
+  let manifest: { version?: unknown; files?: unknown };
+  try {
+    manifest = JSON.parse(readFileSync(machineryPath(RELEASE_MANIFEST), "utf8"));
+  } catch (error) {
+    mcpFail(`Nothing was filed: ${RELEASE_MANIFEST} could not be read, so whether \`${path}\` is a delivered copy is unknown (${(error as Error).message}).`);
+  }
+  if (!Array.isArray(manifest.files)) {
+    mcpFail(`Nothing was filed: ${RELEASE_MANIFEST} lists no files, so whether \`${path}\` is a delivered copy is unknown.`);
+  }
+  if (!manifest.files.includes(path)) return;
+
+  // Fenced, so no mention, command line or tag in it acts from this thread; the fence is
+  // longer than any the text holds.
+  const filing = `Title: ${title}\n\nInstalled version: ${String(manifest.version)}\nPath: ${path}\n\n${withoutTags(body)}`;
+  const fence = "`".repeat(Math.max(3, ...(filing.match(/`+/g) ?? []).map((run) => run.length + 1)));
+  const comment = [
+    `\`${path}\` is a copy a release delivered, so nothing was filed here and the copy is not to be patched.`,
+    "",
+    `**For a person:** check [${UPSTREAM_REPOSITORY}'s issues](https://github.com/${UPSTREAM_REPOSITORY}/issues?q=is%3Aissue), ` +
+      "open and closed, for the same defect. If there is none, file the text below there.",
+    "",
+    fence,
+    filing,
+    fence,
+  ].join("\n");
+
+  const node = nodeNumber();
+  const posted = node !== undefined && commentOnDetailed(REPO, node, comment).ok;
+  let unmarked = "this run has no issue or pull request";
+  if (node !== undefined) {
+    try {
+      // No hand-off check: the run is still going, and its own ending makes that one.
+      applyTurnLabels("with-person", REPO, String(node), { handoffCheck: false });
+      unmarked = "";
+    } catch (error) {
+      unmarked = (error as Error).message;
+    }
+  }
+  logOp("create_root_issue_refused", { path, posted, marked: unmarked === "" });
+  mcpFail(
+    `Nothing was filed: \`${path}\` is a copy a release delivered. Do not patch it; stop the work this defect blocks. ` +
+      (posted
+        ? `The text to file in ${UPSTREAM_REPOSITORY} is now a comment on #${node}. `
+        : `The text could NOT be posted as a comment, so put it in your closing message:\n\n${comment}\n\n`) +
+      (unmarked && `The waiting-for-person mark could NOT be set (${unmarked}); say so in your closing message. `) +
+      `If ${UPSTREAM_REPOSITORY} already has an issue for this (open or closed), give its number in your report. ` +
+      "End with no agent call, so the issue waits for a person.",
+  );
+}
+
+/**
  * The key as written on the issue, refused when `source` is not a name the machinery
  * knows: a free spelling ("bash" for `shell`) would never match the report before it.
  */
@@ -508,90 +585,6 @@ function reportingRun(): ReportingRun {
     runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
     agent: (process.env.AGENT ?? "").trim(),
   };
-}
-
-/**
- * The issue that owns the tree this run works in, or why this run is not inside one.
- *
- * The owner is the parent of the run's issue, from an issue run and a pull request run
- * alike. A pull request has nothing under it, so a pull request run's issue is the one it
- * delivers, named in its own body; that issue is the child, and the tree is its parent's.
- */
-function treeOwner(node: number): { owner: number } | { problem: string } {
-  let issue = node;
-  if (isPrRun()) {
-    const read = readPullRequest<{ body?: string }>(REPO, node, "body");
-    const delivered = read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
-    if (delivered === undefined) {
-      return { problem: `pull request #${node} names no issue it delivers, so there is no owner to report to.` };
-    }
-    issue = delivered;
-  }
-  const found = parentIssueOf(REPO, issue);
-  if (!found.known) return { problem: `${found.why}, so the owner of the tree could not be found.` };
-  if (found.parent === 0) {
-    return { problem: `#${issue} has no parent: this run's issue owns its tree, so it decides about the defect itself.` };
-  }
-  return { owner: found.parent };
-}
-
-/**
- * Report a defect found in a work tree to the issue that owns the tree, and wake its agent.
- *
- * `create_root_issue` filed these as issues with no parent, which no tree counts and no
- * owner chose: the code belongs to a tree, and what happens to a tree's code is its
- * owner's decision. This writes the report on the owner's thread instead, asks the agent
- * that was on it to take it up, and creates no issue. It starts one run on an agent
- * already running work, never a new kind of one.
- *
- * A run with no owner is refused rather than redirected: a root issue's run IS the owner,
- * and `create_sub_issue` is how it hands a defect to a child.
- */
-export async function reportToOwner(a: z.infer<typeof REPORT_TO_OWNER_SCHEMA>): Promise<string> {
-  const node = nodeNumber();
-  if (node === undefined) {
-    mcpFail("report_to_owner finds the owner from the node this run sits on, and this run has no node number in its environment.");
-  }
-  const body = checkedIssueBody(
-    a.body,
-    "A report goes on the owner's thread for its agent to read, so describe the defect in prose.",
-    "A report is what the owner's agent reads to decide about the defect.",
-  );
-
-  const found = treeOwner(node);
-  if ("problem" in found) {
-    mcpFail(`${found.problem} Use create_sub_issue under this run's issue for work of its own, or create_root_issue for a defect in the tools or the environment.`);
-  }
-  const owner = found.owner;
-
-  const agent = mostRecentAgentOn(REPO, owner);
-  const report: ReportingRun = {
-    node,
-    runUrl: (process.env.ATOMATON_RUN_URL ?? "").trim(),
-    agent: (process.env.AGENT ?? "").trim(),
-  };
-  if (agent === "") {
-    // Nobody to ask, but the report must still reach the thread: a person reads it there.
-    const posted = commentOnDetailed(REPO, owner, `A defect was reported from #${node}; no agent is known on this issue to take it up.\n\n---\n\n${withoutTags(body)}`);
-    if (!posted.ok) mcpFail(`The report could not be posted on #${owner}: ${(posted.stderr || posted.stdout).trim().slice(0, 300)}`);
-    logOp("report_to_owner", { owner, from: node, outcome: "no-agent" });
-    return JSON.stringify({ owner, reported: true, auto_start: { outcome: "no-agent" }, note: `The report is on #${owner}, but no agent was found there to start.` });
-  }
-
-  const outcome = dispatchAgentOnOwnerReport(REPO, owner, agent, {
-    body,
-    notify: (process.env.NOTIFY ?? "").trim(),
-    report,
-  });
-  logOp("report_to_owner", { owner, from: node, agent, outcome });
-  const note = filedIssueStartNote(outcome, agent);
-  return JSON.stringify({
-    owner,
-    reported: outcome !== "failed",
-    created: false,
-    auto_start: { agent, outcome, ...(note === "" ? {} : { note }) },
-    note: `The report was put on #${owner}'s thread; no issue was created. The owner decides whether to fix it or split it into a child.`,
-  });
 }
 
 /**

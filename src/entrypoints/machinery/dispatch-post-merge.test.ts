@@ -89,6 +89,31 @@ const BODY = [
 ].join("\n");
 
 describe("dispatch-post-merge.ts", () => {
+  // #2073: held, so neither the agent is started nor the aggregate job runs in its place.
+  test("a parent with a working sub-issue is left alone", () => {
+    const links = (number: number, children: number[]) => ({
+      match: ["graphql", `number=${number}`],
+      stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
+        __typename: "Issue", subIssues: { nodes: children.map((n) => ({ number: n })) }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] },
+      } } } }),
+    });
+    const launched = { id: 700, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->" };
+    const r = run(BODY, [
+      links(17, [18]),
+      linkHistoryRule(18, 17),
+      linkHistoryRule(17, null),
+      links(18, []),
+      { match: ["api", "issues/18/comments"], stdout: JSON.stringify([launched]) },
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]) },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run")).toBe(false);
+  });
+
   test("re-invokes the origin agent when the parent is open", () => {
     const r = run(BODY, [
       ...unlinkedIssue(17),
@@ -100,6 +125,8 @@ describe("dispatch-post-merge.ts", () => {
       // The specific comment rules come BEFORE the state rule: the fake takes the
       // first match, and the state rule's `["api", "issues/"]` is a substring of every
       // comment path here.
+      linkHistoryRule(17, null),
+      { match: ["graphql", "number=17"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
       { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]) },
       { match: ["issue", "comment"] },

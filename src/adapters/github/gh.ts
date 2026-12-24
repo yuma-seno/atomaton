@@ -28,6 +28,7 @@ import {
 } from "../../domain/delivery/api-usage.ts";
 import { ghCallLine } from "../../domain/record/gh-calls.ts";
 import { appendGhCallLine } from "./gh-call-file.ts";
+import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
 import type { UpdateToken } from "./update-token.ts";
 
 export interface RunResult {
@@ -89,18 +90,29 @@ function explainRefusal(result: { code: number; text: string }, env?: Record<str
   console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
 }
 
+/**
+ * How long one `run` child may take. `spawnSync` blocks the process, so no deadline a
+ * caller holds is looked at until the child is gone. This stops a hang, and is not a budget:
+ * it has to leave room for a release download or a long paginated read.
+ */
+const RUN_TIMEOUT_MS = 10 * 60_000;
+
 function run(cmd: string[], env?: Record<string, string | undefined>): RunResult {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: RUN_TIMEOUT_MS,
     ...(env === undefined ? {} : { env }),
   });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : "",
-  };
+  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
+  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
+  if (!proc.exitedDueToTimeout) return { code: proc.exitCode ?? 1, stdout, stderr };
+  // A failure even if the child trapped the signal and exited 0: its output may be cut short.
+  // "timed out" is wording `looksTransient` and `classifyDispatchRejection` match, so a hung
+  // call is retried wherever a dropped connection would be.
+  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
+  return { code: 1, stdout, stderr: stderr ? `${stderr}\n${reason}` : reason };
 }
 
 /**
@@ -188,15 +200,55 @@ function refuseDispatch(args: readonly string[]): void {
  */
 function runGh(args: string[], env?: Record<string, string | undefined>): RunResult {
   refuseDispatch(args);
-  let result: RunResult;
-  if (args.includes("--paginate")) {
-    result = runPaginated(args, env);
-  } else {
-    countCall(args);
-    result = run([...ghCommand(), ...args], env);
-  }
+  const result = runCounted(args, env);
   explainRefusal({ code: result.code, text: result.stderr || result.stdout }, env);
   return result;
+}
+
+/**
+ * Run one call, kept-read when it can be. A read the job has made before goes with the
+ * ETag it was answered with, and a 304 hands back the kept answer; it is counted like any
+ * call, and as not modified, since GitHub does not charge it to `core`.
+ */
+function runCounted(args: string[], env?: Record<string, string | undefined>): RunResult {
+  // A call given its own environment reads as another token; only the ambient one is kept.
+  const plan = env === undefined ? planRead(args, readStore(), ambientIdentity()) : ({ kind: "plain" } as const);
+  if (plan.kind === "plain") return runPlain(args, env);
+  countCall(args);
+  const settled = settleRead(plan, run([...ghCommand(), ...plan.argv]), readStore()!);
+  if (settled.kind === "done") {
+    if (settled.notModified) countNotModified();
+    return settled.result;
+  }
+  return runPlain(args);
+}
+
+function runPlain(args: string[], env?: Record<string, string | undefined>): RunResult {
+  if (args.includes("--paginate")) return runPaginated(args, env);
+  countCall(args);
+  return run([...ghCommand(), ...args], env);
+}
+
+function countNotModified(): void {
+  calls.recordNotModified();
+  appendGhCallLine(ghCallLine({ notModified: 1 }));
+}
+
+/** The job's store of kept reads, opened once per process; null outside a job that made one. */
+let store: ReadStore | null | undefined;
+function readStore(): ReadStore | null {
+  if (store === undefined) store = openStore();
+  return store;
+}
+
+/**
+ * What else picks the answer besides argv: the checkout `{owner}/{repo}` resolves in, and
+ * the token. It only keeps apart reads that would otherwise overwrite one another's kept
+ * answer. A key shared by two requests cannot hand back a wrong body: GitHub answers 304
+ * only when the body it would send carries the ETag that was kept with it.
+ */
+function ambientIdentity(): { repo: string; token: string } {
+  return { repo: `cwd:${process.cwd()}`, token: process.env.GH_TOKEN ?? "" };
 }
 
 /**

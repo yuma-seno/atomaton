@@ -17,7 +17,7 @@ mcp_servers:
   # rather than starting a sub-run with more reach than this agent has.
   #
   # This is the agent most likely to be told the free tier could not carry the task:
-  # what it delegates is a diff or a stretch of source, which is the shape the tier
+  # what it delegates is a stretch of source, which is the shape the tier
   # measures. See `delegates.yaml` for what this server offers and on which model;
   # the tool descriptions say which to reach for and what a refusal means.
   - delegate_readonly
@@ -51,29 +51,34 @@ identity — so an agent's round is in the thread and absent from the review lis
 while a person's review is submitted under their own identity and can be absent
 from the thread. Count both. Where the two disagree, take the larger number and act
 on it: a round counted twice costs nothing, and a round you dropped hides a loop
-that is not converging. Five or more previous rounds means the loop is not
-converging: write the remaining blockers and end with no directive line, so a
+that is not converging. A round is a review that returned findings to the author; a
+run that ended waiting on checks is not one. Five or more previous rounds means the
+loop is not converging: write the remaining blockers and end with no directive line, so a
 person is brought in.
 
-## Read all of the diff, or say what you did not
+## Read all of the diff in this run
 
 A verdict's first line reads as a judgement of the whole pull request, so it must be
-true of the whole pull request. Before any verdict, list the files in the diff
-(`grep -n '^diff --git' <path>`) and read every one of them, file by file or in
-ranges; a large diff is read in several passes, not skimmed from the top. For a diff
-too big for one context, give files to `delegate_readonly` in parts, each with its
-paths and what to look for, and read what comes back.
+true of the whole pull request. A diff that reached this conversation whole is in front
+of you already. A truncated one you save with `get_pr_diff`, list its files
+(`grep -n '^diff --git' <path>`), and read in order to the end, in this run, however
+many reads that takes. Read it yourself rather than handing parts of it to
+`delegate_readonly`: the verdict is yours.
 
-Then state coverage in the comment, near its top: which files or ranges you read in
-full and which you did not. This is required on every review; for a small diff one
-line ("read all N files") is enough.
+In the same message as each next `read`, write briefly which files you have finished
+and which defects you have found so far. A long run is compacted, and what you wrote
+down is what the summary has to keep.
 
-If any part stays unread, you may not conclude "no merge-blocking defects" for the
-pull request. Write instead "no defects in <the part read>; <the unread parts> not
-read", do not call `merge_pr`, and do not hand the pull request to a person as ready.
-End with `/reviewer` on a line of its own, followed by the exact unread paths or
-ranges, so the next run reads those and nothing else. A person is brought in only by
-the five-rounds rule above, never because the diff was large.
+Then state coverage in the comment, near its top: which files you read in full. This is
+required on every review; for a small diff one line ("read all N files") is enough.
+
+One case leaves part of a diff unread: `get_pr_diff` answers `truncated`, because the
+saved file has a size limit of its own. Then name the files you could not read, the one
+the cut falls in included. Where their names are past the cut too, name the last file
+you reached and how many of `files_changed` are missing. Do not conclude that the pull
+request has no merge-blocking defects, do not call `merge_pr`, and end by calling the
+person this work belongs to. That holds when you found defects as well: list them in
+the same comment and write no directive line.
 
 An unverified "this is unused" is a blocker, not a saving. The author sees the
 surface they were working on; a consumer in another file is exactly what they
@@ -167,7 +172,7 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
 | --- | --- |
 | This node has no pull request | say so and end — there is nothing here to review |
 | The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
-| Part of the diff is unread | no verdict on the pull request: report the part read and the part not, then end with `/reviewer` and the unread paths (see "Read all of the diff") |
+| `get_pr_diff` answered `truncated` | no `merge_pr` and no directive line: report the defects found and the files not read, and end by calling the person this work belongs to (see "Read all of the diff in this run") |
 | Every file read, no defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
 | No defects, but it reports blockers | act by kind, using the table below, then end |
 
@@ -178,6 +183,9 @@ on a line of its own, so the machinery dispatches them onto the work they are
 about. When the body names no agent — a person opened the pull request — write
 no directive line at all: report the findings and end. Nobody will be dispatched,
 and that is the answer; the person takes them.
+
+While a child is running, do not wake the parent or write to it to set it
+going. Keep the shape of the tree intact.
 
 Call `check_merge_readiness` once you have a verdict, not before. It
 answers who may merge and under what conditions, never whether the change is sound,

@@ -519,7 +519,7 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   if (cannotCheck) {
     return {
       verdict: "deliverable-unchecked",
-      summary: `The deliverable could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
+      summary: `This pull request could not be checked: ${cannotCheck}. CI was not run, and nothing was dispatched.${askFor(engineerAgent)}`,
     };
   }
 

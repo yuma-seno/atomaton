@@ -43,10 +43,12 @@ import { validationHoldStale } from "../../domain/work/stale-lock.ts";
 import { validationStranded } from "./run-status.ts";
 import type { MergeStanding } from "../../domain/work/thread-standing.ts";
 import {
+  isMirrorCheckRun,
   standingVerdicts,
   type CiRunVerdict,
   type ReportedCheckRun,
 } from "../../domain/delivery/standing-verdict.ts";
+import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { pathPatternListProblem, pathPatternProblem } from "../../domain/delivery/path-patterns.ts";
 import {
   matchMergeGates,
@@ -517,7 +519,7 @@ export function gatherMergeSignals(
   repo: string,
   num: number,
   throwOnFailure: (message: string) => never,
-): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs } {
+): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs; headVerdictWritten: boolean } {
   /**
    * The check runs' read — the one `gh` call left in this module that is not the pull
    * request itself.
@@ -611,6 +613,12 @@ export function gatherMergeSignals(
   // run dispatched at the default branch.
   const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;
 
+  // Whether a validation finished on this commit: its mirror is the last thing it owes the
+  // head. CI's own check runs do not say so — they land whether or not it did (#2203).
+  const headVerdictWritten = (runs?.check_runs ?? []).some(
+    (run) => run.name === CHECK_JOB_NAME && isMirrorCheckRun(run) && run.status === "completed",
+  );
+
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
 
@@ -702,5 +710,6 @@ export function gatherMergeSignals(
       headRefOid: sha,
       body: view.body ?? "",
     },
+    headVerdictWritten,
   };
 }

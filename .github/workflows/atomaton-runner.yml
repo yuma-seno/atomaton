@@ -41,7 +41,7 @@ run-name: '${{ inputs.agent }} on #${{ inputs.number }}'
         description: Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.
         required: false
         type: string
-        default: v0.12.6
+        default: v0.12.7
       reload_count:
         description: How many times this work has already rebuilt its environment (set by reload_environment; leave at 0)
         required: false
@@ -91,7 +91,7 @@ run-name: '${{ inputs.agent }} on #${{ inputs.number }}'
         description: Atoma CLI version tag to install (e.g. v0.4.5). Use `source` to build from a checkout of yuma-seno/atoma@main.
         required: false
         type: string
-        default: v0.12.6
+        default: v0.12.7
       reload_count:
         description: How many times this work has already rebuilt its environment (set by reload_environment; leave at 0)
         required: false
@@ -183,6 +183,9 @@ jobs:
           # Under the run directory because that is what the tool users may write: the agent's
           # MCP servers inherit this variable and append their `gh` counts to the same file.
           echo "ATOMATON_GH_CALLS_FILE=${RUNNER_TEMP}/atomaton-run/gh-calls.jsonl" >> "$GITHUB_ENV"
+          # Not under the run directory, for the same reason the other way round: what a tool user
+          # could write there, a 304 would hand to a decision. Only this user's steps keep answers.
+          if mkdir -m 700 "${RUNNER_TEMP}/gh-etag"; then echo "ATOMATON_GH_ETAG_DIR=${RUNNER_TEMP}/gh-etag" >> "$GITHUB_ENV"; fi
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -238,15 +241,6 @@ jobs:
         run: |
           bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/resolve-issue-branch.ts" --repo "${{ github.repository }}" --issue "${{ inputs.number }}"
         if: inputs.type == 'issue'
-      - name: Bring the ancestor branches up to the base
-        id: ancestor-sync
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/sync-ancestor-branches.ts" --repo "${{ github.repository }}" --issue "${{ inputs.number }}" --type "${{ inputs.type }}" \
-            --agent "${{ inputs.agent }}" --dispatched-by "${{ inputs.dispatched_by }}" --ask "${{ inputs.ask }}" --run-id "${{ github.run_id }}"
-        if: inputs.type == 'issue' || inputs.type == 'pr'
       - name: Check out the branch this run starts from
         shell: bash
         env:
@@ -485,7 +479,7 @@ jobs:
           TYPE: ${{ inputs.type }}
         run: |
           bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/claim-turn.ts" --number "${NUMBER}" --ask "${ASK}" --run-id "${RUN_ID}" --agent "${AGENT}" --type "${TYPE}"
-        if: (steps.context.outputs.new_event_count != '0' || inputs.reload_count != '0' || inputs.ask != '') && steps.ancestor-sync.outputs.held != 'true'
+        if: (steps.context.outputs.new_event_count != '0' || inputs.reload_count != '0' || inputs.ask != '')
       - name: Read who this run may call
         shell: bash
         env:
@@ -687,6 +681,13 @@ jobs:
           sudo useradd -M -U -s /usr/sbin/nologin "atomaton-untrusted" 2>/dev/null || true
           id "atomaton-untrusted"
           sudo install -d -o "atomaton-untrusted" -g "atomaton-untrusted" -m 0700 "/run/user/$(id -u atomaton-untrusted)"
+
+          # The tool users have no systemd user session, so podman's default systemd cgroup
+          # manager fails a build's RUN step with "sd-bus call: Access denied" -- it warns
+          # that it falls back to cgroupfs, and does not for that call. A drop-in rather
+          # than containers.conf, which the image may already own.
+          sudo install -d /etc/containers/containers.conf.d
+          printf '[engine]\ncgroup_manager = "cgroupfs"\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf >/dev/null
 
           # The one privilege the tool user has: run a command as the untrusted user.
           #
@@ -1322,11 +1323,6 @@ jobs:
           bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/save-workspace.ts" --root-issue "${{ steps.workspace.outputs.root_issue }}" --source "/tmp/atomaton-workspace" \
             --agent "${{ inputs.agent }}" --restored-tree "${{ steps.workspace.outputs.restored_tree }}"
         if: steps.finish.outcome == 'success'
-      - name: Write the metrics report
-        shell: bash
-        run: |
-          bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/write-metrics-report.ts"
-        if: always()
       - name: Check for uncommitted changes
         id: dirty
         shell: bash
@@ -1416,17 +1412,7 @@ jobs:
         run: |
           bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/dispatch-agent.ts" --agent "${DIRECTIVE}" --number "${NUMBER}" --to-parent "true" --type "${TYPE}" --notify "${NOTIFY}" \
             --context "the agent on ${TYPE} #${NUMBER} handed off to ${DIRECTIVE}" --ask "${{ steps.post-result.outputs.comment_id }}" --fulfils "${{ steps.post-result.outputs.comment_id }}" --run-id "${{ github.run_id }}"
-        if: steps.turn-ending.outputs.dispatch_to != ''
-      - name: Wake the children held on this branch
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ATOMATON_OPS_LOG: ${{ runner.temp }}/atomaton-run/atomaton_ops.log
-          NUMBER: ${{ inputs.number }}
-          TYPE: ${{ inputs.type }}
-        run: |
-          bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/wake-held-children.ts" --repo "${{ github.repository }}" --issue "${{ inputs.number }}"
-        if: always() && inputs.type == 'issue'
+        if: '!cancelled() && steps.loop-control.outcome == ''success'' && steps.turn-ending.outputs.dispatch_to != '''''
       - name: Arm the wait for the required checks
         id: arm-checks-wait
         shell: bash
@@ -1443,7 +1429,7 @@ jobs:
             exit 1
           fi
           bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/dispatch-pr-validation.ts" --repo "${REPO}" --number "${NUMBER}" --branch "${BRANCH}" --ask "${ASK}"
-        if: steps.turn-ending.outputs.arm_checks == 'true' && steps.post-result.outputs.stood_down != 'true' && inputs.type == 'pr'
+        if: '!cancelled() && steps.loop-control.outcome == ''success'' && steps.turn-ending.outputs.arm_checks == ''true'' && steps.post-result.outputs.stood_down != ''true'' && inputs.type == ''pr'''
       - name: 'Hand the node back: the wait for the required checks could not be armed'
         shell: bash
         env:
@@ -1469,7 +1455,7 @@ jobs:
         run: |
           bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/post-loop-limit-notice.ts" --number "${NUMBER}" --directive "${DIRECTIVE}" --reason "${REASON}" --notify "${NOTIFY}" \
             --held "${HELD}" --ask-comment "${ASK_COMMENT}" --run-id "${RUN_ID}" --run-url "${RUN_URL}"
-        if: steps.turn-ending.outputs.chain_over_to != ''
+        if: '!cancelled() && steps.turn-ending.outputs.chain_over_to != '''''
       - name: Report a run that stopped before it claimed the turn
         shell: bash
         env:
@@ -1492,6 +1478,17 @@ jobs:
           CANCELLED: ${{ job.status == 'cancelled' }}
         run: bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/manage-turn-labels.ts" --act "reconciling" --number "${NUMBER}" --ask "${ASK}" --cancelled "${CANCELLED}"
         if: always() && (failure() || cancelled()) && steps.claim.outcome != 'success'
+      - name: Write the metrics report
+        shell: bash
+        run: |
+          bun run "${ATOMATON_MACHINERY_ROOT:?the machinery checkout step has not run}/.github/atomaton-runtime/scripts/write-metrics-report.ts"
+        if: always()
+      - name: Fail a run whose claim could not be confirmed closed
+        shell: bash
+        run: |
+          echo "::error::The thread could not be read to confirm this run's claim was closed, so the run is failed for Atomaton Run Watch and the patrol to take up."
+          exit 1
+        if: always() && steps.report-cancelled.outputs.unsettled == 'true' && steps.post-result.outputs.comment_id == ''
       - name: Log the API quota (end of job)
         shell: bash
         env:
