@@ -23,7 +23,7 @@ mcp_servers:
   # started, so this line is what makes `fetch_attachment` and `publish_draft`
   # callable at all on an issue a person dispatches here.
   - attachments
-  # `reload_environment` and `request_close_issue` -- the same server the atomaton
+  # `reload_environment` -- the same server the atomaton
   # has, with `launch_sub_agent` withheld, so an engineer cannot dispatch an agent.
   # Atomaton ships both entries; neither is in config.yaml.
   - atomaton_env

@@ -19,6 +19,9 @@ import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+import { ASSET_NAME } from "./lib/release-files.ts";
+import { BASE, TARGET, overwriteHistory } from "./testing/overwrite-history.ts";
+import { zipOf } from "./testing/update-fixture.ts";
 import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
 
 /**
@@ -378,6 +381,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     agents?: string[];
     extraRules?: FakeGhRule[];
     headTree?: Record<string, string>;
+    /**
+     * For an exempted update given no `headTree`: whether its overwrite replaced something
+     * this repository had written. `false` leaves nothing to follow up.
+     */
+    overwrote?: boolean;
     /** What `validate-deliverable.ts` would have said when it could not check the tree. */
     cannotCheck?: string;
     /**
@@ -435,6 +443,11 @@ describe("notifyCiWaiting, through the whole script", () => {
     const agents = options.agents ?? [];
     const extraRules = options.extraRules ?? [];
     const headTreeFiles = options.headTree ?? {};
+    // An exempted pull request is an update, so its tree has to carry an overwrite to read.
+    const history =
+      (options.update?.exempt ?? "") !== "" && options.headTree === undefined
+        ? overwriteHistory({ adopter: options.overwrote === true })
+        : undefined;
     // One read, scoped to the workflow. It is NOT filtered by `head_sha` any more: the
     // run this script dispatches is on the default branch, and the commit under test is
     // in its title.
@@ -521,6 +534,15 @@ describe("notifyCiWaiting, through the whole script", () => {
       // the script red (#1987). Only `the mirrored check` tests override this, in front.
       { match: ["POST", "check-runs"], stdout: "{}" },
       { match: ["PATCH", "check-runs"], stdout: "{}" },
+      // The follow-up of an exempted update: the two releases its history names, and the issue.
+      ...(history === undefined
+        ? []
+        : [
+            { match: ["v0.1.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("base.zip", "v0.1.0", BASE) }] },
+            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("target.zip", "v0.2.0", TARGET) }] },
+            { match: ["issue", "list"], stdout: "[]" },
+            { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/1502\n" },
+          ]),
     ];
     const dir = mkdtempSync(join(tmpdir(), "atomaton-validate-"));
     // No `checks.your_workflow`: the SHIPPED check workflow, which is the arm #832
@@ -589,7 +611,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--def-dir", defDir,
           "--deliverable-report", report,
           "--cannot-check", cannotCheck,
-          "--head-tree", headTreeDir,
+          "--head-tree", history ?? headTreeDir,
           "--definitions-report", definitionsReport,
           "--update-report", updateReport,
           "--update-exempt", updateExempt,
@@ -616,10 +638,14 @@ describe("notifyCiWaiting, through the whole script", () => {
         out: parseGithubOutput(readFileSync(outputFile, "utf8")),
       };
     } finally {
+      if (history !== undefined) removeTemp(history);
       removeTemp(dir);
       removeTemp(configDir);
     }
   }
+
+  /** The fields of every check-run write this validation made. */
+  const mirrored = (calls: string[][]): string[] => calls.filter((call) => call.some((arg) => arg.includes("check-runs"))).flat();
 
   const waiting = (bodies: string[]): string | undefined =>
     bodies.find((body) => body.includes("CI is running on this pull request"));
@@ -1076,26 +1102,48 @@ jobs:
   }, WAIT);
 
   /**
-   * The follow-up (#1374): the first-stage exemption is the moment the head's machinery is
-   * known to be the release's, and it is where the replaced paths are read back.
-   *
-   * What this pins is the wiring rather than the filing — the release download is a
-   * network seam, and `lib/update-follow-up.test.ts` covers the whole path with it
-   * injected. Here the tree is a real checkout whose history carries no update commit,
-   * so the recomputation refuses: no issue reaches `gh`, and the run still ends green,
-   * because a follow-up that could not be established is not a CI verdict.
+   * The follow-up (#1374, #2203): filed before CI is asked for, and no passing check
+   * without it. The head tree is a real update history and the releases are real assets,
+   * so the script reads both as it does in a runner.
    */
-  test("an exempted update reads its own history for the follow-up, and refuses rather than opening one", () => {
+  const exempted = { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" };
+
+  test("the follow-up issue stands before CI is dispatched, on a run that stops to wait for it", () => {
+    const v = runValidation({ asked: false, update: exempted, overwrote: true });
+    const at = (first: string, second: string) => v.ghCalls.findIndex((call) => call[0] === first && call[1] === second);
+    expect(v.out.parked).toBe("true");
+    expect(at("issue", "create")).toBeGreaterThanOrEqual(0);
+    expect(at("issue", "create")).toBeLessThan(at("workflow", "run"));
+  }, WAIT);
+
+  test("an update with nothing to restore goes green with no issue", () => {
+    const v = runValidation({ update: exempted, existing: ciActionRun("completed", "success") });
+    expect(v.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+    expect(v.out.conclusion).toBe("success");
+    expect(mirrored(v.ghCalls)).toContain("conclusion=success");
+  }, WAIT);
+
+  test.each([
+    ["searched for", { match: ["issue", "list"], code: 1, stderr: "HTTP 403: search refused" }],
+    ["created", { match: ["issue", "create"], code: 1, stderr: "HTTP 403: create refused" }],
+  ])("a follow-up that cannot be %s is a red check with the reason, and CI is not asked for", (_what, refusal) => {
+    const v = runValidation({ asked: false, update: exempted, overwrote: true, extraRules: [refusal] });
+    expect(dispatchedCi(v.ghCalls)).toBe(false);
+    expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+    expect(mirrored(v.ghCalls)).not.toContain("conclusion=success");
+    expect(v.comments.join("\n")).toContain(refusal.stderr);
+  }, WAIT);
+
+  test("an update whose history says nothing about the overwrite is not passed", () => {
     const v = runValidation({
       asked: false,
-      update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+      update: exempted,
       headTree: { ".github/workflows/atomaton-check.yml": "name: check\n" },
       headTreeGit: true,
       existing: ciActionRun("completed", "success"),
     });
-    expect(v.status).toBe(0);
-    expect(v.stderr).toContain("no follow-up issue was opened");
-    expect(v.ghCalls.filter((call) => call[0] === "issue" && call[1] === "create")).toEqual([]);
+    expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+    expect(v.comments.join("\n")).toContain("the follow-up issue for what this update replaced could not be established");
   }, WAIT);
 
   /**

@@ -423,7 +423,7 @@ function main(): void {
       const anchor = refusalHandover(repo, number, refusalEnding);
       // Read after the poll, at the judgment: closure is the label phase's own bend
       // here (#352), so it is not read as this handover's stand-down.
-      const standing = threadStandingOn({ repo, number, nodeClosed: false });
+      const standing = threadStandingOn({ repo, number, nodeClosed: false, siblings: true });
       const verdict = handbackStands({ standing, checksScope: "none", anchor });
       if (verdict.stands) {
         applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, values.repo ?? "", String(number));
@@ -479,6 +479,14 @@ function main(): void {
       console.error(
         `::notice::${agent} was named by the verdict on ${type} #${number} but no run was started (superseded): ` +
           "the thread it answers has already resolved, so the turn did not need this run.",
+      );
+      return;
+    }
+    // Held, not failed (#2073): the run is not to start until the sub-issues finish.
+    if (outcome === "refused-working-children") {
+      console.error(
+        `::notice::${agent} was named by the verdict on ${type} #${number} but no run was started: ` +
+          "sub-issues of the issue it belongs to are still working.",
       );
       return;
     }

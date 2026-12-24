@@ -1,21 +1,25 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
-  ageOf,
-  agentCell,
   buildForest,
-  ciChip,
   classifyPr,
   classifyState,
-  renderDashboard,
+  IN_PROGRESS_LABEL,
+  STATE_ORDER,
   strongestState,
   type IssueData,
   type Person,
   type PrData,
 } from "./issue-tree-dashboard.ts";
+import { renderDashboardData, type LinkedPr } from "./issue-tree-dashboard-data.ts";
+import { dashboardView } from "./issue-tree-dashboard-view.ts";
+import { renderDashboardPage } from "./issue-tree-dashboard-page.ts";
 
 const NOW = Date.parse("2026-12-13T12:00:00Z");
-const META = { logoSvg: readFileSync("assets/logo.svg", "utf8"), repo: "owner/repo", generatedAtUtc: "12:00", runNumber: "42" };
+const META = { repo: "owner/repo", runNumber: "42" };
+const LOGO = readFileSync("assets/logo.svg", "utf8");
+const view = dashboardView({ stateOrder: STATE_ORDER, inProgressLabel: IN_PROGRESS_LABEL });
+const { ageOf, agentCell, ciChip } = view;
 
 function person(login: string, avatarUrl?: string): Person {
   return avatarUrl === undefined ? { login } : { login, avatarUrl };
@@ -44,6 +48,18 @@ function issue(overrides: Partial<IssueData> & { number: number }): IssueData {
     commenters: [],
     ...overrides,
   };
+}
+
+/** `data.json` for these issues, as the collector would have it. */
+function dataFor(issues: readonly IssueData[], meta: { repo: string; runNumber?: string } = META) {
+  const prs: LinkedPr[] = issues.flatMap((i) => i.prs.map((p) => ({ ...p, issues: [i.number] })));
+  return renderDashboardData({ issues, prs, truncated: [] }, meta, new Date(NOW).toISOString());
+}
+
+/** What the page draws: the header and the board. */
+function draw(issues: readonly IssueData[], meta?: { repo: string; runNumber?: string }): string {
+  const data = dataFor(issues, meta);
+  return `${view.header(data)}\n${view.board(data, NOW)}`;
 }
 
 describe("classifyState", () => {
@@ -164,16 +180,14 @@ describe("ciChip", () => {
   });
 });
 
-describe("renderDashboard", () => {
+describe("what the page draws from data.json", () => {
   test("every state word appears once a tree carries it", () => {
-    const html = renderDashboard(
+    const html = draw(
       [
         issue({ number: 1, labels: ["atomaton/waiting-for-person"], parentNumber: 10, updatedAt: "2026-12-13T11:00:00Z" }),
         issue({ number: 10, labels: ["atomaton/in-progress"] }),
         issue({ number: 5, state: "CLOSED" }),
       ],
-      META,
-      NOW,
     );
     for (const word of ["needs you", "running", "open", "done"]) {
       expect(html).toContain(word);
@@ -181,47 +195,45 @@ describe("renderDashboard", () => {
   });
 
   test("titles are escaped, so a title with markup stays text", () => {
-    const html = renderDashboard([issue({ number: 1, title: '<script>alert("x")</script>' })], META, NOW);
+    const html = draw([issue({ number: 1, title: '<script>alert("x")</script>' })]);
     expect(html).not.toContain("<script>alert");
     expect(html).toContain("&lt;script&gt;");
   });
 
   test("the meter counts direct children as done/total", () => {
-    const html = renderDashboard(
+    const html = draw(
       [
         issue({ number: 1 }),
         issue({ number: 2, parentNumber: 1 }),
         issue({ number: 3, parentNumber: 1, state: "CLOSED" }),
       ],
-      META,
-      NOW,
     );
     expect(html).toContain("1/2");
   });
 
   test("a row stands for the strongest state under it", () => {
-    const html = renderDashboard(
+    const html = draw(
       [
         issue({ number: 1, labels: [] }),
         issue({ number: 2, parentNumber: 1, labels: ["atomaton/waiting-for-person"] }),
       ],
-      META,
-      NOW,
     );
     // #1's summary row: needs you, because its child is, even though it is only open.
     expect(html).toContain('<span class="state needs"><span class="pip" style="background:var(--need)"></span>needs you</span>');
   });
 
   test("the header carries the counts, the run and the New issue button", () => {
-    const html = renderDashboard([issue({ number: 1 }), issue({ number: 2, prs: [pr({ number: 9 })] })], META, NOW);
+    const html = draw([issue({ number: 1 }), issue({ number: 2, prs: [pr({ number: 9 })] })]);
     expect(html).toContain("2 trees · 2 issues · 1 pull requests");
-    expect(html).toContain('href="https://github.com/owner/repo/actions/runs/42">run #42</a>');
+    // a run's URL takes its id, which the data does not carry
+    expect(html).toContain("run #42");
+    expect(html).not.toContain("actions/runs/42");
     expect(html).toContain('class="btn-new" href="https://github.com/owner/repo/issues/new"');
     expect(html).toContain('href="https://github.com/owner/repo/issues/new"');
   });
 
   test("numbers and titles are links, an issue and a pull request to their own pages", () => {
-    const html = renderDashboard([issue({ number: 7, title: "the issue", prs: [pr({ number: 8, title: "the pull" })] })], META, NOW);
+    const html = draw([issue({ number: 7, title: "the issue", prs: [pr({ number: 8, title: "the pull" })] })]);
     expect(html).toContain('<a class="num" href="https://github.com/owner/repo/issues/7">#7</a>');
     expect(html).toContain('<a class="ttl" href="https://github.com/owner/repo/issues/7">the issue</a>');
     expect(html).toContain('<a class="num" href="https://github.com/owner/repo/pull/8">#8</a>');
@@ -229,7 +241,7 @@ describe("renderDashboard", () => {
   });
 
   test("a pull request is a row of its own under its issue, told apart by the PR label", () => {
-    const html = renderDashboard([issue({ number: 7, prs: [pr({ number: 8, title: "the pull" })] })], META, NOW);
+    const html = draw([issue({ number: 7, prs: [pr({ number: 8, title: "the pull" })] })]);
     expect(html).toContain('<details class="prfold" open>');
     expect(html).toContain("Pull requests · <b>1</b>");
     expect(html).toContain('class="row prrow"');
@@ -238,10 +250,8 @@ describe("renderDashboard", () => {
   });
 
   test("the agent and the pull request's state word are in the same cell", () => {
-    const html = renderDashboard(
+    const html = draw(
       [issue({ number: 7, prs: [pr({ number: 8, checks: "FAILURE", labels: ["atomaton/in-progress"], agent: "reviewer" })] })],
-      META,
-      NOW,
     );
     // One cell, agent first and its state word after: the design puts them together.
     const row = html.slice(html.indexOf('<div class="row prrow"'));
@@ -253,58 +263,38 @@ describe("renderDashboard", () => {
   });
 
   test("an issue's row carries its own agent", () => {
-    const html = renderDashboard([issue({ number: 7, agent: "engineer", labels: ["atomaton/in-progress"] })], META, NOW);
+    const html = draw([issue({ number: 7, agent: "engineer", labels: ["atomaton/in-progress"] })]);
     expect(html).toContain('title="engineer is on it now"');
     expect(html).toContain("engineer</span>");
   });
 
   test("GitHub's own avatar is drawn, and a letter when the API carried none", () => {
-    const html = renderDashboard(
+    const html = draw(
       [issue({
         number: 7,
         author: person("yuma-seno", "https://avatars.githubusercontent.com/u/1?v=4"),
         commenters: [person("engineer")],
       })],
-      META,
-      NOW,
     );
     expect(html).toContain('<img src="https://avatars.githubusercontent.com/u/1?v=4" alt="" loading="lazy">');
     expect(html).toContain('title="comment by @engineer">E</a>');
   });
 
-  test("the page searches, filters and sorts itself, and says how", () => {
-    const html = renderDashboard([issue({ number: 1 })], META, NOW);
-    expect(html).toContain('<input type="search" placeholder="Search title, #number, author or agent"');
-    // Show: five chips, and Needs you is the one the page opens on.
-    for (const view of ["needs", "running", "open", "done", "all"]) {
-      expect(html).toContain(`data-show="${view}"`);
-    }
-    expect(html).not.toContain('data-show="active"');
-    expect(html).toMatch(/class="mitem on" href="#" data-show="needs"/);
-    // People is gone, from the markup, the script and the stylesheet.
-    expect(html).not.toMatch(/people|data-mode|data-login|data-commenters/i);
-    for (const sort of ["needs", "newest", "oldest", "title"]) {
-      expect(html).toContain(`data-sort="${sort}"`);
-    }
-  });
-
   test("a folded issue says what is under it", () => {
-    const html = renderDashboard(
+    const html = draw(
       [
         issue({ number: 1, prs: [pr({ number: 9 })] }),
         issue({ number: 2, parentNumber: 1 }),
         issue({ number: 3, parentNumber: 1 }),
       ],
-      META,
-      NOW,
     );
-    expect(html).toContain('<span class="foldsum">2 children · 1 PR</span>');
+    expect(html).toContain('<span class="foldsum">2 children · 1 PR<b class="inside"></b></span>');
     // a bare issue has nothing to say
     expect(html.match(/class="foldsum"/g)?.length).toBe(1);
   });
 
   test("the rows carry what the filters read", () => {
-    const html = renderDashboard(
+    const html = draw(
       [issue({
         number: 7,
         author: person("yuma-seno"),
@@ -312,8 +302,6 @@ describe("renderDashboard", () => {
         updatedAt: "2026-12-13T10:00:00Z",
         prs: [pr({ number: 8, author: person("engineer"), checks: "SUCCESS" })],
       })],
-      META,
-      NOW,
     );
     expect(html).toContain('data-kind="issue" data-num="7" data-state="open"');
     expect(html).toContain(`data-updated="${Date.parse("2026-12-13T10:00:00Z")}"`);
@@ -322,50 +310,98 @@ describe("renderDashboard", () => {
     expect(html).toContain('data-kind="pr" data-num="8"');
   });
 
-  // The behaviour itself runs in the browser; what a test can hold is the rules it is
-  // written by, since the script is a string.
-  test("the script opens what leads to a match, and lets a hand-made fold win", () => {
-    const html = renderDashboard([issue({ number: 1 })], META, NOW);
-    expect(html).toContain('el.dataset.want = below ? "1" : "0"');
-    expect(html).toContain('details.dataset.want === "1"');
-    expect(html).toContain("hasOwnProperty.call(state.folds, key)");
-    // a search matches author and agent as well as the title
-    expect(html).toContain("row.dataset.author, row.dataset.agent");
-  });
-
-  test("the theme, the two fold buttons and the refresh are in the page", () => {
-    const html = renderDashboard([issue({ number: 1 })], META, NOW);
-    for (const id of ["theme", "theme-icon", "expandall", "collapseall", "live-dot"]) {
-      expect(html).toContain(`id="${id}"`);
-    }
-    // The refresh: this URL, every ten seconds, compared by the build stamp.
-    expect(html).toContain("POLL = 10000");
-    expect(html).toContain('fetch(location.href, { cache: "no-cache" })');
-    expect(html).toContain('document.body.dataset.build = stamp(next)');
-    expect(html).toContain('data-build="42-');
-    // What it remembers between visits.
-    for (const key of ["atomaton-theme", "atomaton-dash.show", "atomaton-dash.sort",
-      "atomaton-dash.search", "atomaton-dash.folds"]) {
-      expect(html).toContain(key);
-    }
-  });
-
   // A done issue is on the page, because Done is a view of it rather than a fold: the
   // client hides it until somebody asks for it.
   test("a closed issue renders like any other, and the client hides it", () => {
-    const html = renderDashboard(
+    const html = draw(
       [issue({ number: 1, state: "CLOSED", updatedAt: "2026-12-13T10:00:00Z", title: "the closed one" })],
-      META,
-      NOW,
     );
     expect(html).toContain("the closed one");
     expect(html).toContain('class="row root done" data-kind="issue" data-num="1" data-state="done"');
   });
 
-  // One file: the script is inline and the CSS is in a <style>. Only the avatars leave
-  // the page, and they are images GitHub serves.
+  test("a pull request naming no issue gets rows of its own, and counts when it needs a person", () => {
+    const data = renderDashboardData(
+      { issues: [issue({ number: 1 })], prs: [{ ...pr({ number: 30, labels: ["atomaton/waiting-for-person"] }), issues: [] }], truncated: [] },
+      META,
+      new Date(NOW).toISOString(),
+    );
+    expect(view.board(data, NOW)).toContain('<section class="tree unlinked">');
+    expect(view.board(data, NOW)).toContain('data-kind="pr" data-num="30" data-state="needs"');
+    expect(view.header(data)).toContain("0 + 1 PR need you");
+    expect(view.header(data)).toContain("1 pull requests");
+  });
+
+  test("a pull request under two issues is counted once, and the header says it is listed twice", () => {
+    const data = renderDashboardData(
+      { issues: [issue({ number: 1 }), issue({ number: 2 })], prs: [{ ...pr({ number: 9 }), issues: [1, 2] }], truncated: [] },
+      META,
+      new Date(NOW).toISOString(),
+    );
+    expect(view.header(data)).toContain("1 pull requests (1 listed twice)");
+  });
+
+  test("an incomplete read says so on the page", () => {
+    const data = renderDashboardData({ issues: [], prs: [], truncated: ["issues"] }, META, new Date(NOW).toISOString());
+    expect(view.board(data, NOW)).toContain("Incomplete: reading the issues stopped at its limit");
+  });
+
+  // The close that regenerates has no run behind it, and a workflow run number there is
+  // read as the run of the issue.
+  test("data no run wrote names no run, and the header still says when it was read", () => {
+    const html = draw([], { repo: META.repo });
+    expect(html).not.toContain("run #");
+    expect(html).toContain("Updated 2026-12-13 12:00 UTC ·");
+    expect(html).toContain("No issues yet.");
+  });
+});
+
+describe("the page", () => {
+  const page = renderDashboardPage(LOGO);
+  const script = page.slice(page.indexOf("<script>") + "<script>".length, page.lastIndexOf("</script>"));
+
+  // The page takes the logo and nothing else, so no issue can be in it.
+  test("holds no data: no row, no link to an issue or a pull request", () => {
+    // the view's source is embedded, so only what is outside the script is markup
+    const markup = page.replace(script, "");
+    expect(markup).not.toMatch(/<(div|summary) class="row/);
+    expect(markup).not.toMatch(/href="https:\/\/github\.com/);
+    expect(script).toContain('fetch("data.json", { cache: "no-cache" })');
+  });
+
+  // `dashboardView` is embedded as its own source, so a name it takes from its module
+  // would be missing in the browser.
+  test("the embedded view draws with nothing but what is embedded", () => {
+    const source = script.slice(0, script.indexOf("\n(() => {"));
+    const embedded = new Function(`${source}\nreturn view;`)() as ReturnType<typeof dashboardView>;
+    const data = dataFor([
+      issue({ number: 1, author: person("a"), agent: "engineer", prs: [pr({ number: 9, commenters: [person("b")] })] }),
+      issue({ number: 2, parentNumber: 1, state: "CLOSED" }),
+    ]);
+    expect(embedded.header(data)).toBe(view.header(data));
+    expect(embedded.board(data, NOW)).toBe(view.board(data, NOW));
+  });
+
+  test("the whole script parses", () => {
+    expect(() => new Function(script)).not.toThrow();
+  });
+
+  test("searches, filters, sorts, folds and themes itself", () => {
+    expect(page).toContain('<input type="search" placeholder="Search title, #number, author or agent"');
+    for (const show of ["needs", "running", "open", "done", "all"]) expect(page).toContain(`data-show="${show}"`);
+    expect(page).toMatch(/class="mitem on" href="#" data-show="needs"/);
+    for (const sort of ["needs", "newest", "oldest", "title"]) expect(page).toContain(`data-sort="${sort}"`);
+    for (const id of ["theme", "theme-icon", "expandall", "collapseall", "counts", "board"]) {
+      expect(page).toContain(`id="${id}"`);
+    }
+    for (const key of ["atomaton-theme", "atomaton-dash.show", "atomaton-dash.sort",
+      "atomaton-dash.search", "atomaton-dash.folds"]) {
+      expect(page).toContain(key);
+    }
+  });
+  // The script is inline and the CSS is in a <style>: data.json is the one request.
   test("the page is one file with no external script or stylesheet", () => {
-    const html = renderDashboard([issue({ number: 1 }), issue({ number: 2, parentNumber: 1 })], META, NOW);
+    const html = page;
     expect(html).not.toMatch(/<script[^>]*src=/);
     expect(html).not.toContain("@import");
     expect(html).not.toContain("url(http");
@@ -375,7 +411,7 @@ describe("renderDashboard", () => {
   // The tab's icon is the approved `a` mark, carried in the page rather than fetched,
   // and it inks itself from the browser's colour scheme — the scheme `auto` shows.
   test("the head carries the a mark as the icon, inking itself for either theme", () => {
-    const html = renderDashboard([issue({ number: 1 })], META, NOW);
+    const html = page;
     const head = html.slice(0, html.indexOf("</head>"));
     const href = head.match(/<link rel="icon" href="data:image\/svg\+xml;base64,([^"]+)">/)?.[1] ?? "";
     expect(href).not.toBe("");
@@ -389,22 +425,5 @@ describe("renderDashboard", () => {
     // Both inks: the light theme's near-black and the dark theme's near-white.
     expect(svg).toContain("#15191F");
     expect(svg).toContain("#F7F7F5");
-  });
-
-  // A close between two runs regenerates the page with no run behind it. The header
-  // says when it was generated and nothing about a run: a workflow's own run number put
-  // there is the number a reader takes for the run of the issue.
-  test("no run is named on the page when no run wrote it", () => {
-    const html = renderDashboard([], { logoSvg: META.logoSvg, repo: META.repo, generatedAtUtc: META.generatedAtUtc }, NOW);
-    expect(html).toContain("Updated 12:00 UTC");
-    expect(html).not.toContain("run #");
-    expect(html).not.toContain("/actions/runs/");
-  });
-
-  test("--stdout's page names the repository and the generation time", () => {
-    const html = renderDashboard([], META, NOW);
-    expect(html).toContain("owner / repo");
-    expect(html).toContain("Updated 12:00 UTC");
-    expect(html).toContain("No issues yet.");
   });
 });

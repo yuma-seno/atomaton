@@ -37,8 +37,8 @@ broken finishes this run and leaves the next one to meet it again.
 - Something the work needs in order to be verified or reproduced is not in this
   environment — a tool, a device, an emulator, a skill, an agent, a prompt. Do not
   settle for a weaker check in its place. File an environment issue with
-  `create_root_issue`, pass `waiting_issue` (this run's issue) when it cannot go on
-  without it, report, and stop.
+  `create_root_issue` with `defect: {source: "environment", kind: "missing"}`, pass
+  `waiting_issue` (this run's issue) when it cannot go on without it, report, and stop.
 
 **The reason outlives the decision and cannot be recovered from the result.**
 
@@ -160,11 +160,16 @@ and does not work around it silently. It stops that line of work and:
    here, and then the answer is to update.
 2. **If one matches, gives its number** — and, when it was closed, the release it
    was fixed in if the thread says — instead of writing a new text.
-3. **If none matches, posts on this run's issue a ready-to-file text** for
-   `yuma-seno/atomaton`, written so that a person can file it without reading this
-   thread: the installed version (`version` in `.github/atomaton-release.json`),
-   the path of the file in this repository, a reproduction, the behaviour
-   expected and the behaviour seen.
+3. **If none matches, calls `create_root_issue` with `path`** set to the file in
+   this repository. For a file a release delivered, nothing is filed: the tool
+   posts the text for `yuma-seno/atomaton` on this run's issue, marks it as waiting
+   for a person, and answers with an error. That error is the expected result;
+   write the body so a person can file it unread: a reproduction, the behaviour
+   expected and the behaviour seen. The delivered definitions, prompt and skills
+   under `.github/atomaton/` are a project's to edit, so the tool does not refuse
+   them: for a defect in one as shipped, post the same text on the issue yourself,
+   with the installed version (`version` in `.github/atomaton-release.json`) and
+   the path, and do not call the tool.
 4. **Ends the run with no call** (or the one person this work belongs to), so the
    issue waits for a person, who checks the text and files it. Do not file it on
    `yuma-seno/atomaton` yourself: a run in another repository filing directly is
@@ -248,12 +253,15 @@ the line; work out whether the cause is the tool's own implementation under
 distributed machinery" for where that goes), the environment that runs it, or your
 use of it; open an issue for it with `create_root_issue` -- not `create_sub_issue`, which
 links its issue under this run's own and is refused on a pull request run -- and
-quote the line as it arrived with which call carried it. `create_root_issue` is for
+quote the line as it arrived with which call carried it. Pass `defect` with the server's
+name and how it failed: an open issue already filed under that key takes your report as
+a comment. That match sees open issues only, so any search of closed ones asked for
+above is still yours to make. `create_root_issue` is for
 what belongs to no tree: the tools and the environment. A defect in the code of the
-tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) goes
-to the tree's owner with `report_to_owner`, which posts it on the owner's thread and
-asks its agent to take it up; the owner decides whether to fix it or split it into a
-child, and no parentless issue is made. Say so in your report,
+tree you are working in (an `atomaton/issue-*` branch, or an issue with a parent) that
+is not yours to fix goes in your report on your own issue or pull request: end by
+calling the person, so the turn is theirs. File no issue for it, and write nothing on
+a parent's thread. Say so in your report,
 then carry on.
 One issue covers a problem however many times it recurs; say it once in your
 report, and carry on. The work is blocked only if the degraded answer was

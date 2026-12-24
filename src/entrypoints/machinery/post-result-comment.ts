@@ -483,7 +483,6 @@ async function main(): Promise<void> {
   const standing = threadStandingOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number,
-    checks: isPullRequest,
     // A run this turn started is still on its way — the fact the guard and the mention
     // both read. Read for every node: a park and a hand-off are the same question here.
     runLiveness: true,
@@ -539,7 +538,8 @@ async function main(): Promise<void> {
   // yours"), and an `awaiting-checks` park holds it for the verdict flow the runner
   // arms behind it (`loop.ts`'s `Arm the wait`). Both were decided on reads that are
   // seconds old by the time the comment posts — the same window #961 closed on the
-  // expiry — and a newer claim, dispatch or check conclusion makes the sentence false.
+  // expiry — and a newer claim or dispatch makes the sentence false. A check conclusion
+  // does not: see `checksScope` below.
   // So both pass the shared handover judgment first (`domain/work/handback.ts`), and a
   // stand-down posts nothing: `comment_id` stays empty, which is what keeps `Record
   // run metadata` from building on a comment that was not written, and keeps `Arm the
@@ -567,12 +567,14 @@ async function main(): Promise<void> {
   const personWard = makesCompletionMention(standing, mentionSignals) || ending.ended === "awaiting-checks";
   if (personWard && askId > 0) {
     // The standing above IS the read this judgment is passed on (#1066, #1122): the
-    // thread, the node's closure and the head's checks, asked once for the ending and the
-    // judgment together — so the tag this comment is about to write cannot describe a
-    // different thread from the one the judgment saw. The checks are this handover's own
-    // wait only on the park — the `concluded` scope: the verdict that wrote them owns the
-    // hand-off whichever way it went. Every other ending has nothing machinery-side
-    // standing behind them.
+    // thread and the node's closure, asked once for the ending and the judgment together —
+    // so the tag this comment is about to write cannot describe a different thread from the
+    // one the judgment saw.
+    //
+    // No check conclusion stands a result comment down, the park's included: the verdict
+    // reads this run's claim as `in-flight` and starts nobody, so yielding to it loses the
+    // answer (#2211). A verdict that did start somebody left a dispatch marker or a claim,
+    // which the judgment sees.
     //
     // The anchor's word: the run's claim on the thread — or the hold its own tool armed
     // on the way to this park. A hold (`atomaton:hold=validation`) is a turn event this
@@ -592,7 +594,7 @@ async function main(): Promise<void> {
     const hold = ending.ended === "awaiting-checks" ? ownHold(standing, askId, runId) : undefined;
     const verdict = handbackStands({
       standing,
-      checksScope: ending.ended === "awaiting-checks" ? "concluded" : "none",
+      checksScope: "none",
       anchor: { newest: hold ?? askId, ask: askId, ...(runId > 0 ? { run: runId } : {}) },
     });
     if (!verdict.stands) {
@@ -657,7 +659,9 @@ async function main(): Promise<void> {
     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word
     // would suppress this on exactly the runs it is for. `decide-reask.ts` restores the
     // session when its second turn died, so the entry read here is the aborted run's.
-    loopAbort: loopAbortFromSession(readSession(values.session)),
+    // A stopped run may not have saved its session, so its last entry can be an
+    // earlier run's abort.
+    loopAbort: endedBecause === "stopped" ? undefined : loopAbortFromSession(readSession(values.session)),
   });
 
   // Written, then read back before this step says a word about it. The comment IS the

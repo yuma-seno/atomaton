@@ -12,8 +12,8 @@
  *
  * ## Why it is one function
  *
- * It was written three times — `resolveReloadLimit`, `resolveNoProgressLimit` and
- * `reloadsSoFar` — each with its own copy of the same
+ * It was written three times, `resolveReloadLimit` and `reloadsSoFar` among them,
+ * each with its own copy of the same
  * `Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback` expression and
  * its own comment pointing at the others. The comments agreed; the code was three
  * chances to disagree.

@@ -86,6 +86,9 @@ export interface ReaskSubject {
  */
 export function decideReask({ standing, record }: ReaskSubject): ReaskReason {
   if (!thisRunHoldsTheTurn(standing, record.run)) return "";
+  // Ended after a person's stop (`STOPPED` in `atoma-launch.ts`). The session may not
+  // be saved, so a loop abort read from it can be an earlier run's.
+  if (record.exitCode === "130") return "";
   if (record.exitCode === "0") {
     return endingCallProblem(record.calls) !== undefined ? "ending" : "";
   }

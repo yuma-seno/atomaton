@@ -16,6 +16,7 @@
  * `console.error()` (`log()` below) for logging.
  */
 
+import { DEFECT_KINDS, NON_SERVER_SOURCES } from "../../../../../domain/work/filed-issue.ts";
 import { gh, ghGraphql, ghGraphqlRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
 import { resolveRepoSlug } from "../../../../../adapters/github/repo-slug.ts";
 import { positiveInt, stringArray, z } from "../../../../../adapters/mcp/mcp-tool.ts";
@@ -308,6 +309,34 @@ export const ISSUE_ARGS_SCHEMA = z.object({
  * use for a second edge to an issue that waits for it.
  */
 export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
+  path: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe(
+      "Repository path of the file the defect is in, or `null` when the issue is about no file (a decision, a " +
+        "missing tool). Required. Outside yuma-seno/atomaton, a file a release delivered here is refused: nothing " +
+        "is filed, and the text for yuma-seno/atomaton is posted on this run's issue for a person to file.",
+    ),
+  defect: z
+    .object({
+      source: z.string().min(1).describe(
+        "Where the defect showed. The MCP server's name when a tool call showed it (`shell`, `github`, ...); " +
+          `otherwise one of ${NON_SERVER_SOURCES.map((s) => `\`${s}\``).join(", ")}.`,
+      ),
+      kind: z.enum(DEFECT_KINDS).describe(
+        "`no_answer`: no result came back (timed out, hung, crashed, stopped responding). " +
+          "`error`: a result came back saying it failed or was refused. " +
+          "`wrong_result`: it reported success, but the answer was wrong or degraded. " +
+          "`missing`: a feature, tool or dependency the work needs is not there.",
+      ),
+    })
+    .nullable()
+    .describe(
+      "The key of a defect report: an open issue filed with the same key gets this report as a comment " +
+        "instead of a second issue. `null` when this is not a defect report, such as a decision to be made " +
+        "or a `security-finding:`.",
+    ),
   waiting_issue: z
     .number()
     .int()
@@ -317,17 +346,6 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
       "Number of an issue that is waiting for this one. When this issue is closed as completed, the " +
         "machinery comments on that issue and starts an agent on it again; closed as not planned, " +
         "nothing is started. Omit it when nothing waits.",
-    ),
-});
-
-/** `report_to_owner`'s arguments: the report, and nothing else, because the owner is found from the run's own node. */
-export const REPORT_TO_OWNER_SCHEMA = z.object({
-  body: z
-    .string()
-    .describe(
-      "The report, in prose: what is wrong in the tree's code, how to reproduce it, and where. " +
-        "Written for the owner's agent, which decides whether to fix it or split it into a child. " +
-        "Required in substance: an empty body is refused.",
     ),
 });
 
