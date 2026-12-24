@@ -9,6 +9,7 @@ import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-cal
 import { ref as reportCancelledRunRef } from "../../entrypoints/machinery/report-cancelled-run.ts";
 import { ref as reportPreClaimFailureRef } from "../../entrypoints/machinery/report-pre-claim-failure.ts";
 import { ref as manageTurnLabelsRef } from "../../entrypoints/machinery/manage-turn-labels.ts";
+import { STOPPED } from "../../entrypoints/machinery/lib/atoma-launch.ts";
 import { ref as readRunEndingRef } from "../../entrypoints/machinery/read-run-ending.ts";
 import { ref as summarizeRunRef } from "../../entrypoints/machinery/summarize-run.ts";
 import { ref as askAgainRef } from "../../entrypoints/machinery/ask-again.ts";
@@ -230,14 +231,15 @@ fi
 # that log. Skipping this on the failure path left the output unwritten, and
 # "Post result comment" read an unwritten \`changed\` as NO -- so a run that did the
 # work and then crashed was recorded as one that changed nothing, which is also the
-# input the no-progress limit counts from the thread.
+# input the hand-off limits read from the thread.
 ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "run-dir": `${RUN_DIR}`,
   "ending-invalid": "\${ENDING_INVALID}",
 })}
 
-if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ]; then
-  # atoma's own failure — neither success nor the soft stop — published for
+if [ "$EXIT_CODE" != "0" ] && [ "$EXIT_CODE" != "2" ] && [ "$EXIT_CODE" != "${STOPPED}" ]; then
+  # atoma's own failure — neither success, the soft stop, nor atoma ended after a
+  # person's stop — published for
   # "Post result comment", which leaves the run green only for this case. Everything
   # the machinery does around atoma — and the reads that turn a 0/2 exit into an
   # ending, which this bash runs with \`-e\` — leaves the flag unwritten, and
@@ -375,7 +377,7 @@ export const postResultCommentStep = new TypedOutputsStep(
       // an earlier run's conclusion. See `lastAgentText`.
       "messages-before": buildContextStep.outputs.messages_before,
       // Written into the comment, because that is where the next run reads it:
-      // the no-progress limit counts consecutive runs from the thread rather than
+      // the hand-off limits count from the thread rather than
       // from a counter -- see domain/work/progress.ts.
       changed: finishStep.outputs.changed,
       "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
@@ -501,7 +503,44 @@ export const reportCancelledStep = new TypedOutputsStep({
   // `comment_id` is the anchor the release step names on a cancellation: the ending
   // this run wrote, which the label move rides behind. The result step publishes the
   // same output on the ordinary endings, and `removeLabelStep` takes whichever wrote.
-}, ["comment_id"] as const);
+  //
+  // `unsettled` is the one stand-down that is not an answer: the thread could not be
+  // read, so whether this run left its ending is unknown. `failUnsettledClaimStep` reads it.
+}, ["comment_id", "unsettled"] as const);
+
+/**
+ * Fail the job of a run whose claim nobody could confirm closed.
+ *
+ * The run watch does not run for a run that concluded `success`
+ * (`atomaton-run-watch.wac.ts`): a green run that claimed the turn closed it from
+ * inside, in `reportCancelledStep`, or that step turned the job red. Its one quiet
+ * stand-down is a thread it could not read — it then writes nothing, because a handover
+ * nobody could check against the thread is the harm #998's judgment prevents — and
+ * without this step that run would end green with nobody coming to look again. Red
+ * puts it back in front of the watch, for a run the watch is triggered by — it reads the
+ * thread later and writes the notice if the ending is still missing — and of the patrol,
+ * which takes up a claimed ask whose run failed without an ending. A run the machinery
+ * dispatched has no watch (`workflow_run` does not fire for it), and the patrol is
+ * what remains for it.
+ *
+ * Not when this run's result comment posted: that comment is its ending
+ * (`post-result-comment.ts` publishes `comment_id` for the comment that ended the
+ * turn), so the claim is known closed without the read, and red would only mislead.
+ *
+ * Its own step, at the end of the job, rather than the script's exit code: a failed
+ * step there would skip every later step that is not `always()` — the turn's ending
+ * decision and the next agent's dispatch among them — and stall a chain whose run may
+ * well have written its ending. Here every step of the run's own has run; what a red
+ * job still skips is the post-job save of a cache that missed.
+ */
+export const failUnsettledClaimStep = new TypedOutputsStep({
+  name: "Fail a run whose claim could not be confirmed closed",
+  if: `always() && ${reportCancelledStep.rawOutputs.unsettled} == 'true' && ${postResultCommentStep.rawOutputs.comment_id} == ''`,
+  shell: "bash",
+  run: `echo "::error::The thread could not be read to confirm this run's claim was closed, so the run is failed for Atomaton Run Watch and the patrol to take up."
+exit 1
+`,
+});
 
 /**
  * The two steps a run that stopped before it claimed the turn owes the thread.

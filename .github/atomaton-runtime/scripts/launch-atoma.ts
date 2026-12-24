@@ -32,6 +32,9 @@ function machineryRoot() {
   return process.env[MACHINERY_ROOT_VAR]?.trim() || undefined;
 }
 
+// src/domain/record/gh-calls.ts
+var GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+
 // src/entrypoints/machinery/lib/agent-env.ts
 function buildAgentEnv(source, paths) {
   const entries = [
@@ -50,8 +53,11 @@ function buildAgentEnv(source, paths) {
     ["ATOMATON_ASK_ID", source.ATOMATON_ASK_ID ?? ""],
     ["GITHUB_RUN_ID", source.GITHUB_RUN_ID ?? ""],
     ["ATOMATON_OPS_LOG", source.ATOMATON_OPS_LOG ?? ""],
+    [GH_CALLS_FILE_ENV, source[GH_CALLS_FILE_ENV] ?? ""],
     ["ATOMATON_RUN_DIR", paths.runDir],
     ["ATOMATON_RUN_URL", `${source.GITHUB_SERVER_URL ?? ""}/${source.GITHUB_REPOSITORY ?? ""}/actions/runs/${source.GITHUB_RUN_ID ?? ""}`],
+    ["MCP_TOOL_TIMEOUT", "3720000"],
+    ["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"],
     ["XDG_CACHE_HOME", paths.toolCache],
     ["XDG_CONFIG_HOME", `${paths.toolCache}/config`],
     ["XDG_DATA_HOME", `${paths.toolCache}/data`],

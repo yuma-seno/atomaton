@@ -109,7 +109,7 @@ describe("the places that make a merge", () => {
    *
    * Named rather than discovered, because the list IS the answer to "how many places
    * merge": `merge_pr` (an agent), the auto-merge job (`auto-merge.ts`, which merges the
-   * release and update pull requests the machinery opened) and `merge-pr.ts` (the release workflow, which used to do it from bash). A fourth
+   * release and update pull requests the machinery opened) and `merge-pr.ts`. A fourth
    * entrance that skips this list is caught by the first test; one that is added and
    * forgot to call the module is caught here.
    */

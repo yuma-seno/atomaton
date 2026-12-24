@@ -27,8 +27,10 @@ export type Descendants =
  *
  * `ownRunId` is the asking run, which is never counted: a child's run that hands its own
  * conclusion to the parent is still running while it does so. A child that reported its
- * completion or whose pull request merged is finished for the same reason. Anything that
- * could not be read answers `unreadable`, which callers treat as "do not start".
+ * completion is finished for the same reason. A merged pull request does not finish one: a
+ * run may still be judging the merge, and for a child a person started this is the only
+ * check that sees it (#2073). Anything that could not be read answers `unreadable`, which
+ * callers treat as "do not start".
  */
 export function busyDescendants(repo: string, root: number, ownRunId: number | undefined = askingRunId()): Descendants {
   try {
@@ -57,17 +59,13 @@ export function busyDescendants(repo: string, root: number, ownRunId: number | u
         // Closed children are walked too: a grandchild can outlive the close above it.
         queue.push({ number: child.number, open: child.state === "open" });
         if (child.state !== "open" || reported.has(child.number)) continue;
-        if (working(repo, child.number, ownRunId, runs) && !merged(repo, child.number)) busy.add(child.number);
+        if (working(repo, child.number, ownRunId, runs)) busy.add(child.number);
       }
     }
     return busy.size === 0 ? { kind: "idle" } : { kind: "busy", numbers: [...busy].sort((a, b) => a - b) };
   } catch (error) {
     return { kind: "unreadable", why: (error as Error).message };
   }
-}
-
-function merged(repo: string, number: number): boolean {
-  return issueLinks(repo, number).pullRequests.some((pr) => pr.state === "done");
 }
 
 /** Whether a run is running or asked for on one node. Throws when that cannot be read. */

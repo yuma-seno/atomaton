@@ -198,7 +198,7 @@ describe("the wire word the comment carries (#937)", () => {
    *
    *   - `isResultComment`: the tallies walk result comments, and a `waiting` body used
    *     to be excluded because only a park wrote one. Excluded, a turn that ends
-   *     `awaiting-checks` is one no hand-off count and no no-progress count ever sees,
+   *     `awaiting-checks` is one no hand-off count ever sees,
    *     and a wait that never ends would never reach the chain's limits.
    *   - `threadHold`: `parked` is the hold a green verdict may dispatch in. Read as
    *     `with-person` — which is what `finished` writes — the verdict that lands has

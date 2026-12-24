@@ -235,9 +235,8 @@ export interface AtomatonConfig {
     detection_scope?: NewReleaseScope;
   };
 
-  /** When a chain of runs stops and asks a person. */
+  /** What one run leaves for the next. */
   chain?: {
-    after_runs_without_change?: unknown;
     /**
      * State one run leaves for the next, not presentation.
      *
@@ -261,20 +260,6 @@ export interface AtomatonConfig {
      * configuration problem rather than a mode.
      */
     mode?: PatrolMode;
-  };
-
-  /**
-   * How a release changes the version, the one part that differs per repository.
-   * Unset means the release workflow refuses and names this key. See
-   * `docs/reference/config.md`.
-   */
-  release?: {
-    bump?: {
-      /** Run with `patch`, `minor` or `major` as `$1`. */
-      command?: string;
-      /** The only files the command may change; the merge gate checks the same list. */
-      paths?: string[];
-    };
   };
 
   /**

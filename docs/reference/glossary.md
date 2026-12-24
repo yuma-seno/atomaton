@@ -31,7 +31,7 @@ the three layers are held against each other:
 | --- | --- | --- | --- | --- |
 | an agent | a run was asked for, and nothing has ended yet | — | — | `asked` |
 | an agent | it named the next agent, and that agent runs on this same node | `handed-off` | `handoff` | `handed-off` |
-| the machinery | work is under way under this node — a child a run was started on, or a pull request — and collecting it calls the node again | `parked` | `waiting` | `waiting` |
+| the machinery | a sub-issue or pull request is still open under this node, so the node is held while it stays open | `parked` | `waiting` | `waiting` |
 | the machinery | the head's required checks had not landed, so the validation the ending armed calls the agent again | `awaiting-checks` | `waiting` | `waiting` |
 | a person | the run did not complete, so nothing below it is known | `failed` | `done` | `returned` |
 | a person | the repetition breaker cut it off, and the turn can be asked again | `looped` | `limit` | `returned` |

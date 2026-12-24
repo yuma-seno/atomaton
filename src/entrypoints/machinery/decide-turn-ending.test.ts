@@ -16,7 +16,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { linkHistoryRule, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { linkHistoryRule, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const RUN_ID = "42";
 const NODE = "5";
@@ -82,15 +82,8 @@ const liveRun = (status: string) => ({
 const runListingRefused = { match: ["run", "list", "atomaton-runner.yml"], code: 1, stdout: "boom" };
 
 /**
- * An issue with `count` open children, each of them launched — the park's own signal
- * (#1118).
- *
- * Launched matters since #1278: an open child nobody started is not work in progress, so
- * it does not park, and a fixture meaning "the parent is held" has to say a run was
- * started on the child. Since #1283 it has to say an AGENT started it — a bare dispatch
- * marker is a person's run, and the parent does not wait for that — so the markers carry
- * `atomaton:dispatched-by`. The links come from the one graphql answer this file's fake
- * gives.
+ * An issue with `count` open children. `launched` writes an agent's dispatch marker on
+ * each child's thread; the park does not depend on it.
  */
 const childrenOpen = (count: number, launched = true): FakeGhRule[] => [
   linkHistoryRule(Number(NODE), null),
@@ -271,15 +264,11 @@ describe("decide-turn-ending.ts", () => {
       expect(r.out.held_by_open_work).toBe("true");
     });
 
-    /**
-     * #1277/#1278: an open child nobody started is not work in progress. Nothing collects
-     * it — no run is coming and no aggregation re-invocation fires — so the node is handed
-     * back rather than parked, and the completion mention is what asks a person.
-     */
-    test("an open child nobody started does not park the node", () => {
+    /** #2060: the parent waits until the child closes, whatever state the child is in. */
+    test("an open child nobody started parks the node too", () => {
       const r = run(["--outcome", "success", "--reported", "true"], [thread(), ...childrenOpen(1, false)]);
-      expect(r.out.ended).toBe("finished");
-      expect(r.out.held_by_open_work).toBe("false");
+      expect(r.out.ended).toBe("parked");
+      expect(r.out.held_by_open_work).toBe("true");
     });
 
     test("a tree nobody could read parks, and holds the node", () => {
@@ -356,3 +345,71 @@ describe("decide-turn-ending.ts", () => {
 function threadRefused(): FakeGhRule {
   return { match: [`repos/owner/repo/issues/${NODE}/comments`, "--paginate"], code: 1, stdout: "boom" };
 }
+
+/**
+ * #2211: an answer handing work to an agent over a red required check, carried through one
+ * thread — the result comment, then the ending and dispatch read off what it posted, then
+ * the step that reports a run which left no ending.
+ */
+describe("a hand-off over a red check, from the result comment to the dispatch", () => {
+  const claimedAsk = {
+    id: 810,
+    body:
+      "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=reviewer -->\n" +
+      `Atomaton: \`reviewer\` starting on this pull request.\n<!-- atomaton:took=810 run=${RUN_ID} -->`,
+    created_at: "2024-01-01T00:00:00Z",
+    user: { type: "Bot" },
+  };
+  const activeRun: FakeGhRule = {
+    match: ["actions/runs?head_sha=abc1234"],
+    stdout: JSON.stringify({ workflow_runs: [{ name: "Validate", status: "in_progress" }] }),
+  };
+  const rulesRefused: FakeGhRule = { match: ["rules/branches/main"], code: 1, stdout: "boom" };
+  const post: FakeGhRule = { match: ["comments", "POST"], stdout: "900" };
+  const red = checkRuns("completed", "failure");
+
+  function postAnswer(rules: FakeGhRule[]): string {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-handoff-"));
+    try {
+      const answer = join(dir, "answer.txt");
+      const output = join(dir, "out");
+      writeFileSync(answer, "/engineer\nBring the base in and push.");
+      writeFileSync(output, "");
+      const r = runWithFakeGh(
+        scriptPath("post-result-comment.ts"),
+        ["--number", NODE, "--type", "pr", "--agent", "reviewer", "--ask", "810", "--run-id", RUN_ID,
+          "--reported", "true", "--run-url", "http://example.com/run/1", "--output", answer],
+        { env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output }, rules },
+      );
+      expect(r.status, r.stderr).toBe(0);
+      const posted = r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
+      expect(posted, r.stderr).toHaveLength(1);
+      return postedBody(posted[0]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("is posted and dispatched while another run is on the head, with no missing-ending notice", () => {
+    const head = [PR_VIEW, BRANCH_RULES, red, activeRun];
+    const body = postAnswer([thread(claimedAsk), ...head, post]);
+    expect(body).toContain(`<!-- atomaton:ended=handoff answers=810 run=${RUN_ID} -->`);
+
+    const after = thread(claimedAsk, { id: 900, body, created_at: "2024-01-01T00:00:01Z", user: { type: "Bot" } });
+    const decided = run(["--outcome", "success", "--reported", "true"], [after, ...head], "pr");
+    expect(decided.out.ended, decided.stderr).toBe("handed-off");
+    expect(decided.out.dispatch_to).toBe("engineer");
+
+    const closing = runWithFakeGh(
+      scriptPath("report-cancelled-run.ts"),
+      ["--number", NODE, "--agent", "reviewer", "--ask", "810", "--run-id", RUN_ID],
+      { env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [after, ...head, post] },
+    );
+    expect(closing.status, closing.stderr).toBe(0);
+    expect(closing.ghCalls.filter((call) => call.includes("POST"))).toHaveLength(0);
+  });
+
+  test("is posted when the merge signals cannot be read and the check has concluded", () => {
+    expect(postAnswer([thread(claimedAsk), PR_VIEW, rulesRefused, red, post])).toContain("/engineer");
+  });
+});

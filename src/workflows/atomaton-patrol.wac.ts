@@ -95,11 +95,10 @@ export const atomatonPatrol = new Workflow("atomaton-patrol", {
     "patrol",
     {
       "runs-on": runsOn("watch"),
-      // The shared script budget. A pass is one listing plus one thread read per open
-      // node, and a dispatch for the few that need one — minutes, not the shape of a
-      // job that waits for anything. A killed pass is safe by construction: every node
-      // it acted on carries the record of what it did.
-      "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+      // A pass reads every open node, so it outgrows the one-script budget. It stops
+      // visiting at its own earlier deadline (`patrol-turns.ts`); this leaves room for what
+      // follows, and stays under the half hour to the next pass.
+      "timeout-minutes": 20,
     },
     [
       defaultBranchCheckout("Checkout the default branch, the tree the patrol reads"),

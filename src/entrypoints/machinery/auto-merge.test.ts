@@ -7,7 +7,7 @@ import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
 
 /**
  * `auto-merge.ts` as the job runs it: the pull request the machinery would merge is
- * merged, and every other one — a person's, or one touching other files — ends labelled
+ * merged, and every other one — a person's, for one — ends labelled
  * `waiting-for-person` with the refusing condition in a comment, and is never merged.
  * Whether a pull request is eligible is `domain/delivery/auto-merge.test.ts`'s; these
  * pin what the job does with each answer.
@@ -54,7 +54,7 @@ const reads = (files: string[]): unknown[] => [
 
 function runScript(view: unknown, files: string[], env: Record<string, string> = {}): string[] {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-auto-merge-"));
-  const configDir = makeConfigDir({ release: { bump: { command: "true", paths: ["package.json"] } } });
+  const configDir = makeConfigDir({});
   const log = join(dir, "gh.log");
   try {
     const proc = Bun.spawnSync({
@@ -73,9 +73,13 @@ function runScript(view: unknown, files: string[], env: Record<string, string> =
           ...reads(files),
           { match: ["pr", "merge"], stdout: "" },
           // The turn-label move reads the node before it writes and again to confirm: the
-          // label is not worn at first, and is once the write has been made.
+          // label is not worn at first, and is once the write has been made. The first rule
+          // leaves the thread read (`issues/7/comments`) out: that read comes first, and
+          // counting it as attempt 1 would answer the node's own first read with the label
+          // already worn — a move that looks done and writes nothing.
           {
             match: ["api", "repos/o/r/issues/7"],
+            notMatch: ["/comments"],
             attempt: 1,
             stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [] }),
           },
@@ -107,8 +111,8 @@ const labelled = (calls: string[]): boolean => calls.some((call) => call.include
 const commented = (calls: string[]): string | undefined => calls.find((call) => call.includes("issue comment 7"));
 
 describe("auto-merge", () => {
-  test("a marked release pull request the machinery opened, touching only the bump's files, is merged", () => {
-    const calls = runScript(VIEW, ["package.json"]);
+  test("a marked release pull request the machinery opened and vouched for is merged, whatever files it changes", () => {
+    const calls = runScript(VIEW, ["package.json", "src/evil.ts"]);
     expect(merged(calls)).toBe(true);
     expect(labelled(calls), "a merged pull request is not handed to anybody").toBe(false);
   });
@@ -118,13 +122,6 @@ describe("auto-merge", () => {
     expect(merged(calls)).toBe(false);
     expect(labelled(calls)).toBe(true);
     expect(commented(calls)).toContain("not opened by a bot");
-  });
-
-  test("a marked pull request touching other files is labelled waiting-for-person with the files, and not merged", () => {
-    const calls = runScript(VIEW, ["package.json", "src/evil.ts"]);
-    expect(merged(calls)).toBe(false);
-    expect(labelled(calls)).toBe(true);
-    expect(commented(calls)).toContain("src/evil.ts");
   });
 
   test("a marked update pull request the update workflow vouched for is merged with the update token, whatever files it carries", () => {

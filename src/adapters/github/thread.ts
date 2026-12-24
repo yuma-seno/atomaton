@@ -50,7 +50,7 @@ import {
   TOOK_TAG,
   withoutTags,
 } from "./tags.ts";
-import { runLivenessOn } from "./run-status.ts";
+import { runLivenessOn, type LiveRunListing } from "./run-status.ts";
 import { openUnderOf } from "./issue-links.ts";
 import { reopenedAfter } from "./reopened.ts";
 import { awaitingChecksGraceMinutes } from "../runner/config.ts";
@@ -994,7 +994,7 @@ export interface MarkerCheck {
  * the same silence #1196 is about, one crash later. What counts as too old is the
  * caller's to say — it passes the marker's `created_at` to `peersWith` — and it should
  * err towards NOT being a peer, because the path a non-peer marker falls through to is
- * the standing-ask judgement, which settles a dead ask on the thread instead.
+ * the standing-ask judgement, which dispatches past a dead ask instead.
  *
  * Throws when the read fails, like every other reader here.
  */
@@ -1064,7 +1064,8 @@ export interface AskStateRead {
    *
    * Shaped like every other read, so a comment the guard is removing cannot be the
    * answer's basis: it is on its way out, and a claim or an ask read off it would be
-   * read off a comment that no longer exists.
+   * read off a comment that no longer exists. Under a dead lock the guard removes nothing,
+   * so nothing is dropped here either (`healedThread`).
    */
   comments: AskComment[];
 }
@@ -1098,17 +1099,22 @@ export function readAskState(
   repo: string,
   number: string | number,
   probeId?: string | number,
+  /**
+   * The run listing the caller already read for this pass, so a healed hold asks a dead
+   * lock's presence of it rather than listing the runs again; absent, the read lists them.
+   */
+  runListing?: LiveRunListing,
 ): AskStateRead {
   const comments = listComments(repo, number);
   const probe = probeId === undefined ? undefined : String(probeId);
-  const entries: AskComment[] = comments.map((comment) => ({
+  const entries = comments.map((comment) => ({
     id: comment.id,
     createdAt: comment.created_at ?? "",
     ...shapeComment(comment),
   }));
   return {
     probeVisible: probe === undefined ? undefined : comments.some((comment) => String(comment.id) === probe),
-    comments: shapedThread(entries, readers).comments,
+    comments: healedThread(repo, number, entries, shapedThread(entries, readers), runListing).comments,
   };
 }
 
@@ -1184,12 +1190,7 @@ export function readThreadRequest(repo: string, number: string | number): Thread
 /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
 function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
   const { body, entries, shaped } = readThread(repo, number);
-  const hold = holdHealed(repo, number, shaped);
-  // A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
-  // written under it, so the request is read from the thread with nothing dropped: shaped
-  // as it stood, the command was gone and a verdict dispatched nobody for it (#1537).
-  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
-  const comments = released ? entries : shaped.comments;
+  const { hold, released, comments } = healedThread(repo, number, entries, shaped);
   const newest = latestRequest(body, comments, forAgent, released);
   const heldFrom = heldHandOffAuthor(comments, newest);
   return { newest, hold, ...(heldFrom === undefined ? {} : { heldFrom }) };
@@ -1259,6 +1260,26 @@ export function latestRequestOn(
 }
 
 /**
+ * The thread as a request is read from it, once the lock it shows has been judged.
+ *
+ * A hold healed to `free` is a lock whose run is dead. The guard keeps a person's command
+ * written under it, so the comments come back with nothing dropped: shaped as the lock
+ * stood, the command was gone, a verdict dispatched nobody for it (#1537) and the patrol
+ * restarted the request before it (#2141).
+ */
+function healedThread<T extends DatedEntry>(
+  repo: string,
+  number: string | number,
+  entries: T[],
+  shaped: ShapedThread<T>,
+  runListing?: LiveRunListing,
+): { hold: ThreadHold; released: boolean; comments: T[] } {
+  const hold = holdHealed(repo, number, shaped, runListing);
+  const released = hold.kind === "free" && threadHold(shaped.events, shaped.openClaim).kind !== "free";
+  return { hold, released, comments: released ? entries : shaped.comments };
+}
+
+/**
  * The hold the thread reports, downgraded where the lock behind it is already dead.
  *
  * ## Why the thread's answer is not the last word
@@ -1294,6 +1315,7 @@ function holdHealed(
   repo: string,
   number: string | number,
   shaped: ShapedThread<DatedEntry>,
+  runListing?: LiveRunListing,
 ): ThreadHold {
   const hold = threadHold(shaped.events, shaped.openClaim);
   if (hold.kind !== "in-flight" && hold.kind !== "parked") return hold;
@@ -1316,7 +1338,7 @@ function holdHealed(
       lock.park !== undefined && openUnder === 0 && reopenedAfter(repo, Number(number), lock.park.at),
     // The claim this walk left open, asked about by the canonical fact's own read (#1146):
     // the pointer is the thread's, the answer never is.
-    liveness: runLivenessOn(repo, Number(number), lock.claim),
+    liveness: runLivenessOn(repo, Number(number), lock.claim, runListing),
     nowMs: Date.now(),
   });
   // `undetermined` is not an answer, and the side that starts nothing stays.
