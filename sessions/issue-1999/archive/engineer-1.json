@@ -1,0 +1,76 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1999: L6: Atomaton only: delete release.yml, its contract test and unused release scripts\n**Labels:** atomaton/in-progress, atomaton/sub-issue\n**Sub-issue of:** #1991\n\n**Leaf B. Parent:** #1991. Depends on: leaf A (remove the shipped release feature) merged into the parent branch. **Do not launch before that.** This replaces this issue's earlier scope and the owner's earlier comment here about re-declaring `release.bump`: the key no longer exists.\n\nThe title still says \"delete\"; the scope is to **rewrite** `.github/workflows/release.yml`. Design: `architect`'s latest comment on #1991 (owner's decision 2026-12-22).\n\n## The new `release.yml` (hand-written, this repository only)\nInputs `bump` (`patch`/`minor`/`major`) and `adopt`. Keep `refuse-bot`, then one job that ends without waiting:\n1. Refuse if a release pull request is already open.\n2. Run `.github/atomaton/scripts/bump-version.sh`; fail unless `package.json` is the only changed file.\n3. Push `release/v<new>`, open the PR with `<!-- atomaton:auto-merge=release -->` using `GITHUB_TOKEN`.\n4. Write the `atomaton/auto-merge` success status on the pushed SHA.\n5. Run the installed `.github/atomaton-runtime/scripts/dispatch-pr-validation.ts`.\n\nPermissions `contents`, `pull-requests`, `actions`, `statuses: write`; no secret. No PAT, no GitHub native auto-merge, no polling. `merge-release` and `apply-to-self` are deleted; the hourly detector brings the update in.\n\n## `adopt` (no second workflow)\nWith `adopt` set, the bump commit carries the trailer `Atomaton-Adopt: true`. `publish-release.sh` reads the commit that last changed `version`; if the trailer is there it passes `ADOPT_MARK` through `--notes` alongside `--generate-notes`. The deploy checkout is shallow, so fetch history first.\n\n## Also\n- Delete `merge-pr.ts`, `dispatch-cd.ts`, `wait-for-required-check.ts` and its `lib/` file, with tests, if nothing else uses them (grep). Update `merge-sites.test.ts` and the `statuses: write` allowance.\n- Rewrite `tests/contract/release.test.ts` to pin inputs, permissions, marker and status-context strings equal to the gate's, the file check before the status, and no polling.\n- Update `CONTRIBUTING.md` and the two skills that describe `release.yml`.\n\n## Workflow file cannot be pushed by agents\nGitHub refuses pushes under `.github/workflows/`. Push everything else, and put the **full** `release.yml` in a pull request comment (not only in the run workspace, where it was lost last time) for the owner to commit to the branch. CI stays red until then.\n\n## Acceptance criteria\n- With the owner's commit applied: repo's `checks` pass; grep finds no `merge-release` or `apply-to-self` except history; CD config (`deploy.on_merge`) unchanged.\n\n## Close condition\nClosed when merged into the parent branch with the above true at its head. The end-to-end proof and API-call count are the parent's.",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1999",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-21T16:30:47Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "追加：#1995（L2）で、この repo の `config.yaml` への `release.bump` の宣言を外してマージしている（dae625f。今動いている runtime がキーを知らないため）。スキーマを持つ版を出してこの repo に取り込んだあと、L6 で `release.bump`（command: `./.github/atomaton/scripts/bump-version.sh`、paths: `[\"package.json\"]`）を宣言し直してください。`release.yml` を消す前に宣言が要ります。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7926487141,
+        "author": "yuma-seno",
+        "created_at": "2026-12-21T21:03:31Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "記録：v0.45.24 のリリース（release.yml、run 51114566839）は、マージの段で止まりました。\n\n```\n#2081 was not merged: the machinery merges only a pull request marked for auto-merge and proven by its own job: the body carries no `atomaton:auto-merge=<kind>` marker\n```\n\n今の release.yml が作る PR の本文には `atomaton:auto-merge=<kind>` の印がなく、L4（#1997）で入ったマージの条件を満たせません。release.yml が残っている間は、リリースのたびに手でマージすることになります。今回は必須チェックが通ったのを確かめて、手でマージしました（v0.45.24 は公開済み）。\n\nこの Issue で release.yml を消すまでの間、リリースをどうするか（印を付けるように直すか、手でマージする前提にするか）も決めてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 7968729494,
+        "author": "yuma-seno",
+        "created_at": "2026-12-22T21:40:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n#2252 がマージされ、release の PR を自動でマージするかどうかの判断で、ゲートが PR の変更ファイルを調べなくなりました。そのため、本文の手順 2（変わったのが `package.json` だけかを確かめる）は、手順 4 の `atomaton/auto-merge` ステータスを書く前に必ず通る形にし、試験で固定してください（#2252 の reviewer の注意点）。\nあわせて、Deploy が同じ版のリリースを 2 回作ろうとして 422（tag_name already exists）で落ちた件があります（v0.45.30、run 51458844509）。書き直すときに、この二重作成が起きないようにしてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8016307185,
+        "author": "yuma-seno",
+        "created_at": "2026-12-24T01:37:14Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n`.github/workflows/release.yml` を、本文の設計どおりに書き直してください。あわせて、同じ版を 2 本の Deploy が同時に公開しても 422 で落ちないようにしてください。\n\n<details><summary>引き継ぎ：範囲、受け入れ条件、422 の原因、進め方</summary>\n\n**範囲**\n本文の「The new `release.yml`」「`adopt`」「Also」がそのまま範囲です。このブランチに `release.bump` は宣言し直しません。2026-12-21 のコメントの依頼は、本文で取り下げられています。\n\n**オーナーの追加指示（2026-12-24）**\n- 変更されたファイルが `package.json` だけであることの確認は、`atomaton/auto-merge` ステータスを書く前に必ず通る形にしてください。順序と、失敗したら先へ進まないことを `tests/contract/release.test.ts` で固定します。#2252 以降、ゲートは PR の変更ファイルを調べません。\n- 同じ版のリリースが二重に作られないようにしてください。\n\n**422 の原因**（v0.45.30、run の記録とログから）\n1. 前のマージの Deploy（run 51458764754）は、実行時点の main の先端 `b593540`（リリース PR のマージ）でタグを作ったと考えられます。そのあと `dispatch-new-tags` が動き、タグの Deploy（run 51459013371）が始まりました。\n2. リリース PR 自体のマージの Deploy（run 51458844509）は、push の範囲 `4630352...b593540` にそのタグがあるため、`publish` も選びました。\n3. 2 本の `publish` は concurrency group が違うので、並行して走りました。後から公開しようとした側が `Release.tag_name already exists` で落ちました。\n\nこの競合は `release.yml` を書き直しても残ります。\n\n**422 の直し方**\n`.github/atomaton/scripts/publish-release.sh` で対処してください。配布物側の planner は変えません（`dispatch-new-tags.ts` のコメントは、デプロイが冪等であることを前提にしています）。\n\n- `gh release create` が失敗しても、そのタグの公開済み（draft でない）リリースがあれば成功で終えます。それ以外の失敗は、そのまま失敗にします。\n- 負けた側の下書き（今回は id 495349555）が残るかは確かめていません。匿名の取得では 404 でしたが、下書きは匿名では見えません。`gh` が下書きを消さないなら、公開済みがあると確かめたあとで、同じタグの下書きを消してください。\n- この分岐は、偽の `gh` を使う試験で固定してください。\n\n**`adopt`**\n浅い checkout では履歴を取ってから読みます。見るのは「`version` の行を最後に変えたコミット」で、`package.json` を最後に変えたコミットではありません。\n\n**受け入れ条件と検証**\n- オーナーが `release.yml` をコミットした状態で、`checks`（`scan-secrets`、`typecheck`、`synth`、`test`）が通ること。手元では新しい `release.yml` を置いて通し、push の前にそのファイルだけ戻してください。\n- `merge-release` と `apply-to-self` が、履歴のほかに残っていないこと。\n- `deploy.on_merge` が変わっていないこと。\n\n**進め方**\n- `release.yml` は push できません。全文を PR の本文に折りたたんで載せてください。Issue の指定は PR コメントですが、コメントを投稿する手段がなければこれで足ります。\n- オーナーがコミットするまで CI は赤になります。`create_pr` の `reviewer` は `\"\"` にしてください。最後はオーナー（yuma-seno さん）を呼び、ファイルのコミットと、そのあとのレビュー依頼（`reviewer` の起動）を頼んで終えてください。\n- リリースは、この PR が main に届くまで、これまでどおり手でマージする運用になります。新しい `release.yml` は印を付けるので、その後は手でのマージが要りません。\n\n</details>\n\n---\n_Tokens: 1320338 total (1308415 prompt + 11923 completion, 1207988 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51484028118) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 4 refused or errored tool calls._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8016481530,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-24T01:44:04Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "2a1f614f7ad34d291935d77ad313ff8e7859a8587cb6058c6d7c9f33c005d553",
+      "event_count": 5,
+      "agent": "engineer"
+    }
+  }
+}
