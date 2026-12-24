@@ -1,11 +1,56 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T07:52:41.955Z",
+  "generatedAt": "2026-12-24T07:54:12.301Z",
   "fullReadAt": "2026-12-24T07:39:51.969Z",
   "runNumber": "4294",
   "truncated": [],
   "issues": [
+    {
+      "number": 2247,
+      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T07:54:11Z",
+      "prs": [
+        {
+          "number": 2278,
+          "title": "atoma の版を v0.12.8 に上げる（圧縮直後の context_limit 終了を直す）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2278",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T07:49:34Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2247
+          ]
+        }
+      ]
+    },
     {
       "number": 2259,
       "title": "PR 本文のコードブロックの中の auto-merge の印を本物と読み、Validate が人の /コマンドを消す",
@@ -3231,51 +3276,6 @@
       ]
     },
     {
-      "number": 2247,
-      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T07:52:20Z",
-      "prs": [
-        {
-          "number": 2278,
-          "title": "atoma の版を v0.12.8 に上げる（圧縮直後の context_limit 終了を直す）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2278",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T07:49:34Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2247
-          ]
-        }
-      ]
-    },
-    {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2079",
@@ -3310,7 +3310,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
