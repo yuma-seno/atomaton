@@ -6,7 +6,8 @@
  *   none are. Editing in place is the de-duplication: a pass never opens a second notice. The
  *   repository owner is mentioned when the issue is opened, never on an edit.
  * - such runs with NO job are not waiting on a runner: GitHub made nothing to run and refuses
- *   to cancel or delete them. They go on a second issue, written once per run ID.
+ *   to cancel or delete them. They go on a second issue, which lists the ones still stuck: a
+ *   listed run is dropped only once it is read as recovered or gone.
  *
  * Usage:
  *
@@ -18,11 +19,12 @@
 import { parseArgs } from "node:util";
 import { gh, ghJson } from "../../adapters/github/gh.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
-import { judgeRun, runHasJobs } from "../../adapters/github/run-status.ts";
+import { judgeRun, readRunState, runHasJobs } from "../../adapters/github/run-status.ts";
 import {
   JOBLESS_RUN_MARKER,
   JOBLESS_RUN_TITLE,
   joblessRunsBody,
+  knownJoblessRunIds,
   QUEUED_ALERT_MINUTES,
   RUNNER_STALL_MARKER,
   RUNNER_STALL_TITLE,
@@ -96,18 +98,24 @@ function syncWaitingNotice(repo: string, stalled: readonly StalledRun[]): void {
   }
 }
 
-/** Runs with no job are told once: the issue is only written for an ID it does not name yet. */
+/**
+ * Whether a listed run is positively no longer a queued run without jobs. A read that did
+ * not answer is not a recovery. A 404 is an answer: the run was deleted, which is what the
+ * notice asks GitHub Support to do.
+ */
+function joblessRunRecovered(repo: string, runId: number): boolean {
+  const state = readRunState(repo, runId);
+  if (!state.read) return /HTTP 404/.test(state.why);
+  if (state.status !== "queued") return true;
+  const jobs = runHasJobs(repo, runId);
+  return jobs.read && jobs.hasJobs;
+}
+
+/** The jobless-run notice lists what is stuck now; it is written only when that list changes. */
 function syncJoblessNotice(repo: string, jobless: readonly StalledRun[]): void {
   const notice = findOpenNotice(repo, { marker: JOBLESS_RUN_MARKER, titleWords: JOBLESS_RUN_TITLE });
   if (notice === null) {
     log("the open jobless-run notice could not be looked up, so nothing was written");
-    return;
-  }
-  if (jobless.length === 0) {
-    if (notice > 0) {
-      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo queued run without jobs is left in the latest pass.`);
-      log(`#${notice}: no jobless run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
-    }
     return;
   }
   let existing: string | null = null;
@@ -122,15 +130,30 @@ function syncJoblessNotice(repo: string, jobless: readonly StalledRun[]): void {
       return;
     }
   }
-  const body = joblessRunsBody(jobless, existing);
-  if (body === null) return;
-  const result =
-    notice === 0
-      ? gh("issue", "create", "--repo", repo, "--title", JOBLESS_RUN_TITLE, "--body", body)
-      : gh("issue", "edit", String(notice), "--repo", repo, "--body", body);
-  console.log(`::warning title=Atomaton jobless runs::${jobless.length} queued run(s) have no jobs and cannot be cleared by the repository`);
-  if (result.code !== 0) {
-    console.error(`[patrol-runner-health] could not write the jobless-run notice: ${(result.stderr || result.stdout).trim().split("\n")[0]}`);
+  // Each listed run this pass did not find jobless is read on its own: the listing is only
+  // the newest 100 queued runs, and an unreadable job count counts as waiting there.
+  const stillJobless = new Set(jobless.map((run) => run.id));
+  const listed = [...knownJoblessRunIds(existing ?? "")];
+  const recovered = new Set(listed.filter((id) => !stillJobless.has(id) && joblessRunRecovered(repo, id)));
+  const remaining = new Set([...listed.filter((id) => !recovered.has(id)), ...stillJobless]).size;
+
+  const body = joblessRunsBody(jobless, existing, recovered);
+  if (body !== null) {
+    const result =
+      notice === 0
+        ? gh("issue", "create", "--repo", repo, "--title", JOBLESS_RUN_TITLE, "--body", body)
+        : gh("issue", "edit", String(notice), "--repo", repo, "--body", body);
+    if (result.code !== 0) {
+      console.error(`[patrol-runner-health] could not write the jobless-run notice: ${(result.stderr || result.stdout).trim().split("\n")[0]}`);
+      return;
+    }
+    if (remaining > 0) {
+      console.log(`::warning title=Atomaton jobless runs::${remaining} queued run(s) have no jobs and cannot be cleared by the repository`);
+    }
+  }
+  if (remaining === 0 && notice > 0) {
+    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo queued run without jobs is left in the latest pass.`);
+    log(`#${notice}: no jobless run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
   }
 }
 

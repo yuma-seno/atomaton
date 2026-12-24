@@ -18,11 +18,13 @@ import { conclusionComment } from "../../../../../domain/work/close-request.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { remainingIssueBranches } from "../../../../../adapters/github/remaining-branches.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
-import { DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
-import { endingIdentity } from "../../../lib/turn-identity.ts";
+import { postTurnComment, postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
+import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
+import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
 import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
 import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
-import { positiveInt, z } from "../../../../../adapters/mcp/mcp-tool.ts";
+import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
 import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
@@ -116,7 +118,7 @@ function refuseTurnLabels(labels: readonly string[], what: string): void {
   );
 }
 
-export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Promise<string> {
+export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Promise<McpToolResult> {
   const title = a.title;
 
   // A pull request run does not create sub-issues. It reviews or fixes one pull
@@ -391,7 +393,7 @@ export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): 
  * no tree. Refusing there and creating here is the same behaviour with the destination
  * named.
  */
-export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>): Promise<string> {
+export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>): Promise<McpToolResult> {
   const title = a.title;
   const labels = a.labels ?? [];
 
@@ -422,6 +424,8 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 
   refuseTurnLabels(labels, "A root issue");
 
+  const waiting = a.waiting_issue;
+  if (waiting !== undefined) refuseForeignWaiter(waiting);
   const defectKey = a.defect === null ? undefined : checkedDefectKey(a.defect);
   if (a.path !== null) refuseDeliveredCopy(a.path, title, a.body ?? "");
 
@@ -432,18 +436,20 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // refusal here would be a tool failure wearing the second one's clothes.
   const sameDefect = defectKey === undefined ? 0 : findOpenIssueWithDefect(REPO, defectKey);
   if (sameDefect !== null && sameDefect > 0) {
+    if (sameDefect === waiting) mcpFail(`#${waiting} already carries this defect key, so it would be waiting for itself. Nothing was done.`);
     // No run: the issue that carries this key has had its own.
     return linkToExisting(sameDefect, title, body, {
       filedBy: "create_root_issue",
       start: false,
       defectKey,
-      waiting: a.waiting_issue,
+      waiting,
     });
   }
 
   const duplicate = findOpenIssueWithTitle(REPO, title);
   if (duplicate !== null && duplicate > 0) {
-    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting: a.waiting_issue });
+    if (duplicate === waiting) mcpFail(`#${waiting} already carries this title, so it would be waiting for itself. Nothing was done.`);
+    return linkToExisting(duplicate, title, body, { filedBy: "create_root_issue", start: true, waiting });
   }
   const unchecked = duplicate === null || sameDefect === null;
 
@@ -451,7 +457,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
   // argument files a body byte-identical to before.
   const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
-  const filedBody = a.waiting_issue === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(a.waiting_issue)}`;
+  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
   const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
   for (const l of labels) cmd.push("--label", l);
 
@@ -460,6 +466,8 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
 
+  // Before the agent is started, so its issue cannot close ahead of the wait.
+  const wait = waiting === undefined ? undefined : enterWait(waiting, num);
   const autoStart = startAgentOn(num);
 
   logOp("create_root_issue", {
@@ -472,7 +480,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // result JSON should not have to infer "created as a root" from a missing field --
   // and the one-line note says it in words, since having no parent is what was asked
   // for rather than a link that failed.
-  return JSON.stringify({
+  return filedResult({
     number: num,
     url: stdout.trim(),
     parent: null,
@@ -480,7 +488,82 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
     ...(unchecked ? { duplicate_check: "unreadable" as const } : {}),
     ...(autoStart === undefined ? {} : { auto_start: autoStart }),
     note: "Created as a root issue: it has no parent, by design rather than because a link failed.",
+  }, waiting, wait);
+}
+
+/** The issue this run works on: a pull request run's is the one its pull request delivers. */
+function runIssue(node: number): number | undefined {
+  if (!isPrRun()) return node;
+  const read = readPullRequest<{ body?: string }>(REPO, node, "body");
+  return read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;
+}
+
+/** Only the caller can wait: parking another issue would stop a turn this run does not hold. */
+function refuseForeignWaiter(waiting: number): void {
+  const node = nodeNumber();
+  const own = node === undefined ? undefined : runIssue(node);
+  if (waiting !== own) {
+    mcpFail(
+      `waiting_issue must be this run's own issue${own === undefined ? ", which could not be found" : ` (#${own})`}, ` +
+        `not #${waiting}: the call ends this run and parks that issue. Nothing was filed.`,
+    );
+  }
+}
+
+/**
+ * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
+ * `waiting` ending on the thread, the in-progress label kept, and the run over.
+ */
+function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
+  const text =
+    `Atomaton: waiting for #${on}. This issue is resumed when that one is closed as completed, ` +
+    "and handed to a person when it is closed any other way.";
+  const pr = isPrRun() ? nodeNumber() : undefined;
+  const posted = postTurnCommentDetailed({
+    number: String(waiting),
+    repo: REPO,
+    body: `${turnCommentBody({
+      ended: "waiting",
+      audience: "model",
+      agent: runAgent(),
+      // A pull request run holds no claim on the issue it delivers.
+      ...(pr === undefined ? endingIdentity() : {}),
+      body: text,
+    })}\n${AWAITS_TAG.write(on)}`,
+    sessionEnds: pr === undefined,
   });
+  if (!posted.ok) return { entered: false, error: posted.error };
+  if (pr !== undefined) {
+    // Nothing will wake the pull request itself, so its own turn ends as done.
+    postTurnComment({
+      number: String(pr),
+      repo: REPO,
+      body: turnCommentBody({
+        ended: "done",
+        audience: "model",
+        agent: runAgent(),
+        ...endingIdentity(),
+        body: `Atomaton: the issue this pull request delivers (#${waiting}) is waiting for #${on}.`,
+      }),
+      sessionEnds: true,
+    });
+    applyTurnLabels("running", REPO, String(waiting));
+  }
+  return { entered: true };
+}
+
+/** The result of a filing, ending the session when the run's issue now waits on it. */
+function filedResult(
+  result: { number: number; note: string } & Record<string, unknown>,
+  waiting: number | undefined,
+  wait: ReturnType<typeof enterWait> | undefined,
+): McpToolResult {
+  if (waiting === undefined || wait === undefined) return JSON.stringify(result);
+  const note = wait.entered
+    ? `${result.note} #${waiting} now waits for #${result.number}: this session ends here.`
+    : `${result.note} But #${waiting} is NOT waiting: the comment that parks it could not be posted (${wait.error}). ` +
+      "Call this again with the same arguments; the issue is not filed twice.";
+  return { text: JSON.stringify({ ...result, waiting: wait.entered, note }), ...(wait.entered ? { meta: { session_ends: true } } : {}) };
 }
 
 /**
@@ -637,7 +720,7 @@ function linkToExisting(
   title: string,
   body: string,
   found: { filedBy: string; start: boolean; defectKey?: string; waiting?: number },
-): string {
+): McpToolResult {
   const same = found.defectKey === undefined ? "this title" : `the defect key \`${found.defectKey}\``;
   const waiting = found.waiting === number ? undefined : found.waiting;
   const origin = reportedFromLine(reportingRun());
@@ -664,6 +747,8 @@ function linkToExisting(
   // request is already outstanding there, which is the ordinary case for a defect some
   // earlier filing already started a run on -- and that refusal is reported, not worked
   // around.
+  // Parked only once the waiter is on record, or nothing would ever resume it.
+  const wait = waiting !== undefined && posted.ok ? enterWait(waiting, number) : undefined;
   const autoStart = found.start ? startAgentOn(number) : undefined;
 
   logOp(found.filedBy, {
@@ -672,7 +757,7 @@ function linkToExisting(
     duplicate_of: number,
     ...(autoStart === undefined ? {} : { auto_started: autoStart }),
   });
-  return JSON.stringify({
+  return filedResult({
     number,
     url: `https://github.com/${REPO}/issues/${number}`,
     created: false,
@@ -686,7 +771,7 @@ function linkToExisting(
         `report could NOT be posted on it as a comment (${(posted.stderr || posted.stdout).trim().slice(0, 300) || "gh exited non-zero and said nothing"}), ` +
         "so it reached nobody. Call this again with the same title and body to retry the comment; the " +
         "issue is not filed twice.",
-  });
+  }, waiting, wait);
 }
 
 /**

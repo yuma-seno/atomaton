@@ -14,6 +14,7 @@
  * referenced event, filtered to the pull requests whose tag names this issue, is
  * the only way such a pull request appears at all.
  */
+import { awaitedOpenOn } from "./awaited-issues.ts";
 import { ghGraphqlRead } from "./gh.ts";
 import { replayLinks, type GraphqlRead, type NodeHistory, type Replay } from "./link-history.ts";
 import { PARENT_ISSUE_TAG } from "./tags.ts";
@@ -54,7 +55,12 @@ export function openUnderOf(repo: string, number: string | number): number | und
   const links = issueLinks(repo, Number(number));
   if (links.unavailable !== undefined) return undefined;
   const open = (nodes: readonly { state: string }[]) => nodes.filter((node) => node.state === "open").length;
-  return open(links.children) + open(links.pullRequests);
+  try {
+    return open(links.children) + open(links.pullRequests) + awaitedOpenOn(repo, Number(number)).length;
+  } catch (error) {
+    console.error(`could not read what #${number} waits for: ${(error as Error).message}`);
+    return undefined;
+  }
 }
 
 /** How many children and pull requests to ask for. Past this the reader is not reading, they are scrolling. */

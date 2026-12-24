@@ -494,11 +494,11 @@ describe("dispatch-agent.ts and the handover judgment (#998)", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("never became visible");
     // Read → judge → write (#1066): the poll's `listingReads` reads, the read that
-    // confirms the record, and then the judgment's own — the label move follows the LAST
-    // one. The count is what a reused listing cannot produce: judged on the poll's
+    // confirms the record, and then the judgment's own two (the turn, and what the node
+    // waits for) — the label move follows the LAST one. The count is what a reused listing cannot produce: judged on the poll's
     // listing, the newer word in the test below would never be seen.
     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
-    expect(threadReads).toHaveLength(10);
+    expect(threadReads).toHaveLength(11);
     expect(threadReadPrecedes(r.ghCalls, isLabelAdd)).toBe(true);
     expect(removedLabels(r.ghCalls)).toContain("atomaton/in-progress");
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
