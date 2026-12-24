@@ -1,8 +1,8 @@
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
-index cc29698a4..5f0326663 100644
+index 8f012c832..c77412576 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
 +++ b/src/entrypoints/machinery/patrol-turns.test.ts
-@@ -385,12 +385,12 @@ function posted(calls: readonly (readonly string[])[]): string[] {
+@@ -374,12 +374,12 @@ function posted(calls: readonly (readonly string[])[]): string[] {
  
  describe("escalationBody without a refusal text", () => {
    test("says GitHub gave no reason and points at the dispatch workflow", () => {
@@ -11,31 +11,31 @@ index cc29698a4..5f0326663 100644
      expect(body).toContain("GitHub gave no reason for the refusals. Check the dispatch workflow.");
    });
  
-   test("for a validation says no CI run started for the head commit", () => {
+   test("for a validation says no verdict reached the head commit", () => {
 -    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice" });
 +    const body = escalationBody({ agent: "validation", type: "pr", attempts: 3, notify: "alice", ask: 900 });
-     expect(body).toContain("no CI run started for the head commit");
+     expect(body).toContain("no validation verdict reached the head commit");
    });
  });
-@@ -411,7 +411,7 @@ describe("the patrol's record is not a turn event", () => {
-   const bodies = [
-     ["redispatched", redispatchRecordBody("reviewer", 1)],
-     ["validation redispatched", validationRecordBody(1)],
--    ["escalated", escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice" })],
-+    ["escalated", escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900 })],
-     // What `dispatchPrValidation` leaves on a pull request when GitHub refuses CI.
-     [
-       "validation refusal",
-@@ -424,7 +424,7 @@ describe("the patrol's record is not a turn event", () => {
-     // sentence, and the same rule about what a record may contain.
-     [
-       "escalated after an unrecorded attempt",
--      escalationBody({ agent: "reviewer", type: "issue", attempts: 1, notify: "alice", recordFailed: true }),
-+      escalationBody({ agent: "reviewer", type: "issue", attempts: 1, notify: "alice", ask: 900, recordFailed: true }),
-     ],
-   ] as const;
+@@ -437,7 +437,7 @@ describe("the patrol's notice to a person gives the turn back", () => {
  
-@@ -1941,6 +1941,45 @@ describe("a person's request whose run died before taking it", () => {
+   for (const [name, recordFailed] of [["after the attempts ran out", false], ["after an unrecorded attempt", true]] as const) {
+     test(`${name}, nothing is left asking for a run`, () => {
+-      const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", recordFailed, answers: 900 });
++      const body = escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900, recordFailed, answers: 900 });
+       const shaped = shapedThread([request, { id: 1001, body, isHuman: false }], readers);
+       expect(shaped.holder).toBe("person");
+       expect(requestOutstanding(shaped.events)).toBe(false);
+@@ -477,7 +477,7 @@ describe("patrolRecords", () => {
+   });
+ 
+   test("the notice's own ending does not give the chain a fresh budget", () => {
+-    const notice = entry(5, escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", answers: 900 }));
++    const notice = entry(5, escalationBody({ agent: "reviewer", type: "issue", attempts: 3, notify: "alice", ask: 900, answers: 900 }));
+     expect(patrolRecords([redispatch(2), redispatch(3), redispatch(4), notice])).toEqual({ attempts: 3, escalated: true });
+   });
+ 
+@@ -2086,6 +2086,45 @@ describe("a person's request whose run died before taking it", () => {
      expect(dispatches(r.ghCalls)[0]).toContain("engineer");
    });
  
@@ -82,20 +82,20 @@ index cc29698a4..5f0326663 100644
      const spent = Array.from({ length: PATROL_ATTEMPT_LIMIT }, (_, i) => record(910 + i, "redispatched", 2.7 - i * 0.1));
      const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index da6c1bb26..2295cadd1 100644
+index 99ee70769..20e49f188 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -314,6 +314,9 @@ function stripClosedNode(node: OpenNode, repo: string): void {
+@@ -318,6 +318,9 @@ function stripClosedNode(node: OpenNode, repo: string): void {
   */
  const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
- const NO_CI_STARTED = "GitHub gave no reason, and no CI run started for the head commit.";
+ const NO_VERDICT = "GitHub gave no reason, and no validation verdict reached the head commit.";
 +// A stall is judged on age alone, and a refusal that can pass leaves no record on the thread,
 +// so the notice can neither say GitHub refused nor that it gave no reason.
 +const STALL_REFUSALS_IN_LOG = "If GitHub refused to start it, the reason is in the logs of the patrol's runs.";
  
  export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
    return withLLMContext(
-@@ -374,6 +377,7 @@ function triedSentence(
+@@ -378,6 +381,7 @@ function triedSentence(
    args: {
      agent: string;
      attempts: number;
@@ -103,7 +103,7 @@ index da6c1bb26..2295cadd1 100644
      recordFailed?: boolean;
      strandedHold?: boolean;
      reason?: ImmediateReason;
-@@ -385,10 +389,11 @@ function triedSentence(
+@@ -389,10 +393,11 @@ function triedSentence(
      return "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it.";
    }
    switch (args.reason) {
@@ -115,29 +115,29 @@ index da6c1bb26..2295cadd1 100644
 +        `Atomaton: \`${args.agent}\` has been needed on this ${what} for more than 6 hours, since ` +
 +        `[this comment](#issuecomment-${args.ask}), and no run has finished the work.`
        );
-     case "refused":
-       return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
-@@ -424,6 +429,8 @@ export function escalationBody(args: {
+     case "ci-running":
+       return `Atomaton: CI on the head commit of this ${what} was still unfinished after 6 hours, so the patrol stopped waiting for it.`;
+@@ -434,6 +439,8 @@ export function escalationBody(args: {
    type: "issue" | "pr";
    attempts: number;
    notify: string;
 +  /** The comment the chain stands on. A stall notice links it, and its age is what stalled. */
 +  ask: number;
+   /** The request this notice ends, when the thread has one to name. */
+   answers?: number;
    /**
-    * The attempt's record could not be posted, so `attempts` is what this pass could see
-    * rather than a count the thread holds (#1185).
-@@ -459,7 +466,7 @@ export function escalationBody(args: {
+@@ -472,7 +479,7 @@ export function escalationBody(args: {
        ...(args.lastRefusal === undefined
-         ? args.recordFailed === true
+         ? args.recordFailed === true || args.reason === "ci-running"
            ? []
--          : ["", args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
-+          : ["", args.reason === "stalled" ? STALL_REFUSALS_IN_LOG : args.agent === "validation" ? NO_CI_STARTED : NO_REFUSAL_TEXT]
+-          : ["", args.agent === "validation" ? NO_VERDICT : NO_REFUSAL_TEXT]
++          : ["", args.reason === "stalled" ? STALL_REFUSALS_IN_LOG : args.agent === "validation" ? NO_VERDICT : NO_REFUSAL_TEXT]
          : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
        ...entryFailureLines(args.entryFailure),
        "",
-@@ -545,6 +552,7 @@ function escalate(args: {
-       type,
+@@ -558,6 +565,7 @@ function escalate(args: {
        attempts,
+       answers: standing.readable && standing.comments.some((c) => c.id === ask && eventOf(c, readers) !== undefined) ? ask : undefined,
        notify: resolveNotify(repo, number),
 +      ask,
        recordFailed: args.recordFailed === true,
