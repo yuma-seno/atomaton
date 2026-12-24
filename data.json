@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T14:01:40.454Z",
+  "generatedAt": "2026-12-24T14:03:28.306Z",
   "fullReadAt": "2026-12-24T13:38:44.251Z",
-  "runNumber": "4367",
   "truncated": [],
   "issues": [
     {
@@ -76,57 +75,6 @@
           "agent": "engineer",
           "issues": [
             2274
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2285,
-      "title": "!close_with_remove_branch が、閉じた子（札なし・run なし）を「動いている」と読んで断る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2285",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T11:07:38Z",
-      "prs": [
-        {
-          "number": 2288,
-          "title": "fix: !close_with_remove_branch が閉じた子に残った依頼や終わった run の claim で断らないようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2288",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T11:03:35Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2285
           ]
         }
       ]
@@ -1897,7 +1845,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-24T13:59:57Z",
+              "updatedAt": "2026-12-24T14:03:23Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3365,6 +3313,58 @@
       },
       "updatedAt": "2026-12-21T03:24:26Z",
       "prs": []
+    },
+    {
+      "number": 2285,
+      "title": "!close_with_remove_branch が、閉じた子（札なし・run なし）を「動いている」と読んで断る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2285",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T14:02:29Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T14:03:11Z",
+      "prs": [
+        {
+          "number": 2288,
+          "title": "fix: !close_with_remove_branch が閉じた子に残った依頼や終わった run の claim で断らないようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2288",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T11:03:35Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2285
+          ]
+        }
+      ]
     },
     {
       "number": 2183,
