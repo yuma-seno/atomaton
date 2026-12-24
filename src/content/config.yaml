@@ -51,7 +51,7 @@ checks:
   jobs:
     - name: secrets
       commands:
-        - bun run "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/scripts/scan-secrets.ts"
+        - bun --config=/dev/null --no-env-file run "${ATOMATON_MACHINERY_ROOT:-.}/.github/atomaton-runtime/scripts/scan-secrets.ts"
     # - name: test-macos
     #   runs_on: macos-latest
     #   commands: ["bun test"]
