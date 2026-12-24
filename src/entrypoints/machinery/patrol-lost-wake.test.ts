@@ -255,4 +255,33 @@ describe("the patrol leaves alone", () => {
     const closed = issue40({ state: "closed", state_reason: "completed", closed_at: hoursAgo(3) });
     stays({ thread: [...parked(AWAITS), resumed], extra: [closed] });
   });
+
+  /** #6 was started by a person, so it is not the parent's to wait for, and its run is going. */
+  const personsRun = (world: World): World => ({
+    ...world,
+    children: [{ number: 6, unlaunched: true }],
+    extra: [
+      ...(world.extra ?? []),
+      {
+        match: ["api", "issues/6/comments"],
+        stdout: JSON.stringify([bot(1, "Atomaton: `engineer` starting.\n<!-- atomaton:took=1 run=200 -->", 1)]),
+      },
+      { match: ["api", "actions/runs/200"], stdout: JSON.stringify({ status: "in_progress", conclusion: null }) },
+    ],
+  });
+  const comments = (calls: string[][]) =>
+    calls.filter((c) => (c[0] === "issue" && c[1] === "comment") || (c.includes("POST") && c.some((a) => a.includes("/comments"))));
+
+  const lost: [string, World][] = [
+    ["after a merge", { thread: parked(), merged: 3 }],
+    ["whose awaited issue closed", { thread: parked(AWAITS), extra: [issue40({ state: "closed", state_reason: "completed", closed_at: hoursAgo(3) })] }],
+  ];
+  for (const [name, world] of lost) {
+    test(`a parent ${name}, while a person's run works under it: no start and no comment`, () => {
+      const pass = patrol(personsRun(world));
+      expect(pass.dispatches).toBe(0);
+      expect(comments(pass.ghCalls)).toEqual([]);
+    });
+  }
 });
+

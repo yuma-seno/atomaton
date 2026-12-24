@@ -14,6 +14,7 @@
 import { dispatchPostMergeAgent } from "../../../adapters/actions/dispatch-targets.ts";
 import { dispatchOrchestratorIfReady } from "../../../adapters/aggregation.ts";
 import { awaitedOn } from "../../../adapters/github/awaited-issues.ts";
+import { busyDescendants } from "../../../adapters/github/busy-descendants.ts";
 import { ghRead } from "../../../adapters/github/gh.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { mergedNodeOn } from "../../../adapters/github/merged-node.ts";
@@ -35,6 +36,9 @@ const settledSince = (at: string | undefined, after: number): boolean => {
   return time > after && Date.now() - time >= ASK_RUN_GRACE_MINUTES * 60_000;
 };
 
+/** Work the dispatch would refuse to start over; unreadable counts, as it does there. */
+const busyUnder = (repo: string, number: number): boolean => busyDescendants(repo, number).kind !== "idle";
+
 /** An awaited issue that closed, settled as the job its close started would have. `"open"`: still awaited. */
 function fromAwaited(repo: string, number: number): LostWake | "open" {
   let open = false;
@@ -47,7 +51,7 @@ function fromAwaited(repo: string, number: number): LostWake | "open" {
       continue;
     }
     if (!settledSince(issue.closed_at, 0)) continue;
-    const settled = settleWaiter(repo, awaited, issue.state_reason ?? "no reason", number);
+    const settled = settleWaiter(repo, awaited, issue.state_reason ?? "no reason", number, { fromPatrol: true });
     if (settled === "resumed") return "redispatched";
     if (settled === "handed-over") return "escalated";
     if (settled === "failed") return "refused";
@@ -68,8 +72,9 @@ function fromMerge(repo: string, number: number, links: IssueLinks, parkedAt: nu
     originAgent: acceptedAddressee(agentResolver()(word.originAgent ?? "")),
   });
   if (handoff.kind !== "reinvoke-origin-agent" || handoff.parentIssue !== number) return undefined;
-  // Asked first: the dispatch refuses a busy node with a notice, which every pass would repeat.
-  if (workingChildren(repo, number).length > 0) return undefined;
+  // Both are asked before anything is posted: the dispatch refuses either one only after
+  // writing its directive, and every pass would write it again. Neither covers the other.
+  if (workingChildren(repo, number).length > 0 || busyUnder(repo, number)) return undefined;
   const outcome = dispatchPostMergeAgent(repo, number, addresseeName(handoff.agent), word.notify);
   return outcome === "dispatched" ? "redispatched" : "refused";
 }

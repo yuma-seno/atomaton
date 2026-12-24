@@ -31,8 +31,10 @@ import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-tar
 import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
+import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { ghRead } from "../../adapters/github/gh.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
+import { workingChildren } from "../../adapters/github/sibling-check.ts";
 import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
@@ -50,8 +52,20 @@ export const ref = defineScript<ResumeWaitingIssueArgs>(import.meta.url);
 /** What settling one waiter came to. `nothing`: there was nothing to do; `failed`: it could not be done. */
 export type Settled = "resumed" | "handed-over" | "nothing" | "failed";
 
-/** Resume one waiter of the closed issue, or hand it to a person. */
-export function settleWaiter(repo: string, closed: number, reason: string, waiting: number): Settled {
+/**
+ * Resume one waiter of the closed issue, or hand it to a person.
+ *
+ * `fromPatrol`: the caller comes back, so a waiter the dispatch would refuse as busy is left
+ * without asking. The refusal writes a notice that drops `RESUMED_BY_TAG`, so every pass
+ * would add another. Working sub-issues still go to the dispatch: they end in a tagged note.
+ */
+export function settleWaiter(
+  repo: string,
+  closed: number,
+  reason: string,
+  waiting: number,
+  { fromPatrol = false } = {},
+): Settled {
   const state = readTargetState(waiting, repo);
   if (!state.known) {
     console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
@@ -95,6 +109,10 @@ export function settleWaiter(repo: string, closed: number, reason: string, waiti
   const { agent } = getAgentIssueLauncher();
   if (agent === "") {
     console.error(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
+    return "nothing";
+  }
+  if (fromPatrol && workingChildren(repo, waiting).length === 0 && busyDescendants(repo, waiting).kind !== "idle") {
+    console.error(`Work under #${waiting} is running. Left for a later pass.`);
     return "nothing";
   }
   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
