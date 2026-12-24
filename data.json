@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T00:31:02.465Z",
+  "generatedAt": "2026-12-24T00:33:58.346Z",
   "fullReadAt": "2026-12-23T23:46:38.961Z",
-  "runNumber": "4149",
+  "runNumber": "4142",
   "truncated": [],
   "issues": [
     {
@@ -46,8 +46,27 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T00:08:37Z",
+          "updatedAt": "2026-12-24T00:33:32Z",
           "prs": [
+            {
+              "number": 2251,
+              "title": "承認済み PR の列を進めるワークフローを追加する（#2190 の2本目）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2251",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-24T00:33:30Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "issues": [
+                2190
+              ]
+            },
             {
               "number": 2241,
               "title": "承認と順番待ちの規則を純粋なモジュールとして追加する（#2190 の1本目）",
@@ -163,12 +182,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T00:30:38Z",
+          "updatedAt": "2026-12-24T00:33:36Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2195
           ]
