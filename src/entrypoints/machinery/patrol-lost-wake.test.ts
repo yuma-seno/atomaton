@@ -188,6 +188,13 @@ describe("path 3: a waiting issue whose one event was lost", () => {
 });
 
 describe("the patrol leaves alone", () => {
+  const AWAITS = "<!-- atomaton:awaits=40 -->\n";
+  const issue40 = (state: object): FakeGhRule => ({
+    match: ["api", "issues/40"],
+    notMatch: ["comments"],
+    stdout: JSON.stringify({ body: "<!-- atomaton:waiting-issue=5 -->", ...state }),
+  });
+
   const stays = (world: World) => expect(patrol(world).dispatches).toBe(0);
 
   test("a parent with a child still working", () => {
@@ -215,5 +222,22 @@ describe("the patrol leaves alone", () => {
 
   test("a child that closed before the parent parked", () => {
     stays({ thread: parked(), children: [{ number: 6, closed: 6 }] });
+  });
+
+  test("a waiter whose awaited issue is still open", () => {
+    stays({ thread: parked(AWAITS), extra: [issue40({ state: "open" })] });
+  });
+
+  test("a parent already woken after the merge, which then parked again", () => {
+    const woken = bot(3, "<!-- atomaton:dispatch=engineer -->\nAtomaton: merged.\n<!-- atomaton:took=3 run=101 -->", 2);
+    const ended = bot(4, "<!-- atomaton:ended=waiting answers=3 run=101 -->\nAtomaton: waiting.", 1);
+    stays({ thread: [...parked(), woken, ended], merged: 3 });
+  });
+
+  test("a waiter already resumed for the closed issue", () => {
+    // The note `resume-waiting-issue.ts` leaves; it asks for no run, so only the tag holds the patrol back.
+    const resumed = bot(3, "<!-- atomaton:resumed-by=40 -->\nAtomaton: #40 was closed as completed.", 2);
+    const closed = issue40({ state: "closed", state_reason: "completed", closed_at: hoursAgo(3) });
+    stays({ thread: [...parked(AWAITS), resumed], extra: [closed] });
   });
 });
