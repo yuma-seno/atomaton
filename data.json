@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T17:19:16.971Z",
+  "generatedAt": "2026-12-24T17:22:04.824Z",
   "fullReadAt": "2026-12-24T16:37:38.494Z",
-  "runNumber": "4393",
+  "runNumber": "4397",
   "truncated": [],
   "issues": [
     {
@@ -27,7 +27,7 @@
       ],
       "lastHumanComment": {
         "login": "yuma-seno",
-        "at": "2026-12-24T04:45:01Z"
+        "at": "2026-12-24T17:21:44Z"
       },
       "agent": "engineer",
       "parent": null,
@@ -667,7 +667,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-24T17:19:10Z",
+      "updatedAt": "2026-12-24T17:21:45Z",
       "prs": [
         {
           "number": 2271,
@@ -1887,14 +1887,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 1958,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T17:14:32Z",
-          "prs": []
+          "updatedAt": "2026-12-24T17:21:41Z",
+          "prs": [
+            {
+              "number": 2312,
+              "title": "fix: 上限で印が残らなかった依頼を patrol が拾い、打ち切りを上限の回復に合わせる (#2301)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2312",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-24T17:21:37Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2301
+              ]
+            }
+          ]
         },
         {
           "number": 2299,
@@ -2619,7 +2641,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
