@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T02:41:01.728Z",
+  "generatedAt": "2026-12-24T02:41:20.621Z",
   "fullReadAt": "2026-12-24T01:43:31.366Z",
-  "runNumber": "4181",
+  "runNumber": "4180",
   "truncated": [],
   "issues": [
     {
@@ -2292,13 +2292,13 @@
           "title": "engineer：push したら /reviewer で終える決まりを定義の冒頭に置く",
           "url": "https://github.com/yuma-seno/atomaton/pull/2205",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "PENDING",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T02:31:04Z",
+          "updatedAt": "2026-12-24T02:41:10Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
