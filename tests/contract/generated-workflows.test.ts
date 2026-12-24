@@ -2405,7 +2405,11 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     for (const checkout of steps.filter((candidate) => candidate.uses?.startsWith("actions/checkout"))) {
       expect(checkout.with?.["persist-credentials"], String(checkout.name)).toBe(false);
     }
-    // `actions/cache` saves when the job ends, after the pull request's code has run.
+    // The environment setup is where the pull request's code first runs. From there on no
+    // step saves: `actions/cache` saves when the job ends, and `cache/save` where it stands.
+    expect(
+      steps.slice(at(steps, "Run configured environment setup")).filter((candidate) => candidate.uses?.startsWith("actions/cache")),
+    ).toEqual([]);
     expect(steps.filter((candidate) => candidate.uses?.startsWith("actions/cache@"))).toEqual([]);
     for (const candidate of steps) {
       expect(JSON.stringify(candidate.env ?? {}), String(candidate.name)).not.toContain("github.token");

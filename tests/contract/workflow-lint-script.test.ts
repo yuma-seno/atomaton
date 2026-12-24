@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
 
 /**
@@ -39,7 +39,8 @@ beforeEach(() => {
     join(dir, "bin/go"),
     `cat > "$GOBIN/actionlint" <<'FAKE' 2>/dev/null || { mkdir -p "$GOBIN" && exec "$0" "$@"; }
 #!/usr/bin/env bash
-echo "$*" >> "$LINT_LOG"
+printf '%s\\t' "$PWD" "$@" >> "$LINT_LOG"
+echo >> "$LINT_LOG"
 case "$*" in *${FIXTURE}*) echo "$FIXTURE_ERROR"; exit 1 ;; esac
 FAKE
 chmod +x "$GOBIN/actionlint"
@@ -62,10 +63,21 @@ function lint(fixtureError = 'calling function "cancelled" is not allowed here')
   return spawnSync("bash", [join(main, "lint-workflows.sh")], { cwd: pr, env, encoding: "utf8" });
 }
 
+/** Each actionlint call, as where it ran and what it was given. */
+function calls(): { cwd: string; args: string[] }[] {
+  return readFileSync(log, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => {
+      const [cwd = "", ...args] = line.split("\t").filter(Boolean);
+      return { cwd, args };
+    });
+}
+
 describe("lint-workflows.sh", () => {
   test("lints the pull request's dist with the default branch's fixture", () => {
     expect(lint().status).toBe(0);
-    const linted = readFileSync(log, "utf8");
+    const linted = calls().flatMap(({ cwd, args }) => args.map((arg) => resolve(cwd, arg)));
     expect(linted).toContain(join(pr, "dist/.github/workflows/shipped.yml"));
     expect(linted).toContain(join(main, FIXTURE));
   });
@@ -79,10 +91,11 @@ describe("lint-workflows.sh", () => {
   // that file can ignore any finding.
   test("names its own config, so the pull request's is not read", () => {
     expect(lint().status).toBe(0);
-    for (const call of readFileSync(log, "utf8").trim().split("\n")) {
-      const config = /-config-file[ =](\S+)/.exec(call)?.[1];
-      expect(config, call).toBeDefined();
-      expect(config?.startsWith(pr), call).toBe(false);
+    for (const { cwd, args } of calls()) {
+      const at = args.findIndex((arg) => /^--?config-file(=|$)/.test(arg));
+      expect(at, args.join(" ")).toBeGreaterThanOrEqual(0);
+      const named = args[at]?.split("=")[1] ?? args[at + 1] ?? "";
+      expect(resolve(cwd, named).startsWith(pr + sep), args.join(" ")).toBe(false);
     }
   });
 

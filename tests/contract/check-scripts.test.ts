@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
@@ -45,11 +45,11 @@ function tree(files: Record<string, string>): string {
   return dir;
 }
 
-/** A script that says which tree it came from, and the base branch its environment names. */
+/** A script that says which tree it came from, what base its environment names, and where it works. */
 function stub(script: string, from: string): string {
   return script.endsWith(".sh")
-    ? `#!/usr/bin/env bash\necho "from ${from} base=\${GITHUB_BASE_REF:-none}"\n`
-    : `console.log("from ${from} base=" + (process.env.GITHUB_BASE_REF ?? "none"));\n`;
+    ? `#!/usr/bin/env bash\necho "from ${from} base=\${GITHUB_BASE_REF:-none}"\necho "cwd=$(pwd -P)"\n`
+    : `console.log("from ${from} base=" + (process.env.GITHUB_BASE_REF ?? "none"));\nconsole.log("cwd=" + process.cwd());\n`;
 }
 
 function run(command: string, cwd: string, machinery: string): { status: number | null; output: string } {
@@ -69,8 +69,11 @@ describe.each([".github/atomaton/config.yaml", "src/content/config.yaml"])("the 
   test("run in a pull request too old to carry them", () => {
     for (const { command, script } of commands) {
       const main = tree({ [script]: stub(script, "main") });
-      const result = run(command, tree({ "README.md": "an older tree\n" }), main);
+      const pr = tree({ "README.md": "an older tree\n" });
+      const result = run(command, pr, main);
       expect(result.output, command).toContain("from main");
+      // Main's script, judging the pull request: run from main's tree it would look at main.
+      expect(result.output.split("\n"), command).toContain(`cwd=${realpathSync(pr)}`);
       expect(result.status, command).toBe(0);
     }
   });
