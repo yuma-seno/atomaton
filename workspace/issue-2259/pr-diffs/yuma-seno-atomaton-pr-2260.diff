@@ -1,0 +1,391 @@
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index af3b05290d..96825c2949 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -39,12 +39,14 @@
+  */
+ 
+ import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
++import { AUTO_MERGE_TAG } from "./tags.ts";
+ import type { UpdateToken } from "./update-token.ts";
+ import type { PullRequestRefs } from "./merge-signals.ts";
+ import { mergeInputOn } from "./merge-standing.ts";
+ import { dispatchCd } from "../actions/dispatch-targets.ts";
+ import {
+   autoMergeEligibility,
++  type AutoMergeEligibility,
+   type AutoMergeFacts,
+   type AutoMergeToken,
+ } from "../../domain/delivery/auto-merge.ts";
+@@ -221,7 +223,7 @@ export function machineryMayMerge(
+     };
+   }
+   const eligibility = autoMergeEligibility({
+-    body: refs.body,
++    markerKind: AUTO_MERGE_TAG.readProse(refs.body),
+     authoredByBot: signals.authoredByAgent,
+     headSha: refs.headRefOid,
+     statuses: provenance,
+@@ -236,6 +238,24 @@ export function machineryMayMerge(
+   return { ok: true };
+ }
+ 
++/**
++ * `autoMergeEligibility` for a caller holding no merge standing: the validation, asking
++ * whether a green pull request belongs to the merge job. The statuses are read only for a
++ * marked one.
++ */
++export function autoMergeEligibilityOn(
++  repo: string,
++  pull: { readonly body: string; readonly authoredByBot: boolean; readonly headSha: string },
++): AutoMergeEligibility {
++  const markerKind = AUTO_MERGE_TAG.readProse(pull.body);
++  return autoMergeEligibility({
++    markerKind,
++    authoredByBot: pull.authoredByBot,
++    headSha: pull.headSha,
++    statuses: markerKind === undefined ? [] : readProvenance(repo, pull.headSha),
++  });
++}
++
+ /**
+  * The commit statuses on `sha`, newest first, or undefined when they could not be read.
+  *
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 7ca4b7c16f..2211d04e75 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -170,6 +170,13 @@ function makeCompoundTag<T>(
+  */
+ export const STOP_TAG = stringTag("stop", "requested");
+ 
++/**
++ * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
++ * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
++ * outside fences like every other, and a release script quoted in a body is not a marker.
++ */
++export const AUTO_MERGE_TAG = stringTag("auto-merge", "[A-Za-z0-9_-]+");
++
+ /**
+  * How a run ended, written on its own result comment — with what the run was
+  * answering and which run wrote it (#285).
+diff --git a/src/domain/delivery/auto-merge.test.ts b/src/domain/delivery/auto-merge.test.ts
+index 9ab9a02492..3562bcf0c5 100644
+--- a/src/domain/delivery/auto-merge.test.ts
++++ b/src/domain/delivery/auto-merge.test.ts
+@@ -14,13 +14,13 @@ const status = (state = "success", creator: string | undefined = PROVENANCE_CREA
+ });
+ 
+ const release = (over: Partial<AutoMergeFacts> = {}): AutoMergeFacts => ({
+-  body: "<!-- atomaton:auto-merge=release -->",
++  markerKind: "release",
+   authoredByBot: true,
+   headSha: SHA,
+   statuses: [status()],
+   ...over,
+ });
+-const update = (over: Partial<AutoMergeFacts> = {}) => release({ body: "<!-- atomaton:auto-merge=update -->", ...over });
++const update = (over: Partial<AutoMergeFacts> = {}) => release({ markerKind: "update", ...over });
+ 
+ describe("autoMergeEligibility", () => {
+   test("a vouched release merges with the workflow token, whatever files it changes", () => {
+@@ -51,8 +51,8 @@ describe("autoMergeEligibility", () => {
+     refused(release({ statuses: [{ ...status(), creator: undefined }] }), "who wrote"));
+   test("unreadable statuses are refused", () => refused(release({ statuses: undefined }), "could not be read"));
+   test("an unknown marker kind is refused", () =>
+-    refused(release({ body: "<!-- atomaton:auto-merge=deploy -->" }), "`deploy`"));
++    refused(release({ markerKind: "deploy" }), "`deploy`"));
+   test("an inherited property name is not a kind", () =>
+-    refused(release({ body: "<!-- atomaton:auto-merge=constructor -->" }), "`constructor`"));
+-  test("no marker is refused", () => refused(release({ body: "" }), "no `atomaton:auto-merge"));
++    refused(release({ markerKind: "constructor" }), "`constructor`"));
++  test("no marker is refused", () => refused(release({ markerKind: undefined }), "no `atomaton:auto-merge"));
+ });
+diff --git a/src/domain/delivery/auto-merge.ts b/src/domain/delivery/auto-merge.ts
+index 82cf207d6e..90d4501975 100644
+--- a/src/domain/delivery/auto-merge.ts
++++ b/src/domain/delivery/auto-merge.ts
+@@ -12,6 +12,9 @@
+  * `statuses: write`, a person can only write one under their own login, and a push changes
+  * the head SHA, which drops it.
+  *
++ * `autoMergeEligibility` is the one answer to "is this pull request merged by the
++ * machinery", asked by the validation and by the merge itself.
++ *
+  * Eligible only when ALL hold: the body carries a marker whose kind is in
+  * `AUTO_MERGE_KINDS`; the author is a bot; the head SHA carries the provenance status from
+  * `PROVENANCE_CREATOR`. CI green on the head is `decideMergeReadiness`'s, asked before
+@@ -24,19 +27,13 @@ export const PROVENANCE_CONTEXT = "atomaton/auto-merge";
+ /** The login a status written with `GITHUB_TOKEN` is attributed to (seen on a live head, #2116). */
+ export const PROVENANCE_CREATOR = "github-actions[bot]";
+ 
+-const MARKER = /<!--\s*atomaton:auto-merge=([A-Za-z0-9_-]+)\s*-->/;
+-
+-/** The kind named by the body's marker, or undefined when it carries none. */
+-export function autoMergeMarkerKind(body: string): string | undefined {
+-  return MARKER.exec(body)?.[1];
+-}
+-
+ /** Which credential the kind merges with: the workflow's own, or the update's personal token. */
+ export type AutoMergeToken = "workflow" | "update";
+ 
+ /** The pull request, as the eligibility reads it. */
+ export interface AutoMergeFacts {
+-  readonly body: string;
++  /** The kind the body's marker names (`AUTO_MERGE_TAG`, read outside fences), if any. */
++  readonly markerKind: string | undefined;
+   readonly authoredByBot: boolean;
+   readonly headSha: string;
+   /**
+@@ -66,7 +63,7 @@ export function autoMergeEligibility(facts: AutoMergeFacts): AutoMergeEligibilit
+     detail: `the machinery merges only a pull request marked for auto-merge and proven by its own job: ${why}`,
+   });
+ 
+-  const kindName = autoMergeMarkerKind(facts.body);
++  const kindName = facts.markerKind;
+   if (kindName === undefined) return refuse("the body carries no `atomaton:auto-merge=<kind>` marker");
+   const token = Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
+   if (token === undefined) return refuse(`the marker kind \`${kindName}\` is not one the machinery merges`);
+diff --git a/src/entrypoints/machinery/auto-merge.ts b/src/entrypoints/machinery/auto-merge.ts
+index 4479380d43..c247f0f9e1 100644
+--- a/src/entrypoints/machinery/auto-merge.ts
++++ b/src/entrypoints/machinery/auto-merge.ts
+@@ -26,7 +26,8 @@ import { commentOn } from "../../adapters/github/comments.ts";
+ import { executeMerge } from "../../adapters/github/merge-execution.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
+-import { AUTO_MERGE_KINDS, autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
++import { AUTO_MERGE_TAG } from "../../adapters/github/tags.ts";
++import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -68,7 +69,7 @@ function main(): void {
+     handBack(repo, number, `the pull request could not be read (${read.why})`);
+     process.exit(1);
+   }
+-  const kindName = autoMergeMarkerKind(read.value.body ?? "");
++  const kindName = AUTO_MERGE_TAG.readProse(read.value.body ?? "");
+   const kindToken = kindName !== undefined && Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
+ 
+   // The workflow's own token (undefined) or the update's. A kind that wants the update's
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index 6a2bd9d84c..b40a75919a 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -111,7 +111,7 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { commentBodies } from "../../adapters/github/thread.ts";
+-import { LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { machineryPath } from "../../adapters/runner/machinery.ts";
+ import { readConfigText } from "../../adapters/runner/config.ts";
+ import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
+@@ -227,7 +227,7 @@ export function updateBody(report: UpdateReport): string {
+   const { plan } = report;
+   const differences = plan.localDifferences.length;
+   const lines: string[] = [
+-    "<!-- atomaton:auto-merge=update -->",
++    AUTO_MERGE_TAG.write("update"),
+     differences === 0
+       ? `Taking ${plan.target} onto this tree overwrote the machinery — the runtime, the workflows and the ` +
+           `release ledger — with the release's own files. Nothing of this repository's stood in the way on ` +
+@@ -1077,7 +1077,8 @@ function main(): void {
+   // only vouches for the pull request: the provenance status says this workflow wrote
+   // the head, and it is written only on a verdict that merges (`updateMergeVerdict`:
+   // nothing of this repository's was replaced, and the green covers the tree). A verdict
+-  // that does not merge leaves no status, so the job refuses and a person merges.
++  // that does not merge leaves no status, so validation does not take the pull request for
++  // the job's and a person merges.
+   const decision = updateMergeVerdict({ localDifferences, checks });
+   let merging = false;
+   if (!decision.merge) {
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index 94d16ae336..7db901ec73 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -730,10 +730,13 @@ describe("notifyCiWaiting, through the whole script", () => {
+    * written — a reviewer started beside the merge would race it.
+    */
+   const MARKED = "<!-- atomaton:auto-merge=release -->\n/reviewer\n";
+-  const markedRules = [
+-    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED }) },
+-    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: MARKED },
++  const VOUCHED = [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }];
++  const pullRules = ({ body = MARKED, bot = true, statuses = VOUCHED as object[] } = {}): FakeGhRule[] => [
++    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body, author: { is_bot: bot } }) },
++    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: body },
++    { match: [`commits/${HEAD}/statuses`], stdout: JSON.stringify(statuses) },
+   ];
++  const markedRules = pullRules();
+   const openedThread = [
+     {
+       id: 600,
+@@ -754,6 +757,25 @@ describe("notifyCiWaiting, through the whole script", () => {
+     expect(v.out.auto_merge).toBe("true");
+   });
+ 
++  /**
++   * A marker is a claim. Without what backs it the pull request is nobody's to merge, so it
++   * goes on to the next agent like any other.
++   */
++  test.each([
++    ["the marker is only inside a fence (a quoted release script)", { body: "```yaml\n<!-- atomaton:auto-merge=release -->\n```\n/reviewer\n" }],
++    ["a person opened it", { bot: false }],
++    ["the head has no provenance status", { statuses: [] }],
++  ])("a green pull request is not the auto-merge job's when %s", (_name, facts) => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "success"),
++      agents: ["reviewer"],
++      thread: openedThread,
++      extraRules: pullRules(facts),
++    });
++    expect(v.out.auto_merge).toBe("false");
++    expect(v.out.next_agent).toBe("reviewer");
++  });
++
+   test("a red marked pull request is not the auto-merge job's", () => {
+     const v = runValidation({ ...redVerdict, extraRules: markedRules });
+     expect(v.out.auto_merge).toBe("false");
+@@ -1486,6 +1508,21 @@ jobs:
+       expect(notice).toContain("nothing was dispatched");
+     }, WAIT);
+ 
++    test("a marked pull request the machinery does not merge keeps the person's command", () => {
++      const v = runValidation({
++        existing: ciActionRun("completed", "success"),
++        agents: ["reviewer"],
++        thread: [COMMAND(9)],
++        ask: 9,
++        extraRules: [
++          ...askRules(9),
++          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED, author: { is_bot: false } }) },
++        ],
++      });
++      expect(v.out.next_agent).toBe("reviewer");
++      expect(removed(v.ghCalls)).toBe(false);
++    }, WAIT);
++
+     /**
+      * The residue the reporter found, in the one case where nothing else would ever look at
+      * it: the validation could not reach a verdict, so it died, and the `/reviewer` stayed on
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index a0a08c291f..cb35b62a64 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -176,7 +176,7 @@ import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/wor
+ import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
+ import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
+ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
+-import { actorOfUserType } from "../../adapters/github/actor.ts";
++import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
+ import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
+ import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+@@ -187,7 +187,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+ import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
+ import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+-import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
++import { autoMergeEligibilityOn } from "../../adapters/github/merge-execution.ts";
+ import { isTrue } from "./lib/flags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+@@ -1707,8 +1707,12 @@ function validate(values: Record<string, string | undefined>): void {
+       ? undefined
+       : { agent: threadRequest.newestRequest.agent, claim: requestClaim };
+   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
+-  // verdict is mostly decided, and an empty body only means the origin agent is unknown.
+-  const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
++  // verdict is mostly decided, and an empty read only means the origin agent is unknown and
++  // the pull request is not taken for the auto-merge job's.
++  const bodyRead = readPullRequest<{ body?: string; author?: { is_bot?: boolean } }>(repo, Number(values.number), [
++    "body",
++    "author",
++  ]);
+   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
+   // A tag naming an agent with no definition is the same answer as no tag: a person
+   // cannot ask for it, and the summary must not offer a name nothing can start.
+@@ -1757,12 +1761,26 @@ function validate(values: Record<string, string | undefined>): void {
+         ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
+         : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
+   }
+-  // A green verdict on a pull request marked for auto-merge belongs to the `auto-merge`
++  // A green verdict on a pull request the machinery merges belongs to the `auto-merge`
+   // job, which merges it or hands it to a person with the reason. So this run starts
+   // nobody and moves no label: a reviewer dispatched here would race the merge, and a
+   // label written here would be the opposite of what the job then writes. Red is not
+   // the job's — the failure brief and its dispatch are unchanged.
+-  const autoMerge = autoMergeMarkerKind(prBody) !== undefined && contextsPassed(outcome.verdict);
++  //
++  // A read that fails here, the statuses' included, reads as "not merged by the machinery",
++  // unlike the job, which refuses and hands to a person. The two errors are not equal: a
++  // merge not made is one a person can still make, while a person's `/<agent>` comment taken
++  // down below for a merge that never comes is lost.
++  let autoMerge = false;
++  if (contextsPassed(outcome.verdict)) {
++    const eligibility = autoMergeEligibilityOn(repo, {
++      body: prBody,
++      authoredByBot: bodyRead.known && actorOfIsBot(bodyRead.value.author?.is_bot) === "machinery",
++      headSha,
++    });
++    autoMerge = eligibility.ok;
++    if (!eligibility.ok) log(eligibility.detail);
++  }
+   if (autoMerge) {
+     const { next: _dropped, ...unhanded } = outcome;
+     outcome = unhanded;
+diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
+index daf1166b56..e3f0048d95 100644
+--- a/src/workflows/atomaton-validate-pr.wac.ts
++++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -683,7 +683,9 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+         group: "atomaton-validate-${{ inputs.number }}",
+         "cancel-in-progress": true,
+       },
+-      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
++      // `statuses: read` for the provenance status that decides whether this is the
++      // auto-merge job's. Never `write`: this job runs the pull request's tree.
++      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write", statuses: "read" },
+       outputs: { auto_merge: validateStep.outputs.auto_merge },
+       // The verdict is the last word, so it waits for both stages — and runs whatever they
+       // concluded, because the one thing this job must never do is leave the pull request with
+diff --git a/tests/contract/auto-merge-job.test.ts b/tests/contract/auto-merge-job.test.ts
+index eee47170fc..721ab9f019 100644
+--- a/tests/contract/auto-merge-job.test.ts
++++ b/tests/contract/auto-merge-job.test.ts
+@@ -75,6 +75,10 @@ describe("the auto-merge job", () => {
+     expect(dispatch?.if).toBe("steps.validate.outputs.next_agent != ''");
+     expect(JSON.stringify(steps)).not.toContain("auto-merge.ts");
+   });
++
++  test("the verdict job reads the provenance status it decides on", () => {
++    expect(validate.jobs.validate?.permissions?.statuses).toBe("read");
++  });
+ });
+ 
+ describe("statuses: write", () => {
+diff --git a/tests/contract/release.test.ts b/tests/contract/release.test.ts
+index 1f4e7e1e5e..26b6c67182 100644
+--- a/tests/contract/release.test.ts
++++ b/tests/contract/release.test.ts
+@@ -3,7 +3,8 @@ import { spawnSync } from "node:child_process";
+ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { dirname, join, resolve } from "node:path";
+-import { AUTO_MERGE_KINDS, autoMergeMarkerKind, PROVENANCE_CONTEXT } from "../../src/domain/delivery/auto-merge.ts";
++import { AUTO_MERGE_TAG } from "../../src/adapters/github/tags.ts";
++import { AUTO_MERGE_KINDS, PROVENANCE_CONTEXT } from "../../src/domain/delivery/auto-merge.ts";
+ import { hermeticEnv } from "../../src/entrypoints/machinery/testing/harness.ts";
+ 
+ /**
+@@ -161,7 +162,7 @@ describe("opening the release pull request", () => {
+     expect(r.ghCalls[1]).toContain(`repos/o/r/statuses/${sha} `);
+     expect(r.ghCalls[1]).toContain("state=success");
+     expect(r.ghCalls[1]).toContain(`context=${PROVENANCE_CONTEXT} `);
+-    const kind = autoMergeMarkerKind(readFileSync(join(r.root, "body.md"), "utf8"));
++    const kind = AUTO_MERGE_TAG.readProse(readFileSync(join(r.root, "body.md"), "utf8"));
+     expect(kind).toBe("release");
+     expect(AUTO_MERGE_KINDS[kind ?? ""], "merged with the workflow's own token").toBe("workflow");
+     expect(readFileSync(join(r.root, "output"), "utf8")).toBe("pr=7\nbranch=release/v1.2.4\n");
