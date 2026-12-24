@@ -25,8 +25,8 @@
  *
  * This module says nothing about GitHub, `gh`, or dispatch mechanics --
  * pure decision, testable with plain objects. The actual mechanism (gh pr
- * merge, gh workflow run, closing the issue) lives in mcp/github.ts's
- * mergePr()/dispatchPostMergeAgent()/closeIssueAndDispatch(), and in
+ * merge, gh workflow run, closing the issue) lives in
+ * adapters/post-merge.ts and merge-execution.ts, and in
  * notify-pr-rejected.ts for the rejection route.
  *
  * Before this module existed, the post-merge 4-way branch lived inline inside

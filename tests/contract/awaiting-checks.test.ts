@@ -40,7 +40,7 @@ import {
   askSuperseded,
   latestRequest,
   shapedThread,
-  threadHold,
+  verdictHold,
   type IdentifiedComment,
 } from "../../src/domain/work/thread.ts";
 import { shouldReleaseGuard } from "../../src/domain/work/turn.ts";
@@ -84,9 +84,9 @@ const ENGINEER = addressed("engineer");
 /**
  * The request the reviewer is called back for (#1230): the run's own `awaiting-checks`
  * result comment, which is the ask this validation was armed with and the one the
- * reviewer's next run claims. The contract is about who runs, so the carrier is fixed.
+ * reviewer's next run claims, made by the engineer. The contract is about who runs, so the carrier is fixed.
  */
-const REVIEW_REQUEST = { agent: REVIEWER, claim: { kind: "comment" as const, id: 1 } };
+const REVIEW_REQUEST = { claim: { kind: "comment" as const, id: 1 }, to: "agent" as const, addressee: REVIEWER, sender: ENGINEER };
 
 /**
  * The ending this contract is about, built the way the runner builds it: from the
@@ -174,11 +174,6 @@ describe("the ending itself (#937)", () => {
       expect(shouldReleaseGuard(ending), label).toBe(ending.ended !== "handed-off");
     }
   });
-
-  test("a directive written before the checks land is held, keeping its name", () => {
-    const ending = endingOn2(SUITE_STANDING, REVIEWER);
-    expect(ending.ended).toBe("awaiting-checks");
-  });
 });
 
 /** The same fold, with the run's own word overridden — the directive is the run's. */
@@ -189,7 +184,7 @@ describe("the wire word the comment carries (#937)", () => {
   test("the ending is written as `waiting`, and never as a hand-off", () => {
     expect(endedTag(waiting)).toBe("waiting");
     const tag = ENDED_TAG.readProse(resultComment());
-    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
+    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
   });
 
   /**
@@ -200,7 +195,7 @@ describe("the wire word the comment carries (#937)", () => {
    *     to be excluded because only a park wrote one. Excluded, a turn that ends
    *     `awaiting-checks` is one no hand-off count ever sees,
    *     and a wait that never ends would never reach the chain's limits.
-   *   - `threadHold`: `parked` is the hold a green verdict may dispatch in. Read as
+   *   - `verdictHold`: `parked` is the hold a green verdict may dispatch in. Read as
    *     `with-person` — which is what `finished` writes — the verdict that lands has
    *     nobody to start, which is the whole defect this ending replaces.
    */
@@ -211,14 +206,13 @@ describe("the wire word the comment carries (#937)", () => {
 
     const shaped = shapedThread(entries, readers);
     expect(shaped.events[shaped.events.length - 1]).toBe("waiting");
-    expect(threadHold(shaped.events, shaped.openClaim)).toEqual({ kind: "parked" });
+    expect(verdictHold(shaped.events, shaped.openClaim)).toEqual({ kind: "parked" });
   });
 });
 
 describe("the recovery, from the thread the ending left (#937)", () => {
   const entries = threadBody();
   const shaped = shapedThread(entries, readers);
-  const hold = threadHold(shaped.events, shaped.openClaim);
 
   /**
    * Criterion 3, green: a call the thread still carries is served — the same reviewer,
@@ -229,9 +223,8 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   test("a green verdict dispatches the reviewer again, and the standing-verdict refusal stays shut", () => {
     const outcome = decideValidationOutcome({
       conclusion: "success",
-      reviewerRequest: REVIEW_REQUEST,
+      request: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
-      hold,
     });
     expect(outcome.verdict).toBe("passed");
     expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
@@ -286,24 +279,26 @@ describe("the recovery, from the thread the ending left (#937)", () => {
       },
     ];
     const cycleShaped = shapedThread(cycle, readers);
-    const cycleHold = threadHold(cycleShaped.events, cycleShaped.openClaim);
+    const cycleHold = verdictHold(cycleShaped.events, cycleShaped.openClaim);
     expect(cycleHold).toEqual({ kind: "parked" });
 
     // The request the validation routes by: nothing. The body was served by the first
     // dispatch and every comment by the run it named.
     expect(latestRequest("/reviewer\n\nPart of #157", cycle, readers)).toBeUndefined();
 
+    // A pull request opened for a person asks for one, waiting on this commit's checks.
+    const forPerson = { claim: { kind: "comment" as const, id: 730 }, to: "person" as const };
     const outcome = decideValidationOutcome({
       conclusion: "success",
       engineerAgent: ENGINEER,
-      hold: cycleHold,
+      request: forPerson,
     });
     expect(outcome.verdict).toBe("passed");
     expect(outcome.next).toBeUndefined();
     // The label half, and the park's write-off: a green verdict that dispatches nobody is
     // the hand-over that hands the pull request to a person rather than leaving the thread
     // saying the machinery still holds it (#1343, #1347).
-    expect(handsToPerson(outcome, cycleHold)).toBe(true);
+    expect(handsToPerson(outcome, forPerson)).toBe(true);
 
     // And nothing in this thread's own record would refuse a run a CALL asked for: the
     // reviewer delivered no verdict on it, so #282's comparison has nothing to fire on.
@@ -337,24 +332,22 @@ describe("the recovery, from the thread the ending left (#937)", () => {
   });
 
   /** Red and no-conclusion are the paths they already were. */
-  test("red still hands the fix to the agent the thread names, and a missing conclusion still stops", () => {
+  test("red and a missing conclusion start the agent the request names", () => {
     const red = decideValidationOutcome({
       conclusion: "failure",
-      reviewerRequest: REVIEW_REQUEST,
+      request: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
-      hold,
     });
     expect(red.verdict).toBe("failed");
     expect(red.next && addresseeName(red.next.agent)).toBe("reviewer");
 
     const silent = decideValidationOutcome({
       conclusion: "",
-      reviewerRequest: REVIEW_REQUEST,
+      request: REVIEW_REQUEST,
       engineerAgent: ENGINEER,
-      hold,
     });
     expect(silent.verdict).toBe("no-conclusion");
-    expect(silent.next).toBeUndefined();
+    expect(silent.next && addresseeName(silent.next.agent)).toBe("reviewer");
   });
 
   /** Criterion 5, the run watch: this run reported, so nothing is settled beside it. */
@@ -514,10 +507,9 @@ describe("the wiring in the generated workflows (#937)", () => {
   /**
    * The validation's half, and the clause that keeps it honest (#937 review).
    *
-   * `conclusion` is empty for all three verdicts that reached no CI answer —
-   * `no-conclusion`, `deliverable-invalid` and `dispatch-refused` — but only
-   * `no-conclusion` leaves nobody to run: the other two carry a next agent and the
-   * dispatch step above starts it. So the gate is the fact the notice claims — nobody
+   * `conclusion` is empty for the verdicts that reached no CI answer. One with a
+   * request carries a next agent and the dispatch step above starts it; only a
+   * `no-conclusion` with no request leaves nobody to run. So the gate is the fact the notice claims — nobody
    * was dispatched — as well as the empty conclusion, or a person is told "nothing is
    * running now" while a reviewer starts and `with-person` lands under a run that is
    * about to write `running`.
@@ -545,15 +537,13 @@ describe("the wiring in the generated workflows (#937)", () => {
     const validateStep = validator.find((step) => (step.run ?? "").includes("validate-pull-request.ts"));
     expect(validateStep?.id).toBe("validate");
 
-    // The `next_agent` clause is not decoration — the other two verdicts that reached no
-    // CI answer carry a next agent, and the dispatch step above them starts it.
-    const hold = { kind: "parked" } as const;
+    // The `next_agent` clause is not decoration — a verdict that reached no CI answer
+    // still carries the request's agent, and the dispatch step above starts it.
     for (const verdict of ["deliverable-invalid", "dispatch-refused", "machinery-mismatch"] as const) {
       const outcome = decideValidationOutcome({
         conclusion: "",
-        reviewerRequest: REVIEW_REQUEST,
+        request: REVIEW_REQUEST,
         engineerAgent: ENGINEER,
-        hold,
         deliverableProblems: verdict === "deliverable-invalid" ? ["a problem"] : [],
         machineryProblems: verdict === "machinery-mismatch" ? ["a difference"] : [],
         dispatchRefused: verdict === "dispatch-refused" ? "no workflow to start" : "",
@@ -561,9 +551,13 @@ describe("the wiring in the generated workflows (#937)", () => {
       expect(outcome.verdict, verdict).toBe(verdict);
       expect(outcome.next, verdict).toBeDefined();
     }
-    const noConclusion = decideValidationOutcome({ conclusion: "", reviewerRequest: REVIEW_REQUEST, engineerAgent: ENGINEER, hold });
-    expect(noConclusion.verdict).toBe("no-conclusion");
-    expect(noConclusion.next).toBeUndefined();
+    // No conclusion starts the agent a request names; only without one is nobody dispatched.
+    const requested = decideValidationOutcome({ conclusion: "", request: REVIEW_REQUEST, engineerAgent: ENGINEER });
+    expect(requested.verdict).toBe("no-conclusion");
+    expect(requested.next).toBeDefined();
+    const unrequested = decideValidationOutcome({ conclusion: "", engineerAgent: ENGINEER });
+    expect(unrequested.verdict).toBe("no-conclusion");
+    expect(unrequested.next).toBeUndefined();
   });
 
   /**
@@ -587,13 +581,12 @@ describe("the wiring in the generated workflows (#937)", () => {
    * The label move that follows a verdict anchors on the ending that verdict wrote, when
    * it wrote one (#1347).
    *
-   * A green verdict with nobody to dispatch writes the park off, and that record is a turn
-   * event NEWER than `inputs.ask` — which is the parked result comment itself. The
-   * hand-back judgment reads a newer turn event as the thread having moved and stands down,
-   * which is right for a move anchored on the ask and wrong for this one: it would leave
+   * A verdict with nobody to dispatch writes off the park, or gives back the validation's
+   * hold, and either record is a turn event NEWER than `inputs.ask`. The hand-back judgment
+   * reads a newer turn event as the thread having moved and stands down, which would leave
    * `atomaton/in-progress` on a pull request whose turn is a person's. So the verdict
    * publishes the record's id and the move anchors on it. Empty when the verdict wrote
-   * nothing, and the anchor falls back to the ask exactly as before.
+   * nothing, and the anchor falls back to the ask.
    */
   test("the label move anchors on the record a green verdict wrote over the park", () => {
     const label = validator.find((step) => (step.run ?? "").includes("manage-turn-labels.ts"));
@@ -693,7 +686,7 @@ describe("a head nobody could read (#947)", () => {
       runUrl: "https://example.test/run/1",
       output: "The readiness read failed, so this merge cannot be decided.",
     });
-    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN });
+    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
     expect(endingOn(standing).ended).toBe("awaiting-checks");
     expect(makesCompletionMention(standing, { notify: "octocat", reported: true, isPullRequest: true })).toBe(false);
   });

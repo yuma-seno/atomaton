@@ -7,6 +7,12 @@
  * Both lines carry a fixed prefix so a run's log can be searched for them.
  */
 
+/** Whether the call spends a search quota over REST. `issue list --search` is GraphQL and does not. */
+export function isSearchCall(args: readonly string[]): boolean {
+  const key = endpointKey(args);
+  return key.startsWith("api search/") || key.startsWith("search ");
+}
+
 /** `gh` flags that take a separate value, so the value is not mistaken for the endpoint. */
 const VALUE_FLAGS = new Set([
   "-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header",

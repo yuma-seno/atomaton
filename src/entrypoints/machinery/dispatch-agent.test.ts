@@ -94,14 +94,13 @@ describe("dispatch-agent.ts", () => {
   });
 
   /**
-   * A node holds one turn. A request that came before this dispatch — a person's
-   * command, or a marker from a dispatch that already went out — means nobody has
-   * taken it up, so this would be a second run on a node that already has one.
+   * A node holds one turn. A request that came before this dispatch — one `requestOf`
+   * still returns as waiting — means nobody has taken it up, so this would be a second run on a node that already has one.
    */
   test("a request already outstanding is refused, and the marker is removed", () => {
     const r = run(HANDOFF, [
       marker,
-      { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }, { id: 1, body: "/engineer" }]) },
+      { match: ["api", "issues/12/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }, { id: 1, body: "<!-- atomaton:ended=handoff answers=0 run=1 to=agent -->", user: { type: "Bot" } }]) },
       open,
       { match: ["api", "DELETE"] },
       { match: ["workflow", "run"] },
@@ -310,7 +309,7 @@ describe("a verdict that started nobody (#1230)", () => {
     "--verdict-passed", "true",
   ];
 
-  test("a request the thread has moved past leaves the step green, and the hold comes down", () => {
+  test("a request the thread has moved past leaves the step green and starts nothing", () => {
     const r = run([...VERDICT, "--claim-kind", "body"], [
       // Before `open`: its `["api", "issues"]` is a substring of every path here.
       { match: ["api", "--method", "DELETE"], stdout: "" },
@@ -322,13 +321,13 @@ describe("a verdict that started nobody (#1230)", () => {
 
     expect(r.status).toBe(0);
     expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
-    expect(removed(r.ghCalls)).toBe(true);
+    expect(removed(r.ghCalls)).toBe(false);
     expect(r.stderr).toContain("no run was started (superseded)");
     expect(r.stderr).toContain("::notice::");
     expect(r.stderr).not.toContain("::error::");
   });
 
-  test("a body that no longer asks for the agent posts the notice, fails the step, and drops the hold", () => {
+  test("a body that no longer asks for the agent posts the notice and fails the step", () => {
     const r = run([...VERDICT, "--claim-kind", "body"], [
       { match: ["api", "--method", "DELETE"], stdout: "" },
       body("/engineer"),
@@ -340,7 +339,7 @@ describe("a verdict that started nobody (#1230)", () => {
 
     expect(r.status).toBe(1);
     expect(r.ghCalls.some((call) => call[0] === "workflow")).toBe(false);
-    expect(removed(r.ghCalls)).toBe(true);
+    expect(removed(r.ghCalls)).toBe(false);
     const notice = r.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
     expect(notice.join(" ")).toContain("could not be identified");
   });

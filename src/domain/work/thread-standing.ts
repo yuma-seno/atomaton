@@ -88,6 +88,7 @@ import {
   type TurnReaders,
 } from "./thread.ts";
 import type { ThreadHolder } from "./handover.ts";
+import type { Request } from "./request.ts";
 import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
 import type { NodeState } from "./work-tree.ts";
 
@@ -189,6 +190,8 @@ export interface ActiveRunStanding {
  * configuration beside the facts read from GitHub.
  */
 export interface MergeStanding {
+  /** The head commit everything below was read on. */
+  readonly headSha: string;
   /** What the forge's computed merge state came to, against the active ruleset. */
   readonly verdict: MergeStandingVerdict;
   /** Whether the pull request is still open. A closed one is not mergeable. */
@@ -335,6 +338,8 @@ export interface ThreadStandingReads {
   readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
   /** This node's sub-issues and pull requests, and whether each is open (#1144). */
   readonly siblings?: (facts: ThreadFacts) => SiblingsRead;
+  /** Fold the request the thread holds (`requestOf`), from the facts' own comments. */
+  readonly request?: (facts: ThreadFacts) => Request | undefined;
   /**
    * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.
    *
@@ -394,7 +399,17 @@ export interface OutsideFacts {
   readonly sessions: SessionLedger | undefined;
   readonly mergeSignals: MergeSignalsRead | undefined;
   readonly siblings: SiblingsRead | undefined;
+  /**
+   * The newest request the thread holds, wrapped so that `undefined` inside it is "no
+   * request" and an absent wrapper is "not asked". A failed fold is its own `read: false`.
+   */
+  readonly request: RequestRead | undefined;
 }
+
+/** The request the thread holds, or why it could not be folded. */
+export type RequestRead =
+  | { readonly read: true; readonly request: Request | undefined }
+  | { readonly read: false; readonly why: string };
 
 /**
  * The thread as it stands, read once at the moment the judgment is asked.
@@ -446,6 +461,11 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
   const sessions = readOrUnreadable(reads.sessions, unreadableSessions, facts);
   const mergeSignals = readOrUnreadable(reads.mergeSignals, unreadableMergeSignals, facts);
   const siblings = readOrUnreadable(reads.siblings, unreadableSiblings, facts);
+  const request = readOrUnreadable(
+    reads.request === undefined ? undefined : (f: ThreadFacts): RequestRead => ({ read: true, request: reads.request!(f) }),
+    (why): RequestRead => ({ read: false, why }),
+    facts,
+  );
   return {
     readable: true,
     ...facts,
@@ -455,6 +475,7 @@ export function readThreadStanding(reads: ThreadStandingReads): ThreadStanding {
     sessions,
     mergeSignals,
     siblings,
+    request,
   };
 }
 

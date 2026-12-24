@@ -16,9 +16,11 @@ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env
 import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
-import { turnEvents, whoseTurn } from "../../../domain/work/thread.ts";
+import { turnEvents, runComing } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
 import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
+import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 
 /**
  * Point this server's `gh` at the fake, and leave the real one unusable.
@@ -1174,6 +1176,23 @@ describe("mcp/github.ts", () => {
       expect(response.result.isError, response.result.content?.[0]?.text).toBeFalsy();
       expect(JSON.parse(response.result.content[0].text).validation_dispatched).toBe(true);
 
+      // What the thread says from here: a request for the named reviewer, waiting on the
+      // head's checks, which the hold alone would not say.
+      const posted = readFileSync(log, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as string[])
+        .flatMap((argv) => argv.filter((arg) => arg.startsWith("body=") && arg.includes("atomaton:hold=validation")));
+      expect(posted).toHaveLength(1);
+      const comment = { id: 9, body: posted[0]!.slice("body=".length) };
+      const head = HOLD_TAG.readProse(comment.body)?.head;
+      expect(head).toBeDefined();
+      expect(waitingForChecks(requestOf([requestEntryOfBody(comment.id, comment.body, false)]), head!)).toMatchObject({
+        ask: comment.id,
+        to: "agent",
+        addressee: "reviewer",
+        sender: "engineer",
+      });
       const entries = opsLog(dir);
       const parked = entries.filter((entry) => entry.op === "dispatch-elsewhere");
       expect(parked).toHaveLength(1);
@@ -5509,6 +5528,147 @@ describe("mcp/github.ts", () => {
     });
 
     /**
+     * A pull request that is only behind its base is queued rather than merged (#2190). The
+     * mark on the first line of the report comment is the only record of it.
+     */
+    describe("merge_pr and the merge queue", () => {
+      const head = "a".repeat(40);
+      const base = "atomaton/issue-299";
+
+      // The gate reads of the post-merge test above, with the branch behind its base.
+      async function mergeBehind(options: { mergeState?: string; red?: boolean; comment: FakeGhRule }) {
+        const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-queue-"));
+        const ghLog = join(dir, "gh.log");
+        const configDir = makeConfigDir({ merge: { policy: "auto" } });
+        try {
+          const r = await sendRequest(
+            "github.ts",
+            {
+              jsonrpc: "2.0", id: 47, method: "tools/call",
+              params: { name: "merge_pr", arguments: { report: "Reviewed: the change is sound." } },
+            },
+            {
+              ...fakeGhSeam(),
+              TYPE: "pr",
+              NUMBER: "802",
+              ATOMATON_RUN_DIR: dir,
+              ATOMATON_OPS_LOG: join(dir, "ops.log"),
+              ATOMATON_MACHINERY_ROOT: configDir,
+              FAKE_GH_LOG: ghLog,
+              FAKE_GH_RESPONSES: JSON.stringify([
+                // First: the posted body is prose, and could match another rule's needles.
+                options.comment,
+                {
+                  match: ["pr", "view", "802", "isDraft,author"],
+                  stdout: JSON.stringify({
+                    isDraft: false,
+                    author: { is_bot: true, login: "engineer" },
+                    state: "OPEN",
+                    headRefOid: head,
+                    headRefName: "atomaton/issue-300",
+                    baseRefName: base,
+                    title: "Deliver #300",
+                    labels: [],
+                    body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                  }),
+                },
+                { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: options.mergeState ?? "CLEAN" }) },
+                { match: ["compare/"], stdout: "2" },
+                {
+                  match: [`commits/${head}/check-runs`],
+                  stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: options.red ? "failure" : "success" }] }),
+                },
+                { match: [`actions/runs?head_sha=${head}`], stdout: JSON.stringify({ workflow_runs: [] }) },
+                {
+                  match: [`rules/branches/${base}`],
+                  stdout: JSON.stringify(options.red ? [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "atomaton-check" }] } }] : []),
+                },
+                { match: ["pulls/802/files"], stdout: "" },
+                { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+                ...parentChain(300, 299),
+                { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" },
+              ]),
+            },
+          );
+          const calls = readFileSync(ghLog, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
+          return {
+            result: r.result,
+            calls,
+            comments: calls.filter((c) => c[0] === "issue" && c[1] === "comment"),
+            dispatches: calls.filter((c) => c[0] === "workflow" && c[1] === "run"),
+            merges: calls.filter((c) => c[0] === "pr" && c[1] === "merge"),
+          };
+        } finally {
+          removeTemp(dir);
+          removeTemp(configDir);
+        }
+      }
+
+      const posted: FakeGhRule = { match: ["issue", "comment", "802", "--body"], stdout: "https://github.com/owner/repo/pull/802#issuecomment-555" };
+
+      test("merge_pr queues a pull request that is only behind its base, and ends the session", async () => {
+        const { result, comments, dispatches, merges } = await mergeBehind({ comment: posted });
+        expect(result.isError, result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(result.content[0].text)).toEqual({ merged: false, queued: true, base });
+        expect(result._meta).toEqual({ session_ends: true });
+        expect(merges).toEqual([]);
+
+        expect(comments).toHaveLength(1);
+        const body = comments[0]![comments[0]!.indexOf("--body") + 1]!;
+        const mark = body.split("\n", 1)[0]!;
+        expect(mark).toContain("atomaton:queue=entered ");
+        expect(mark).toContain(`head=${head}`);
+        expect(mark).toContain(`base=${base}`);
+        expect(body).toContain("Reviewed: the change is sound.");
+        expect(body).toContain("ended=waiting");
+
+        expect(dispatches).toHaveLength(1);
+        expect(dispatches[0]).toContain("atomaton-merge-queue.yml");
+        expect(dispatches[0]).toContain(`base=${base}`);
+      });
+
+      test("merge_pr refuses a conflicting pull request and does not queue it", async () => {
+        const { result, calls, comments, dispatches, merges } = await mergeBehind({ mergeState: "DIRTY", comment: posted });
+        expect(result.isError, result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(result.content[0].text) as { merged: boolean; queued?: boolean; blockers: { kind: string }[] };
+        expect(parsed.merged).toBe(false);
+        expect(parsed.queued).toBeUndefined();
+        expect(parsed.blockers.map((b) => b.kind)).toContain("conflicting");
+        expect(result._meta?.session_ends).toBeUndefined();
+        expect(comments).toEqual([]);
+        expect(calls.some((c) => c.some((a) => a.includes("atomaton:queue=")))).toBe(false);
+        expect(dispatches).toEqual([]);
+        expect(merges).toEqual([]);
+      });
+
+      test("merge_pr names a red check that `behind` hides, and does not queue it", async () => {
+        const { result, comments, dispatches, merges } = await mergeBehind({ mergeState: "BEHIND", red: true, comment: posted });
+        expect(result.isError, result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(result.content[0].text) as { merged: boolean; blockers: { kind: string }[]; reason: string };
+        expect(parsed.merged).toBe(false);
+        expect(parsed.blockers.map((b) => b.kind)).toEqual(["behind", "checks-failing"]);
+        expect(parsed.reason).toContain("atomaton-check");
+        expect(result._meta?.session_ends).toBeUndefined();
+        expect(comments).toEqual([]);
+        expect(dispatches).toEqual([]);
+        expect(merges).toEqual([]);
+      });
+
+      test("merge_pr errors and starts no queue when the record cannot be posted", async () => {
+        const { result, comments, dispatches, merges } = await mergeBehind({
+          comment: { match: ["issue", "comment", "802", "--body"], code: 1, stderr: "gh: Server Error (HTTP 500)" },
+        });
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain("was not queued");
+        expect(result.content[0].text).toContain("HTTP 500");
+        expect(result._meta?.session_ends).toBeUndefined();
+        expect(comments.length).toBeGreaterThan(0);
+        expect(dispatches).toEqual([]);
+        expect(merges).toEqual([]);
+      });
+    });
+
+    /**
      * The full route the reviewer takes on every agent merge: the gate passes, the
      * merge lands, the body's parent tag resolves, and `dispatchPostMergeAgent`
      * wakes the delivered issue's agent. That dispatch is this run's own conclusion
@@ -6664,9 +6824,9 @@ describe("mcp/github.ts", () => {
     expect(getIssue.required ?? []).not.toContain("issue_number");
 
     // `merge_pr` takes no number at all: what it merges is the node the run sits
-    // on, so the schema is the empty object and there is no target to infer.
+    // on, so there is no target to infer. `report` is only the comment a queued run ends on.
     const mergePr = byName.get("merge_pr").inputSchema;
-    expect(mergePr.properties ?? {}).toEqual({});
+    expect(Object.keys(mergePr.properties ?? {})).toEqual(["report"]);
     expect(mergePr.required ?? []).toEqual([]);
 
     // `labels` stays an array in the contract even though a bare string parses.
@@ -6841,7 +7001,7 @@ describe("mcp/github.ts", () => {
       // The ask comes before the report, because it is the sentence the reader acts on.
       expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
       expect(readers.ending(body)).toBe("returned");
-      expect(whoseTurn(turnEvents(["/engineer", body], readers))).toBe("person");
+      expect(runComing(turnEvents(["/engineer", body], readers))).toBe(false);
     } finally {
       removeTemp(dir);
     }
@@ -7908,9 +8068,9 @@ describe("mcp/atomaton.ts", () => {
             // Listed before the state rule, whose `["api", "issues"]` is a substring
             // of these paths too.
             { match: ["api", "issues/7/comments", "POST"], stdout: "555" },
-            // The thread read: a person already asked for an agent. The marker (555)
+            // The thread read: a request for an agent is already waiting. The marker (555)
             // is present, which is the freshness probe -- the read has caught up.
-            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }, { id: 1, body: "/engineer" }]) },
+            { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 555, body: "<!-- atomaton:dispatch=engineer -->" }, { id: 1, body: "<!-- atomaton:ended=handoff answers=0 run=1 to=agent -->", user: { type: "Bot" } }]) },
             { match: ["api", "issues/7", "--jq"], stdout: "" },
             { match: ["api", "DELETE"] },
             { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
@@ -8020,7 +8180,7 @@ describe("mcp/atomaton.ts", () => {
       // The parked turn stays with the machinery (#208, 案1): a person's comment made
       // while the children run is an interruption the guard removes, not a turn the
       // person holds.
-      expect(await whoseTurn(turnEvents(["/atomaton", body], readers))).toBe("agent");
+      expect(runComing(turnEvents(["/atomaton", body], readers))).toBe(true);
     } finally {
       removeTemp(dir);
     }

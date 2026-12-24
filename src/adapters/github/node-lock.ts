@@ -32,11 +32,12 @@
 import { openUnderOf } from "./issue-links.ts";
 import { reopenedAfter } from "./reopened.ts";
 import { awaitingChecksGraceMinutes } from "../runner/config.ts";
-import { readers, readAskState, endingWalkReaders, type AskComment, type ThreadLock } from "./thread.ts";
+import { readers, readAskState, endingWalkReaders, threadLockOn, type AskComment, type ThreadLock } from "./thread.ts";
 import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
-import { lockVerdict, type LockVerdict, type RunPresenceRead, type StandingAsk } from "../../domain/work/stale-lock.ts";
+import { claimFreshness, lockVerdict, type LockVerdict, type RunPresenceRead, type StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { RunLiveness } from "../../domain/work/thread-standing.ts";
+import { claimLivenessOn } from "./run-status.ts";
 
 /**
  * The run infrastructure's reads live beside `readRunStatus` now (#1146), and the fact
@@ -87,6 +88,31 @@ export function lockAbandoned(
       nowMs,
     }) === "release"
   );
+}
+
+/** Whether a run is still working a closed node. */
+export type ClosedNodeRun = { kind: "running" } | { kind: "idle" } | { kind: "unreadable"; why: string };
+
+/**
+ * Asked of the claim alone, not of `runInFlight`: a request nobody took up reads there as
+ * a run coming, but `claim-turn.ts` starts no agent on a closed node. For an open node that
+ * reasoning does not hold, so do not ask this about one.
+ */
+export function closedNodeRun(repo: string, number: number): ClosedNodeRun {
+  let claim: ThreadLock["claim"];
+  try {
+    claim = threadLockOn(repo, number).claim;
+  } catch (e) {
+    return { kind: "unreadable", why: `could not read the thread on #${number}: ${(e as Error).message}` };
+  }
+  if (claim === undefined) return { kind: "idle" };
+  const liveness = claimLivenessOn(repo, claim.run);
+  const freshness = claimFreshness(claim, liveness, Date.now());
+  if (freshness === "unknown") {
+    const why = liveness.claim?.read === false ? liveness.claim.why : "the claim's age is unknown";
+    return { kind: "unreadable", why: `could not tell whether the run on #${number} is over: ${why}` };
+  }
+  return { kind: freshness === "fresh" ? "running" : "idle" };
 }
 
 /** The newest request standing on a node's thread, with what became of it (#985). */

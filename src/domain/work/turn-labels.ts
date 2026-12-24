@@ -120,7 +120,11 @@ export function projectTurnLabels(
       // read taken now may not show it (see the header's "the act").
       return { write: true, phase: "running", why: "a run took the turn" };
     case "giving-back":
-      return handedToPerson(standing, "the caller is handing the turn to a person");
+      // The caller's own word, like `taking`: the request it is answering may still read
+      // as open on a thread that does not show its hand-back yet.
+      return (
+        heldByOpenWork(standing) ?? { write: true, phase: "with-person", why: "the caller is handing the turn to a person" }
+      );
     case "reconciling":
       return reconciled(standing, retry);
   }
@@ -151,8 +155,6 @@ function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | 
     return { write: true, phase: "untouched", why: "the thread holds no turn event, so Atomaton never started on this node" };
   }
   switch (standing.holder) {
-    case "person":
-      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
     case "machine":
       // An ask nobody has claimed is a run on its way (#965), so the work is still in
       // flight: this is also the state a hand-off ending leaves, which is why a chain
@@ -164,14 +166,15 @@ function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | 
           why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
         }
       );
+    case "person":
+      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
     case "agent":
       return claimed(standing, retry);
   }
 }
 
 /**
- * A claimed turn: work in flight while the run that took it is there, and a person's turn
- * once it is not.
+ * Work in flight while the run that took the turn is there; otherwise the one rule.
  *
  * The claim is the thread's word and the run's life is the infrastructure's, which is the
  * one fact #1122 bounded: a run killed by its budget, a lost runner or a timeout leaves
@@ -229,19 +232,48 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
 }
 
 /**
- * The turn leaves the run: a person's, unless a sub-issue or pull request is still open
- * under the node (#1850, #2060). A parent with open work under it is not waiting on a
- * person, so it keeps `running` until that work is closed. A standing with no siblings
- * read (or none readable) decides nothing here, so the caller that wants this answer reads
- * `siblings`.
+ * Running while work is open under the node, unless the open request names a person: that
+ * wait is a person's whatever else is open.
  */
-function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
-  const siblings = standing?.readable === true ? standing.siblings : undefined;
-  if (siblings?.read === true && (siblings.awaited?.length ?? 0) > 0) {
+function heldByOpenWork(standing: ThreadStanding | undefined): Extract<TurnLabelMove, { readonly write: true }> | undefined {
+  if (standing?.readable !== true) return undefined;
+  const request = standing.request?.read === true ? standing.request.request : undefined;
+  if (request?.state === "waiting" && request.to === "person") return undefined;
+  if (standing.siblings?.read !== true) return undefined;
+  if ((standing.siblings.awaited?.length ?? 0) > 0) {
     return { write: true, phase: "running", why: "the turn is parked on an open environment issue, not on a person" };
   }
-  if (siblings?.read === true && openUnder(siblings) > 0) {
-    return { write: true, phase: "running", why: "work is still open under this node, so the turn waits on it, not on a person (#1850, #2060)" };
+  if (openUnder(standing.siblings) === 0) return undefined;
+  return { write: true, phase: "running", why: "work is still open under this node, so the turn waits on it, not on a person (#1850, #2060)" };
+}
+
+/**
+ * The one rule for the person's label. An open request for a person puts it on. Otherwise a
+ * sub-issue or pull request still open under the node is work in flight (#1850, #2060), and
+ * so is a request still waiting for somebody else — a pull request's checks, the agent a
+ * hand-off named (#1868) — so both keep `running`. Anything else is a person's. A standing
+ * with no read (or none readable) of one of the two decides nothing by it.
+ */
+function handedToPerson(
+  standing: ThreadStanding | undefined,
+  why: string,
+): Extract<TurnLabelMove, { readonly write: true }> {
+  const read = standing?.readable === true ? standing.request : undefined;
+  const request = read?.read === true ? read.request : undefined;
+  // `handed-over` is not waiting: the addressee took it, so whether work is in flight is
+  // the claim's liveness, decided before this is reached.
+  if (request?.state === "waiting" && request.to === "person") {
+    return { write: true, phase: "with-person", why };
+  }
+  const held = heldByOpenWork(standing);
+  if (held !== undefined) return held;
+  // A hand-back to a person written after the request outranks it: a checks-wait expiry or a
+  // validation failure that answers no ask (`answers=0`) leaves the request reading as open,
+  // and the turn it gave away is still a person's (#1872).
+  const newest = standing?.readable === true ? standing.newestTurnEvent : undefined;
+  const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
+  if (request?.state === "waiting" && !handedBackSince) {
+    return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
   }
   return { write: true, phase: "with-person", why };
 }

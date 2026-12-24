@@ -248,6 +248,10 @@ function dispatchBusyNotice(refused) {
 }
 
 // src/domain/delivery/api-usage.ts
+function isSearchCall(args) {
+  const key = endpointKey(args);
+  return key.startsWith("api search/") || key.startsWith("search ");
+}
 var VALUE_FLAGS = new Set([
   "-X",
   "--method",
@@ -353,10 +357,19 @@ function refusalLine(error, buckets, resetAt) {
 }
 
 // src/domain/record/gh-calls.ts
+var LIMIT_BUCKETS = ["core", "graphql", "search", "code_search"];
+function limitReadings(buckets, token, at) {
+  return LIMIT_BUCKETS.flatMap((bucket) => buckets.filter((b) => b.name === bucket).map(({ limit, remaining }) => ({ token, bucket, at, limit, remaining })));
+}
 var GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
 function ghCallLine(line) {
   return JSON.stringify(line);
 }
+var QUOTA_COLUMNS = [
+  ...LIMIT_BUCKETS.map((bucket) => ["github.token", bucket]),
+  ["ATOMATON_UPDATE_TOKEN", "core"],
+  ["ATOMATON_UPDATE_TOKEN", "graphql"]
+];
 
 // src/adapters/github/gh-call-file.ts
 import { appendFileSync, existsSync, readFileSync } from "fs";
@@ -583,18 +596,35 @@ function countCall(args, requests = 1) {
   calls.record(args, requests);
   appendGhCallLine(ghCallLine({ counts: { [endpointKey(args)]: requests } }));
 }
+function readRateLimit(env) {
+  const argv = ["api", "rate_limit"];
+  countCall(argv);
+  const read = run([...ghCommand(), ...argv], env);
+  if (read.code !== 0)
+    return [];
+  let response;
+  try {
+    response = JSON.parse(read.stdout);
+  } catch {
+    return [];
+  }
+  const token = env === undefined ? "github.token" : "ATOMATON_UPDATE_TOKEN";
+  const buckets = parseRateBuckets(response);
+  const limits = limitReadings(buckets, token, new Date().toISOString());
+  if (limits.length > 0)
+    appendGhCallLine(ghCallLine({ limits }));
+  return buckets;
+}
+function sampleRateLimit(env) {
+  if (process.env[GH_CALLS_FILE_ENV])
+    readRateLimit(env);
+}
 var refusalExplained = false;
 function explainRefusal(result, env) {
   if (result.code === 0 || refusalExplained || !looksRateLimited(result.text))
     return;
   refusalExplained = true;
-  const limits = ["api", "rate_limit"];
-  countCall(limits);
-  const read = run([...ghCommand(), ...limits], env);
-  let buckets = [];
-  try {
-    buckets = read.code === 0 ? parseRateBuckets(JSON.parse(read.stdout)) : [];
-  } catch {}
+  const buckets = readRateLimit(env);
   console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
 }
 var RUN_TIMEOUT_MS = 10 * 60000;
@@ -634,6 +664,8 @@ function runGh(args, env) {
   refuseDispatch(args);
   const result = runCounted(args, env);
   explainRefusal({ code: result.code, text: result.stderr || result.stdout }, env);
+  if (isSearchCall(args))
+    sampleRateLimit(env);
   return result;
 }
 function runCounted(args, env) {
@@ -1140,6 +1172,12 @@ var TOOK_TAG = makeCompoundTag("took", String.raw`(\d+) run=(\d+)(?: head=([0-9a
   const head = match[3];
   return { ask: Number(ask), run: Number(run), ...head === undefined ? {} : { head } };
 }, ({ ask, run, head }) => `${ask} run=${run}${head === undefined ? "" : ` head=${head}`}`, ({ ask }) => `atomaton:took=${ask}`);
+var QUEUE_TAG = makeCompoundTag("queue", String.raw`left|entered at=(\d+) head=([0-9a-f]{40}) base=(\S+)`, (match) => {
+  const [, at, head, base] = match;
+  if (at === undefined || head === undefined || base === undefined)
+    return { kind: "left" };
+  return { kind: "entered", approvedAt: Number(at), head, base };
+}, (r) => r.kind === "left" ? "left" : `entered at=${r.approvedAt} head=${r.head} base=${r.base}`, () => "atomaton:queue=");
 var HANDOVER_TAG = makeCompoundTag("handover", String.raw`(wrapped-up) ask=(\d+) run=(\d+)`, (match) => {
   const state = match[1];
   const ask = match[2];
@@ -2389,6 +2427,7 @@ var DEFAULT_CD_WORKFLOW = dispatchableWorkflow("atomaton-deploy.yml");
 var RUNNER_WORKFLOW2 = dispatchableWorkflow("atomaton-runner.yml");
 var PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
 var ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
+var MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
 var UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
 
 // src/domain/delivery/deliverable-integrity.ts
@@ -5229,12 +5268,12 @@ function settle(repo, closed, reason, waiting) {
     return false;
   }
   if (state.state !== "open") {
-    console.log(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
+    console.error(`Waiting issue #${waiting} is not open (${state.state}). Nothing to do.`);
     return true;
   }
   if (reason !== "completed") {
     if (!parkedAwaiting(repo, waiting, closed)) {
-      console.log(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
+      console.error(`#${waiting} is no longer waiting on #${closed}. Nothing to do.`);
       return true;
     }
     const notify = resolveNotify(repo, waiting);
@@ -5245,24 +5284,24 @@ function settle(repo, closed, reason, waiting) {
 `)))
       return false;
     applyTurnLabels("with-person", repo, String(waiting));
-    console.log(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
+    console.error(`#${waiting} was handed to a person: #${closed} was closed as ${reason}.`);
     return true;
   }
   if (heldFromAutoWake(repo, waiting)) {
-    console.log(`#${waiting} is held by another environment issue or by a person. Left alone.`);
+    console.error(`#${waiting} is held by another environment issue or by a person. Left alone.`);
     return true;
   }
   if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
-    console.log(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
+    console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
     return true;
   }
   const { agent } = getAgentIssueLauncher();
   if (agent === "") {
-    console.log(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
+    console.error(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
     return true;
   }
   const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
-  console.log(`Resumed #${waiting} for #${closed}: ${outcome}`);
+  console.error(`Resumed #${waiting} for #${closed}: ${outcome}`);
   if (outcome === "refused-working-children") {
     const noted = commentOn(repo, waiting, withLLMContext("include", `${RESUMED_BY_TAG.write(closed)}
 Atomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`));
@@ -5271,26 +5310,25 @@ Atomaton: #${closed}, which this issue was waiting for, was closed as completed.
   }
   return outcome !== "failed" && outcome !== "unconfirmed";
 }
-function main() {
-  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
-  if (!values.number) {
-    console.error("usage: resume-waiting-issue.ts --number N");
-    process.exit(2);
-  }
-  const repo = process.env.GITHUB_REPOSITORY ?? "";
-  const closed = Number(values.number);
+function resumeWaiters(repo, closed) {
   const read = ghRead("api", `repos/${repo}/issues/${closed}`);
   if (read.code !== 0) {
     console.error(`::error::Could not read #${closed}: ${(read.stderr || read.stdout).trim()}`);
-    process.exit(1);
+    return false;
   }
   const issue = JSON.parse(read.stdout);
-  const fromComments = listComments(repo, closed).filter((c) => actorOfUserType(c.user?.type) !== "person").map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split(`
+  let fromComments;
+  try {
+    fromComments = listComments(repo, closed).filter((c) => actorOfUserType(c.user?.type) !== "person").map((c) => WAITING_ISSUE_TAG.readProse((c.body ?? "").split(`
 `)[0]));
+  } catch (error) {
+    console.error(`::error::Could not read who waits for #${closed}: ${error.message}`);
+    return false;
+  }
   const waiters = new Set([WAITING_ISSUE_TAG.readProse(issue.body ?? ""), ...fromComments].filter((n) => n !== undefined));
   if (waiters.size === 0) {
-    console.log(`#${closed} names no waiting issue. Nothing to do.`);
-    return;
+    console.error(`#${closed} names no waiting issue. Nothing to do.`);
+    return true;
   }
   let failed = false;
   for (const waiting of waiters) {
@@ -5302,11 +5340,20 @@ function main() {
       failed = true;
     }
   }
-  if (failed)
+  return !failed;
+}
+function main() {
+  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { number: { type: "string" } } });
+  if (!values.number) {
+    console.error("usage: resume-waiting-issue.ts --number N");
+    process.exit(2);
+  }
+  if (!resumeWaiters(process.env.GITHUB_REPOSITORY ?? "", Number(values.number)))
     process.exit(1);
 }
 if (import.meta.main)
   main();
 export {
-  ref
+  ref,
+  resumeWaiters
 };

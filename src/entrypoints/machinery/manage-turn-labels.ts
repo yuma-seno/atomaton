@@ -137,7 +137,7 @@ function main(): void {
   // The read, once, at the call (#1066): the projection's input and — for a hand-back —
   // the judgment's, so the two cannot answer about two different moments.
   const reconciled = act === "reconciling";
-  const standing = reconciled || (act === "giving-back" && askId > 0)
+  const standing = reconciled || act === "giving-back"
       ? threadStandingOn({
           repo,
           number,
@@ -147,6 +147,7 @@ function main(): void {
           // Only the reconciling act decides about a claim, and "the run that claimed it
           // is gone" is the run infrastructure's answer.
           runLiveness: reconciled,
+          // Open work under the node keeps it running (#1850, #2060).
           siblings: true,
         })
       : undefined;

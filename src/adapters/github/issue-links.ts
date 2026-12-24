@@ -76,6 +76,7 @@ interface GqlIssue {
 
 interface GqlPr extends GqlIssue {
   merged: boolean;
+  mergedAt?: string | null;
   body: string;
 }
 
@@ -114,10 +115,10 @@ query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {
       ... on Issue {
         subIssues(first:$limit) { nodes { number } }
         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {
-          nodes { number title state merged body }
+          nodes { number title state merged mergedAt body }
         }
         timelineItems(last:$limit, itemTypes:[CROSS_REFERENCED_EVENT]) {
-          nodes { ... on CrossReferencedEvent { source { ... on PullRequest { number title state merged body } } } }
+          nodes { ... on CrossReferencedEvent { source { ... on PullRequest { number title state merged mergedAt body } } } }
         }
       }
       ... on PullRequest {
@@ -144,7 +145,12 @@ function normalise(node: GqlIssue): LinkedIssue {
 }
 
 function asChild(node: NodeHistory): LinkedChild {
-  return { ...normalise(node.facts), labels: node.facts.labels, startedAt: node.startedAt };
+  return {
+    ...normalise(node.facts),
+    labels: node.facts.labels,
+    startedAt: node.startedAt,
+    closedAt: node.facts.closedAt ?? undefined,
+  };
 }
 
 /**
@@ -159,6 +165,7 @@ function asPr(node: GqlPr): LinkedPr {
     number: node.number,
     title: node.title,
     state: saysOpen(node.state) ? "open" : pullRequestOutcome(Boolean(node.merged)),
+    mergedAt: node.mergedAt ?? undefined,
   };
 }
 

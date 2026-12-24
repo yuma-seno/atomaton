@@ -467,6 +467,8 @@ describe("through gh.ts", () => {
     expect(r.argvs).toEqual([
       ["api", "repos/o/r/issues/1"],
       ["api", "repos/o/r/issues/1"],
+      // The quota of that token, read as the process ends.
+      ["api", "rate_limit"],
     ]);
     expect(r.callLines).not.toContain("notModified");
   });

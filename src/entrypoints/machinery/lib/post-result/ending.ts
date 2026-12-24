@@ -41,6 +41,25 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
  * agent with nothing left to do. What that run needs is a person, and the mention
  * below is what fetches one.
  */
+/**
+ * The request tags an ending carries: who it is for. A hand-off is for the agent it named;
+ * a park or a checks wait is for the subtree
+ * (the machinery collects it), except a run calling itself back once `headSha`'s checks
+ * are in. Every other ending makes no request.
+ */
+export function requestTags(ending: TurnEnding, headSha?: string): { to?: "agent" | "subtree"; checksSha?: string } {
+  switch (ending.ended) {
+    case "handed-off":
+      return { to: "agent" };
+    case "awaiting-checks":
+      return ending.next !== undefined && headSha !== undefined ? { to: "agent", checksSha: headSha } : { to: "subtree" };
+    case "parked":
+      return { to: "subtree" };
+    default:
+      return {};
+  }
+}
+
 export function endedTag(ending: TurnEnding): string {
   switch (ending.ended) {
     case "stopped":
@@ -61,7 +80,7 @@ export function endedTag(ending: TurnEnding): string {
     // The same word for a different hold (#937): the turn is not over and a run is
     // coming — the validation the ending armed, and after it the same agent again. It
     // is `waiting` rather than `handoff` because the thread's ball must read as the
-    // machinery's and not as an agent's: `threadHold`'s `parked` is what lets a green
+    // machinery's and not as an agent's: the `waiting` request is what lets a green
     // verdict dispatch the agent this pull request names, and `chain` would refuse
     // the very collection this ending exists to schedule.
     case "awaiting-checks":

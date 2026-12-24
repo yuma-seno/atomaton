@@ -46,6 +46,11 @@ function stillOpen(repo: string, awaited: Set<number>): number[] {
   });
 }
 
+/** The issues the thread records `number` as waiting for, open or closed. */
+export function awaitedOn(repo: string, number: number): number[] {
+  return [...readWaits(repo, number).awaited];
+}
+
 /**
  * The open issues `number` is waiting for. Throws when the thread or an issue cannot be
  * read: an unanswered read is not "waiting for nothing".

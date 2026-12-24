@@ -47,7 +47,7 @@
  * vocabulary is `adapters/github/tags.ts`'s and the turn events are `thread.ts`'s,
  * so this module folds over what they return and names none of it.
  */
-import { shapedThread, whoseTurn, type IdentifiedComment, type ThreadEntry, type TurnReaders } from "./thread.ts";
+import { shapedThread, type IdentifiedComment, type ThreadEntry, type TurnReaders } from "./thread.ts";
 import { handoverOfRun, type WrappedUpHandover } from "./handover.ts";
 
 /** How a body is read for this module's questions. */

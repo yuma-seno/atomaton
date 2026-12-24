@@ -18,9 +18,10 @@ import {
   type ThreadStandingReads,
 } from "./thread-standing.ts";
 import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+import { requestReaderOf } from "./test-request-reader.ts";
 
 /** The readers, stubbed — the same vocabulary `handback.test.ts` and `thread.test.ts` read. */
-const readers: TurnReaders = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   ending: (body) => {
     if (body.startsWith("WAITING")) return "waiting";
     if (body.startsWith("HANDOFF")) return "handed-off";
@@ -54,6 +55,7 @@ const readers: TurnReaders = {
   },
   dispatches: () => undefined,
 };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const entry = (id: number, body: string, over: { human?: boolean; quoted?: boolean } = {}): IdentifiedComment => ({
   id,
@@ -203,6 +205,7 @@ describe("readThreadStanding", () => {
             checks: [{ name: "atomaton-check", standing: "passing" }],
             activeRuns: [],
             headStarted: true,
+            headSha: "abc123",
             validationInFlight: false,
             requiredChecks: ["atomaton-check"],
             requiredChecksEnforceable: true,

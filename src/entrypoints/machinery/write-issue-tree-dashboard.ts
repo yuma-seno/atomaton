@@ -46,11 +46,12 @@
  * and the claim the machinery posts after it. Asking for more would put every agent's full
  * report in the response, for names that are in the footers anyway.
  *
- * An issue also brings who wrote its last `HUMAN_WINDOW` comments and when, without the bodies,
+ * Each node also brings who wrote its last `HUMAN_WINDOW` comments and when, without the bodies,
  * for `lastHumanComment`: bot comments come in runs, so three would miss the person before them.
  * A read of everything pages further back on a thread where that window holds no person. A
- * write around a node does not, having a request bound: it says nothing about such an issue,
- * and the state keeps what it had (anything newer than that would be inside the window).
+ * write around a node does not, having a request bound: it says nothing about such a node,
+ * and the state keeps what it had (anything newer than that would be inside the window). On a
+ * pull request only the conversation is read: review bodies and line comments are not counted.
  *
  * A pull request is attached to the issue its `atomaton/issue-N` branch names, else to the
  * issues its body names, and is rendered as a row of its own under its issue. One that
@@ -153,24 +154,24 @@ export const MAX_REQUESTS = 10;
  *
  * The page sizes here sit just under where GitHub charges another point for a request.
  * GitHub's cost is the number of connection requests (one for each list, plus one per parent
- * for each list nested in it) divided by 100 and rounded: the recent page costs 2 at 41 and
- * 3 at 42, a page of the walk over issues 1 at 49 and 2 at 50, and one over pull requests
- * 1 at 49 and 2 at 50. GraphQL has its own hourly bucket, and these reads were a large part
+ * for each list nested in it) divided by 100 and rounded: the recent page costs 2 at 35 and
+ * 3 at 36, a page of the walk over issues 1 at 49 and 2 at 50, and one over pull requests
+ * 1 at 37 and 2 at 38. GraphQL has its own hourly bucket, and these reads were a large part
  * of what emptied it. A list added to `ISSUE_FIELDS` or `PR_FIELDS` moves the boundary, so
  * work it out again when one is.
  */
-export const RECENT = 41;
+export const RECENT = 35;
 /** Issues in one page of the walk over everything. See `RECENT`. */
 export const ISSUES_PAGE = 49;
 /** Pull requests in one page of the walk over everything. See `RECENT`. */
-export const PRS_PAGE = 49;
+export const PRS_PAGE = 37;
 /** Issues and pull requests asked by number in one request, one alias each. */
 const BY_NUMBER_BATCH = 25;
 /** Issues whose parent a write around a node replays: one history request, as `link-history.ts` batches. */
 const PARENTS_MAX = 25;
 /** How many of a node's most recent comments the walk asks for. */
 const COMMENTS = 3;
-/** How many comments back an issue is searched for a person's: the most one connection gives. */
+/** How many comments back a node is searched for a person's: the most one connection gives. */
 const HUMAN_WINDOW = 100;
 /** How many commenters a row has room for, beside the person who opened it. */
 const COMMENTERS_SHOWN = 2;
@@ -233,6 +234,7 @@ export interface PrNode {
   labels: { nodes: { name: string }[] };
   author?: PersonNode | null;
   comments?: { nodes: CommentNode[] };
+  thread?: ThreadPage;
   commits: {
     nodes: { commit: { statusCheckRollup?: { state: string } | null } }[];
   };
@@ -250,13 +252,15 @@ export type GraphqlReader = <T>(query: string, variables: Record<string, string 
 
 const THREAD_FIELDS = "pageInfo { hasPreviousPage startCursor } nodes { createdAt author { __typename login } }";
 
+const THREAD_FIELD = `thread: comments(last: ${HUMAN_WINDOW}) { ${THREAD_FIELDS} }`;
+
 /** What is read of an issue, by every query here: the walk, the recent page and a read by number. */
 const ISSUE_FIELDS = `
           number title state updatedAt
           labels(first: 40) { nodes { name } }
           author { login avatarUrl }
           comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
-          thread: comments(last: ${HUMAN_WINDOW}) { ${THREAD_FIELDS} }`;
+          ${THREAD_FIELD}`;
 
 /** What is read of a pull request, likewise. */
 const PR_FIELDS = `
@@ -264,6 +268,7 @@ const PR_FIELDS = `
           labels(first: 40) { nodes { name } }
           author { login avatarUrl }
           comments(last: ${COMMENTS}) { nodes { author { login avatarUrl } body } }
+          ${THREAD_FIELD}
           commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`;
 
 const ISSUES_QUERY = `
@@ -319,12 +324,13 @@ const byNumberQuery = (numbers: readonly number[]): string => `
     }
   }`;
 
-/** The comments before those already searched, of one issue. */
+/** The comments before those already searched, of one issue or pull request. */
 const EARLIER_COMMENTS_QUERY = `
   query($owner: String!, $name: String!, $number: Int!, $cursor: String!) {
     repository(owner: $owner, name: $name) {
-      issue(number: $number) {
-        comments(last: ${HUMAN_WINDOW}, before: $cursor) { ${THREAD_FIELDS} }
+      issueOrPullRequest(number: $number) {
+        ... on Issue { comments(last: ${HUMAN_WINDOW}, before: $cursor) { ${THREAD_FIELDS} } }
+        ... on PullRequest { comments(last: ${HUMAN_WINDOW}, before: $cursor) { ${THREAD_FIELDS} } }
       }
     }
   }`;
@@ -435,17 +441,17 @@ export function lastHumanCommentOf(page: ThreadPage | undefined): HumanComment |
 }
 
 /** `lastHumanCommentOf` over the whole thread, reading further back until it can answer. */
-function searchThread(coords: RepoCoordinates, issue: IssueNode, read: GraphqlReader): HumanComment | null | undefined {
-  let page = issue.thread;
+function searchThread(coords: RepoCoordinates, node: IssueNode | PrNode, read: GraphqlReader): HumanComment | null | undefined {
+  let page = node.thread;
   let found = lastHumanCommentOf(page);
   for (let n = 0; found === undefined && page?.pageInfo.startCursor && n < MAX_PAGES; n++) {
-    page = read<{ repository: { issue: { comments: ThreadPage } | null } | null }>(EARLIER_COMMENTS_QUERY, {
+    page = read<{ repository: { issueOrPullRequest: { comments: ThreadPage } | null } | null }>(EARLIER_COMMENTS_QUERY, {
       owner: coords.owner,
       name: coords.name,
-      number: issue.number,
+      number: node.number,
       cursor: page.pageInfo.startCursor,
-    }).repository?.issue?.comments;
-    if (!page) throw new Error(`GraphQL returned no comments for #${issue.number}`);
+    }).repository?.issueOrPullRequest?.comments;
+    if (!page) throw new Error(`GraphQL returned no comments for #${node.number}`);
     found = lastHumanCommentOf(page);
   }
   return found;
@@ -470,7 +476,9 @@ export function issueDataOf(issue: IssueNode, parentNumber?: number): IssueRecor
 
 /** A pull request as the page takes it — a row of its own, not a chip on its issue. */
 export function prDataOf(pr: PrNode): PrData {
+  const lastHumanComment = lastHumanCommentOf(pr.thread);
   return {
+    ...(lastHumanComment === undefined ? {} : { lastHumanComment }),
     number: pr.number,
     title: pr.title,
     state: pr.state,
@@ -503,7 +511,7 @@ export function collectAll(coords: RepoCoordinates, read: GraphqlReader = ghGrap
   const prs = walk<PrNode>("pullRequests", PRS_QUERY, coords, read);
   return {
     issues: withParents(coords, issues.nodes, read),
-    prs: prs.nodes.map(linkedPr),
+    prs: prs.nodes.map((pr) => ({ ...linkedPr(pr), lastHumanComment: searchThread(coords, pr, read) ?? null })),
     truncated: [...(issues.truncated ? ["issues"] : []), ...(prs.truncated ? ["pullRequests"] : [])],
   };
 }

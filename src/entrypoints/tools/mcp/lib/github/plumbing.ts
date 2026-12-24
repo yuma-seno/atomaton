@@ -152,27 +152,12 @@ export const ISSUE_NUMBER_ARG = "issue_number";
 const PR_NUMBER_ARG = "pull_number";
 
 /**
- * Schema for a close of an issue, whose number is never inferred.
- *
- * Required, and deliberately not defaulted from the run: inferring the target of an
- * irreversible, outward-facing action turns a malformed call into a wrong close
- * instead of an error message. `merge_pr` used to share that rule with a required
- * `pull_number` of its own; it now takes no number at all — the pull request it
- * merges is the node the run sits on — so this schema's remaining callers are the
- * internal close helpers, reached from code rather than from the model.
- */
-export const ISSUE_NUMBER_ARG_SCHEMA = z.object({
-  [ISSUE_NUMBER_ARG]: positiveInt("Positive GitHub issue number, without a leading '#'."),
-});
-
-/**
  * Schema for read-only ISSUE lookups whose `number` defaults to the node this run
  * sits on.
  *
  * Deliberately not used for mutations. Inferring the target of an irreversible,
  * outward-facing action from an environment variable turns a malformed call into a
- * wrong merge instead of an error message; the internal close below takes its
- * required schema and is reached from code, not from the model.
+ * wrong merge instead of an error message.
  *
  * The default is the run's NODE (`adapters/runner/run-node.ts`), which on a pull
  * request run is the pull request itself: issues and pull requests share one
