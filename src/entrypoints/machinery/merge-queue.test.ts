@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { APPROVAL_CONTEXT, describeApproval, type BaseMerge, type CommitStatus } from "../../domain/delivery/merge-queue.ts";
 import type { BlockerKind } from "../../domain/delivery/merge-readiness.ts";
-import { advance, record, type OpenPull, type QueuePorts } from "./merge-queue.ts";
+import { advance, type OpenPull, type QueuePorts } from "./merge-queue.ts";
 
 const sha = (n: number) => String(n).repeat(40);
 
@@ -21,13 +21,12 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
   }
   const claimed = new Map<number, number>();
   const ports: QueuePorts = {
-    pull: (n) => pulls.get(n)!,
     openPulls: () => [...pulls.values()].filter((p) => p.state === "open"),
     statuses: (head) => statuses.get(head) ?? [],
     turnTakenAt: (n) => claimed.get(n),
     writeStatus: (head, description) => void write(head, description),
     merge: (n) => {
-      const kinds = blockers[n];
+      const kinds: BlockerKind[] | undefined = pulls.get(n)!.state === "open" ? blockers[n] : ["not-open"];
       if (kinds) {
         return {
           kind: "not-ready",
@@ -52,20 +51,59 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
     },
     handToPerson: (n) => void log.push(`person ${n}`),
   };
-  return { ports, log, statuses, claimed };
+  const approvals = new Map([...statuses]);
+  /** Leaves only `numbers` approved; `approve` gives one its approval back. */
+  const approveOnly = (...numbers: number[]) => {
+    statuses.clear();
+    for (const n of numbers) approve(n);
+  };
+  const approve = (n: number) => void statuses.set(sha(n), approvals.get(sha(n))!);
+  return { ports, log, statuses, claimed, approve, approveOnly };
 }
 
 describe("merge queue", () => {
-  test("record writes the approval only on the reviewed head", () => {
-    const { ports, statuses } = fake(1);
-    expect(record(ports, 1, sha(1), 50)).toBe("main");
-    expect(statuses.get(sha(1))![0]!.description).toStartWith("approved at=50 ");
-    expect(() => record(ports, 1, sha(2), 50)).toThrow();
-  });
-
   test("three queued are all merged in order, and a duplicate run does nothing", async () => {
     const { ports, log } = fake(3);
     await advance(ports, "main");
+    await advance(ports, "main");
+    expect(log).toEqual(["merge 1", "after 1", "merge 2", "after 2", "merge 3", "after 3"]);
+  });
+
+  test("a run that overlaps one still handling a merge merges nothing twice", async () => {
+    const { ports, log } = fake(3);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const afterMerge = ports.afterMerge;
+    ports.afterMerge = async (n) => {
+      if (n === 1) await held;
+      await afterMerge(n);
+    };
+    const first = advance(ports, "main");
+    await advance(ports, "main");
+    release();
+    await first;
+    expect(log).toEqual(["merge 1", "merge 2", "after 2", "merge 3", "after 3", "after 1"]);
+  });
+
+  test("a run holding a queue read before another run merged it ends quietly", async () => {
+    const { ports, log, statuses } = fake(3);
+    const before = ports.openPulls("main");
+    await advance(ports, "main");
+    log.length = 0;
+    const read = new Map([...statuses]);
+    await advance({ ...ports, openPulls: () => before, statuses: (head) => read.get(head) }, "main");
+    expect(log).toEqual([]);
+    expect([...statuses]).toEqual([...read]);
+  });
+
+  // GitHub keeps one pending run per concurrency group, so of the runs asked for by the
+  // second and third approval only the third's happens.
+  test("an approval whose own run was cancelled while pending is merged by the run that replaced it", async () => {
+    const { ports, log, approve, approveOnly } = fake(3);
+    approveOnly(1);
+    await advance(ports, "main");
+    approve(2);
+    approve(3);
     await advance(ports, "main");
     expect(log).toEqual(["merge 1", "after 1", "merge 2", "after 2", "merge 3", "after 3"]);
   });

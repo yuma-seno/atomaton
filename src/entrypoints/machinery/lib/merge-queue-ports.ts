@@ -4,7 +4,6 @@ import { commentOn } from "../../../adapters/github/comments.ts";
 import { gh, ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
 import { executeMerge } from "../../../adapters/github/merge-execution.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
-import { readPullRequestObject } from "../../../adapters/github/pull-request.ts";
 import { HOLD_TAG, TOOK_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { listComments, shapeComment } from "../../../adapters/github/thread.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
@@ -65,11 +64,6 @@ export function githubQueuePorts(repo: string, context: string): QueuePorts {
   };
 
   return {
-    pull: (number) => {
-      const read = readPullRequestObject<WirePull>(repo, number);
-      if (!read.known) throw new Error(read.why);
-      return shape(read.value);
-    },
     openPulls: (base) => {
       const pulls = list<WirePull>(`repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`);
       if (pulls === undefined) throw new Error(`could not list the open pull requests of ${base}`);

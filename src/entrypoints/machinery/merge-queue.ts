@@ -1,8 +1,6 @@
 /**
- * merge-queue.ts — the two jobs of `atomaton-merge-queue.yml` (#2190).
- *
- *   record   write the approval status on the head a reviewer read
- *   advance  walk the queue of one base branch until it is empty or has to wait
+ * merge-queue.ts — the job of `atomaton-merge-queue.yml` (#2190): walk the queue of one
+ * base branch until it is empty or has to wait.
  *
  * The rules are `domain/delivery/merge-queue.ts`'s. This file only reads and acts.
  * The queue is read again on every step, so a second run finds what the first left
@@ -25,9 +23,8 @@ import {
 import type { DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import type { Blocker } from "../../domain/delivery/merge-readiness.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { writeStepOutput } from "./lib/step-output.ts";
 
-export const ref = defineScript<{ job: string; repo: string; number?: string; sha?: string; base?: string }>(import.meta.url);
+export const ref = defineScript<{ repo: string; base: string }>(import.meta.url);
 
 export interface OpenPull {
   readonly number: number;
@@ -45,7 +42,6 @@ export type MergeAttempt =
   | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
 
 export interface QueuePorts {
-  pull(number: number): OpenPull;
   openPulls(base: string): readonly OpenPull[];
   statuses(sha: string): readonly CommitStatus[] | undefined;
   /** Epoch seconds the pull request's turn was last claimed. */
@@ -60,18 +56,6 @@ export interface QueuePorts {
   /** Asks the agent that opened it to take the pull request up again. */
   startAuthor(pull: OpenPull, why: string): DispatchOutcome | "no-author";
   handToPerson(number: number, why: string): void;
-}
-
-export function record(ports: QueuePorts, number: number, reviewedSha: string, now: number): string {
-  const pull = ports.pull(number);
-  if (pull.state !== "open") throw new Error(`#${number} is not open, so no approval was recorded`);
-  if (pull.head !== reviewedSha) {
-    throw new Error(`#${number} is at ${pull.head}, not the reviewed ${reviewedSha}, so no approval was recorded`);
-  }
-  const description = describeApproval({ reviewedSha, base: pull.base, approvedAt: now });
-  if (description === undefined) throw new Error(`the approval of #${number} does not fit a status description`);
-  ports.writeStatus(reviewedSha, description);
-  return pull.base;
 }
 
 export async function advance(ports: QueuePorts, base: string): Promise<void> {
@@ -107,6 +91,8 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
     await ports.afterMerge(pull.number);
     return true;
   }
+  // Merged or closed since the queue was read, by an overlapping run or a person.
+  if (attempt.blockers.some((b) => b.kind === "not-open")) return true;
   const why = attempt.blockers.map((b) => b.kind).join(", ");
   // The turn is given first: if that fails, the approval still stands and the pull
   // request is still the queue's.
@@ -156,19 +142,10 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({
-    options: { job: { type: "string" }, repo: { type: "string" }, number: { type: "string" }, sha: { type: "string" }, base: { type: "string" } },
-  });
+  const { values } = parseArgs({ options: { repo: { type: "string" }, base: { type: "string" } } });
+  if (!values.repo || !values.base) throw new Error("usage: merge-queue.ts --repo OWNER/REPO --base BRANCH");
   const { githubQueuePorts } = await import("./lib/merge-queue-ports.ts");
-  const ports = githubQueuePorts(values.repo ?? "", APPROVAL_CONTEXT);
-  if (values.job === "record") {
-    const base = record(ports, Number(values.number), values.sha ?? "", Math.floor(Date.now() / 1000));
-    writeStepOutput({ base });
-  } else if (values.job === "advance" && values.base) {
-    await advance(ports, values.base);
-  } else {
-    throw new Error("usage: merge-queue.ts --job record|advance --repo OWNER/REPO ...");
-  }
+  await advance(githubQueuePorts(values.repo, APPROVAL_CONTEXT), values.base);
 }
 
 if (import.meta.main) await main();
