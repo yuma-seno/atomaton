@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T15:44:55.520Z",
+  "generatedAt": "2026-12-24T15:47:30.653Z",
   "fullReadAt": "2026-12-24T15:38:33.857Z",
-  "runNumber": "4379",
+  "runNumber": "4382",
   "truncated": [],
   "issues": [
     {
@@ -2581,52 +2581,6 @@
       ]
     },
     {
-      "number": 2293,
-      "title": "CI のテストの偽の gh 呼び出し（1 回の check で 414 回）が、API 呼び出しの集計に本物として入る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2293",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T15:37:24Z",
-      "prs": [
-        {
-          "number": 2295,
-          "title": "テストの偽の gh 呼び出しを、API 呼び出しの記録に入れない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2295",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T15:34:21Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "atomaton",
-          "issues": [
-            2293
-          ]
-        }
-      ]
-    },
-    {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
@@ -2842,6 +2796,50 @@
       },
       "updatedAt": "2026-12-21T03:24:26Z",
       "prs": []
+    },
+    {
+      "number": 2293,
+      "title": "CI のテストの偽の gh 呼び出し（1 回の check で 414 回）が、API 呼び出しの集計に本物として入る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2293",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T15:47:28Z",
+      "prs": [
+        {
+          "number": 2295,
+          "title": "テストの偽の gh 呼び出しを、API 呼び出しの記録に入れない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2295",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T15:34:21Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "atomaton",
+          "issues": [
+            2293
+          ]
+        }
+      ]
     },
     {
       "number": 1935,
@@ -47013,12 +47011,12 @@
       "number": 2305,
       "title": "release: v0.45.38",
       "url": "https://github.com/yuma-seno/atomaton/pull/2305",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-24T15:31:43Z",
+      "updatedAt": "2026-12-24T15:47:12Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
