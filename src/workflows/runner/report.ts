@@ -206,9 +206,8 @@ fi
 #
 # A non-zero status that is not the soft stop is a failure: there is no ending to read,
 # decide-turn-ending.ts takes it from the step's outcome, and "Post result comment" turns
-# it into the notice the thread is owed. So the script writes nothing for one, unless the
-# log shows the prompt was too long (the context window, not a crash). The run's FACTS
-# are read either way -- see the summarize-run call below.
+# it into the notice the thread is owed. So the script writes nothing for one. The run's
+# FACTS are read either way -- see the summarize-run call below.
 if [ -n "$EXIT_CODE" ]; then
   ${scriptCommandWithArgs(EXPORTED_MACHINERY, readRunEndingRef, {
     // The same two paths atoma was handed, from the same constants, so the file this
@@ -216,7 +215,6 @@ if [ -n "$EXIT_CODE" ]; then
     session: `${RUN_DIR}/session.json`,
     "exit-code": "\${EXIT_CODE}",
     "stop-file": STOP_FILE,
-    "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
   })}
 fi
 

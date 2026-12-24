@@ -171,6 +171,13 @@ function makeCompoundTag<T>(
 export const STOP_TAG = stringTag("stop", "requested");
 
 /**
+ * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
+ * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
+ * outside fences like every other, and a release script quoted in a body is not a marker.
+ */
+export const AUTO_MERGE_TAG = stringTag("auto-merge", "[A-Za-z0-9_-]+");
+
+/**
  * How a run ended, written on its own result comment — with what the run was
  * answering and which run wrote it (#285).
  *
@@ -423,6 +430,8 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
  * added to an issue that already existed. Read when the environment issue closes, to resume the waiting one.
  */
 export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
+/** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
+export const AWAITS_TAG = numericTag("awaits");
 /**
  * On the first line of a defect report's body: its key, `<source>/<kind>`
  * (`domain/work/filed-issue.ts`). A later report with the same key is added to this issue.
@@ -434,6 +443,11 @@ export const DEFECT_TAG = stringTag("defect", "[A-Za-z0-9_.-]+/[a-z_]+");
  * resuming the waiter twice.
  */
 export const RESUMED_BY_TAG = numericTag("resumed-by");
+/**
+ * On the handover written when an awaited environment issue closed unfixed. Until a run
+ * claims the node after it, the machinery starts nothing on the node by itself.
+ */
+export const UNFIXED_TAG = numericTag("unfixed");
 /** Who to `@mention` on completion/escalation. */
 export const NOTIFY_TAG = stringTag("notify", LOGIN_PATTERN);
 /** Which agent originally created a PR (for post-merge/rejection re-invocation). */

@@ -10,7 +10,7 @@ const AS_OF = "2026-12-22T15:36:00.000Z";
 
 function issue(number: number, parent: number | null, more: Partial<DashboardDataIssue> = {}): DashboardDataIssue {
   return {
-    number, parent, title: `Issue ${number}`, url: "", state: "open", subtreeState: "open", labels: [], commenters: [], children: [],
+    number, parent, title: `Issue ${number}`, url: "", state: "open", subtreeState: "open", labels: [], commenters: [], lastHumanComment: null, children: [],
     progress: { done: 0, total: 0 }, updatedAt: AS_OF, prs: [], ...more,
   };
 }

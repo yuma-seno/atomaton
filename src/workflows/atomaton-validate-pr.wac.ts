@@ -576,8 +576,13 @@ function autoMergeJob(validateJob: DefinedJob<Record<"auto_merge", string>>): De
     {
       ghCalls: "data-branch",
       needs: [validateJob],
-      // The implicit `success()` stays: a verdict whose job failed is not merged.
-      if: JobCondition.is(validateJob.rawOutputs.auto_merge, "true"),
+      // A status function is required. Without one GitHub adds `success()`, which is false
+      // when ANY ancestor was skipped, and `definitions` is skipped on an ordinary pull
+      // request. The result check keeps what `success()` was for: a verdict whose job
+      // failed is not merged.
+      if: JobCondition.of("!cancelled()")
+        .and(JobCondition.is(validateJob.rawResult, "success"))
+        .and(JobCondition.is(validateJob.rawOutputs.auto_merge, "true")),
       "runs-on": runsOn("default"),
       "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
       permissions: {
@@ -683,7 +688,9 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         group: "atomaton-validate-${{ inputs.number }}",
         "cancel-in-progress": true,
       },
-      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
+      // `statuses: read` for the provenance status that decides whether this is the
+      // auto-merge job's. Never `write`: this job runs the pull request's tree.
+      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write", statuses: "read" },
       outputs: { auto_merge: validateStep.outputs.auto_merge },
       // The verdict is the last word, so it waits for both stages — and runs whatever they
       // concluded, because the one thing this job must never do is leave the pull request with

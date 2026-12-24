@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { readers } from "../../adapters/github/thread.ts";
+import { askStanding, latestRequest } from "../../domain/work/thread.ts";
+import { requestEntryOfBody } from "../../adapters/github/request-thread.ts";
+import { requestOf } from "../../domain/work/request.ts";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -749,10 +753,13 @@ describe("notifyCiWaiting, through the whole script", () => {
    * written — a reviewer started beside the merge would race it.
    */
   const MARKED = "<!-- atomaton:auto-merge=release -->\n/reviewer\n";
-  const markedRules = [
-    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED }) },
-    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: MARKED },
+  const VOUCHED = [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }];
+  const pullRules = ({ body = MARKED, bot = true, statuses = VOUCHED as object[] } = {}): FakeGhRule[] => [
+    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body, author: { is_bot: bot } }) },
+    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: body },
+    { match: [`commits/${HEAD}/statuses`], stdout: JSON.stringify(statuses) },
   ];
+  const markedRules = pullRules();
   const openedThread = [
     {
       id: 600,
@@ -771,6 +778,25 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.next_agent).toBe("");
     expect(v.out.hand_to_person).toBe("false");
     expect(v.out.auto_merge).toBe("true");
+  });
+
+  /**
+   * A marker is a claim. Without what backs it the pull request is nobody's to merge, so it
+   * goes on to the next agent like any other.
+   */
+  test.each([
+    ["the marker is only inside a fence (a quoted release script)", { body: "```yaml\n<!-- atomaton:auto-merge=release -->\n```\n/reviewer\n" }],
+    ["a person opened it", { bot: false }],
+    ["the head has no provenance status", { statuses: [] }],
+  ])("a green pull request is not the auto-merge job's when %s", (_name, facts) => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: openedThread,
+      extraRules: pullRules(facts),
+    });
+    expect(v.out.auto_merge).toBe("false");
+    expect(v.out.next_agent).toBe("reviewer");
   });
 
   test("a red marked pull request is not the auto-merge job's", () => {
@@ -1515,6 +1541,43 @@ jobs:
       expect(notice).toContain("atomaton:quotes=9");
       expect(notice).toContain("@mocha");
       expect(notice).toContain("nothing was dispatched");
+    }, WAIT);
+
+    test("a pull request handed to the auto-merge job keeps the person's command and answers it", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        agents: ["reviewer"],
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: [...askRules(9), ...markedRules],
+      });
+      expect(v.out.auto_merge).toBe("true");
+      expect(removed(v.ghCalls)).toBe(false);
+      // Asked of the thread as the patrol and the guard read it: the job may yet refuse.
+      const record = v.comments.find((body) => body.includes("auto-merge job")) ?? "";
+      const thread = [
+        { id: 9, body: "/reviewer", isHuman: true },
+        { id: 10, body: record, isHuman: false },
+      ];
+      expect(askStanding(thread, readers, 9)).toBe("answered");
+      expect(latestRequest("", thread, readers)).toBeUndefined();
+      const request = requestOf(thread.map((c) => requestEntryOfBody(c.id, c.body, c.isHuman)));
+      expect(request?.state).not.toBe("waiting");
+    }, WAIT);
+
+    test("a marked pull request the machinery does not merge keeps the person's command", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        agents: ["reviewer"],
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: [
+          ...askRules(9),
+          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED, author: { is_bot: false } }) },
+        ],
+      });
+      expect(v.out.next_agent).toBe("reviewer");
+      expect(removed(v.ghCalls)).toBe(false);
     }, WAIT);
 
     /**

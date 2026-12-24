@@ -279,11 +279,15 @@ const resumeStep = new TypedOutputsStep(
  * under an issue and a resume that did not would leave a chain half-running — and
  * would hand somebody the checklist the work tree exists to remove.
  *
+ * It also decides whether the typed node gets that dispatch at all: a node with unfinished
+ * work under it is put back to waiting, and `hold` says so (#2084).
+ *
  * Best-effort: it starts runs and reports, and never fails the job. The run the person
  * asked for is already on its way by the time this matters.
  */
 const resumeSubtreeStep = new TypedOutputsStep({
   name: "Resume the work this issue was stopped with",
+  id: "resume-subtree",
   if: `${parseCommandStep.rawOutputs.control} == 'resume' && ${guardStep.rawOutputs.blocked} != 'true' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
   shell: "bash",
   env: {
@@ -291,10 +295,16 @@ const resumeSubtreeStep = new TypedOutputsStep({
     GITHUB_REPOSITORY: "${{ github.repository }}",
     NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
     NOTIFY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
+    ASK: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
+    ASKED_AT: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.created_at),
   },
-  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeSubtreeRef, { number: "\${NUMBER}", notify: "\${NOTIFY}" })}
-`,
-});
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, resumeSubtreeRef, {
+    number: "\${NUMBER}",
+    ask: "\${ASK}",
+    "asked-at": "\${ASKED_AT}",
+    notify: "\${NOTIFY}",
+  })}\n`,
+}, ["hold"] as const);
 
 /**
  * The one agent name this job dispatches, from whichever command produced it.
@@ -311,10 +321,13 @@ const dispatchStep = new TypedOutputsStep(
     env: {
       FROM_COMMAND: parseCommandStep.outputs.agent,
       FROM_RESUME: resumeStep.outputs.agent,
+      HOLD_RESUME: resumeSubtreeStep.outputs.hold,
       BLOCKED: guardStep.outputs.blocked,
       CLOSED: closedGuardStep.outputs.blocked,
     },
     run: `if [ "$BLOCKED" = "true" ] || [ "$CLOSED" = "true" ]; then
+  AGENT=""
+elif [ "$HOLD_RESUME" = "true" ]; then
   AGENT=""
 else
   AGENT="\${FROM_COMMAND:-\${FROM_RESUME}}"

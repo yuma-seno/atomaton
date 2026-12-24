@@ -239,7 +239,11 @@ function heldByOpenWork(standing: ThreadStanding | undefined): Extract<TurnLabel
   if (standing?.readable !== true) return undefined;
   const request = standing.request?.read === true ? standing.request.request : undefined;
   if (request?.state === "waiting" && request.to === "person") return undefined;
-  if (standing.siblings?.read !== true || openUnder(standing.siblings) === 0) return undefined;
+  if (standing.siblings?.read !== true) return undefined;
+  if ((standing.siblings.awaited?.length ?? 0) > 0) {
+    return { write: true, phase: "running", why: "the turn is parked on an open environment issue, not on a person" };
+  }
+  if (openUnder(standing.siblings) === 0) return undefined;
   return { write: true, phase: "running", why: "work is still open under this node, so the turn waits on it, not on a person (#1850, #2060)" };
 }
 

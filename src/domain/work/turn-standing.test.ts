@@ -270,6 +270,12 @@ describe("endingFromStanding", () => {
       expect(ended.heldByOpenWork).toBe(false);
     });
 
+    test("an open environment issue the turn waits for is a park too", () => {
+      const ended = endingFromStanding(standing({ siblings: { ...pullRequests([]), awaited: [40] } as SiblingsRead }), word());
+      expect(ended.ending.ended).toBe("parked");
+      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+    });
+
     test("a path that did not ask the tree holds nothing", () => {
       expect(endingFromStanding(standing(), word()).heldByOpenWork).toBe(false);
     });

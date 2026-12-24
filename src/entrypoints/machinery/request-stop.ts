@@ -60,6 +60,9 @@
  * park would hold the node shut forever — the guard would keep removing everything
  * said there.
  *
+ * Every release described here and below runs on the nodes under the target too, not
+ * only on the target (#2082).
+ *
  * ## A wait no run will ever end (#987)
  *
  * The park above has a claim on its thread: a run took the turn, ended inside a
@@ -459,50 +462,23 @@ export function stopCommentKeptNotice(commenter: string): string {
   ].join("\n");
 }
 
-function main(): void {
-  const { values } = parseArgs({
-    args: Bun.argv.slice(2),
-    options: {
-      number: { type: "string" },
-      "comment-id": { type: "string" },
-      commenter: { type: "string" },
-    },
-  });
+/**
+ * What a node's thread says the machinery is waiting on. Read apart from the release,
+ * because the named node is read before the stop writes anything on it.
+ */
+interface Waits {
+  park: { ask: number; run: number } | undefined;
+  parkedAgent: string;
+  stranded: WrappedUpHandover | undefined;
+  waiting: Request | undefined;
+}
 
-  if (!values.number || !values["comment-id"]) {
-    console.error("usage: request-stop.ts --number N --comment-id ID --commenter LOGIN");
-    process.exit(2);
-  }
-
-  const repo = process.env.GITHUB_REPOSITORY ?? "";
-  const number = String(values.number);
-
-  // The comment's own text, not the page: it is deleted just below, and a comment that
-  // began with `/stop` may have asked for more. The reader is the one the dispatch and
-  // the guard use, so a command quoted in somebody's prose is not a second command here
-  // either. Absent in a direct call, which leaves the receipt exactly as it was.
-  const original = process.env.ATOMATON_COMMENT_BODY ?? "";
-  const others = commandsAfterStop(original);
-  const extra =
-    others.length > 0
-      ? { commands: others, original, commentId: values["comment-id"]! }
-      : undefined;
-
-  // The subtree, not this node. A person points at an issue and means the work under
-  // it — `domain/work/work-tree.ts` has why stop and close differ in finality rather than
-  // in reach.
-  //
-  // Not read here any more: the adapter posts the notices and hands the receipt the nodes
-  // each post actually got, so the receipt names what the stop reached rather than what it
-  // was about to reach.
-  const root = Number(number);
-
-  // The target's own thread, read for the park (#208): a `/stop` on a node whose
-  // turn is parked on its subtree is the ONLY thing that returns the turn — the run
-  // that parked it is long gone, and nothing else writes an ending there. Best-
-  // effort, because a failed read must not lose the receipt: the stop stands either
-  // way, and the park it might have ended is the smaller loss. `parkExit` decides
-  // whether an ending applies at all.
+function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing): Waits {
+  // The node's thread, read for the park (#208): a `/stop` on a node whose turn is
+  // parked on its subtree is the ONLY thing that returns the turn — the run that parked
+  // it is long gone, and nothing else writes an ending there. Best-effort, because a
+  // failed read must not lose the rest of the stop. `parkExit` decides whether an ending
+  // applies at all.
   let park: { ask: number; run: number } | undefined;
   let claim: ReturnType<typeof openClaimOn> = undefined;
   try {
@@ -528,8 +504,8 @@ function main(): void {
 
   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
   // name a person left out, and `""` — nothing named one, or the thread could not be read
-  // — is the wording that names no command. Read beside the park, before this run writes.
-  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, Number(number));
+  // — is the wording that names no command.
+  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number);
 
   // And the other shape: a request no run ever took up (#987), read through #985's
   // device so this is not a second judgement about the same thread. Read only when the
@@ -537,13 +513,9 @@ function main(): void {
   // and asking both questions about one node is how the two writers would come to
   // disagree about it.
   let stranded: WrappedUpHandover | undefined;
-  // The node's unfinished runs, read once: they are the presence the standing ask carries
-  // and the runs a closed ask has to take down with it.
-  let listing: LiveRunListing = { read: false, why: "not read: the stop answered a park" };
   if (park === undefined) {
-    listing = listLiveRuns(repo);
     try {
-      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, root, askingRunId(), listing)));
+      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns())));
     } catch (e) {
       console.error(
         `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
@@ -552,73 +524,20 @@ function main(): void {
     }
   }
 
-  const commenter = values.commenter ?? "";
-  const result = requestStopAcross(repo, root, {
-    receipt: (facts) => stopRequestedNotice(commenter, facts.reached, facts.unreached, facts.holding, extra),
-    actor: commenter,
-    // A receipt that also says what became of a deleted comment's other commands is
-    // the only copy of that, so it is posted whoever reads it (#297).
-    rootReceiptOnlyRepeats: extra === undefined,
-    // Whether a run holds the root is read by the adapter at the write, not from the
-    // tree it walks: the walk read the thread seconds earlier, and the receipt's
-    // sentence about a run is about now (#1051).
-    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
-  });
-  // Fatal when the root got nothing, and it is also what decides the delete below.
-  // That comment IS the request: without it the run polls, finds nothing, and keeps
-  // going, and the person is told a stop is coming that never arrives. It is also where
-  // the deleted comment's own text is preserved, so a receipt that did not land is a
-  // reason NOT to delete — the text would be gone with nowhere to read it back from.
-  // A descendant that could not be reached is a warning on the job and a named fact on
-  // the receipt: the rest of the stop stands, and failing the step would report that
-  // none of it happened. "Suppressed" is neither: the tag landed, and the prose was left
-  // off on purpose.
-  for (const problem of result.problems) console.error(`::warning::${problem}`);
-  if (result.root === "failed") {
-    console.error(
-      `::error::nothing was posted on #${root}, so the stop request did not reach it; ` +
-        `comment #${values["comment-id"]} is left in place, where its text still exists`,
-    );
-    process.exit(1);
-  }
+  return { park, parkedAgent, stranded, waiting };
+}
 
-  // The other way the receipt can fail, and it is a different fact: the post answered with
-  // a comment id, so the receipt may well be on the thread saying the removal follows it.
-  // The read-back is the part that could not be trusted, so the comment stays — and the
-  // thread is told it stayed, because the receipt already promised it would not. That
-  // correction is the whole difference between this branch and `failed`.
-  if (result.root === "unverified") {
-    console.error(
-      `::error::the receipt on #${root} was posted but did not read back as it was written, so ` +
-        `comment #${values["comment-id"]} is left in place`,
-    );
-    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
-      console.error(
-        `::error::#${number} could not be told that comment #${values["comment-id"]} stayed; the ` +
-          "receipt on the thread still says the removal followed it",
-      );
-    }
-    process.exit(1);
-  }
-
-  // The removal, now that the receipt that preserves the comment's text has been read
-  // back. This used to run first, so a failed post took the person's words with it.
-  let failed = false;
-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
-  );
-  if (delCode !== 0) {
-    // The receipt said the removal follows it, and it did not happen. The correction is
-    // its own comment because the receipt is already posted and could not know.
-    console.error(`::warning::failed to delete comment #${values["comment-id"]} on #${number}: ${delErr || delOut}`);
-    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
-      console.error(
-        `::error::comment #${values["comment-id"]} could not be removed and #${number} could not be told so; ` +
-          "it may end up in the agent's context with nothing on the thread saying why",
-      );
-      failed = true;
-    }
-  }
+/**
+ * Undo whatever the machinery is waiting on at one node a `!stop` reached, and hand the
+ * node back to the person: a park, a request no run took up, a request still waiting and a
+ * launch waiting for CI. One function for the named node and everything under it. `waits`
+ * must have been read before this call writes anything.
+ *
+ * False when a write that had to land did not.
+ */
+function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () => LiveRunListing): boolean {
+  const { park, parkedAgent, stranded, waiting } = waits;
+  let ok = true;
 
   // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
   // launch waiting for CI is released here whatever the branches below
@@ -631,7 +550,7 @@ function main(): void {
       if (commentOn(repo, number, doneBody(done, text))) released.push("the launch waiting for CI");
       else {
         console.error(`::error::could not settle the pending launch record on #${number}`);
-        failed = true;
+        ok = false;
       }
     }
   } catch (e) {
@@ -668,7 +587,7 @@ function main(): void {
       console.error(
         `::error::could not post the ending on #${number}, so the park still holds the node: ${ending.stderr || ending.stdout}`,
       );
-      failed = true;
+      ok = false;
     } else {
       applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
       console.error(`#${number} was parked; the stop ended the park and returned the turn.`);
@@ -707,14 +626,14 @@ function main(): void {
         console.error(
           `::error::could not post the record on #${number}, so the wait it settles is still standing: ${record.stderr || record.stdout}`,
         );
-        failed = true;
+        ok = false;
       } else {
         applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, String(number));
         console.error(`#${number}'s last request never reached a run; the stop ended the wait and returned the turn.`);
         // After the record, so a run that starts failing as it is cancelled finds the
         // ask already settled. A queued run runs no step, which is why nothing inside it
         // could have closed the ask.
-        for (const id of liveRunIdsFor(listing, root, askingRunId())) {
+        for (const id of liveRunIdsFor(liveRuns(), number, askingRunId())) {
           const cancel = gh("run", "cancel", String(id), "--repo", repo);
           if (cancel.code !== 0) console.error(`::warning::could not cancel run ${id} for #${number}: ${cancel.stderr || cancel.stdout}`);
         }
@@ -732,12 +651,146 @@ function main(): void {
       console.error(
         `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
       );
-      failed = true;
+      ok = false;
     }
   }
 
   // The park and the stranded ask carry their own ending comment, which is their receipt.
   if (released.length > 0) commentOn(repo, number, stopReleasedNotice(released));
+
+  return ok;
+}
+
+function main(): void {
+  const { values } = parseArgs({
+    args: Bun.argv.slice(2),
+    options: {
+      number: { type: "string" },
+      "comment-id": { type: "string" },
+      commenter: { type: "string" },
+    },
+  });
+
+  if (!values.number || !values["comment-id"]) {
+    console.error("usage: request-stop.ts --number N --comment-id ID --commenter LOGIN");
+    process.exit(2);
+  }
+
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  const number = String(values.number);
+
+  // The comment's own text, not the page: it is deleted just below, and a comment that
+  // began with `/stop` may have asked for more. The reader is the one the dispatch and
+  // the guard use, so a command quoted in somebody's prose is not a second command here
+  // either. Absent in a direct call, which leaves the receipt exactly as it was.
+  const original = process.env.ATOMATON_COMMENT_BODY ?? "";
+  const others = commandsAfterStop(original);
+  const extra =
+    others.length > 0
+      ? { commands: others, original, commentId: values["comment-id"]! }
+      : undefined;
+
+  // The subtree, not this node. A person points at an issue and means the work under
+  // it — `domain/work/work-tree.ts` has why stop and close differ in finality rather than
+  // in reach.
+  //
+  // Not read here any more: the adapter posts the notices and hands the receipt the nodes
+  // each post actually got, so the receipt names what the stop reached rather than what it
+  // was about to reach.
+  const root = Number(number);
+
+  // Every run listing this stop needs, read at most once, and only when a node asks.
+  let listing: LiveRunListing | undefined;
+  const liveRuns = () => (listing ??= listLiveRuns(repo));
+
+  // Read before this run writes anything on the node.
+  const rootWaits = readWaits(repo, root, liveRuns);
+
+  const commenter = values.commenter ?? "";
+  const result = requestStopAcross(repo, root, {
+    receipt: (facts) => stopRequestedNotice(commenter, facts.reached, facts.unreached, facts.holding, extra),
+    actor: commenter,
+    // A receipt that also says what became of a deleted comment's other commands is
+    // the only copy of that, so it is posted whoever reads it (#297).
+    rootReceiptOnlyRepeats: extra === undefined,
+    // Whether a run holds the root is read by the adapter at the write, not from the
+    // tree it walks: the walk read the thread seconds earlier, and the receipt's
+    // sentence about a run is about now (#1051).
+    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
+  });
+  // Fatal when the root got nothing, and it is also what decides the delete below.
+  // That comment IS the request: without it the run polls, finds nothing, and keeps
+  // going, and the person is told a stop is coming that never arrives. It is also where
+  // the deleted comment's own text is preserved, so a receipt that did not land is a
+  // reason NOT to delete — the text would be gone with nowhere to read it back from.
+  // A descendant that could not be reached is a warning on the job and a named fact on
+  // the receipt: the rest of the stop stands, and failing the step would report that
+  // none of it happened. "Suppressed" is neither: the tag landed, and the prose was left
+  // off on purpose.
+  for (const problem of result.problems) console.error(`::warning::${problem}`);
+
+  // A stop that reaches a node undoes what the machinery is waiting on there too: a child
+  // parked on ITS children was only told to stop, had no run to hear it, and stayed shut
+  // for good because the grandchildren it waited on were stopped as well (#2082). Before
+  // the root's receipt is judged, because what these nodes were told does not depend on it.
+  let failed = false;
+  for (const node of result.descendants) {
+    // Caught per node: a label move that did not land throws, and one node's must not
+    // cost the others, or the named node, their release.
+    try {
+      if (!releaseNode(repo, node, readWaits(repo, node, liveRuns), liveRuns)) failed = true;
+    } catch (e) {
+      console.error(`::error::could not release #${node}: ${e}`);
+      failed = true;
+    }
+  }
+
+  if (result.root === "failed") {
+    console.error(
+      `::error::nothing was posted on #${root}, so the stop request did not reach it; ` +
+        `comment #${values["comment-id"]} is left in place, where its text still exists`,
+    );
+    process.exit(1);
+  }
+
+  // The other way the receipt can fail, and it is a different fact: the post answered with
+  // a comment id, so the receipt may well be on the thread saying the removal follows it.
+  // The read-back is the part that could not be trusted, so the comment stays — and the
+  // thread is told it stayed, because the receipt already promised it would not. That
+  // correction is the whole difference between this branch and `failed`.
+  if (result.root === "unverified") {
+    console.error(
+      `::error::the receipt on #${root} was posted but did not read back as it was written, so ` +
+        `comment #${values["comment-id"]} is left in place`,
+    );
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::#${number} could not be told that comment #${values["comment-id"]} stayed; the ` +
+          "receipt on the thread still says the removal followed it",
+      );
+    }
+    process.exit(1);
+  }
+
+  // The removal, now that the receipt that preserves the comment's text has been read
+  // back. This used to run first, so a failed post took the person's words with it.
+  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+  );
+  if (delCode !== 0) {
+    // The receipt said the removal follows it, and it did not happen. The correction is
+    // its own comment because the receipt is already posted and could not know.
+    console.error(`::warning::failed to delete comment #${values["comment-id"]} on #${number}: ${delErr || delOut}`);
+    if (!commentOn(repo, number, stopCommentKeptNotice(commenter))) {
+      console.error(
+        `::error::comment #${values["comment-id"]} could not be removed and #${number} could not be told so; ` +
+          "it may end up in the agent's context with nothing on the thread saying why",
+      );
+      failed = true;
+    }
+  }
+
+  if (!releaseNode(repo, root, rootWaits, liveRuns)) failed = true;
 
   console.error(
     `Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run, park, wait, hold or pending launch was found to release"}` +

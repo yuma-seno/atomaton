@@ -39,21 +39,15 @@ Atomaton writes one static HTML page showing every issue tree in the repository:
 
 A parent shows the strongest state anywhere beneath it (`needs you`, then `running`, `open`, `done`), so a parent answers for a child that needs you. Pull requests appear as their own rows under the issue they deliver; their state comes from labels alone, so red CI does not change it. A pull request that needs you or is running raises its issue's row, and so the parents', the same way a child does.
 
-**Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. It holds no issue data: it reads the `data.json` beside it and draws the tree in the browser, so it has to be served over HTTP. Turn on GitHub Pages from that branch and the `/ (root)` folder (optional, see [GitHub settings](../setup/github-settings.md)). Without Pages, serve a copy of the branch yourself:
+**Where it lives.** The page is `index.html` on the orphan branch `atomaton-dashboard`. It carries the data it was written with and draws the tree in the browser. Turn on GitHub Pages from that branch and the `/ (root)` folder (optional, see [GitHub settings](../setup/github-settings.md)).
 
-```sh
-git fetch origin atomaton-dashboard
-mkdir /tmp/dashboard && git archive origin/atomaton-dashboard index.html data.json | tar -x -C /tmp/dashboard
-python3 -m http.server --directory /tmp/dashboard   # then open http://localhost:8000
-```
+Without Pages, a private repository included, open the `atomaton-dashboard` branch on GitHub, download `index.html` ("Download raw file") and open it. It shows the dashboard as of the time in its header and does not update; download it again for a newer one.
 
-Opening `index.html` as a file does not work, because a browser does not let such a page read `data.json`. Whenever the page cannot read it, the page says why.
+**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. A page served over HTTP checks `data.json` for a newer version about every 10 seconds and redraws in place (ages are counted from the time the data was written); it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
 
-**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. The page checks `data.json` for a newer version about every 10 seconds and redraws in place (ages are counted from the time the data was written); it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
+It holds every issue and pull request. Each walk is bounded at 200 pages (49 items each); past that the job warns and `data.json` names the walk in `truncated`.
 
-It holds every issue and pull request. Each walk is bounded at 200 pages of 80 items; past that the job warns and `data.json` names the walk in `truncated`.
-
-The writes at a run's start and end and at a close build on `state.json`, beside the page on the same branch. They read, in at most 10 API requests: the 50 most recently updated issues and the 50 most recently updated pull requests; the issue itself, its open pull requests, its parent and its open children (or, for a pull request, the issues it names); and the parent of that issue and of any issue the state did not have yet. A CI result does not move `updatedAt`, which is why the issue's own pull requests are read by number. When the parents cannot be read within the 10 requests, the write keeps the parents it had and says so in a warning.
+The writes at a run's start and end and at a close build on `state.json`, beside the page on the same branch. They read, in at most 10 API requests: the 41 most recently updated issues and the 41 most recently updated pull requests; the issue itself, its open pull requests, its parent and its open children (or, for a pull request, the issues it names); and the parent of that issue and of any issue the state did not have yet. A CI result does not move `updatedAt`, which is why the issue's own pull requests are read by number. When the parents cannot be read within the 10 requests, the write keeps the parents it had and says so in a warning.
 
 The patrol's job `dashboard`, after each pass, reads everything when the last read of everything is 45 minutes old or more, so about once an hour. It puts right what the writes around one issue cannot see: a person's close or merge elsewhere in the tree, a CI result on another pull request, a re-parenting, a deleted issue. It runs with `patrol.mode: off` as well. A run's or a close's write never reads everything. On a branch with no `state.json` yet (just after this version is installed), such a write starts from nothing, so the page holds only what it read until the patrol's job runs; finding no read of everything yet, that job reads everything at once. `data.json` is built from `state.json` on every write and never read back.
 
@@ -61,7 +55,7 @@ The patrol's job `dashboard`, after each pass, reads everything when the last re
 
 ## `data.json`: the dashboard as data
 
-Beside `index.html`, the same commit carries `data.json`, built from the same issues and the same tree, the file the page draws and a tool can read. It is at the root of the `atomaton-dashboard` branch (for example `https://raw.githubusercontent.com/OWNER/REPO/atomaton-dashboard/data.json`), and at `/data.json` when [GitHub Pages](../setup/github-settings.md) is on. `write-issue-tree-dashboard.ts --stdout --json` prints it without pushing.
+Beside `index.html`, the same commit carries `data.json`, built from the same issues and the same tree, the data `index.html` carries, for a tool to read. It is at the root of the `atomaton-dashboard` branch (for example `https://raw.githubusercontent.com/OWNER/REPO/atomaton-dashboard/data.json`), and at `/data.json` when [GitHub Pages](../setup/github-settings.md) is on. `write-issue-tree-dashboard.ts --stdout --json` prints it without pushing.
 
 Top level:
 
@@ -86,6 +80,7 @@ Each issue:
 | `labels` | array of string | The issue's labels. |
 | `author` | person, optional | Who opened it: `{login, avatarUrl?}`. |
 | `commenters` | array of person | Up to two recent commenters other than the author. |
+| `lastHumanComment` | `{login, at}` \| null | The newest comment a person wrote on the issue (`user.type` `User`, so no bot and no comment Atomaton posts); `at` is when it was posted, ISO 8601. `null` when there is none. A comment alone does not write the file: it appears at the next write, at most about an hour later. |
 | `agent` | string, optional | The agent the last run on it named. It is on it now when `labels` holds `atomaton/in-progress`. |
 | `parent` | integer \| null | The parent's number. An issue whose parent is not in the data still carries it, and is listed as a root. |
 | `children` | array of issues | Sub-issues, nested, in the page's order. |

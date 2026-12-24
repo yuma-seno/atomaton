@@ -581,7 +581,8 @@ describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
   });
 
   const abandoned = (rules: Rule[], parkedAt = PARKED_AT): boolean =>
-    withFakeGh([history, ...rules], () =>
+    // `thread([])`: what is open under a node includes the issues its thread says it waits for.
+    withFakeGh([history, thread([]), ...rules], () =>
       inChild<boolean>(
         `lockAbandoned("o/r", 42, ` +
           `{ claim: { ask: 55, run: 900, at: ${JSON.stringify(parkedAt)} }, ` +

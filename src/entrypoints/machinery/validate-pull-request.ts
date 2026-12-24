@@ -177,7 +177,7 @@ import type { Comment } from "../../adapters/github/thread.ts";
 import { listComments } from "../../adapters/github/thread.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
-import { actorOfUserType } from "../../adapters/github/actor.ts";
+import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
@@ -187,7 +187,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
 import { DEFAULT_CI_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
-import { autoMergeMarkerKind } from "../../domain/delivery/auto-merge.ts";
+import { autoMergeEligibilityOn } from "../../adapters/github/merge-execution.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
@@ -1588,8 +1588,12 @@ function validate(values: Record<string, string | undefined>): void {
     log(`could not read the thread for the request this verdict would advance: ${(e as Error).message}`);
   }
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
-  // verdict is mostly decided, and an empty body only means the origin agent is unknown.
-  const bodyRead = readPullRequest<{ body?: string }>(repo, Number(values.number), "body");
+  // verdict is mostly decided, and an empty read only means the origin agent is unknown and
+  // the pull request is not taken for the auto-merge job's.
+  const bodyRead = readPullRequest<{ body?: string; author?: { is_bot?: boolean } }>(repo, Number(values.number), [
+    "body",
+    "author",
+  ]);
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
   // A tag naming an agent with no definition is the same answer as no tag: a person
   // cannot ask for it, and the summary must not offer a name nothing can start.
@@ -1632,12 +1636,26 @@ function validate(values: Record<string, string | undefined>): void {
         ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
         : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
   }
-  // A green verdict on a pull request marked for auto-merge belongs to the `auto-merge`
+  // A green verdict on a pull request the machinery merges belongs to the `auto-merge`
   // job, which merges it or hands it to a person with the reason. So this run starts
   // nobody and moves no label: a reviewer dispatched here would race the merge, and a
   // label written here would be the opposite of what the job then writes. Red is not
   // the job's — the failure brief and its dispatch are unchanged.
-  const autoMerge = autoMergeMarkerKind(prBody) !== undefined && contextsPassed(outcome.verdict);
+  //
+  // A read that fails here, the statuses' included, reads as "not merged by the machinery",
+  // unlike the job, which refuses and hands to a person. The two errors are not equal: a
+  // merge not made is one a person can still make, while a person's `/<agent>` comment taken
+  // down below for a merge that never comes is lost.
+  let autoMerge = false;
+  if (contextsPassed(outcome.verdict)) {
+    const eligibility = autoMergeEligibilityOn(repo, {
+      body: prBody,
+      authoredByBot: bodyRead.known && actorOfIsBot(bodyRead.value.author?.is_bot) === "machinery",
+      headSha,
+    });
+    autoMerge = eligibility.ok;
+    if (!eligibility.ok) log(eligibility.detail);
+  }
   if (autoMerge) {
     const { next: _dropped, ...unhanded } = outcome;
     outcome = unhanded;
@@ -1775,8 +1793,12 @@ function validate(values: Record<string, string | undefined>): void {
   // checks the author and the body itself, and keeps anything claimed or answered in
   // the meantime. An agent-asked validation names a machinery comment as its ask, and
   // does not get here at all.
+  //
+  // For the auto-merge job's the comment is kept and only answered: the job can still refuse
+  // the pull request (behind its base, say), and nothing here knows that yet.
   if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
-    closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
+    const closing = autoMerge ? ({ kind: "auto-merge" } as const) : ({ kind: "never-run", reason: outcome.summary } as const);
+    closeAsk({ repo, number: values.number ?? "", askId, closing, log });
   }
 
   writeStepOutput({

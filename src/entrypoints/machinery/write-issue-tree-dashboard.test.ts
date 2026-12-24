@@ -24,6 +24,7 @@ import {
   type GraphqlReader,
   type IssueNode,
   type PrNode,
+  type ThreadPage,
 } from "./write-issue-tree-dashboard.ts";
 import {
   assembleSnapshot,
@@ -236,6 +237,51 @@ describe("issueDataOf and prDataOf", () => {
   });
 });
 
+/** Comments oldest first, each `[login, user.type, day]`, as the page of a thread holds them. */
+function thread(comments: [string, string, number][], earlier: string | null = null): ThreadPage {
+  return {
+    pageInfo: { hasPreviousPage: earlier !== null, startCursor: earlier },
+    nodes: comments.map(([login, __typename, day]) => ({ author: { login, __typename }, createdAt: `2026-12-0${day}T00:00:00Z` })),
+  };
+}
+
+const BOTS: [string, string, number][] = [["github-actions", "Bot", 5], ["github-actions", "Bot", 6], ["atomaton", "Bot", 7]];
+
+describe("lastHumanComment", () => {
+  const written = (page: ThreadPage) =>
+    renderDashboardData(collectAll(COORDS, repository([node({ number: 1, thread: page })], []).read), { repo: "o/r" }, "2026-12-09T00:00:00Z")
+      .issues[0]!.lastHumanComment;
+
+  test("a person's comment behind three bot comments is found", () => {
+    expect(written(thread([["yuma-seno", "User", 1], ...BOTS]))).toEqual({ login: "yuma-seno", at: "2026-12-01T00:00:00Z" });
+  });
+
+  test("a thread of the machinery's and bots' comments has none", () => {
+    expect(written(thread(BOTS))).toBeNull();
+  });
+
+  test("of several people's comments the newest is taken", () => {
+    expect(written(thread([["a", "User", 1], ["b", "User", 2], ...BOTS]))).toEqual({ login: "b", at: "2026-12-02T00:00:00Z" });
+  });
+
+  test("a read of everything pages back past a window of bots", () => {
+    const read = repository([node({ number: 1, thread: thread(BOTS, "c1") })], []).read;
+    const paging: GraphqlReader = <T,>(query: string, variables: Record<string, string | number>): T =>
+      variables.cursor === "c1"
+        ? ({ repository: { issue: { comments: thread([["yuma-seno", "User", 1]]) } } } as T)
+        : read<T>(query, variables);
+    expect(collectAll(COORDS, paging).issues[0]!.lastHumanComment?.login).toBe("yuma-seno");
+  });
+
+  test("a write around a node that cannot see far enough keeps what the state had", () => {
+    const land = (state: DashboardState, page: ThreadPage, at: string) =>
+      applyReading(state, { readAt: at, issues: [issueDataOf(node({ number: 1, thread: page }))], prs: [], parents: new Map() });
+    const first = land(emptyState("o/r"), thread([["yuma-seno", "User", 1]]), "2026-12-08T00:00:00Z");
+    const next = land(first, thread(BOTS, "c1"), "2026-12-09T00:00:00Z");
+    expect(next.issues[0]!.lastHumanComment?.login).toBe("yuma-seno");
+  });
+});
+
 const NO_MORE = { hasNextPage: false, endCursor: null };
 
 /** A person's `parent` link, put there before any work started. */
@@ -416,11 +462,11 @@ describe("the page a close writes", () => {
     expect(result.stdout).not.toContain("9999");
   });
 
-  test("--stdout prints the page, which holds no data", () => {
+  test("--stdout prints the page, with the data in it", () => {
     const result = page(["--stdout"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("<!doctype html>");
-    expect(result.stdout).not.toContain("closed between two runs");
+    expect(result.stdout).toContain("closed between two runs");
   });
 
   test("--stdout --json prints data.json, with the closed node done", () => {
@@ -500,16 +546,16 @@ const dataOf = (snapshot: Snapshot) =>
 
 describe("collecting everything", () => {
   test("each page asks for no more than costs one point, and the recent page two", () => {
-    // Measured with `rateLimit(dryRun: true)` on these fields: 74 issues and 49 pull
-    // requests a page cost 1 point (76 and 50 cost 2); the recent page costs 2 at 49 each
-    // (3 at 50). The literals are the point: raising a constant must fail here.
+    // Connection requests / 100, rounded (see `RECENT`): 49 issues and 49 pull requests a page
+    // cost 1 point (50 cost 2); the recent page costs 2 at 41 each (3 at 42). The literals are
+    // the point: raising a constant must fail here.
     const b = { issues: [node({ number: 1 })], prs: [pr({ number: 5 })] };
     const repo = repository(b.issues, b.prs);
     readEverything(COORDS, T0, repo.read);
     readAround(COORDS, 1, emptyState("owner/repo"), T1, repo.read);
-    expect(repo.calls.some((q) => q.includes("issues(first: 74, after"))).toBe(true);
+    expect(repo.calls.some((q) => q.includes("issues(first: 49, after"))).toBe(true);
     expect(repo.calls.some((q) => q.includes("pullRequests(first: 49, after"))).toBe(true);
-    expect(repo.calls.some((q) => q.includes("issues(first: 49, orderBy") && q.includes("pullRequests(first: 49, orderBy"))).toBe(true);
+    expect(repo.calls.some((q) => q.includes("issues(first: 41, orderBy") && q.includes("pullRequests(first: 41, orderBy"))).toBe(true);
   });
 
   test("more than 400 closed issues lose no parent, child or pull request", () => {
@@ -765,7 +811,8 @@ describe("writing the branch", () => {
       expect(write({ node: 2 }, at(T0))).toBeUndefined();
       expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(false);
       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBeUndefined();
-      expect(show("index.html")).toContain("<!doctype html>");
+      const carried = () => JSON.parse(show("index.html").match(/id="data">([\s\S]*?)<\/script>/)![1]!);
+      expect(carried()).toEqual(JSON.parse(show("data.json")));
 
       // No read of everything yet is as old as one can be: the patrol reads everything now.
       repo.calls.length = 0;

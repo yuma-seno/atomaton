@@ -128,28 +128,43 @@ export function knownJoblessRunIds(body: string): Set<number> {
 
 const joblessLine = (run: StalledRun) => `- ${run.url ? `[${run.name}](${run.url})` : run.name} (run ID ${run.id})`;
 
+/** A line `joblessLine` wrote, read back: a kept run may no longer be in any listing. */
+const LISTED_LINE_PATTERN = /^- .*\(run ID (\d+)\)$/;
+
 /**
- * The jobless-run notice, for runs not yet known: the whole body when `existingBody` is
- * null, otherwise `existingBody` with the new runs appended and the ID list extended.
+ * The jobless-run notice after a pass: the runs `existingBody` lists, less `recovered`,
+ * plus the newly jobless ones. `null` means the notice already reads that way (or there is
+ * nothing to open one for), so the caller must not write.
  *
- * The IDs live in the body, so "already told" survives without any state outside the issue.
- * `null` means nothing here is new: the caller must not edit, so nobody is notified again.
+ * `recovered` is named by the caller instead of inferred from absence in `jobless`: a run
+ * can be missing from a pass because it could not be read, or fell outside the listing.
+ *
+ * The text around the list is written afresh each time, so a standing notice does not keep
+ * the wording of the release that opened it. The IDs live in the body, so "already listed"
+ * survives without any state outside the issue.
  */
-export function joblessRunsBody(runs: readonly StalledRun[], existingBody: string | null): string | null {
+export function joblessRunsBody(
+  jobless: readonly StalledRun[],
+  existingBody: string | null,
+  recovered: ReadonlySet<number> = new Set(),
+): string | null {
   const known = existingBody === null ? new Set<number>() : knownJoblessRunIds(existingBody);
-  const fresh = runs.filter((run) => !known.has(run.id));
-  if (fresh.length === 0) return null;
-  const idsLine = `<!-- atomaton:jobless-run-ids ${[...known, ...fresh.map((run) => run.id)].join(",")} -->`;
-  const lines = fresh.map(joblessLine);
-  if (existingBody !== null) {
-    const withIds = KNOWN_IDS_PATTERN.test(existingBody)
-      ? existingBody.replace(KNOWN_IDS_PATTERN, idsLine)
-      : `${existingBody}\n${idsLine}`;
-    return [withIds, ...lines].join("\n");
+  const listed = new Map<number, string>();
+  for (const line of (existingBody ?? "").split("\n")) {
+    const match = LISTED_LINE_PATTERN.exec(line.trimEnd());
+    if (match) listed.set(Number(match[1]), line.trimEnd());
   }
-  return [
+  const lines = new Map<number, string>();
+  for (const id of known) {
+    if (!recovered.has(id)) lines.set(id, listed.get(id) ?? `- run ${id} (run ID ${id})`);
+  }
+  for (const run of jobless) {
+    if (!lines.has(run.id)) lines.set(run.id, joblessLine(run));
+  }
+  if (existingBody === null && lines.size === 0) return null;
+  const body = [
     JOBLESS_RUN_MARKER,
-    idsLine,
+    `<!-- atomaton:jobless-run-ids ${[...lines.keys()].join(",")} -->`,
     "",
     "These workflow runs have been queued for more than " + `${QUEUED_ALERT_MINUTES} minutes and have no jobs. ` +
       "This is not a missing runner: GitHub accepted the run and never created a job for it, so no runner can pick it up.",
@@ -159,10 +174,11 @@ export function joblessRunsBody(runs: readonly StalledRun[], existingBody: strin
     "What to do: contact GitHub Support (https://support.github.com/contact) and give the run IDs and URLs below, " +
       "asking them to remove the runs. Nothing else is needed on the repository side.",
     "",
-    "This issue is written once per run: it is not updated or re-posted for runs it already lists, " +
-      "gains a line when a new such run appears, and is closed when none remain.",
+    "The patrol keeps this list up to date: a run that is no longer queued, has jobs, or no longer exists is removed, " +
+      "a listed run it cannot read stays, and the issue is closed when the list is empty.",
     "",
     "Runs:",
-    ...lines,
+    ...lines.values(),
   ].join("\n");
+  return body === existingBody ? null : body;
 }

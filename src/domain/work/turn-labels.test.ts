@@ -80,14 +80,14 @@ const closed: Child = { state: "done" };
 /** A standing over a fixed thread, with the run's liveness read or left out. */
 const standing = (
   thread: readonly IdentifiedComment[] | undefined,
-  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; request?: Request; children?: readonly Child[]; pullRequests?: readonly Child[] } = {},
+  over: { openClaimRun?: number; finished?: boolean; liveness?: "asked" | "not-asked"; nodeClosed?: boolean; request?: Request; children?: readonly Child[]; pullRequests?: readonly Child[]; awaited?: readonly number[] } = {},
 ): ThreadStanding =>
   readThreadStanding({
     readers,
     thread: () => thread,
     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
     request: () => over.request,
-    ...(over.children === undefined && over.pullRequests === undefined
+    ...(over.children === undefined && over.pullRequests === undefined && over.awaited === undefined
       ? {}
       : {
           siblings: () => ({
@@ -95,6 +95,7 @@ const standing = (
             read: true as const,
             children: (over.children ?? []).map((c, i) => ({ number: 100 + i, ...c })),
             pullRequests: (over.pullRequests ?? []).map((c, i) => ({ number: 200 + i, ...c })),
+            ...(over.awaited === undefined ? {} : { awaited: over.awaited }),
           }),
         }),
     ...(over.liveness === "not-asked"
@@ -350,6 +351,12 @@ describe("projectTurnLabels", () => {
         expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "with-person" });
       });
     }
+
+    test("an open environment issue it waits for keeps the turn running, with nothing open under it", () => {
+      const work = { children: [closed], awaited: [13] };
+      expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "running" });
+      expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "running" });
+    });
   });
 
   describe("an open request and open work together", () => {

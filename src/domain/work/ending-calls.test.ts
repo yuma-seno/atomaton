@@ -120,6 +120,64 @@ describe("a call-shaped line no reader would start", () => {
   });
 });
 
+describe("a call glued to the end of a sentence", () => {
+  /** The first line of PR #2039's 12:36Z verdict (#2052). */
+  const glued =
+    "Checking that my merge-base check against `main` works (the clone is shallow), then writing the verdict: the 40-artifact cap is below the measured hourly volume./atomaton";
+
+  test("is a defect, and starts nobody", () => {
+    const output = `${glued}\nFix the 40-artifact cap in PR #2039.`;
+    expect(agentNames(output)).toEqual([]);
+    expect(unreadable(output)).toEqual([glued]);
+  });
+
+  test("is read after every sentence-ending mark", () => {
+    for (const mark of [".", "。", "!", "?", "！", "？"]) {
+      const line = `直してください${mark}/engineer`;
+      expect(unreadable(line), mark).toEqual([line]);
+    }
+  });
+
+  test.each([
+    "I checked against `main`./atomaton",
+    "通ったのは `bun run test`。/engineer",
+    'He called it "done"./engineer',
+    "See [the run](https://example.com/r)./atomaton",
+    "See `https://example.com/r`./atomaton",
+  ])("is read after a quote, a code span or a link: %p", (line) => {
+    expect(unreadable(line)).toEqual([line]);
+  });
+
+  test.each([
+    "Run `./engineer",
+    '"./engineer',
+    'Run ("./engineer',
+    "Run ./engineer",
+    "./engineer",
+    "Run ../engineer",
+    "see (./engineer",
+    "https://example.com/reviewer",
+    "https://example.com/?/reviewer",
+    "src/content/reviewer",
+    "Ask /reviewer",
+    "Done. /reviewer",
+    "Done./reviewer is who to ask",
+    "Done./nobody",
+  ])("leaves %p alone", (line) => {
+    expect(unreadable(line)).toEqual([]);
+  });
+
+  test("is let be when a later line makes the call", () => {
+    const calls = endingCalls(`${glued}\n\n/engineer\nFix it.`, CALLABLE);
+    expect(calls.unreadable).toEqual([]);
+    expect(endingCallProblem(calls)).toBeUndefined();
+  });
+
+  test("is still a defect when the call that reads came before it", () => {
+    expect(unreadable("/engineer\nThen done./reviewer")).toEqual(["Then done./reviewer"]);
+  });
+});
+
 describe("the one-call rule", () => {
   test("nobody is allowed, and is how a run asks the machinery to notify", () => {
     expect(endingCallProblem({ agents: [], humans: [], unreadable: [] })).toBeUndefined();

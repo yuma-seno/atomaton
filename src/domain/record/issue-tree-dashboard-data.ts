@@ -1,7 +1,7 @@
 /**
  * issue-tree-dashboard-data.ts — the dashboard's snapshot, and `data.json` both ways.
  *
- * `data.json` is what the page draws, and its states and order are `buildForest`'s: the
+ * The data the page draws is the same in `index.html` and `data.json`, and its states and order are `buildForest`'s: the
  * page derives none of them again. It is built from the state on the branch
  * (`issue-tree-dashboard-state.ts`) and never read back.
  *
@@ -15,6 +15,7 @@ import {
   issueUrl,
   prUrl,
   type DashboardMeta,
+  type HumanComment,
   type IssueData,
   type Person,
   type PrData,
@@ -71,6 +72,8 @@ export interface DashboardDataIssue {
   labels: readonly string[];
   author?: Person;
   commenters: readonly Person[];
+  /** The newest comment a person wrote, or `null`. */
+  lastHumanComment: HumanComment | null;
   agent?: string;
   /** The parent's number, kept even when the parent is outside the data and this stands as a root. */
   parent: number | null;
@@ -148,6 +151,7 @@ function issueOf(node: TreeNode, repo: string): DashboardDataIssue {
     labels: issue.labels,
     author: issue.author,
     commenters: issue.commenters,
+    lastHumanComment: issue.lastHumanComment ?? null,
     agent: issue.agent,
     parent: issue.parentNumber ?? null,
     children: node.children.map((child) => issueOf(child, repo)),
