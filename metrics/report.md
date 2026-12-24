@@ -565,9 +565,9 @@ Skills never loaded:
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Check** | (all) | 4470 |
+| **Atomaton Check** | (all) | 4468 |
 | Atomaton Check | `run list` | 1625 |
-| Atomaton Check | `api repos/:repo/issues/:n/comments` | 1108 |
+| Atomaton Check | `api repos/:repo/issues/:n/comments` | 1107 |
 | Atomaton Check | `api graphql` | 385 |
 | Atomaton Check | `api repos/:repo/issues/:n` | 275 |
 | Atomaton Check | `api repos/:repo/actions/runs/:n` | 237 |
@@ -581,7 +581,7 @@ Skills never loaded:
 | Atomaton Check | `api repos/:repo/collaborators/alice/permission` | 22 |
 | Atomaton Check | `api repos/:repo/collaborators/denied/permission` | 22 |
 | Atomaton Check | `pr view` | 20 |
-| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 13 |
+| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 12 |
 | Atomaton Check | `issue comment` | 12 |
 | Atomaton Check | `api repos/:repo/collaborators/bob/permission` | 11 |
 | Atomaton Check | `api repos/:repo/collaborators/broken/permission` | 11 |
@@ -839,7 +839,7 @@ Skills never loaded:
 | **Atomaton Entry** | (all) | 1 |
 | Atomaton Entry | `api repos/:repo/issues/:n` | 1 |
 
-Total: 9820 calls.
+Total: 9818 calls.
 
 ### By hour
 
