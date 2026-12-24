@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T00:26:36.223Z",
+  "generatedAt": "2026-12-24T00:28:02.632Z",
   "fullReadAt": "2026-12-23T23:46:38.961Z",
-  "runNumber": "4148",
+  "runNumber": "4141",
   "truncated": [],
   "issues": [
     {
@@ -157,11 +157,13 @@
           "title": "結論を出せずに失敗した検証は、わけを書いて手番を人に返す (#2195)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2248",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T00:03:47Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T00:27:58Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1036,12 +1038,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T00:19:12Z",
+          "updatedAt": "2026-12-24T00:27:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "engineer",
           "issues": [
             2210
           ]
@@ -1757,13 +1760,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T00:26:12Z",
+          "updatedAt": "2026-12-24T00:28:00Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2206
           ]
