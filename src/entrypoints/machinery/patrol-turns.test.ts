@@ -841,11 +841,6 @@ describe("patrol-turns.ts", () => {
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
-  /**
-   * #1600: a rate limit is the same answer for the patrol's own re-dispatch. The attempt
-   * counts, and what GitHub printed goes into the record, because the person told at the
-   * limit has nothing else to read it from.
-   */
   const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
 
   test("a re-dispatch refused by a rate limit is not counted and leaves no record", () => {
@@ -859,6 +854,17 @@ describe("patrol-turns.ts", () => {
     expect(r.status).toBe(0);
     expect(posted(r.ghCalls)).toEqual([]);
     expect(r.stdout).toContain("not counted");
+  });
+
+  test("the marker of a restart refused by a rate limit is taken back, so it is never counted", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [{ match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED }]),
+    );
+    // The start was reached: the marker had been posted and seen on the thread (id 1001).
+    expect(r.stdout).toContain("not counted");
+    expect(r.ghCalls.some((call) => call.join(" ").includes("atomaton:patrol=redispatched"))).toBe(true);
+    expect(r.ghCalls).toContainEqual(["api", "--method", "DELETE", "repos/acme/repo/issues/comments/1001"]);
   });
 
   test("a restart refused for now leaves the node waiting for the retry, and no person is asked", () => {

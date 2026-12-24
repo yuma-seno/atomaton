@@ -1685,9 +1685,16 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     "--field", `dispatched_by=${d.dispatchedBy ?? ""}`,
   ];
   const start = startRun(d, args);
-  // The marker stays: it is the ask the patrol re-dispatches, and nothing is settled.
   if (!start.started) {
-    return defers(d, start.cause) ? deferDispatch(d, start.cause) : refuseRejectedDispatch(d, markerId, start);
+    if (!defers(d, start.cause)) return refuseRejectedDispatch(d, markerId, start);
+    // Nothing is settled, and the marker stays as the ask the patrol re-dispatches. A
+    // restart's marker is taken back instead: the ask it restarts is still on the thread,
+    // and left there it would be counted as an attempt that started nothing. A refused
+    // delete leaves it counted.
+    if (d.restart !== undefined && markerId !== undefined) {
+      gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+    }
+    return deferDispatch(d, start.cause);
   }
   // The default classification compares the target with this run's own node
   // (`run-node.ts`): onto it moves the turn on, under it starts work and leaves this

@@ -91,8 +91,9 @@
  *
  * Three things reach a person without the count: a refusal that will repeat (a 403, 404 or 422,
  * a disabled workflow), a runner run that ended `startup_failure`, and a request that has hung
- * for six hours. The last is what bounds a refusal that is NOT counted — a rate limit or a 5xx
- * (`deferred`) is GitHub saying "not now", leaves no record and is tried again next pass.
+ * for six hours. The last is what bounds a refused agent restart that is NOT counted — a rate
+ * limit or a 5xx (`deferred`) is GitHub saying "not now", leaves no record and is tried again
+ * next pass. A request that reaches the six hours with no restart on record gets one first.
  *
  * A person's decision after the request (a stop, a `stopped` ending, a cancelled run, a
  * comment) and a closed node leave the node alone: restarting would undo what somebody chose. The restart's own record mentions nobody; only the notice does.
