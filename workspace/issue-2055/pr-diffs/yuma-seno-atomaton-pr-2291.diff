@@ -75,7 +75,7 @@ index a47f93a3fe..60dff7cc41 100644
  /**
 diff --git a/src/adapters/mcp/mcp-tool.test.ts b/src/adapters/mcp/mcp-tool.test.ts
 new file mode 100644
-index 0000000000..9b6184323d
+index 0000000000..d2c46d3e03
 --- /dev/null
 +++ b/src/adapters/mcp/mcp-tool.test.ts
 @@ -0,0 +1,65 @@
@@ -140,7 +140,7 @@ index 0000000000..9b6184323d
 +    mkdirSync(file);
 +    await callTools(file, dir);
 +    const untrusted = readFileSync(untrustedCallsFile(file), "utf8").split("\n");
-+    expect(Object.keys(buildGhCallRecord([], {}, "t", untrusted).tools!).sort()).toEqual(["fixture/fast", "fixture/none", "fixture/slow"]);
++    expect(Object.keys(buildGhCallRecord([], {}, "t", untrusted).tools!).sort()).toEqual(["fixture/fast@untrusted", "fixture/none@untrusted", "fixture/slow@untrusted"]);
 +    rmSync(dir, { recursive: true, force: true });
 +  });
 +});
@@ -169,7 +169,7 @@ index 4384254363..eefe2ef9b3 100644
          content: [{ type: "text", text }, ...(images ?? [])],
          isError: false,
 diff --git a/src/domain/record/gh-calls.test.ts b/src/domain/record/gh-calls.test.ts
-index 425a1dadb9..125a87f0a4 100644
+index 425a1dadb9..4309f4a2b7 100644
 --- a/src/domain/record/gh-calls.test.ts
 +++ b/src/domain/record/gh-calls.test.ts
 @@ -1,5 +1,6 @@
@@ -179,7 +179,7 @@ index 425a1dadb9..125a87f0a4 100644
  
  const rec = (o: Partial<GhCallRecord>): GhCallRecord => ({
    runId: "1", attempt: "1", workflow: "wf", job: "j", at: "2026-01-01T10:10:00Z", counts: {}, ...o,
-@@ -105,3 +106,55 @@ describe("buildGhCallRecord", () => {
+@@ -105,3 +106,61 @@ describe("buildGhCallRecord", () => {
      expect(empty.coreUsed).toBeUndefined();
    });
  });
@@ -212,18 +212,24 @@ index 425a1dadb9..125a87f0a4 100644
 +      "| `s/quiet` | 6 | 0 | 0.0 |  |",
 +    ]);
 +  });
-+  test("the untrusted file adds tool calls only, and none to a tool the job's file has", () => {
++  test("the untrusted file adds tool calls only, in rows apart from the job's own file", () => {
 +    const untrusted = [
 +      ghCallLine({ toolCall: "s/shell" }),
++      ghCallLine({ toolCall: "s/busy" }),
++      ghCallLine({ toolCall: "s/busy" }),
 +      ghCallLine({ toolCall: "s/busy" }),
 +      ghCallLine({ toolCall: "s/a|b" }),
 +      ghCallLine({ counts: { forged: 99 }, tool: "s/shell", coreUsed: { end: 1 } }),
 +      "null",
 +    ];
 +    const record = buildGhCallRecord(lines, env, at, untrusted);
-+    expect(record.tools?.["s/shell"]).toEqual({ calls: 1, counts: {} });
-+    expect(record.tools?.["s/busy"]?.calls).toBe(2);
-+    expect(Object.keys(record.tools!).sort()).toEqual(["s/busy", "s/quiet", "s/shell"]);
++    // The same name in both files: the sub-run's calls stay, and the job's row is unchanged.
++    expect(toolRows([stored(record)])).toEqual([
++      "| `s/busy` | 2 | 3 | 1.5 | `api graphql` 2, `pr view` 1 |",
++      "| `s/busy@untrusted` | 3 | 0 | 0.0 |  |",
++      "| `s/quiet` | 3 | 0 | 0.0 |  |",
++      "| `s/shell@untrusted` | 1 | 0 | 0.0 |  |",
++    ]);
 +    expect(record.counts.forged).toBeUndefined();
 +    expect(record.coreUsed).toBeUndefined();
 +  });
@@ -236,10 +242,10 @@ index 425a1dadb9..125a87f0a4 100644
 +  });
 +});
 diff --git a/src/domain/record/gh-calls.ts b/src/domain/record/gh-calls.ts
-index 513c9653eb..461c6833cb 100644
+index 513c9653eb..f46b3f4dd6 100644
 --- a/src/domain/record/gh-calls.ts
 +++ b/src/domain/record/gh-calls.ts
-@@ -26,23 +26,47 @@ export interface GhCallRecord {
+@@ -26,23 +26,53 @@ export interface GhCallRecord {
     * cannot say how much of it a job spent.
     */
    graphqlUsed?: { start?: number; end?: number };
@@ -254,7 +260,13 @@ index 513c9653eb..461c6833cb 100644
 +  counts: Record<string, number>;
 +}
 +
-+/** The shape of `server/tool`. A name is rendered into the report, so nothing else is kept. */
++/** Marks the row of a tool's calls that were read from the untrusted file. */
++export const UNTRUSTED_SUFFIX = "@untrusted";
++
++/**
++ * The shape of `server/tool`, without `UNTRUSTED_SUFFIX`. A name is rendered into the
++ * report, so nothing else is kept.
++ */
 +export const TOOL_NAME = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 +
  /**
@@ -288,13 +300,14 @@ index 513c9653eb..461c6833cb 100644
  /** One JSONL line. */
  export function ghCallLine(line: GhCallLine): string {
    return JSON.stringify(line);
-@@ -52,24 +76,25 @@ export function ghCallLine(line: GhCallLine): string {
+@@ -52,24 +82,26 @@ export function ghCallLine(line: GhCallLine): string {
   * Sum a job's JSONL lines into one record. A line that is not JSON is skipped: an
   * MCP process killed mid-write must not lose the rest of the job's counts. When
   * several lines carry the same side of `coreUsed` or `graphqlUsed`, the last one wins.
 + *
 + * `untrustedLines` can be written by any shell command of the run, so only tool calls
-+ * are read from them, and none for a tool the job's own file already has.
++ * are read from them, under a name ending in `UNTRUSTED_SUFFIX`: they cannot add to a row
++ * of the job's own file, and a sub-run's `files` calls are kept beside the parent's.
   */
  export function buildGhCallRecord(
    lines: readonly string[],
@@ -322,18 +335,17 @@ index 513c9653eb..461c6833cb 100644
      for (const [key, n] of Object.entries(line.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
      if (typeof line.notModified === "number") notModified += line.notModified;
      if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
-@@ -77,6 +102,10 @@ export function buildGhCallRecord(
+@@ -77,6 +109,9 @@ export function buildGhCallRecord(
      if (line.graphqlUsed?.start !== undefined) graphqlUsed.start = line.graphqlUsed.start;
      if (line.graphqlUsed?.end !== undefined) graphqlUsed.end = line.graphqlUsed.end;
    }
-+  const trusted = new Set(Object.keys(tools));
 +  for (const { toolCall } of parseLines(untrustedLines)) {
-+    if (typeof toolCall === "string" && TOOL_NAME.test(toolCall) && !trusted.has(toolCall)) toolUsage(toolCall).calls += 1;
++    if (typeof toolCall === "string" && TOOL_NAME.test(toolCall)) toolUsage(`${toolCall}${UNTRUSTED_SUFFIX}`).calls += 1;
 +  }
    return {
      runId: env.GITHUB_RUN_ID ?? "",
      attempt: env.GITHUB_RUN_ATTEMPT ?? "",
-@@ -87,9 +116,22 @@ export function buildGhCallRecord(
+@@ -87,9 +122,22 @@ export function buildGhCallRecord(
      ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
      ...(notModified > 0 ? { notModified } : {}),
      ...(Object.keys(graphqlUsed).length > 0 ? { graphqlUsed } : {}),
@@ -356,7 +368,7 @@ index 513c9653eb..461c6833cb 100644
  /** Total calls in a record. */
  export function ghCallTotal(record: GhCallRecord): number {
    return Object.values(record.counts).reduce((a, b) => a + b, 0);
-@@ -230,6 +272,31 @@ function table(header: string[], rows: (string | number)[][]): string[] {
+@@ -230,6 +278,32 @@ function table(header: string[], rows: (string | number)[][]): string[] {
    ];
  }
  
@@ -375,6 +387,7 @@ index 513c9653eb..461c6833cb 100644
 +    ([a, x], [b, y]) => total(y.counts) - total(x.counts) || y.calls - x.calls || a.localeCompare(b),
 +  );
 +  if (sorted.length === 0) return [...out, "No tool call was recorded.", ""];
++  out.push(`A \`${UNTRUSTED_SUFFIX}\` row is counted from a file the run's shell commands can write.`, "");
 +  const rows = sorted.map(([name, { calls, counts }]) => [
 +    `\`${name}\``,
 +    calls,
@@ -388,7 +401,7 @@ index 513c9653eb..461c6833cb 100644
  /** How many runs the per-run table lists, the latest to start last. */
  const RUNS_SHOWN = 20;
  
-@@ -240,6 +307,7 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
+@@ -240,6 +314,7 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
      return out;
    }
  
@@ -397,7 +410,7 @@ index 513c9653eb..461c6833cb 100644
    const recent = lastHour(records, now);
    const byWorkflow: Record<string, Record<string, number>> = {};
 diff --git a/src/domain/record/metric-records.ts b/src/domain/record/metric-records.ts
-index e229b27950..4be561d34d 100644
+index e229b27950..bcc0f03939 100644
 --- a/src/domain/record/metric-records.ts
 +++ b/src/domain/record/metric-records.ts
 @@ -21,7 +21,7 @@
@@ -405,11 +418,11 @@ index e229b27950..4be561d34d 100644
   * | `metrics/collect-state.json`        | the patrol only     | -                     |
   */
 -import type { GhCallRecord } from "./gh-calls.ts";
-+import { type GhCallRecord, TOOL_NAME } from "./gh-calls.ts";
++import { type GhCallRecord, TOOL_NAME, UNTRUSTED_SUFFIX } from "./gh-calls.ts";
  import type { TokenRecord } from "./metrics.ts";
  
  export const LEDGER_DIR = "metrics/ledger";
-@@ -156,9 +156,24 @@ export function parseCallRecord(key: string, text: string): GhCallRecord | undef
+@@ -156,9 +156,25 @@ export function parseCallRecord(key: string, text: string): GhCallRecord | undef
    // Both written since conditional reads (`adapters/github/gh-conditional.ts`); older records have neither.
    if (isCount(notModified) && notModified > 0) record.notModified = notModified;
    if (isObject(graphqlUsed)) record.graphqlUsed = startEnd(graphqlUsed);
@@ -423,7 +436,8 @@ index e229b27950..4be561d34d 100644
 +  if (!isObject(value)) return undefined;
 +  const tools: NonNullable<GhCallRecord["tools"]> = {};
 +  for (const [name, used] of Object.entries(value)) {
-+    if (!TOOL_NAME.test(name) || !isObject(used)) continue;
++    const bare = name.endsWith(UNTRUSTED_SUFFIX) ? name.slice(0, -UNTRUSTED_SUFFIX.length) : name;
++    if (!TOOL_NAME.test(bare) || !isObject(used)) continue;
 +    const { calls, counts } = used;
 +    if (!isCount(calls) || !isObject(counts) || !Object.values(counts).every(isCount)) continue;
 +    tools[name] = { calls, counts: counts as Record<string, number> };
