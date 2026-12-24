@@ -153,8 +153,9 @@ import {
 } from "../../domain/work/pr-validation.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
+import { queuedApproval } from "../../adapters/github/merge-queue-thread.ts";
 import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
-import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
+import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import {
   aboutHead,
   findReusableCiRun,
@@ -181,9 +182,10 @@ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
-import { turnHeader } from "../../adapters/github/turn-comment.ts";
+import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
+import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
@@ -1244,6 +1246,31 @@ export function holdReleasedRecord(answers?: number): string {
 }
 
 /**
+ * The merge queue did not start, so a person takes the pull request: told by name, with an
+ * ending on the thread. The labels move without the hand-off check, which would find the
+ * head's required check red, start this validation again and fail here again, for good.
+ */
+function leaveUnstartedQueueToPerson(repo: string, number: string): void {
+  let mention = "";
+  try {
+    mention = mentionPrefix(resolveNotify(repo, Number(number)));
+  } catch (error) {
+    log(`WARN could not resolve who to notify: ${(error as Error).message}`);
+  }
+  const posted = commentOnDetailed(
+    repo,
+    Number(number),
+    turnCommentBody({
+      ended: "done",
+      audience: "person",
+      body: `${mention}Atomaton: this pull request is queued to merge, but the merge queue could not be started. It is yours to take up.`,
+    }),
+  );
+  applyTurnLabels("with-person", repo, number, { handoffCheck: false });
+  if (!posted.ok) throw new Error(`could not hand #${number} to a person: ${posted.stderr}`);
+}
+
+/**
  * Write off a `waiting` ending that a concluded verdict leaves with nobody coming (#1347):
  * a run that named nobody and ended before the checks did. Left standing, the thread says
  * the machinery holds the pull request, and the guard takes a person's comments down.
@@ -1685,8 +1712,15 @@ function validate(values: Record<string, string | undefined>): void {
     hold: latest?.hold ?? { kind: "unreadable" as const },
     repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
   };
+  // A head the merge queue holds (#2190): the queue decides what follows, on green and on
+  // red, so this run starts nobody and lifts no wait. A person's command still gets its own
+  // answer, and a verdict with no conclusion is nothing the queue can act on.
+  const queued =
+    conclusion !== "" &&
+    !isTrue(values["asked-by-person"]) &&
+    queuedApproval(repo, Number(values.number), baseRef, headSha) !== undefined;
   let outcome = decideValidationOutcome(decisionInput);
-  if (outcome.repair !== undefined) {
+  if (outcome.repair !== undefined && !queued) {
     const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
     // A request that did not land is not a call: the mention a person gets is the same
     // verdict the pull request would have had without this exception.
@@ -1715,7 +1749,7 @@ function validate(values: Record<string, string | undefined>): void {
     autoMerge = eligibility.ok;
     if (!eligibility.ok) log(eligibility.detail);
   }
-  if (autoMerge) {
+  if (autoMerge || queued) {
     const { next: _dropped, ...unhanded } = outcome;
     outcome = unhanded;
   }
@@ -1742,7 +1776,9 @@ function validate(values: Record<string, string | undefined>): void {
   // still the newest turn event: a run that has claimed the turn since is the thread's next
   // word, and an ending written over it would be a new word about a node it is working.
   let parkRecord: string | undefined;
-  if (outcome.next === undefined) {
+  // Not on a queued head: the merge queue says what happens next, and the record would call
+  // the turn a person's.
+  if (outcome.next === undefined && !queued) {
     const standing = threadStandingOn({ repo, number: values.number ?? "" });
     if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
       const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
@@ -1765,8 +1801,14 @@ function validate(values: Record<string, string | undefined>): void {
   // taken here, with the ask as this validation's own identity; a verdict that started
   // somebody carries no such clause to judge, and one that names no ask has no identity
   // to judge against.
-  const brief =
-    outcome.handOver === undefined
+  // Dispatched ahead of the brief, which has to say whether the queue is coming, and after
+  // the check runs and hold take-down the queue reads.
+  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
+  const brief = queued
+    ? queueNotStarted
+      ? "CI did not pass on a queued head, and the merge queue could not be started."
+      : "CI did not pass on a queued head. The merge queue decides what happens next."
+    : outcome.handOver === undefined
       ? outcome.summary
       : failureBrief(
           outcome.handOver,
@@ -1867,6 +1909,8 @@ function validate(values: Record<string, string | undefined>): void {
     closeAsk({ repo, number: values.number ?? "", askId, closing, log });
   }
 
+  if (queueNotStarted) leaveUnstartedQueueToPerson(repo, values.number ?? "");
+
   writeStepOutput({
     next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
     // How the thread carries the request this verdict hands the turn to (#1230). The
@@ -1897,7 +1941,9 @@ function validate(values: Record<string, string | undefined>): void {
     // read here and re-reading it after the dispatch step could see a thread this
     // validation just changed.
     hand_to_person:
-      !autoMerge && (handsToPerson(outcome, decisionInput.request) || (parkRecord !== undefined && contextsPassed(outcome.verdict))),
+      !autoMerge &&
+      !queued &&
+      (handsToPerson(outcome, decisionInput.request) || (parkRecord !== undefined && contextsPassed(outcome.verdict))),
     park_record: parkRecord ?? "",
     // Whether the `auto-merge` job takes this pull request: marked, and green.
     auto_merge: autoMerge,

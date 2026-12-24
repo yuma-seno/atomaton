@@ -1,3 +1,5 @@
+import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
 import { describe, expect, test } from "bun:test";
 import { requestEntryOfBody } from "../../adapters/github/request-thread.ts";
 import { requestOf } from "../../domain/work/request.ts";
@@ -2284,6 +2286,50 @@ describe("a person's request whose run died before taking it", () => {
     const r = run(PASS, rules([markerVisible(), ...settled(), ...spent], [failedRun("failure", 2.9)]));
     expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(escalationOf(r)).toContain("@alice");
+  });
+});
+
+describe("a pull request queued to merge (#2190)", () => {
+  const QUEUED_HEAD = "a".repeat(40);
+  const queued = {
+    id: 700,
+    body: queueRecordBody(
+      { kind: "entered", head: QUEUED_HEAD, base: "main", approvedAt: 2_000_000_000 },
+      turnCommentBody({ ended: "waiting", audience: "model", agent: "reviewer", body: "LGTM" }),
+    ),
+    user: { login: "github-actions[bot]", type: "Bot" },
+    created_at: hoursAgo(3),
+  };
+  const pass = (head: string) =>
+    run(
+      PASS,
+      rules(
+        [queued],
+        [
+          { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number: 5, pull_request: {} }]) },
+          {
+            match: ["pr", "view", "5", "state,body,headRefOid"],
+            stdout: JSON.stringify({ state: "OPEN", body: "", headRefOid: head, headRefName: "atomaton/issue-4", baseRefName: "main" }),
+          },
+          { match: ["commits/", ".commit.committer.date"], stdout: hoursAgo(3) },
+          { match: ["pr", "view", "5", "headRefOid,state"], stdout: JSON.stringify({ headRefOid: head, state: "OPEN" }) },
+          { match: ["check-runs"], stdout: JSON.stringify({ check_runs: [] }) },
+        ],
+      ),
+    );
+  const left = (calls: string[][]) => posted(calls).filter((body) => body.includes("atomaton:queue=left"));
+  const walked = (calls: string[][]) => calls.some((c) => c[0] === "workflow" && c.includes("atomaton-merge-queue.yml"));
+
+  test("has the queue of its base walked when nothing is running", () => {
+    const result = pass(QUEUED_HEAD);
+    expect(walked(result.ghCalls), result.stderr).toBe(true);
+    expect(left(result.ghCalls)).toEqual([]);
+  });
+
+  test("leaves the queue for its author once its head is no longer the queued one", () => {
+    const result = pass("b".repeat(40));
+    expect(left(result.ghCalls), result.stderr).toHaveLength(1);
+    expect(walked(result.ghCalls)).toBe(false);
   });
 });
 
