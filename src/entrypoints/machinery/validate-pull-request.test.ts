@@ -718,6 +718,72 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.auto_merge).toBe("false");
   }, 30_000);
 
+  // A head the merge queue holds (#2190): the queue decides what follows.
+  const approvedRules = [
+    {
+      match: [`repos/o/r/commits/${HEAD}/statuses`],
+      stdout: JSON.stringify([
+        {
+          context: "atomaton/approved",
+          state: "success",
+          creator: { login: "github-actions[bot]" },
+          description: `approved at=1000 reviewed=${HEAD} base=main`,
+        },
+      ]),
+    },
+    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: "/reviewer\n" },
+    { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" },
+  ];
+  const startedQueue = (calls: string[][]) =>
+    calls.some((c) => c[0] === "workflow" && c.includes("atomaton-merge-queue.yml") && c.includes("base=main"));
+
+  test.each([
+    ["green", { existing: ciActionRun("completed", "success") }],
+    ["red", redVerdict],
+  ])(
+    "a %s verdict on an approved head starts no agent and starts the queue",
+    (_name, verdict) => {
+      const v = runValidation({ ...verdict, asked: false, agents: ["reviewer"], thread: openedThread, extraRules: approvedRules });
+      expect(v.out.next_agent).toBe("");
+      expect(v.out.hand_to_person).toBe("false");
+      expect(startedQueue(v.ghCalls)).toBe(true);
+    },
+    30_000,
+  );
+
+  test("a person's command on an approved head is still answered by the agent", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: openedThread,
+      extraRules: approvedRules,
+    });
+    expect(v.out.next_agent).toBe("reviewer");
+    expect(startedQueue(v.ghCalls)).toBe(false);
+  });
+
+  test("a queue that cannot be started leaves an approved head to a person", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: false,
+      thread: openedThread,
+      extraRules: [{ match: ["workflow", "run", "atomaton-merge-queue.yml"], code: 1, stdout: "HTTP 404" }, ...approvedRules],
+    });
+    expect(v.out.hand_to_person).toBe("true");
+  }, 30_000);
+
+  test("a head with no approval starts the named agent and no queue", () => {
+    const v = runValidation({
+      asked: false,
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: openedThread,
+      extraRules: approvedRules.slice(1),
+    });
+    expect(v.out.next_agent).toBe("reviewer");
+    expect(startedQueue(v.ghCalls)).toBe(false);
+  });
+
   /**
    * #2030, from the release to the merge decision, with CI green both times: the workflows
    * CI ran are the base's, so only the overwrite check reads the incoming ones.
