@@ -566,7 +566,7 @@ function defaultBranchInputDeclaration(
  *
  * It registers NO required context: only the check run `validate-pull-request.ts` writes
  * through the Checks API counts toward a ruleset, and a job's own check run from a
- * `workflow_dispatch` run does not (`release.yml` carries the measurement). So anything
+ * `workflow_dispatch` run does not (measured on #573). So anything
  * recovering a missing context starts `dispatchPrValidation`, not this -- and the only
  * caller left is `dispatch-ci.ts`.
  *
@@ -749,11 +749,9 @@ function dispatchDeploy(context: string, trigger: DeployTrigger, ref: string, re
  * that receives a push, and `dispatch-new-tags` inside a deployment run, both come from
  * the release that declares them.
  *
- * `probe` for `dispatchCd`, and only for it, because its two callers run on different
- * trees: `merge.ts` runs from the machinery the default branch deployed, and
- * `release.yml` runs `dispatch-cd.ts` out of the SOURCE tree -- which is one release
- * ahead of `.github/` until the update pull request lands, minutes later in the same
- * release run. That is the window the probe exists for.
+ * `probe` for `dispatchCd`, and only for it: a merge's caller proves nothing about
+ * which release the default branch's deployment workflow comes from, so it is asked
+ * before an input it may not declare is named.
  *
  * The same read as `ciDispatchArgs`'s, answered the other way round on purpose: a
  * deployment the probe cannot confirm keeps the old form, and that is safe HERE because

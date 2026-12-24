@@ -1619,7 +1619,7 @@ describe("mcp/github.ts", () => {
     }
   });
 
-  test("create_pr on a detached HEAD refuses with the same message", async () => {
+  test("create_pr on an issue run with a detached HEAD says to commit first", async () => {
     const { root, work } = makeRemoteBranchFixture();
     try {
       git(work, "checkout", "--detach", "HEAD");
@@ -1655,7 +1655,7 @@ describe("mcp/github.ts", () => {
       );
 
       expect(response.result.isError).toBe(true);
-      expect(response.result.content[0].text).toContain("no branch to push");
+      expect(response.result.content[0].text).toContain("no branch to push yet: commit_and_push creates one");
     } finally {
       removeTemp(root);
     }
