@@ -64,6 +64,22 @@ describe("dispatch-agent.ts", () => {
   });
 
   /**
+   * #1299: the marker records the request the dispatch went out for, so the thread can
+   * say that request was served. The run claims the MARKER and answers the marker, so
+   * nothing else on the thread records it.
+   */
+  test("--fulfils names the request on the marker, and an absent one names nothing", () => {
+    const markerOf = (args: string[]): string => {
+      const r = run(args, [...openTarget, { match: ["workflow", "run"] }], { GITHUB_REPOSITORY: "o/r" });
+      expect(r.status).toBe(0);
+      const post = r.ghCalls.find((call) => call.includes("POST")) ?? [];
+      return post.find((arg) => arg.startsWith("body=")) ?? "";
+    };
+    expect(markerOf([...HANDOFF, "--fulfils", "900"])).toContain("atomaton:dispatches=900");
+    expect(markerOf(HANDOFF)).not.toContain("atomaton:dispatches");
+  });
+
+  /**
    * A dispatch with no `--repo` (the runner's own hand-off step passes none) must read
    * the thread under the repository the environment names. It used to read
    * `repos//issues/12/comments` -- an empty segment -- and get `404`.
