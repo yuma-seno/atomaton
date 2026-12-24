@@ -12,6 +12,9 @@
  * `statuses: write`, a person can only write one under their own login, and a push changes
  * the head SHA, which drops it.
  *
+ * `autoMergeEligibility` is the one answer to "is this pull request merged by the
+ * machinery", asked by the validation and by the merge itself.
+ *
  * Eligible only when ALL hold: the body carries a marker whose kind is in
  * `AUTO_MERGE_KINDS`; the author is a bot; the head SHA carries the provenance status from
  * `PROVENANCE_CREATOR`. CI green on the head is `decideMergeReadiness`'s, asked before
@@ -24,19 +27,13 @@ export const PROVENANCE_CONTEXT = "atomaton/auto-merge";
 /** The login a status written with `GITHUB_TOKEN` is attributed to (seen on a live head, #2116). */
 export const PROVENANCE_CREATOR = "github-actions[bot]";
 
-const MARKER = /<!--\s*atomaton:auto-merge=([A-Za-z0-9_-]+)\s*-->/;
-
-/** The kind named by the body's marker, or undefined when it carries none. */
-export function autoMergeMarkerKind(body: string): string | undefined {
-  return MARKER.exec(body)?.[1];
-}
-
 /** Which credential the kind merges with: the workflow's own, or the update's personal token. */
 export type AutoMergeToken = "workflow" | "update";
 
 /** The pull request, as the eligibility reads it. */
 export interface AutoMergeFacts {
-  readonly body: string;
+  /** The kind the body's marker names (`AUTO_MERGE_TAG`, read outside fences), if any. */
+  readonly markerKind: string | undefined;
   readonly authoredByBot: boolean;
   readonly headSha: string;
   /**
@@ -66,7 +63,7 @@ export function autoMergeEligibility(facts: AutoMergeFacts): AutoMergeEligibilit
     detail: `the machinery merges only a pull request marked for auto-merge and proven by its own job: ${why}`,
   });
 
-  const kindName = autoMergeMarkerKind(facts.body);
+  const kindName = facts.markerKind;
   if (kindName === undefined) return refuse("the body carries no `atomaton:auto-merge=<kind>` marker");
   const token = Object.hasOwn(AUTO_MERGE_KINDS, kindName) ? AUTO_MERGE_KINDS[kindName] : undefined;
   if (token === undefined) return refuse(`the marker kind \`${kindName}\` is not one the machinery merges`);
