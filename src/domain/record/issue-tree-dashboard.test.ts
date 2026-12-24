@@ -351,22 +351,30 @@ describe("what the page draws from data.json", () => {
   test("data no run wrote names no run, and the header still says when it was read", () => {
     const html = draw([], { repo: META.repo });
     expect(html).not.toContain("run #");
-    expect(html).toContain("Updated 2026-12-13 12:00 UTC ·");
+    expect(html).toContain("Updated 2026-12-13 12:00 UTC<");
     expect(html).toContain("No issues yet.");
   });
 });
 
 describe("the page", () => {
-  const page = renderDashboardPage(LOGO);
+  // What JSON.stringify leaves as it is and HTML would act on.
+  const HOSTILE = "</script><script>alert(1)</script> <!-- <script> $& ";
+  const carried = dataFor([issue({ number: 1, title: HOSTILE, author: person("a") })]);
+  const page = renderDashboardPage(LOGO, carried);
   const script = page.slice(page.indexOf("<script>") + "<script>".length, page.lastIndexOf("</script>"));
 
-  // The page takes the logo and nothing else, so no issue can be in it.
-  test("holds no data: no row, no link to an issue or a pull request", () => {
-    // the view's source is embedded, so only what is outside the script is markup
-    const markup = page.replace(script, "");
-    expect(markup).not.toMatch(/<(div|summary) class="row/);
-    expect(markup).not.toMatch(/href="https:\/\/github\.com/);
-    expect(script).toContain('fetch("data.json", { cache: "no-cache" })');
+  const embedded = page.match(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/)?.[1] ?? "";
+
+  test("carries its data whole, so it draws with no data.json", () => {
+    expect(JSON.parse(embedded)).toEqual(JSON.parse(JSON.stringify(carried)));
+  });
+
+  // Either one inside a script element changes where the element ends.
+  test("a title holding </script> or <!-- cannot break out of the data", () => {
+    expect(embedded).not.toContain("<");
+    expect(JSON.parse(embedded).issues[0].title).toBe(HOSTILE);
+    expect(page.match(/<\/script>/g)).toHaveLength(2);
+    expect(page).not.toContain("<!--");
   });
 
   // `dashboardView` is embedded as its own source, so a name it takes from its module

@@ -188,7 +188,7 @@ export function dashboardView(rules: ViewRules) {
       `<a class="btn-new" href="${repoUrl}/issues/new">`,
       `<svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
       `New issue</a>`,
-      `<div class="bar-meta">Updated ${clock(data.generatedAt)} UTC${run} · <span class="live" id="live-dot"><span class="pulse"></span>auto</span><br>`,
+      `<div class="bar-meta">Updated ${clock(data.generatedAt)} UTC${run}<span id="live"> · <span class="live" id="live-dot"><span class="pulse"></span>auto</span></span><br>`,
       `${data.issues.length} trees · ${issues.length} issues · ${distinct} pull requests${repeated ? ` (${repeated} listed twice)` : ""}</div>`,
       `</div>`,
     ].join("\n");
