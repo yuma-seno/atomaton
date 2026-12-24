@@ -1508,6 +1508,18 @@ jobs:
       expect(notice).toContain("nothing was dispatched");
     }, WAIT);
 
+    test("a pull request handed to the auto-merge job keeps the person's command, which the job may yet refuse", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        agents: ["reviewer"],
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: [...askRules(9), ...markedRules],
+      });
+      expect(v.out.auto_merge).toBe("true");
+      expect(removed(v.ghCalls)).toBe(false);
+    }, WAIT);
+
     test("a marked pull request the machinery does not merge keeps the person's command", () => {
       const v = runValidation({
         existing: ciActionRun("completed", "success"),
