@@ -1,11 +1,61 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T09:26:59.694Z",
+  "generatedAt": "2026-12-24T09:29:30.657Z",
   "fullReadAt": "2026-12-24T08:39:39.977Z",
-  "runNumber": "4306",
+  "runNumber": "4303",
   "truncated": [],
   "issues": [
+    {
+      "number": 2247,
+      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T09:29:25Z",
+      "prs": [
+        {
+          "number": 2278,
+          "title": "atoma の版を v0.12.8 に上げる（圧縮直後の context_limit 終了を直す）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2278",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T07:49:34Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2247
+          ]
+        }
+      ]
+    },
     {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
@@ -492,51 +542,6 @@
       },
       "updatedAt": "2026-12-24T08:31:42Z",
       "prs": []
-    },
-    {
-      "number": 2247,
-      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T07:54:11Z",
-      "prs": [
-        {
-          "number": 2278,
-          "title": "atoma の版を v0.12.8 に上げる（圧縮直後の context_limit 終了を直す）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2278",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T07:49:34Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2247
-          ]
-        }
-      ]
     },
     {
       "number": 2259,
@@ -2959,7 +2964,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T09:26:35Z",
+      "updatedAt": "2026-12-24T09:27:06Z",
       "prs": []
     },
     {
@@ -3581,12 +3586,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T09:19:05Z",
+          "updatedAt": "2026-12-24T09:28:33Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "engineer",
           "issues": [
             1872
           ]
@@ -43909,12 +43915,12 @@
       "number": 2284,
       "title": "Take Atomaton v0.45.35 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2284",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-24T09:10:43Z",
+      "updatedAt": "2026-12-24T09:28:47Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
