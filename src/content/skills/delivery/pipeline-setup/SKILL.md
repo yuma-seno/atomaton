@@ -203,9 +203,18 @@ the credential by editing that file. The pull request arrives beside it as a pat
 at `$ATOMATON_PR_TREE`: read it, and do not execute it.
 
 An entry that names **no** secret is the other way round — the pull request is its
-working tree, so `bun test` reads the change in place with no credential in reach.
-That is where a check that runs the project's own code belongs, which is why most
-entries say nothing about secrets at all.
+working tree, so `bun test` reads the change in place with no credential in reach:
+no `GH_TOKEN`, and on a private repository no `git fetch` either (the whole history
+is already checked out). That is where a check that runs the project's own code
+belongs, which is why most entries say nothing about secrets at all.
+
+**A CI script that such an entry runs goes under `$ATOMATON_MACHINERY_ROOT`**, which
+is your default branch: `"${ATOMATON_MACHINERY_ROOT:-.}/scripts/lint.sh"`. A relative
+path is the pull request's file — a branch older than the script fails for lacking it,
+and any branch can rewrite it. The script still works in the pull request's tree. The
+cost: a pull request that edits the script is checked by the old one until it merges.
+For bun, add `--config=/dev/null --no-env-file` so the pull request's `bunfig.toml`
+and `.env` stay out of the script.
 
 **`tools.secrets` needs a second step, and the others do not.** Naming a secret
 there authorises the run to hold it; it does not deliver it to any tool. The tool
@@ -280,7 +289,8 @@ better than any long-lived key.
 Reach for a person, not a workaround, when you need:
 
 - a job's `permissions` beyond what the shipped workflows declare. Checks get
-  `contents: read` and a `GITHUB_TOKEN` in `GH_TOKEN`, so `gh` works. Deployments
+  `contents: read`, and only an entry that names a secret also gets the
+  `GITHUB_TOKEN` in `GH_TOKEN`, so `gh` works there. Deployments
   get `contents: write` and `id-token: write`, so cutting a release and an OIDC
   login both work
 - a deployment approval gate (`environment:`) — `environment:` takes no

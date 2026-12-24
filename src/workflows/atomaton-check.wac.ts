@@ -280,19 +280,8 @@ const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string
   ],
 );
 
-/**
- * Checks routinely need a token: `gh` for anything, a package manager reaching a
- * registry that authenticates with it, a submodule. Without one a project's commands
- * are the only ones in the system that cannot talk to GitHub, and the failure reads as
- * a broken command rather than a missing token.
- *
- * It grants no more than the job already holds. `contents: read` is what the checkout
- * used, so on a public repository this is what any visitor has, and on a private one it
- * is what the code being tested was fetched with.
- */
 const CHECK_ENV = {
   [COMMANDS_VAR]: "${{ toJSON(matrix.commands) }}",
-  GH_TOKEN: "${{ github.token }}",
 };
 
 /** The `environment.extras` this entry's `extras` names, and only those. */
@@ -312,7 +301,9 @@ function runWithoutCredentials() {
   return new TypedOutputsStep({
     name: "Run this check's commands",
     shell: "bash",
-    env: CHECK_ENV,
+    // No `GH_TOKEN`: these commands are the pull request's own code. The default branch's
+    // name is what `scan-secrets.ts` cannot ask a private origin for without one.
+    env: { ...CHECK_ENV, ATOMATON_DEFAULT_BRANCH: "${{ github.event.repository.default_branch }}" },
     run: RUN_DECLARED_COMMANDS,
   });
 }
@@ -333,6 +324,9 @@ function runCredentialledChecks() {
       ...matrixSecretEnv(),
       [PR_TREE_VAR]: `\${{ github.workspace }}/${PR_TREE_DIR}`,
       ...CHECK_ENV,
+      // Checks routinely need a token (`gh`, an authenticating registry), and here the
+      // commands are the default branch's. It grants `contents: read` and no more.
+      GH_TOKEN: "${{ github.token }}",
     },
     run: renameSecretSlots() + "\n" + RUN_DECLARED_COMMANDS,
   });
@@ -347,15 +341,20 @@ const PLAIN_CHECK_MATRIX = { ...CHECK_MATRIX, machinery: EXPORTED_MACHINERY } as
 /** What a check that named no secret runs: the pull request's tree, and no credential slot. */
 function plainCheckSteps(): readonly unknown[] {
   return [
-    new ActionsCheckoutV4({ name: "Checkout the pull request", with: { ref: PR_HEAD_REF } }),
+    // The whole history, because nothing can be fetched afterwards on a private
+    // repository: the secret scan reads the range from what arrives here.
+    new ActionsCheckoutV4({
+      name: "Checkout the pull request",
+      with: { ref: PR_HEAD_REF, "fetch-depth": 0, "persist-credentials": false },
+    }),
     // Two trees, because the two play two parts: the pull request's is where the
     // project's commands run, and the default branch's -- the machinery -- is what
     // `environment.setup_commands` are read from and where the tool servers' own files
     // live. Which of the two every script below comes from is an argument at its call
     // site, so this job cannot read a script out of the tree it is judging.
-    ...machinerySteps(),
+    ...machinerySteps({ persistCredentials: false }),
     ...setupBunSteps(),
-    ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS),
+    ...environmentSetupSteps(EXPORTED_MACHINERY, CHECK_EXTRAS, { restoreOnly: true }),
     runWithoutCredentials(),
   ];
 }
@@ -454,10 +453,13 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     outputs: { degraded: `\${{ steps.${TOOLS_CHECK_STEP_ID}.outputs.degraded }}` },
   },
   [
-    new ActionsCheckoutV4({ name: "Checkout the pull request, as the tree under test", with: { ref: PR_HEAD_REF } }),
-    ...machinerySteps(),
+    new ActionsCheckoutV4({
+      name: "Checkout the pull request, as the tree under test",
+      with: { ref: PR_HEAD_REF, "persist-credentials": false },
+    }),
+    ...machinerySteps({ persistCredentials: false }),
     ...setupBunSteps(),
-    ...environmentSetupSteps(EXPORTED_MACHINERY),
+    ...environmentSetupSteps(EXPORTED_MACHINERY, {}, { restoreOnly: true }),
     installAtomaCliStep(ATOMA_DEFAULT_VERSION),
     new TypedOutputsStep<"degraded">(
       {

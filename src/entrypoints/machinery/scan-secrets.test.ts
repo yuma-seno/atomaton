@@ -1,6 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { RunResult } from "../../adapters/github/gh.ts";
 import { baseBranch, branchRange, scanSecrets, type BaseRead, type ScanDeps } from "./scan-secrets.ts";
+import { hermeticEnv } from "./testing/harness.ts";
 
 /**
  * The scan, replayed one path at a time.
@@ -209,5 +214,79 @@ describe("the scan", () => {
       known: true,
       branch: "release/2",
     });
+  });
+});
+
+// A check without secrets has no token, so on a private repository nothing can be
+// fetched: the scan reads what the checkout already brought. Real repositories, because
+// what matters is what git itself holds after each kind of checkout.
+describe("when origin cannot be read", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "atomaton-scan-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function git(cwd: string, ...args: string[]): RunResult {
+    const identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+    const result = spawnSync("git", [...identity, ...args], { cwd, encoding: "utf8", env: hermeticEnv() });
+    return { code: result.status ?? 1, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
+  }
+
+  /** A checkout of branch `work`, two commits past `trunk`, whose origin is then gone. */
+  function checkout(...cloneArgs: string[]): { at: string; base: string } {
+    const remote = join(dir, "remote");
+    mkdirSync(remote);
+    git(remote, "init", "--quiet", "--initial-branch=trunk");
+    const commit = (message: string) => git(remote, "commit", "--quiet", "--allow-empty", "-m", message);
+    commit("one");
+    commit("two");
+    const base = git(remote, "rev-parse", "HEAD").stdout;
+    git(remote, "switch", "--quiet", "-c", "work");
+    commit("three");
+    commit("four");
+
+    const at = join(dir, "clone");
+    expect(git(dir, "clone", "--quiet", "--branch", "work", ...cloneArgs, `file://${remote}`, at).code).toBe(0);
+    git(at, "remote", "set-url", "origin", join(dir, "gone"));
+    return { at, base };
+  }
+
+  function scanIn(at: string, options: { env?: NodeJS.ProcessEnv; projectBase?: () => BaseRead } = {}) {
+    const run = scan({ projectBase: () => ({ known: true, branch: "trunk" }), curl: [RELEASE], ...options });
+    const status = scanSecrets({ ...run.deps, git: (...args) => git(at, ...args) });
+    return { status, out: run.out.join("\n"), err: run.err.join("\n") };
+  }
+
+  test("a complete checkout is scanned against its own copy of the base", () => {
+    const { at, base } = checkout();
+    const result = scanIn(at);
+    expect(result.status).toBe(0);
+    expect(result.out).toContain(`Scanning ${base}..HEAD`);
+  });
+
+  test("the base's name comes from the workflow when origin cannot name it", () => {
+    const { at, base } = checkout();
+    const result = scanIn(at, {
+      env: { ATOMATON_DEFAULT_BRANCH: "trunk" },
+      projectBase: () => ({ known: false, why: "could not read origin" }),
+    });
+    expect(result.status).toBe(0);
+    expect(result.out).toContain(`Scanning ${base}..HEAD`);
+  });
+
+  test("a shallow checkout is still a scan that did not run", () => {
+    const { at } = checkout("--depth", "1", "--no-single-branch");
+    const result = scanIn(at);
+    expect(result.status).toBe(1);
+    expect(result.err).toContain("did not run");
+  });
+
+  test("so is a checkout without the base", () => {
+    const { at } = checkout("--single-branch");
+    const result = scanIn(at);
+    expect(result.status).toBe(1);
+    expect(result.err).toContain("did not run");
   });
 });
