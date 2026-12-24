@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T11:05:24.801Z",
+  "generatedAt": "2026-12-24T11:06:02.623Z",
   "fullReadAt": "2026-12-24T10:40:46.671Z",
-  "runNumber": "4329",
+  "runNumber": "4330",
   "truncated": [],
   "issues": [
     {
@@ -2266,7 +2266,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T11:02:49Z",
+      "updatedAt": "2026-12-24T11:05:44Z",
       "prs": [
         {
           "number": 2288,
@@ -46877,6 +46877,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2296,
+      "title": "release: v0.45.37",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2296",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-24T11:05:47Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2292,
       "title": "このリポジトリの定義の複製を配布版 v0.45.36 にそろえる（6 ファイル）",
