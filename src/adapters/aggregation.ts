@@ -53,10 +53,6 @@ import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
 import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
 import { mentionPrefix } from "../domain/work/mention.ts";
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 /**
  * The agent that was working on the parent issue, read from its own thread.
  *
@@ -122,6 +118,13 @@ export interface DispatchGateOptions {
    * `RunnerDispatch.continuesChain`.
    */
   continuesChain?: boolean;
+  /**
+   * The patrol is the caller, and it comes back: nothing is said to be beyond retry, and a
+   * marker whose dispatch failed stays. Standing, it is a request the patrol's restart rules
+   * retry, count and hand to a person; taken back, every later pass would post the same
+   * failure notice again, with no limit.
+   */
+  fromPatrol?: boolean;
 }
 
 /**
@@ -287,7 +290,7 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
       );
   }
 }
-export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Promise<DispatchGateResult> {
+export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): DispatchGateResult {
   // Only a child an agent started is a completion of this parent's plan (#1283).
   //
   // A person can start a run on a sub-issue by hand, and the run they start is theirs:
@@ -330,7 +333,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     remaining = count();
     if (opts.retry) {
       for (let attempt = 1; remaining > 0 && attempt < 4; attempt++) {
-        await sleep(2000 * attempt);
+        Bun.sleepSync(2000 * attempt);
         remaining = count();
       }
     }
@@ -640,7 +643,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
     const line =
       `Atomaton: #${opts.closedNum} completed, but \`${agent}\` was not started on #${opts.parent} because work under it ` +
       `is still running. If nothing wakes it when that finishes, comment \`/${agent}\` here (\`!stop\` stops the work first).`;
-    commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
+    // Not from the patrol, which comes back and would post this line on every pass.
+    if (!opts.fromPatrol) commentOn(opts.repo, opts.parent, withLLMContext("exclude", line));
     return { kind: "parent-busy" };
   }
   // The other refusal of a marker: a PEER's marker was older, so it is the one carrying
@@ -663,6 +667,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
   // marker that is now a phantom ask nothing will claim, or the thread named no agent to
   // re-invoke. That is the one outcome whose marker is still standing, so this is the one
   // take-back — and whether it worked decides what the notice may promise.
+  if (opts.fromPatrol) return { kind: "dispatch-failed" };
   const markerRemoved = takeBackMarker(`the dispatch of ${agent || "(no agent)"} onto #${opts.parent} failed`);
   withDispatchFailureNotice(opts, { agent, notify, context, rejection, markerRemoved });
   return { kind: "dispatch-failed" };
@@ -832,7 +837,7 @@ function stoppedParentNotice(opts: DispatchGateOptions, stopId: number): Dispatc
  * knows the notice is missing.
  */
 function withNotice(opts: DispatchGateOptions, result: DispatchGateResult, canRetry = true): DispatchGateResult {
-  if (result.kind !== "undetermined") return result;
+  if (result.kind !== "undetermined" || opts.fromPatrol) return result;
   const body = withLLMContext(
     "exclude",
     `Atomaton: this sub-issue's completion could not be aggregated into this issue — ` +
