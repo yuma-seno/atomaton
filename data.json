@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T13:33:17.223Z",
+  "generatedAt": "2026-12-24T13:36:40.414Z",
   "fullReadAt": "2026-12-24T12:40:46.542Z",
   "runNumber": "4358",
   "truncated": [],
@@ -1765,11 +1765,13 @@
           "title": "CI: 生成したワークフローを actionlint で検査し、v0.45.15 の形の誤りを落とす (#1935)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2302",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T13:19:21Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T13:36:25Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1838,11 +1840,13 @@
               "title": "上限で失われた親の起こし直しを patrol が拾う (#2299)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2304",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-24T13:27:04Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-24T13:36:00Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1891,12 +1895,13 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-24T13:32:49Z",
+              "updatedAt": "2026-12-24T13:35:50Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
+              "agent": "reviewer",
               "issues": [
                 2300
               ]
@@ -3207,7 +3212,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
