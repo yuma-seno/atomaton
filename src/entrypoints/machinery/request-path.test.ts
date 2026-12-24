@@ -234,6 +234,8 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
           ...thread.rules(),
           // The API has caught up by the time CI has run: the head is the pushed commit.
           ...pullRequestRules(PUSHED),
+          // The verdict's mirror check. Unanswered, its write is retried for over a minute.
+          { match: ["POST", "check-runs"], stdout: "{}" },
           { match: [`actions/workflows/${CI}/runs`], stdout: runs },
           { match: [`repos/${REPO}/commits/`], stdout: "2099-01-01T00:00:00Z" },
           { match: ["repos/o/r/issues/7"], stdout: "just a body" },

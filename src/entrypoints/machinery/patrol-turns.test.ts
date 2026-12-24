@@ -541,12 +541,31 @@ describe("a waiting request that expired", () => {
   const returnedBodies = (calls: readonly (readonly string[])[]) =>
     [...new Set(posted(calls).filter((body) => body.includes("atomaton:ended=refused answers=900")))];
 
-  test("is moved to returned by the patrol", () => {
+  test("is restarted, and the marker is what takes it", () => {
     const r = run(PASS, rules([markerVisible(), request(900, 3)]));
     expect(r.status).toBe(0);
-    expect(returnedBodies(r.ghCalls)).toHaveLength(1);
-    expect(dispatched(r.ghCalls), "the agent is still started").toContain("agent=reviewer");
+    expect(returnedBodies(r.ghCalls)).toEqual([]);
+    expect(dispatched(r.ghCalls)).toContain("agent=reviewer");
+    expect(markersPosted(r.ghCalls)[0]).toContain("atomaton:dispatches=900");
   });
+
+  test("is restarted again by the next pass when the restart did not start", () => {
+    // Without `markerVisible` the dispatch cannot confirm its marker, takes it back and
+    // records the attempt.
+    const first = run(PASS, rules([request(900, 3)]));
+    expect(first.status).toBe(0);
+    expect(dispatched(first.ghCalls)).toBeUndefined();
+    const left = [...new Set(posted(first.ghCalls))]
+      .filter((body) => !body.includes("atomaton:dispatch="))
+      .map((body, index) => ({ id: 950 + index, body, user: { type: "Bot" }, created_at: hoursAgo(1) }));
+    expect(left.some((comment) => comment.body.includes("atomaton:patrol=redispatched"))).toBe(true);
+
+    const second = run(PASS, rules([markerVisible(), request(900, 3), ...left]));
+    expect(second.status).toBe(0);
+    expect(dispatched(second.ghCalls)).toContain("agent=reviewer");
+    expect(markersPosted(second.ghCalls)[0]).toContain("attempt 2 of 3");
+    // The first pass waits out the marker read-back delays.
+  }, 30_000);
 
   test("is left waiting inside the grace", () => {
     const r = run(PASS, rules([request(900, 0.1)]));

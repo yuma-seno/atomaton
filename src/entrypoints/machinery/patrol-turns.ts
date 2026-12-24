@@ -914,13 +914,11 @@ function patrolBaseSyncHold(repo: string, node: OpenNode, standing: ReadableStan
 }
 
 /**
- * What `strandedAsk` decided to act on. Read-only: `giveBack` names an expired waiting
- * request the caller returns before restarting it, and `contradictory` a wait on children
- * with none open, which the caller tells a person about instead of returning it. The
- * callers that only read facts (`strandedRetryFacts`) ignore both writes.
+ * What `strandedAsk` decided to act on: an ask to restart, or `contradictory`, a wait on
+ * children with none open, which the caller tells a person about.
  */
 type StrandedAsk =
-  | { readonly ask: number; readonly agent: string; readonly giveBack?: number }
+  | { readonly ask: number; readonly agent: string }
   | { readonly contradictory: Request };
 
 /**
@@ -941,6 +939,9 @@ function strandedAsk(
   if (contradictory === "skipped") return "skipped";
   if (contradictory !== undefined) return { contradictory };
 
+  // Nothing is written on the request here: the restart's marker (`dispatches=`) is what moves
+  // it on. Giving it back first would leave a restart that failed with nothing to retry.
+  //
   // A request `requestOf` still returns as waiting for an agent, past the stale-ask grace,
   // with no run for the node: nothing is coming for it. It is read before the dispatch
   // hold's judgement below, which only knows asks that a marker or a command made.
@@ -991,7 +992,7 @@ function strandedAsk(
       return "waiting-on-children";
     }
   }
-  return { ask, agent, ...(waiting === undefined ? {} : { giveBack: waiting }) };
+  return { ask, agent };
 }
 
 /**
@@ -1114,19 +1115,6 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     });
     log(`#${number}: ${decision.why}, so ${told ? "a person was told" : "nothing was written"}`);
     return told ? "escalated" : "skipped";
-  }
-
-  // An expired waiting request goes back to its sender before the restart starts the agent,
-  // so no reader sees it waiting once the patrol has acted on it. `refused` is the ending
-  // that gives a request back when nothing started on it (#194). Written only here, after
-  // the gates that may leave the request alone.
-  if (stranded.giveBack !== undefined) {
-    const returned = commentOn(
-      repo,
-      number,
-      `${ENDED_TAG.write({ verb: "refused", answers: stranded.giveBack, run: 0 })}\n${withLLMContext("exclude", `Atomaton: nothing started on [the request above](#issuecomment-${stranded.giveBack}) in time, so it goes back to the agent that made it.`)}`,
-    );
-    if (!returned) return "skipped";
   }
 
   // What GitHub printed if it refused this attempt, kept for the record and the escalation.
