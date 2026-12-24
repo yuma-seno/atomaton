@@ -537,13 +537,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-24 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-24 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
-| 2026-12-24 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-24 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-24 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-24 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
-| 2026-12-24 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
+| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
@@ -794,12 +794,6 @@ Skills never loaded:
 | Atomaton Deploy | `api repos/:repo/rules/branches/main` | 2 |
 | Atomaton Deploy | `api repos/:repo/compare/cfc827d856fba2c758d8702badec7cb8aa5bf7e8...b0ce1026df54bb7f29f53d1fed53cc53ee013178` | 1 |
 | Atomaton Deploy | `api repos/:repo/compare/dd17dab955dacf917e06838de113c96a1b2a8d48...cfc827d856fba2c758d8702badec7cb8aa5bf7e8` | 1 |
-| **Atomaton PR Entry** | (all) | 5 |
-| Atomaton PR Entry | `api repos/:repo/actions/runs/:n/jobs` | 1 |
-| Atomaton PR Entry | `api repos/:repo/pulls/:n/files` | 1 |
-| Atomaton PR Entry | `pr view` | 1 |
-| Atomaton PR Entry | `run list` | 1 |
-| Atomaton PR Entry | `workflow run` | 1 |
 | **Atomaton New Release** | (all) | 3 |
 | Atomaton New Release | `api repos/:repo/releases/latest` | 1 |
 | Atomaton New Release | `pr list` | 1 |
@@ -809,7 +803,7 @@ Skills never loaded:
 | **Atomaton Entry** | (all) | 1 |
 | Atomaton Entry | `api repos/:repo/issues/:n` | 1 |
 
-Total: 5782 calls.
+Total: 5777 calls.
 
 ### By hour
 
