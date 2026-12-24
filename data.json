@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T07:12:47.280Z",
+  "generatedAt": "2026-12-24T07:14:46.230Z",
   "fullReadAt": "2026-12-24T06:46:39.445Z",
-  "runNumber": "4283",
+  "runNumber": "4284",
   "truncated": [],
   "issues": [
     {
@@ -776,7 +776,7 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
@@ -3178,7 +3178,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T07:11:18Z",
+      "updatedAt": "2026-12-24T07:14:28Z",
       "prs": [
         {
           "number": 2270,
