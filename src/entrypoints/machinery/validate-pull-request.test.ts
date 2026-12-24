@@ -2010,17 +2010,17 @@ jobs:
     // the duplicate it may leave is the cheaper mistake -- the same trade the check-run
     // mirror makes (#632, #807).
     //
-    // `attempt: 4` is this comment's own read. One red verdict that starts nobody reads the
-    // thread four times -- the request's, the hold's release, the brief's judgment, and this
-    // one -- and the report is the last.
+    // `attempt: 5` is this comment's own read. One red verdict that starts nobody reads the
+    // thread five times -- the record's, the written command's, the hold's release, the
+    // brief's judgment, and this one -- and the report is the last.
     test("a thread that cannot be read posts the report as a new comment, and says so", () => {
       const v = runValidation({
         ...redVerdict,
         thread: [report(55, HEAD, "Atomaton: CI concluded failure on an earlier round.")],
-        // The fourth read of the thread, and the one this test is about: the request's, the
+        // The fifth read of the thread, and the one this test is about: the two requests', the
         // hold's release, the failure brief's own judgment (#1041) — then the report's, which
         // is the one that decides to post afresh.
-        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 4 }],
+        extraRules: [{ match: ["repos/o/r/issues/7/comments"], code: 1, stdout: "HTTP 404: Not Found", attempt: 5 }],
       });
       expect(v.comments.length).toBe(1);
       expect(v.comments[0]).toContain("CI concluded failure");

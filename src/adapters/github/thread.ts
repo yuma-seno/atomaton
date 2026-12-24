@@ -1143,10 +1143,10 @@ export function readThreadRequest(repo: string, number: string | number): Thread
 }
 
 /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
-function requestRead(repo: string, number: string | number, forAgent: TurnReaders): ThreadRequestRead {
+function requestRead(repo: string, number: string | number, forAgent: TurnReaders, writtenOnly = false): ThreadRequestRead {
   const { body, entries, shaped } = readThread(repo, number);
   const { hold, released, comments } = healedThread(repo, number, entries, shaped);
-  const newest = latestRequest(body, comments, forAgent, released);
+  const newest = latestRequest(body, comments, forAgent, released, writtenOnly);
   return { newest, hold };
 }
 
@@ -1168,6 +1168,7 @@ export function latestRequestOn(
   repo: string,
   number: string | number,
   resolve: AddresseeResolver,
+  writtenOnly = false,
 ): ThreadRequest {
   // A name with no definition cannot be dispatched, so each answer routes by the
   // nearest name that can.
@@ -1180,7 +1181,7 @@ export function latestRequestOn(
   const read = requestRead(repo, number, {
     ...readers,
     requestedAgent: (text) => known(readers.requestedAgent(text)),
-  });
+  }, writtenOnly);
   const newest = read.newest;
   const agent = newest === undefined ? undefined : addresseeOf(resolve(newest.agent));
   const request: ResolvedRequest | undefined =

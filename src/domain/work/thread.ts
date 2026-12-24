@@ -924,6 +924,9 @@ export function latestRequest(
   comments: readonly IdentifiedComment[],
   readers: TurnReaders,
   lockReleased = false,
+  // Only what a person or the body wrote: the machinery's own requests are read from their
+  // record (`requestOf`), and its dispatch markers would read here as requests again.
+  writtenOnly = false,
 ): LatestRequest | undefined {
   const { comments: kept } = shapedThread(comments, readers, lockReleased);
   // What the thread has already spent, from the shaped comments: the asks an ending
@@ -942,7 +945,7 @@ export function latestRequest(
   const dispatched = dispatchedComments(kept, readers, bodyAgent);
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const entry = kept[index]!;
-    if (entry.quoted) continue;
+    if (entry.quoted || (writtenOnly && !entry.isHuman)) continue;
     const agent = readers.requestedAgent(entry.body);
     if (agent === "") continue;
     // A COMMENT request is spent by the ending that answers it, or by a later marker that

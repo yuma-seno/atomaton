@@ -148,6 +148,7 @@ import {
   type ValidationRequest,
   failureBrief,
   handsToPerson,
+  requestToStart,
   owedToPerson,
 } from "../../domain/work/pr-validation.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
@@ -174,7 +175,7 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { waitingForChecks, type Request } from "../../domain/work/request.ts";
 import type { Comment } from "../../adapters/github/thread.ts";
-import { listComments } from "../../adapters/github/thread.ts";
+import { latestRequestOn, listComments, type ThreadRequest } from "../../adapters/github/thread.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
@@ -1244,7 +1245,7 @@ export function holdReleasedRecord(): string {
 function validationRequestOf(request: Request, resolve: AddresseeResolver): ValidationRequest {
   const addressee = addresseeOf(resolve(request.addressee ?? ""));
   return {
-    ask: request.ask,
+    claim: { kind: "comment", id: request.ask },
     to: request.to,
     ...(addressee === undefined ? {} : { addressee }),
   };
@@ -1587,6 +1588,18 @@ function validate(values: Record<string, string | undefined>): void {
   } catch (e) {
     log(`could not read the thread for the request this verdict would advance: ${(e as Error).message}`);
   }
+  // The `/<agent>` line a person or the body wrote, which no record carries.
+  let written: ThreadRequest | undefined;
+  try {
+    written = latestRequestOn(repo, values.number ?? "", resolver, true);
+  } catch (e) {
+    log(`could not read the thread for a command this verdict would start: ${(e as Error).message}`);
+  }
+  const request = requestToStart(
+    waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
+    written?.newestRequest,
+    written?.hold ?? { kind: "unreadable" },
+  );
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
   // verdict is mostly decided, and an empty read only means the origin agent is unknown and
   // the pull request is not taken for the auto-merge job's.
@@ -1606,7 +1619,7 @@ function validate(values: Record<string, string | undefined>): void {
   // `CiDispatchForm` for which is which.
   const decisionInput = {
     conclusion,
-    ...(waiting === undefined ? {} : { request: validationRequestOf(waiting, resolver) }),
+    ...(request === undefined ? {} : { request }),
     engineerAgent,
     deliverableProblems,
     machineryProblems,

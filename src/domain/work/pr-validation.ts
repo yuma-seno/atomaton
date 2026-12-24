@@ -11,9 +11,9 @@
  * ## The one rule the table serves
  *
  * Machinery starts an agent only for a request that waits for this commit's checks
- * (`waitingForChecks`): whatever CI answered — green, red or nothing — it starts the agent
- * the request names. With no such request -- none at all, one for another commit, or one already handed over or given back -- nothing is
- * dispatched, and nothing is posted on the verdict either.
+ * (`waitingForChecks`), or for a `/<agent>` line nothing has answered yet (`requestToStart`):
+ * whatever CI answered — green, red or nothing — it starts the agent the request names. With
+ * no such request nothing is dispatched.
  *
  * What tells a person what failed is the failure comment this domain's caller posts; what
  * continues the work is the request the thread carries, red or green.
@@ -22,7 +22,7 @@ import { addresseeName, type Addressee } from "./addressee.ts";
 import { handbackStands, type HandoverAnchor } from "./handback.ts";
 import type { ThreadStanding } from "./thread-standing.ts";
 import type { RequestTarget } from "./request.ts";
-import type { RequestClaim } from "./thread.ts";
+import type { RequestClaim, ResolvedRequest, ThreadHold } from "./thread.ts";
 import type { NextTurn } from "./turn.ts";
 
 /** Conclusions GitHub reports for a completed run that should count as passing. */
@@ -273,8 +273,8 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
  * as the verdict needs it: whose it is and who the verdict starts.
  */
 export interface ValidationRequest {
-  /** The ending comment that made the request: what the dispatch claims. */
-  readonly ask: number;
+  /** What made the request, and what the dispatch claims: a comment, or the node's body. */
+  readonly claim: RequestClaim;
   readonly to: RequestTarget;
   /** Started by the verdict: the agent the request names, when it names one that exists. */
   readonly addressee?: Addressee;
@@ -293,7 +293,28 @@ export interface ValidationNext extends NextTurn {
 
 /** The hand-off to `agent` for the request, or nothing when the request names nobody to start. */
 function handTo(request: ValidationRequest | undefined, agent: Addressee | undefined): { next?: ValidationNext } {
-  return request === undefined || agent === undefined ? {} : { next: { agent, claim: { kind: "comment", id: request.ask } } };
+  return request === undefined || agent === undefined ? {} : { next: { agent, claim: request.claim } };
+}
+
+/**
+ * The one request a verdict starts.
+ *
+ * `recorded` is the request the machinery wrote on the thread. A `/<agent>` line a person or
+ * the pull request's body wrote is in no record, so it arrives as `written`: it is taken when
+ * there is no record, or when it is a comment newer than the record. `written` counts only
+ * while the thread has not moved past it (`hold`): a line older than a hand-back was overruled
+ * by it, and one under a working run is that run's to answer.
+ */
+export function requestToStart(
+  recorded: ValidationRequest | undefined,
+  written: ResolvedRequest | undefined,
+  hold: ThreadHold,
+): ValidationRequest | undefined {
+  if (written === undefined || (hold.kind !== "free" && hold.kind !== "parked")) return recorded;
+  const newer =
+    recorded === undefined ||
+    (written.claim.kind === "comment" && recorded.claim.kind === "comment" && written.claim.id > recorded.claim.id);
+  return newer ? { claim: written.claim, to: "agent", addressee: written.agent } : recorded;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { addresseeName } from "./addressee.ts";
-import { contextsPassed, REFUSED_WORKFLOW, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson, type ValidationRequest } from "./pr-validation.ts";
+import { contextsPassed, REFUSED_WORKFLOW, decideValidationOutcome, handsToPerson, noConclusionLead, owedToPerson, requestToStart, type ValidationRequest } from "./pr-validation.ts";
 import { addressed } from "./testing/addressee.ts";
 
 /**
@@ -11,7 +11,7 @@ import { addressed } from "./testing/addressee.ts";
  * about WHO runs, so the carrier is one fixed comment.
  */
 const request: ValidationRequest = {
-  ask: 1,
+  claim: { kind: "comment", id: 1 },
   to: "agent",
   addressee: addressed("reviewer"),
 };
@@ -81,7 +81,7 @@ describe("decideValidationOutcome", () => {
   });
 
   test("no conclusion with nobody to start says so to a person", () => {
-    for (const asked of [undefined, { ask: 1, to: "person" } as ValidationRequest]) {
+    for (const asked of [undefined, { claim: { kind: "comment", id: 1 }, to: "person" } as ValidationRequest]) {
       expect(decide("", asked).next).toBeUndefined();
     }
     // What the brief owes a person (#1158): what happened, that the machinery is what
@@ -172,7 +172,7 @@ describe("a request waiting for the checks decides who is started", () => {
   });
 
   test("a request to a person hands green to the person", () => {
-    const toPerson: ValidationRequest = { ask: 4, to: "person" };
+    const toPerson: ValidationRequest = { claim: { kind: "comment", id: 4 }, to: "person" };
     const outcome = decide("success", toPerson);
     expect(outcome.verdict).toBe("passed");
     expect(outcome.next).toBeUndefined();
@@ -182,7 +182,7 @@ describe("a request waiting for the checks decides who is started", () => {
   });
 
   test("a request to the subtree starts nobody and is not owed to a person", () => {
-    const toSubtree: ValidationRequest = { ask: 4, to: "subtree" };
+    const toSubtree: ValidationRequest = { claim: { kind: "comment", id: 4 }, to: "subtree" };
     const outcome = decide("success", toSubtree);
     expect(outcome.next).toBeUndefined();
     expect(handsToPerson(outcome, toSubtree)).toBe(false);
@@ -190,13 +190,13 @@ describe("a request waiting for the checks decides who is started", () => {
   });
 
   test("a request that names no agent starts nobody on green, and the brief says so", () => {
-    const outcome = decide("success", { ask: 1, to: "agent" });
+    const outcome = decide("success", { claim: { kind: "comment", id: 1 }, to: "agent" });
     expect(outcome.next).toBeUndefined();
     expect(outcome.summary).toContain("the request waiting for this commit's checks names nobody who can be started");
   });
 
   test("a request that names no agent starts nobody on red, and the brief names who a person can ask", () => {
-    const outcome = decide("failure", { ask: 1, to: "agent" });
+    const outcome = decide("failure", { claim: { kind: "comment", id: 1 }, to: "agent" });
     expect(outcome.verdict).toBe("failed");
     expect(outcome.next).toBeUndefined();
     expect(outcome.summary).toContain("names nobody who can be started");
@@ -542,7 +542,7 @@ describe("a role with nobody in it", () => {
  * labels record a turn some other actor took, which this validation must not overwrite.
  */
 describe("a verdict that hands the pull request to a person", () => {
-  const toPerson: ValidationRequest = { ask: 1, to: "person" };
+  const toPerson: ValidationRequest = { claim: { kind: "comment", id: 1 }, to: "person" };
   const toPersonVerdict = (conclusion: string, extra: object = {}) =>
     decideValidationOutcome({ conclusion, request: toPerson, engineerAgent: addressed("engineer"), ...extra });
 
@@ -581,7 +581,7 @@ describe("a verdict that hands the pull request to a person", () => {
  * about. Wider than `handsToPerson` because it only mentions, which starts nothing.
  */
 describe("a verdict that owes a person a mention", () => {
-  const toPerson: ValidationRequest = { ask: 1, to: "person" };
+  const toPerson: ValidationRequest = { claim: { kind: "comment", id: 1 }, to: "person" };
 
   test("a request to a person, whatever CI concluded", () => {
     for (const conclusion of ["success", "failure", ""]) {
@@ -616,7 +616,7 @@ describe("an update pull request whose CI is red", () => {
 
   test("starts the repair agent where the request names a person or the subtree", () => {
     for (const to of ["person", "subtree"] as const) {
-      expect(red({ request: { ask: 1, to } }).repair, to).toBeDefined();
+      expect(red({ request: { claim: { kind: "comment", id: 1 }, to } }).repair, to).toBeDefined();
     }
   });
 
@@ -657,5 +657,21 @@ describe("an update pull request whose CI is red", () => {
     expect(plain.summary).toBe(
       "CI concluded failure. Nobody was dispatched to fix it. Why: no request on the thread is waiting for this commit's checks. Comment /engineer on this pull request to ask for it.",
     );
+  });
+});
+
+describe("requestToStart", () => {
+  const recorded: ValidationRequest = { claim: { kind: "comment", id: 10 }, to: "person" };
+  const written = (id: number) => ({ agent: addressed("reviewer")!, claim: { kind: "comment" as const, id } });
+
+  test("takes a written command newer than the record, and leaves an older one", () => {
+    expect(requestToStart(recorded, written(11), { kind: "free" })).toMatchObject({ claim: { id: 11 }, to: "agent" });
+    expect(requestToStart(recorded, written(9), { kind: "free" })).toBe(recorded);
+  });
+
+  test("starts no written command the thread has moved past", () => {
+    for (const kind of ["in-flight", "with-person", "unreadable"] as const) {
+      expect(requestToStart(undefined, written(11), { kind }), kind).toBeUndefined();
+    }
   });
 });

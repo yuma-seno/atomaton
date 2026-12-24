@@ -86,7 +86,7 @@ const ENGINEER = addressed("engineer");
  * result comment, which is the ask this validation was armed with and the one the
  * reviewer's next run claims, made by the engineer. The contract is about who runs, so the carrier is fixed.
  */
-const REVIEW_REQUEST = { ask: 1, to: "agent" as const, addressee: REVIEWER, sender: ENGINEER };
+const REVIEW_REQUEST = { claim: { kind: "comment" as const, id: 1 }, to: "agent" as const, addressee: REVIEWER, sender: ENGINEER };
 
 /**
  * The ending this contract is about, built the way the runner builds it: from the
@@ -287,7 +287,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
     expect(latestRequest("/reviewer\n\nPart of #157", cycle, readers)).toBeUndefined();
 
     // A pull request opened for a person asks for one, waiting on this commit's checks.
-    const forPerson = { ask: 730, to: "person" as const };
+    const forPerson = { claim: { kind: "comment" as const, id: 730 }, to: "person" as const };
     const outcome = decideValidationOutcome({
       conclusion: "success",
       engineerAgent: ENGINEER,
