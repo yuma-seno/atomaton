@@ -164,6 +164,7 @@ import {
   VALIDATION_REFUSED_TAG,
   withLLMContext,
 } from "../../adapters/github/tags.ts";
+import { handedBackOnFailure } from "./lib/validation-failure.ts";
 import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
 import { listComments, readers, shapeComment } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
@@ -610,7 +611,8 @@ type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" 
  *     a person's to look at.
  *
  * Whose turn it is does not enter, except on a pull request that has been held before and
- * whose turn is no longer the machinery's: that turn was given back.
+ * whose turn is no longer the machinery's, and on a head a failed validation handed to a
+ * person: that turn was given back.
  *
  * `undefined` is "not this": the pass goes on to the ordinary judgement. A read that did not
  * answer is `skipped` — not an empty one — so a failed listing never starts a second
@@ -651,6 +653,7 @@ function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableS
   const held = newestEvent !== undefined && readers.isMachineryHold(newestEvent.body);
   // A person's Re-run of CI changes nothing on the head but leaves the mirror behind.
   const mirrorBehind = pullRequest.checks.some((check) => check.stale);
+  if (handedBackOnFailure(standing, refs.headRefOid)) return undefined;
   if (!pullRequest.isOpen || (!held && headVerdictWritten && !mirrorBehind)) {
     // Not an unvalidated head: the ordinary judgement (a standing handoff) is still owed.
     log(`#${number}: the head already carries a validation's verdict or the pull request is closed, so no validation is restarted`);
@@ -702,7 +705,7 @@ function patrolParkedValidation(repo: string, node: OpenNode, standing: Readable
     return "skipped";
   }
   const wait = found.record;
-  if (!wait) return undefined;
+  if (!wait || handedBackOnFailure(standing, head)) return undefined;
 
   const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read || live.live) return "skipped";

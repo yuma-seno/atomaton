@@ -167,7 +167,9 @@ import { ciWaitExpired, ciWaitSummary, pendingCiWait, readCiWaitSummary } from "
 
 // Kept importable from here: the validation's own tests and the update machinery name them here.
 export { findReusableCiRun, pickDispatchedRun, type RunRef };
-import { readBranchRules } from "../../adapters/github/branch-rules.ts";
+import { readBranchRules, type BranchRules } from "../../adapters/github/branch-rules.ts";
+import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
+import { reportValidationFailure } from "./lib/validation-failure.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/work/thread.ts";
@@ -1047,8 +1049,8 @@ function runCiAndWait(
       ...(run === undefined ? {} : { run }),
     });
     if (!recordCiWait(repo, headSha, summary)) {
-      // Nothing could resume this validation; the patrol starts one again.
-      process.exit(1);
+      // Nothing could resume this validation.
+      throw new ValidationFailed("the record that resumes it after CI could not be written", "The run's log has the refusal.");
     }
     return { conclusion: "", runId: run ?? 0, runStatus: "in_progress", runUrl: "", refused: "", parked: true };
   };
@@ -1079,8 +1081,7 @@ function runCiAndWait(
   if (signalled && ciRunId > 0) {
     const named = readCiRun(repo, ciRunId);
     if (named === undefined) {
-      log(`::error::CI run ${ciRunId} could not be read, so no verdict was reached`);
-      process.exit(2);
+      throw new ValidationFailed(`CI run ${ciRunId} could not be read`, "", 2);
     }
     if (named.event === "workflow_dispatch" && named.path.endsWith(`/${workflow}`) && aboutHead(named, headSha)) {
       const answer = answerOf(named);
@@ -1134,14 +1135,14 @@ function runCiAndWait(
     // and a refusal with a reason everywhere else.
     const dispatch = ciDispatchArgs(repo, workflow, headSha, branch);
     if (dispatch.form === "refused") {
-      log(`::error::${dispatch.reason}`);
       if (dispatch.kind === "machinery") {
         // No form to start CI in, and no run to wait for: the check did not happen.
         // Exit 2 rather than a verdict, so the workflow's steps never read this as one
-        // (see this function's doc). Nothing is written on the pull request, which is
-        // the half that keeps a failed read from looking like a red verdict.
-        process.exit(2);
+        // (see this function's doc). No check is written, which is the half that keeps a
+        // failed read from looking like a red verdict.
+        throw new ValidationFailed("there is no form to start CI in", dispatch.reason, 2);
       }
+      log(`::error::${dispatch.reason}`);
       return { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: dispatch.reason };
     }
     // Before the dispatch, so that no CI run can finish ahead of the record it reads.
@@ -1151,12 +1152,10 @@ function runCiAndWait(
     //
     // Retried like the agent hand-off is, because a rate limit that refuses this one call
     // leaves the pull request holding for a CI run nobody started. What outlasts the retries
-    // exits red with the refusal in the log as GitHub sent it, and the hold is left standing
-    // on purpose: the patrol (`patrol-turns.ts`) is what starts the validation again.
+    // is reported on the pull request with the refusal as GitHub sent it.
     const started = dispatchWorkflowRetrying(`validate-pull-request: CI for ${branch}`, workflow, dispatch.args, { log });
     if (!started.started) {
-      log(`::error::CI was not started for ${branch} after ${started.attempts} attempt(s): ${started.cause}`);
-      process.exit(1);
+      throw new ValidationFailed(`CI was not started for ${branch} after ${started.attempts} attempt(s)`, started.cause);
     }
     if (parked) {
       // The workflow's page rather than the run's: `gh workflow run` names no run, and
@@ -1336,6 +1335,33 @@ function liftChecksPark(args: { repo: string; number: string; askId: number }): 
   return posted.id ?? undefined;
 }
 
+/** Why this run stops before any verdict; `main` reports it on the pull request. */
+class ValidationFailed extends Error {
+  constructor(
+    why: string,
+    readonly detail: string,
+    readonly exitCode = 1,
+  ) {
+    super(why);
+  }
+}
+
+/**
+ * The branch rules, read again after a wait while GitHub's refusal is a passing one. Longer
+ * than `ghRead`'s own retry, which does not see the 403 a rate limit arrives as, and on the
+ * check writes' schedule.
+ */
+function readRulesWaiting(repo: string, baseRef: string): BranchRules {
+  let rules = readBranchRules(repo, baseRef);
+  for (const seconds of writeBackoffSeconds()) {
+    if (rules.known || classifyDispatchRejection(rules.why) !== "transient") break;
+    log(`${rules.why}; reading them again in ${seconds}s`);
+    Bun.sleepSync(seconds * 1000);
+    rules = readBranchRules(repo, baseRef);
+  }
+  return rules;
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -1357,6 +1383,27 @@ function main(): void {
     },
   });
 
+  try {
+    validate(values);
+  } catch (error) {
+    const failed = error instanceof ValidationFailed ? error : undefined;
+    const why = failed ? failed.message : "the validation script stopped on an unexpected error";
+    const cause = failed ? failed.detail : String((error as Error).stack ?? error);
+    log(`::error::cannot validate: ${why}: ${cause}`);
+    const reported = reportValidationFailure({
+      repo: values.repo ?? "",
+      number: values.number ?? "",
+      ask: (values.ask ?? "").trim(),
+      why,
+      cause,
+    });
+    // Unreported, the workflow's own failure step tries once more.
+    if (reported) writeStepOutput({ failure_reported: true });
+    process.exit(failed?.exitCode ?? 1);
+  }
+}
+
+function validate(values: Record<string, string | undefined>): void {
   const repo = values.repo ?? "";
   const branch = values.branch ?? "";
   const defDir = values["def-dir"] ?? "";
@@ -1529,8 +1576,7 @@ function main(): void {
   const headSha = prRead.known ? (prRead.value.headRefOid ?? "") : "";
   const baseRef = prRead.known ? (prRead.value.baseRefName ?? "") : "";
   if (!headSha) {
-    log("could not read the pull request's head SHA");
-    process.exit(1);
+    throw new ValidationFailed("the pull request's head commit could not be read", prRead.known ? "" : prRead.why);
   }
 
   // An unknown answer stops the run rather than standing in for "nothing is
@@ -1538,11 +1584,8 @@ function main(): void {
   // check run per required context, and `passed` below is `every()` over that
   // list, which is `true` for an empty one. So a failed read would report a
   // FAILING run as passed and suppress the failure comment that names the defect.
-  const required = readBranchRules(repo, baseRef);
-  if (!required.known) {
-    log(`cannot validate: ${required.why}`);
-    process.exit(1);
-  }
+  const required = readRulesWaiting(repo, baseRef);
+  if (!required.known) throw new ValidationFailed(`the branch rules for ${baseRef} could not be read`, required.why);
   const requiredContexts = required.contexts;
   log(`required contexts on ${baseRef}: ${requiredContexts.join(", ") || "(none)"}`);
   if (!required.enforceable) {

@@ -707,16 +707,16 @@ export const LAUNCH_GATE_DONE_TAG = makeCompoundTag<LaunchGateDoneFields>(
 export const WORKFLOW_NOTICE_TAG = stringTag("workflow-notice", "posted");
 
 /**
- * The record that GitHub refused to start CI for a pull request's head commit; the value is
- * the head's sha.
+ * Why a pull request's head commit got no validation; the value is the head's sha.
  *
- * Written by `dispatchPrValidation` once, after its retries are spent, so the reason (a rate
- * limit, a permission) is on the thread where a person or the patrol can read it — the ops
- * log is a runner-local file that is gone when the job ends.
+ * Written by `dispatchPrValidation` when GitHub refused to start the validation, and by
+ * `lib/validation-failure.ts` when a validation ran and failed before any verdict, so the
+ * reason (a rate limit, a permission) is on the thread where a person or the patrol can read
+ * it — a job's log and the ops log are gone or unread.
  *
- * Like `PATROL_TAG`, it must not be a turn event: the comment carries no `/agent` line and no
- * dispatch marker, so the thread fold reads it as no event at all. The patrol uses it only as
- * an escalation anchor.
+ * The tag itself is no turn event. A comment from `dispatchPrValidation` carries no other
+ * marker, so the thread fold reads it as nothing. A validation's failure report may also end
+ * the turn (`ENDED_TAG`), which is what hands the pull request to a person.
  */
 export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{7,64}");
 
