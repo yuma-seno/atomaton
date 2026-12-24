@@ -14,7 +14,8 @@ function run(rules: FakeGhRule[]) {
     const r = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "40"], { cwd: configDir, rules });
     const posts = r.ghCalls.filter((c) => c.includes("--method") && c.some((a) => a.includes("issues/9/comments")));
     const dispatched = r.ghCalls.some((c) => c[0] === "workflow" && c[1] === "run");
-    return { status: r.status, posts, dispatched, calls: r.ghCalls };
+    const calls = r.ghCalls.map((c) => c.join(" ")).join("\n");
+    return { status: r.status, posts, dispatched, calls, ghCalls: r.ghCalls };
   } finally {
     removeTemp(configDir);
   }
@@ -23,8 +24,14 @@ function run(rules: FakeGhRule[]) {
 const waiter = (comments: unknown[] = []): FakeGhRule[] => [
   { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
   { match: ["api", "issues/9/comments"], stdout: JSON.stringify([...comments, { id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
-  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open" }) },
+  // Wearing the label a parked waiter wears, so a handover is a label write the calls show.
+  { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }) },
   { match: ["workflow", "run"] },
+  // #9 has no children, so nothing of its own is still working.
+  { match: ["api", "graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "Issue", parent: null, subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] }, timelineItems: { nodes: [] } } } } }) },
+  { match: ["issue", "comment"], stdout: "" },
+  { match: ["api", "labels"], stdout: "" },
+  { match: ["label", "create"], stdout: "" },
 ];
 
 describe("resume-waiting-issue.ts", () => {
@@ -43,11 +50,63 @@ describe("resume-waiting-issue.ts", () => {
     expect(r.dispatched).toBe(false);
   });
 
-  test("not planned starts nothing", () => {
-    const r = run([issue(WAITING, "not_planned"), ...waiter()]);
+  const PARKED = { id: 5, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } };
+
+  for (const reason of ["not_planned", "duplicate"]) {
+    test(`closed as ${reason}: the parked waiter is handed to a person, and nothing is started`, () => {
+      const r = run([issue(WAITING, reason), ...waiter([PARKED])]);
+      expect(r.status).toBe(0);
+      expect(r.calls).toContain("atomaton:ended=done");
+      expect(r.calls).toContain("atomaton/waiting-for-person");
+      expect(r.dispatched).toBe(false);
+    });
+  }
+
+  const comments = (...list: unknown[]) => waiter(list);
+  const OPEN_OTHER: FakeGhRule = { match: ["api", "issues/41"], stdout: JSON.stringify({ state: "open" }) };
+
+  test("not planned hands the waiter over even while it waits for other work", () => {
+    const both = { id: 6, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=41 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), OPEN_OTHER, ...comments(PARKED, both)]);
+    expect(r.status).toBe(0);
+    expect(r.calls).toContain("atomaton:unfixed=40");
+    expect(r.calls).toContain("atomaton/waiting-for-person");
+    expect(r.dispatched).toBe(false);
+  });
+
+  const UNFIXED = { id: 6, body: "<!-- atomaton:ended=done answers=0 run=0 -->\n<!-- atomaton:unfixed=41 -->", user: { type: "Bot" } };
+
+  test("completed does not resume a waiter held because another issue closed unfixed", () => {
+    const r = run([issue(WAITING, "completed"), ...comments(PARKED, UNFIXED)]);
     expect(r.status).toBe(0);
     expect(r.posts).toHaveLength(0);
     expect(r.dispatched).toBe(false);
+  });
+
+  test("a run that took the node since the handover releases the hold", () => {
+    const took = { id: 8, body: "<!-- atomaton:took=8 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "completed"), ...comments(UNFIXED, took)]);
+    expect(r.status).toBe(0);
+    expect(r.dispatched).toBe(true);
+  });
+
+  test("not planned leaves a waiter that is no longer parked alone", () => {
+    const r = run([issue(WAITING, "not_planned"), ...waiter()]);
+    expect(r.status).toBe(0);
+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
+    expect(r.dispatched).toBe(false);
+  });
+
+  test("a refused command does not end the wait", () => {
+    const refused = { id: 6, body: "Refused.\n\n<!-- atomaton:ended=refused answers=5 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, refused])]);
+    expect(r.calls).toContain("atomaton/waiting-for-person");
+  });
+
+  test("not planned leaves a waiter a run has claimed since it parked", () => {
+    const took = { id: 6, body: "<!-- atomaton:took=5 run=1 -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, took])]);
+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
   });
 
   test("no tag starts nothing", () => {
@@ -89,7 +148,7 @@ describe("resume-waiting-issue.ts", () => {
     ]);
     expect(r.status).toBe(0);
     expect(r.dispatched).toBe(false);
-    const notes = r.calls.filter((c) => c.join(" ").includes("sub-issues here are still working"));
+    const notes = r.ghCalls.filter((c) => c.join(" ").includes("sub-issues here are still working"));
     expect(notes).toHaveLength(1);
     expect(notes[0]!.join(" ")).toContain("atomaton:resumed-by=40");
   });
