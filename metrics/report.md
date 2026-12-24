@@ -537,13 +537,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-24 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-24 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
-| 2026-12-24 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-24 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-24 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-24 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
-| 2026-12-24 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
+| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
@@ -565,8 +565,8 @@ Skills never loaded:
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Check** | (all) | 3714 |
-| Atomaton Check | `run list` | 1331 |
+| **Atomaton Check** | (all) | 3709 |
+| Atomaton Check | `run list` | 1330 |
 | Atomaton Check | `api repos/:repo/issues/:n/comments` | 921 |
 | Atomaton Check | `api graphql` | 356 |
 | Atomaton Check | `api repos/:repo/issues/:n` | 226 |
@@ -576,22 +576,22 @@ Skills never loaded:
 | Atomaton Check | `pr list` | 72 |
 | Atomaton Check | `api repos/:repo/collaborators` | 63 |
 | Atomaton Check | `issue create` | 63 |
-| Atomaton Check | `workflow run` | 27 |
+| Atomaton Check | `workflow run` | 26 |
 | Atomaton Check | `api repos/:repo/rules/branches/main` | 24 |
 | Atomaton Check | `api repos/:repo/collaborators/alice/permission` | 18 |
 | Atomaton Check | `api repos/:repo/collaborators/denied/permission` | 18 |
-| Atomaton Check | `pr view` | 17 |
+| Atomaton Check | `pr view` | 16 |
 | Atomaton Check | `api repos/:repo/collaborators/bob/permission` | 9 |
 | Atomaton Check | `api repos/:repo/collaborators/broken/permission` | 9 |
 | Atomaton Check | `api repos/:repo/collaborators/gone/permission` | 9 |
 | Atomaton Check | `api repos/:repo/collaborators/outsider/permission` | 9 |
 | Atomaton Check | `api repos/:repo/issues/comments/:n` | 9 |
-| Atomaton Check | `api repos/:repo/pulls/:n/files` | 9 |
 | Atomaton Check | `issue close` | 9 |
 | Atomaton Check | `issue comment` | 9 |
 | Atomaton Check | `api rate_limit` | 8 |
 | Atomaton Check | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 8 |
 | Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 8 |
+| Atomaton Check | `api repos/:repo/pulls/:n/files` | 8 |
 | Atomaton Check | `release download` | 8 |
 | Atomaton Check | `api user` | 6 |
 | Atomaton Check | `api repos/:repo/commits/02998bb81e9e415666fa92cdba2e0b662027ba70/check-runs` | 1 |
@@ -600,7 +600,6 @@ Skills never loaded:
 | Atomaton Check | `api repos/:repo/commits/a2febb7d62303d4c9901ab8f2a86c8561d26cf68/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/ad4c5795017fe88cb2c1ea48accc48dde2edefdd/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/c0468fed2489fb649f98f84ef58155b1f3ab874a/check-runs` | 1 |
-| Atomaton Check | `api repos/:repo/commits/dad64d855920153987c6b76bf4f3e3b1214292b2/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/e4cb7a79c54442d5564466f1d5f721ab78fc95f6/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/f33464268e16a5671f73fc927b1c4b85a8704abb/check-runs` | 1 |
 | **Atomaton Patrol** | (all) | 1999 |
@@ -703,24 +702,23 @@ Skills never loaded:
 | Atomaton Runner | `api repos/:repo/compare/main...ad4c5795017fe88cb2c1ea48accc48dde2edefdd` | 1 |
 | Atomaton Runner | `api repos/:repo/issues` | 1 |
 | Atomaton Runner | `pr create` | 1 |
-| **Atomaton Validate PR** | (all) | 510 |
-| Atomaton Validate PR | `pr view` | 70 |
+| **Atomaton Validate PR** | (all) | 494 |
+| Atomaton Validate PR | `pr view` | 67 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n/comments` | 60 |
 | Atomaton Validate PR | `api graphql` | 41 |
 | Atomaton Validate PR | `run list` | 40 |
 | Atomaton Validate PR | `api repos/:repo/issues/:n` | 39 |
 | Atomaton Validate PR | `api repos/:repo/actions/runs/:n` | 22 |
-| Atomaton Validate PR | `release download` | 22 |
-| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 19 |
-| Atomaton Validate PR | `workflow run` | 18 |
+| Atomaton Validate PR | `release download` | 19 |
+| Atomaton Validate PR | `api repos/:repo/rules/branches/main` | 18 |
 | Atomaton Validate PR | `api repos/:repo/issues/comments/:n` | 17 |
-| Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 15 |
+| Atomaton Validate PR | `workflow run` | 17 |
 | Atomaton Validate PR | `api repos/:repo/actions/runs/:n/jobs` | 14 |
+| Atomaton Validate PR | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 14 |
 | Atomaton Validate PR | `api repos/:repo/check-runs/:n` | 14 |
-| Atomaton Validate PR | `api repos/:repo/check-runs` | 11 |
-| Atomaton Validate PR | `workflow view` | 11 |
+| Atomaton Validate PR | `api repos/:repo/check-runs` | 10 |
+| Atomaton Validate PR | `workflow view` | 10 |
 | Atomaton Validate PR | `api repos/:repo/commits/6467851e835bdd61f9ad5344d6ec59ed7311de4e/check-runs` | 6 |
-| Atomaton Validate PR | `api repos/:repo/commits/77d785560fff0ef4c0b3fd10b90014046f38fcb6/check-runs` | 5 |
 | Atomaton Validate PR | `api repos/:repo/compare/d87fdb87699e4d990c0693e5e102d3fc43ad0eaa...c0468fed2489fb649f98f84ef58155b1f3ab874a` | 5 |
 | Atomaton Validate PR | `api repos/:repo/rules/branches/atomaton/issue-2183` | 5 |
 | Atomaton Validate PR | `api repos/:repo/commits/02998bb81e9e415666fa92cdba2e0b662027ba70/check-runs` | 4 |
@@ -732,8 +730,8 @@ Skills never loaded:
 | Atomaton Validate PR | `api repos/:repo/commits/f33464268e16a5671f73fc927b1c4b85a8704abb/check-runs` | 4 |
 | Atomaton Validate PR | `api repos/:repo/compare/15428400a23369687916952caa3c41b658c33d9a...02998bb81e9e415666fa92cdba2e0b662027ba70` | 4 |
 | Atomaton Validate PR | `api repos/:repo/compare/15428400a23369687916952caa3c41b658c33d9a...6467851e835bdd61f9ad5344d6ec59ed7311de4e` | 4 |
+| Atomaton Validate PR | `api repos/:repo/commits/77d785560fff0ef4c0b3fd10b90014046f38fcb6/check-runs` | 3 |
 | Atomaton Validate PR | `api repos/:repo/compare/6f2cd1d06f48711b63f944b3f1ed67f2cd9147b0...2cc2bc1a7d066f9396656f4f644092836e5ba47c` | 3 |
-| Atomaton Validate PR | `api repos/:repo/compare/bb646254c4356abf4cf24967cdbd1342f90d9b3d...77d785560fff0ef4c0b3fd10b90014046f38fcb6` | 3 |
 | Atomaton Validate PR | `api repos/:repo/compare/d260d9fbc2821add3bd940560025ba5dd633f921...44280eccf7d4e1693d326c997d18f3850e3b0476` | 3 |
 | Atomaton Validate PR | `api repos/:repo/rules/branches/atomaton/issue-1872` | 3 |
 | Atomaton Validate PR | `api repos/:repo/commits/0a82a41614829c8dbe63942b8f9c72eeb7eed45f/check-runs` | 2 |
@@ -744,14 +742,15 @@ Skills never loaded:
 | Atomaton Validate PR | `api repos/:repo/commits/dad64d855920153987c6b76bf4f3e3b1214292b2/check-runs` | 2 |
 | Atomaton Validate PR | `api repos/:repo/commits/eba3dd183a5a740ec36d62d02724dd31616a5590/check-runs` | 2 |
 | Atomaton Validate PR | `api repos/:repo/compare/39c0abf2fe00c2ae0f18a88b95d04697b451f3ae...34e61addc043fca3f8db0e9ecd4b80084c94c80f` | 2 |
+| Atomaton Validate PR | `api repos/:repo/compare/bb646254c4356abf4cf24967cdbd1342f90d9b3d...77d785560fff0ef4c0b3fd10b90014046f38fcb6` | 2 |
 | Atomaton Validate PR | `api repos/:repo/compare/d260d9fbc2821add3bd940560025ba5dd633f921...a2febb7d62303d4c9901ab8f2a86c8561d26cf68` | 2 |
-| Atomaton Validate PR | `api repos/:repo/compare/d87fdb87699e4d990c0693e5e102d3fc43ad0eaa...dad64d855920153987c6b76bf4f3e3b1214292b2` | 2 |
-| Atomaton Validate PR | `issue list` | 2 |
 | Atomaton Validate PR | `api repos/:repo/actions/runs` | 1 |
 | Atomaton Validate PR | `api repos/:repo/commits/77d785560fff0ef4c0b3fd10b90014046f38fcb6/statuses` | 1 |
+| Atomaton Validate PR | `api repos/:repo/compare/d87fdb87699e4d990c0693e5e102d3fc43ad0eaa...dad64d855920153987c6b76bf4f3e3b1214292b2` | 1 |
 | Atomaton Validate PR | `api repos/:repo/compare/main...77d785560fff0ef4c0b3fd10b90014046f38fcb6` | 1 |
 | Atomaton Validate PR | `api repos/:repo/pulls/:n/files` | 1 |
 | Atomaton Validate PR | `issue comment` | 1 |
+| Atomaton Validate PR | `issue list` | 1 |
 | Atomaton Validate PR | `pr merge` | 1 |
 | **Atomaton Manual Comment** | (all) | 357 |
 | Atomaton Manual Comment | `api graphql` | 104 |
@@ -807,7 +806,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 3 |
 | Atomaton Deploy Entry | `workflow run` | 3 |
 
-Total: 8289 calls.
+Total: 8268 calls.
 
 ### By hour
 
