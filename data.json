@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T13:24:10.210Z",
+  "generatedAt": "2026-12-24T13:26:56.716Z",
   "fullReadAt": "2026-12-24T12:40:46.542Z",
-  "runNumber": "4356",
+  "runNumber": "4357",
   "truncated": [],
   "issues": [
     {
@@ -1500,7 +1500,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-24T13:23:13Z",
+      "updatedAt": "2026-12-24T13:26:29Z",
       "prs": [
         {
           "number": 2297,
@@ -2015,6 +2015,52 @@
       "parent": null,
       "children": [
         {
+          "number": 2299,
+          "title": "上限で落ちた「親の起こし直し」を patrol が拾って起こし直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2299",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T13:26:50Z",
+          "prs": [
+            {
+              "number": 2304,
+              "title": "上限で失われた親の起こし直しを patrol が拾う (#2299)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2304",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-24T13:26:49Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "issues": [
+                2299
+              ]
+            }
+          ]
+        },
+        {
           "number": 2300,
           "title": "metrics に、上限ごと（トークン×REST/GraphQL/search）の GitHub が返す上限と残りを出す",
           "url": "https://github.com/yuma-seno/atomaton/issues/2300",
@@ -2047,7 +2093,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-24T13:22:18Z",
               "author": {
@@ -2060,32 +2106,6 @@
               ]
             }
           ]
-        },
-        {
-          "number": 2299,
-          "title": "上限で落ちた「親の起こし直し」を patrol が拾って起こし直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2299",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T13:19:30Z",
-          "prs": []
         },
         {
           "number": 2301,
