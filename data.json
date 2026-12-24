@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T07:35:32.954Z",
+  "generatedAt": "2026-12-24T07:37:25.089Z",
   "fullReadAt": "2026-12-24T06:46:39.445Z",
   "runNumber": "4291",
   "truncated": [],
@@ -787,6 +787,78 @@
           "agent": "reviewer",
           "issues": [
             2265
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2259,
+      "title": "PR 本文のコードブロックの中の auto-merge の印を本物と読み、Validate が人の /コマンドを消す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2259",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T06:07:47Z",
+      "prs": [
+        {
+          "number": 2276,
+          "title": "fix: auto-merge job に渡す PR でも人の /コマンドを消さない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2276",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-24T07:37:21Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2259
+          ]
+        },
+        {
+          "number": 2260,
+          "title": "fix: 自動マージかどうかを本文の文字ではなく出所の事実で判定し、人の /コマンドを消さない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2260",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T05:55:20Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2259
           ]
         }
       ]
@@ -3280,78 +3352,6 @@
       ]
     },
     {
-      "number": 2259,
-      "title": "PR 本文のコードブロックの中の auto-merge の印を本物と読み、Validate が人の /コマンドを消す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2259",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T06:07:47Z",
-      "prs": [
-        {
-          "number": 2276,
-          "title": "fix: auto-merge job に渡す PR でも人の /コマンドを消さない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2276",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-24T07:35:13Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2259
-          ]
-        },
-        {
-          "number": 2260,
-          "title": "fix: 自動マージかどうかを本文の文字ではなく出所の事実で判定し、人の /コマンドを消さない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2260",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T05:55:20Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2259
-          ]
-        }
-      ]
-    },
-    {
       "number": 2267,
       "title": "非公開リポジトリで、親が子を起動する前の読み 2 か所が {owner}/{repo} を埋めずに渡し、404 で子が起動しない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2267",
@@ -3386,11 +3386,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T07:22:38Z",
+          "updatedAt": "2026-12-24T07:37:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
