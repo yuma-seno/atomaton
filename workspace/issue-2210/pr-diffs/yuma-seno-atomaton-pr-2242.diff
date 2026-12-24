@@ -1,5 +1,5 @@
 diff --git a/.github/atomaton/config.yaml b/.github/atomaton/config.yaml
-index 8607c1426..ee0423b37 100644
+index 8607c14266..ee0423b371 100644
 --- a/.github/atomaton/config.yaml
 +++ b/.github/atomaton/config.yaml
 @@ -241,9 +241,7 @@ update:
@@ -13,7 +13,7 @@ index 8607c1426..ee0423b37 100644
    labels:
      in_progress: atomaton/in-progress
 diff --git a/docs/concepts/security.md b/docs/concepts/security.md
-index 8a45b51b7..e4735b6dc 100644
+index 8a45b51b7a..e4735b6dc7 100644
 --- a/docs/concepts/security.md
 +++ b/docs/concepts/security.md
 @@ -31,7 +31,7 @@ This protects a key from a tool that was not given it. It does not protect a key
@@ -26,7 +26,7 @@ index 8a45b51b7..e4735b6dc 100644
  - **No token or spend ceiling.** Chain length is not capped, and nothing limits tokens. Use your provider's spend limit for a hard cap.
  
 diff --git a/docs/reference/config.md b/docs/reference/config.md
-index b23abf11b..dff381a88 100644
+index b23abf11bc..dff381a88d 100644
 --- a/docs/reference/config.md
 +++ b/docs/reference/config.md
 @@ -31,7 +31,6 @@ This is the same check that runs as the required check on an agent's pull reques
@@ -51,7 +51,7 @@ index b23abf11b..dff381a88 100644
  ### `chain.labels`
  
 diff --git a/docs/troubleshooting.md b/docs/troubleshooting.md
-index 030874fd8..e5122da20 100644
+index 030874fd87..e5122da208 100644
 --- a/docs/troubleshooting.md
 +++ b/docs/troubleshooting.md
 @@ -23,7 +23,7 @@ that explains it in full.
@@ -64,7 +64,7 @@ index 030874fd8..e5122da20 100644
  | A handoff names the next agent but no run starts | The target issue or pull request is closed (a merged pull request counts as closed) | Reopen it and comment the agent's name, or open an issue when the target is a merged pull request. See [stop, resume, restart](how-to/stop-resume-restart.md) |
  | The parent is not re-invoked after the last sub-issue finishes | A sibling is still open, or another path already aggregated | Check each sibling's labels and thread. See [the issue tree](concepts/issue-tree.md) |
 diff --git a/src/adapters/github/tags.test.ts b/src/adapters/github/tags.test.ts
-index 8ea9196b4..878b8624d 100644
+index 8ea9196b4a..878b8624d2 100644
 --- a/src/adapters/github/tags.test.ts
 +++ b/src/adapters/github/tags.test.ts
 @@ -437,7 +437,7 @@ describe("isResultComment", () => {
@@ -77,7 +77,7 @@ index 8ea9196b4..878b8624d 100644
     * A parked turn is the case that matters: the run ended inside a child-starting tool,
     * so its work is UNDER the node rather than reported on it. A long orchestration parks
 diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
-index 2b3bcc622..499490687 100644
+index 2b3bcc6225..499490687f 100644
 --- a/src/adapters/github/tags.ts
 +++ b/src/adapters/github/tags.ts
 @@ -875,7 +875,7 @@ export function isQuotation(body: string): boolean {
@@ -115,7 +115,7 @@ index 2b3bcc622..499490687 100644
   * tag and the park's turn comment does not.
   */
 diff --git a/src/adapters/runner/config.ts b/src/adapters/runner/config.ts
-index 16a2854d9..1c12983f4 100644
+index 16a2854d90..1c12983f44 100644
 --- a/src/adapters/runner/config.ts
 +++ b/src/adapters/runner/config.ts
 @@ -601,17 +601,6 @@ export function getWorkflowName(kind: WorkflowKind, fallback?: DispatchableWorkf
@@ -137,7 +137,7 @@ index 16a2854d9..1c12983f4 100644
   * How many times one piece of work may rebuild its environment.
   *
 diff --git a/src/content/config.yaml b/src/content/config.yaml
-index 264d6287f..6b6f0e3b0 100644
+index 264d6287fa..6b6f0e3b02 100644
 --- a/src/content/config.yaml
 +++ b/src/content/config.yaml
 @@ -173,9 +173,7 @@ update:
@@ -151,7 +151,7 @@ index 264d6287f..6b6f0e3b0 100644
    labels:
      in_progress: atomaton/in-progress
 diff --git a/src/domain/delivery/declared-config.ts b/src/domain/delivery/declared-config.ts
-index 1b2c1c6aa..bea42410e 100644
+index 1b2c1c6aaf..bea42410e2 100644
 --- a/src/domain/delivery/declared-config.ts
 +++ b/src/domain/delivery/declared-config.ts
 @@ -235,9 +235,8 @@ export interface AtomatonConfig {
@@ -166,7 +166,7 @@ index 1b2c1c6aa..bea42410e 100644
       * State one run leaves for the next, not presentation.
       *
 diff --git a/src/domain/delivery/deliverable-integrity.ts b/src/domain/delivery/deliverable-integrity.ts
-index a60f5cea9..cf44005d3 100644
+index a60f5cea9e..cf44005d32 100644
 --- a/src/domain/delivery/deliverable-integrity.ts
 +++ b/src/domain/delivery/deliverable-integrity.ts
 @@ -128,7 +128,6 @@ const CONFIG_SCHEMA: ConfigSchema = {
@@ -178,7 +178,7 @@ index a60f5cea9..cf44005d3 100644
          // `AtomatonConfig.chain.labels` names: `labels`'s index signature lets a
          // project add its own, which is why this level is one the compiler cannot
 diff --git a/src/domain/work/comment-command.ts b/src/domain/work/comment-command.ts
-index a4107ad4f..efb38d511 100644
+index a4107ad4fb..efb38d5115 100644
 --- a/src/domain/work/comment-command.ts
 +++ b/src/domain/work/comment-command.ts
 @@ -25,7 +25,7 @@
@@ -191,7 +191,7 @@ index a4107ad4f..efb38d511 100644
   *
   * Pure: text in, text out.
 diff --git a/src/domain/work/environment-reload.ts b/src/domain/work/environment-reload.ts
-index 74d1b3fc7..438957ef2 100644
+index 74d1b3fc79..438957ef24 100644
 --- a/src/domain/work/environment-reload.ts
 +++ b/src/domain/work/environment-reload.ts
 @@ -36,7 +36,7 @@
@@ -204,7 +204,7 @@ index 74d1b3fc7..438957ef2 100644
   * comments. A reload leaves none, so there is nothing to count -- the tally travels
   * as a workflow input instead, which is what the proposal suggested.
 diff --git a/src/domain/work/filed-issue.ts b/src/domain/work/filed-issue.ts
-index 1a0191f03..832d43c08 100644
+index 1a0191f034..832d43c082 100644
 --- a/src/domain/work/filed-issue.ts
 +++ b/src/domain/work/filed-issue.ts
 @@ -22,9 +22,8 @@
@@ -220,7 +220,7 @@ index 1a0191f03..832d43c08 100644
  import { isAgentName } from "./agent-name.ts";
  
 diff --git a/src/domain/work/limits.ts b/src/domain/work/limits.ts
-index 0b14d6a66..313f51284 100644
+index 0b14d6a66c..313f51284c 100644
 --- a/src/domain/work/limits.ts
 +++ b/src/domain/work/limits.ts
 @@ -12,8 +12,8 @@
@@ -235,7 +235,7 @@ index 0b14d6a66..313f51284 100644
   * its own comment pointing at the others. The comments agreed; the code was three
   * chances to disagree.
 diff --git a/src/domain/work/progress.test.ts b/src/domain/work/progress.test.ts
-index 2c598b8f4..c16255439 100644
+index 2c598b8f40..c162554397 100644
 --- a/src/domain/work/progress.test.ts
 +++ b/src/domain/work/progress.test.ts
 @@ -1,95 +1,43 @@
@@ -363,7 +363,7 @@ index 2c598b8f4..c16255439 100644
    });
  });
 diff --git a/src/domain/work/progress.ts b/src/domain/work/progress.ts
-index 803eb49dd..978651475 100644
+index 803eb49dd2..978651475f 100644
 --- a/src/domain/work/progress.ts
 +++ b/src/domain/work/progress.ts
 @@ -2,118 +2,76 @@
@@ -595,7 +595,7 @@ index 803eb49dd..978651475 100644
    }
    return { stop: false };
 diff --git a/src/domain/work/run-record.ts b/src/domain/work/run-record.ts
-index dbdc2042f..dbb0fd356 100644
+index dbdc2042f6..dbb0fd3566 100644
 --- a/src/domain/work/run-record.ts
 +++ b/src/domain/work/run-record.ts
 @@ -24,7 +24,7 @@
@@ -608,7 +608,7 @@ index dbdc2042f..dbb0fd356 100644
   */
  import { endingCalls, type EndingCalls } from "./ending-calls.ts";
 diff --git a/src/entrypoints/machinery/lib/agent-env.ts b/src/entrypoints/machinery/lib/agent-env.ts
-index 77e02057e..9389d2792 100644
+index 77e02057e0..9389d2792b 100644
 --- a/src/entrypoints/machinery/lib/agent-env.ts
 +++ b/src/entrypoints/machinery/lib/agent-env.ts
 @@ -144,8 +144,8 @@ export function agentBudget(
@@ -622,8 +622,25 @@ index 77e02057e..9389d2792 100644
   */
  export function changedSoFar(opsLogPath: string | undefined): boolean {
    if (!opsLogPath) return false;
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index 41269927d5..e606fb33d6 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -361,9 +361,9 @@ export function buildCommentBody(args: {
+    * Whether this run pushed a commit, opened a pull request or merged one.
+    *
+    * Written into the comment because that is where the next run can read it.
+-   * `domain/work/progress.ts` counts consecutive runs that changed nothing, and it
+-   * counts them from the thread rather than from a counter -- so the thread has to
+-   * carry the fact.
++   * The hand-off limits (`domain/work/progress.ts`) read it: a run that pushed is not
++   * counted as handing the node on for nothing. They count from the thread rather than
++   * from a counter -- so the thread has to carry the fact.
+    */
+   changed?: boolean;
+   /**
 diff --git a/src/entrypoints/machinery/manage-dispatch-loop.test.ts b/src/entrypoints/machinery/manage-dispatch-loop.test.ts
-index 0cec49f0e..04da5e45c 100644
+index 0cec49f0e3..04da5e45cd 100644
 --- a/src/entrypoints/machinery/manage-dispatch-loop.test.ts
 +++ b/src/entrypoints/machinery/manage-dispatch-loop.test.ts
 @@ -22,9 +22,6 @@ interface ApiComment {
@@ -730,7 +747,7 @@ index 0cec49f0e..04da5e45c 100644
  });
  
 diff --git a/src/entrypoints/machinery/manage-dispatch-loop.ts b/src/entrypoints/machinery/manage-dispatch-loop.ts
-index 72f3ab4e1..8b6562420 100644
+index 72f3ab4e12..8b65624209 100644
 --- a/src/entrypoints/machinery/manage-dispatch-loop.ts
 +++ b/src/entrypoints/machinery/manage-dispatch-loop.ts
 @@ -2,17 +2,14 @@
@@ -868,7 +885,7 @@ index 72f3ab4e1..8b6562420 100644
  
  if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/summarize-run.test.ts b/src/entrypoints/machinery/summarize-run.test.ts
-index cc9548c5b..1fcdd355a 100644
+index cc9548c5b9..1fcdd355a3 100644
 --- a/src/entrypoints/machinery/summarize-run.test.ts
 +++ b/src/entrypoints/machinery/summarize-run.test.ts
 @@ -108,8 +108,8 @@ describe("summarize-run.ts", () => {
@@ -883,7 +900,7 @@ index cc9548c5b..1fcdd355a 100644
    test("changed reads the ops log, whatever ended the run", () => {
      expect(run({ ops: '{"op":"commit_and_push","sha":"abc"}\n' }).outputs.changed).toBe("true");
 diff --git a/src/workflows/runner/inputs.ts b/src/workflows/runner/inputs.ts
-index 70ebce3b9..adb2d9498 100644
+index 70ebce3b9e..adb2d94989 100644
 --- a/src/workflows/runner/inputs.ts
 +++ b/src/workflows/runner/inputs.ts
 @@ -12,7 +12,7 @@ export const SESSION_MODE_INPUT_DESC = "Session mode: continue restores history;
@@ -896,7 +913,7 @@ index 70ebce3b9..adb2d9498 100644
   *
   * It bounds a real hole: a reload starts a new run, and its time budget resets
 diff --git a/src/workflows/runner/loop.ts b/src/workflows/runner/loop.ts
-index cc6476883..6d95655a0 100644
+index 64e0127e6e..d6554a1d76 100644
 --- a/src/workflows/runner/loop.ts
 +++ b/src/workflows/runner/loop.ts
 @@ -85,7 +85,7 @@ export const loopControlStep = new TypedOutputsStep(
@@ -909,7 +926,7 @@ index cc6476883..6d95655a0 100644
  
  // How this turn ended is a domain decision -- see `domain/work/turn.ts` for the
 diff --git a/src/workflows/runner/report.ts b/src/workflows/runner/report.ts
-index 3c90be22e..8921036ab 100644
+index 3c90be22ef..8921036abe 100644
 --- a/src/workflows/runner/report.ts
 +++ b/src/workflows/runner/report.ts
 @@ -230,7 +230,7 @@ fi
@@ -931,7 +948,7 @@ index 3c90be22e..8921036ab 100644
        changed: finishStep.outputs.changed,
        "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
 diff --git a/tests/contract/awaiting-checks.test.ts b/tests/contract/awaiting-checks.test.ts
-index a10f0053e..938d8db0d 100644
+index a10f0053ed..938d8db0da 100644
 --- a/tests/contract/awaiting-checks.test.ts
 +++ b/tests/contract/awaiting-checks.test.ts
 @@ -198,7 +198,7 @@ describe("the wire word the comment carries (#937)", () => {
@@ -944,7 +961,7 @@ index a10f0053e..938d8db0d 100644
     *   - `threadHold`: `parked` is the hold a green verdict may dispatch in. Read as
     *     `with-person` — which is what `finished` writes — the verdict that lands has
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 1d080dcb8..65c7cc34c 100644
+index 1d080dcb81..65c7cc34c6 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
 @@ -1272,7 +1272,7 @@ describe("generated workflows", () => {
