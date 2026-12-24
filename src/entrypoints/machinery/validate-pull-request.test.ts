@@ -346,6 +346,18 @@ describe("notifyCiWaiting, through the whole script", () => {
    */
   const redVerdict = { existing: ciActionRun("completed", "failure"), poll: ciActionRun("completed", "failure") };
 
+    /** The run listing and the pull request's state: what has to be readable for the turn to be handed back. */
+    const readable: FakeGhRule[] = [
+      { match: ["run", "list"], stdout: "[]" },
+      // Read back by the label move that goes with the hand-over.
+      {
+        match: ["repos/o/r/issues/7"],
+        notMatch: ["comments", "/labels"],
+        stdout: JSON.stringify({ state: "open", body: "", labels: [], user: { login: "o", type: "User" } }),
+      },
+      { match: ["issue", "comment"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" },
+    ];
+
   interface Validation {
     status: number | null;
     /** Every comment posted, as the `--body` each `gh issue comment` carried. */
@@ -354,6 +366,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     ghCalls: string[][];
     /** The script's own log, where its warnings and error annotations land. */
     stderr: string;
+    /** Where the GitHub annotations a shared module prints land. */
+    stdout: string;
     out: Record<string, string>;
   }
 
@@ -634,6 +648,7 @@ describe("notifyCiWaiting, through the whole script", () => {
         status: result.status,
         comments,
         ghCalls: result.ghCalls,
+        stdout: result.stdout,
         stderr: result.stderr,
         out: parseGithubOutput(readFileSync(outputFile, "utf8")),
       };
@@ -985,18 +1000,19 @@ jobs:
    * script inventing a verdict. `atomaton-validate-pr` reserves exit codes above 1 for
    * exactly this: the check did not happen.
    */
-  test("a declaration that cannot be read ends the run with exit 2 and writes nothing", () => {
+  test("a declaration that cannot be read ends the run with exit 2 and writes no verdict", () => {
     const v = runValidation({
       asked: false,
       exit: 2,
-      extraRules: [{ match: ["workflow", "view", CI, "--yaml"], code: 1, stdout: "HTTP 404: Not Found" }],
+      extraRules: [{ match: ["workflow", "view", CI, "--yaml"], code: 1, stdout: "HTTP 404: Not Found" }, ...readable],
     });
     expect(dispatchedCi(v.ghCalls)).toBe(false);
     expect(v.stderr).toContain("::error::");
     expect(v.stderr).toContain(`could not read ${CI} at the default branch`);
-    expect(v.comments).toEqual([]);
+    expect(v.comments).toHaveLength(1);
+    expect(v.comments[0]).toContain("validation of this pull request failed");
     expect(v.ghCalls.some((call) => call.includes("POST") && call.join(" ").includes("check-runs"))).toBe(false);
-    expect(v.out).toEqual({});
+    expect(v.out).toEqual({ failure_reported: "true" });
   }, WAIT);
 
   /**
@@ -2537,5 +2553,74 @@ jobs:
       expect(v.status).toBe(0);
       expect(posts(v).length).toBe(3);
     }, WAIT);
+  });
+
+  describe("a validation that fails (#2195)", () => {
+    const RULES = "repos/o/r/rules/branches/main";
+    const RATE_LIMITED = "gh: API rate limit exceeded for installation (HTTP 403)";
+    const FORBIDDEN = "gh: Resource not accessible by integration (HTTP 403)";
+    const refusing = (stderr: string): FakeGhRule => ({ match: [RULES], code: 1, stderr });
+    const ruleReads = (calls: string[][]): number => calls.filter((call) => call.includes(RULES)).length;
+    const report = (bodies: string[]): string | undefined => bodies.find((body) => body.includes("validation of this pull request failed"));
+    const person = (id: number, body: string) => ({ id, body, user: { type: "User" } });
+    /** `create_pr`'s end: the turn is the machinery's, waiting on the checks. */
+    const waiting = {
+      id: 600,
+      body: "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=2 -->\nOpened the pull request.",
+      user: { type: "Bot" },
+    };
+    test("a passing refusal of the rules is waited out, and nothing is reported", () => {
+      const v = runValidation({ extraRules: [{ ...refusing(RATE_LIMITED), attempt: 1 }] });
+      expect(ruleReads(v.ghCalls)).toBe(2);
+      expect(dispatchedCi(v.ghCalls)).toBe(true);
+      expect(report(v.comments)).toBeUndefined();
+    });
+
+    test.each([
+      ["after an engineer ended waiting", false, [waiting]],
+      ["for a person's request", true, [waiting, person(601, "/reviewer")]],
+    ])("a refusal that stays is quoted and the turn goes to a person, %s", (_name, asked, thread) => {
+      const v = runValidation({ exit: 1, asked, thread, extraRules: [refusing(RATE_LIMITED), ...readable] });
+      expect(ruleReads(v.ghCalls)).toBe(4);
+      expect(dispatchedCi(v.ghCalls)).toBe(false);
+      expect(v.stderr).toContain(RATE_LIMITED);
+      expect(v.out.failure_reported).toBe("true");
+      const body = report(v.comments) ?? "";
+      expect(body).toContain(RATE_LIMITED);
+      expect(body).toContain("atomaton:validation-refused=");
+      expect(body).toContain("atomaton:ended=done");
+      const after = [...thread, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")];
+      expect(judgedByGuard(after, 701).removed).toBe(false);
+    });
+
+    test("a permission refusal is reported without waiting", () => {
+      const v = runValidation({ exit: 1, extraRules: [refusing(FORBIDDEN), ...readable] });
+      expect(ruleReads(v.ghCalls)).toBe(1);
+      expect(report(v.comments)).toContain(FORBIDDEN);
+    });
+
+    test("a required check that cannot be written is quoted and the turn goes to a person, green verdict or not", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        exit: 1,
+        thread: [waiting],
+        extraRules: [{ match: ["POST", "check-runs"], code: 1, stderr: RATE_LIMITED }, ...readable],
+      });
+      expect(v.out.failure_reported).toBe("true");
+      const body = report(v.comments) ?? "";
+      expect(body).toContain("the required check could not be written");
+      expect(body).toContain(RATE_LIMITED);
+      expect(body).toContain("atomaton:ended=done");
+      expect(judgedByGuard([waiting, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")], 701).removed).toBe(false);
+    }, WAIT);
+
+    test("a report that cannot be posted is an error, and the workflow's step is left to try", () => {
+      const v = runValidation({
+        exit: 1,
+        extraRules: [refusing(FORBIDDEN), { match: ["issue", "comment"], code: 1, stderr: "HTTP 403" }],
+      });
+      expect(v.stdout).toContain("::error::the failed validation could not be reported");
+      expect(v.out.failure_reported).toBeUndefined();
+    });
   });
 });
