@@ -565,8 +565,8 @@ Skills never loaded:
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Check** | (all) | 3338 |
-| Atomaton Check | `run list` | 1207 |
+| **Atomaton Check** | (all) | 3333 |
+| Atomaton Check | `run list` | 1206 |
 | Atomaton Check | `api repos/:repo/issues/:n/comments` | 832 |
 | Atomaton Check | `api graphql` | 292 |
 | Atomaton Check | `api repos/:repo/issues/:n` | 213 |
@@ -577,10 +577,10 @@ Skills never loaded:
 | Atomaton Check | `api repos/:repo/collaborators` | 56 |
 | Atomaton Check | `issue create` | 56 |
 | Atomaton Check | `api repos/:repo/rules/branches/main` | 24 |
-| Atomaton Check | `workflow run` | 24 |
+| Atomaton Check | `workflow run` | 23 |
 | Atomaton Check | `api repos/:repo/collaborators/alice/permission` | 16 |
 | Atomaton Check | `api repos/:repo/collaborators/denied/permission` | 16 |
-| Atomaton Check | `pr view` | 15 |
+| Atomaton Check | `pr view` | 14 |
 | Atomaton Check | `issue comment` | 9 |
 | Atomaton Check | `api rate_limit` | 8 |
 | Atomaton Check | `api repos/:repo/actions/workflows/atomaton-check.yml/runs` | 8 |
@@ -593,14 +593,13 @@ Skills never loaded:
 | Atomaton Check | `api user` | 8 |
 | Atomaton Check | `issue close` | 8 |
 | Atomaton Check | `release download` | 8 |
-| Atomaton Check | `api repos/:repo/pulls/:n/files` | 7 |
+| Atomaton Check | `api repos/:repo/pulls/:n/files` | 6 |
 | Atomaton Check | `api repos/:repo/commits/0abf6e571d64826a152cd9cb9152391af58b35eb/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/5f25b82d4caddc648ecd9939dcac063784fafb10/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/69b57c88a7695363ed5c3d2817d524ea38b77083/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/72c2633600980ca9cf97e11920330bf7679bc738/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/abecd2f6c3a6d9cf1cb1e8e5f96447b1aa9f15d0/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/b67622fb46f83dfbaf8048c77a2059cc014fefec/check-runs` | 1 |
-| Atomaton Check | `api repos/:repo/commits/d04b06dc7f5851dbf797f3793865ca79cc136af5/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/f3c3c30cecdc5f24e381fbdfda35292592cffe93/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/git/ref/heads/atomaton/issue-2076` | 1 |
 | Atomaton Check | `issue edit` | 1 |
@@ -813,7 +812,7 @@ Skills never loaded:
 | **Atomaton Deploy Entry** | (all) | 2 |
 | Atomaton Deploy Entry | `workflow run` | 2 |
 
-Total: 6473 calls.
+Total: 6468 calls.
 
 ### By hour
 
