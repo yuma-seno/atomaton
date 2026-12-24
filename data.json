@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T13:11:12.160Z",
+  "generatedAt": "2026-12-24T13:16:46.390Z",
   "fullReadAt": "2026-12-24T12:40:46.542Z",
   "runNumber": "2176",
   "truncated": [],
@@ -1553,6 +1553,80 @@
       "parent": null,
       "children": [
         {
+          "number": 2300,
+          "title": "metrics に、上限ごと（トークン×REST/GraphQL/search）の GitHub が返す上限と残りを出す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2300",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T13:16:14Z",
+          "prs": []
+        },
+        {
+          "number": 2299,
+          "title": "上限で落ちた「親の起こし直し」を patrol が拾って起こし直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2299",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T13:16:03Z",
+          "prs": []
+        },
+        {
+          "number": 2301,
+          "title": "上限で落ちた引き継ぎと新規 Issue の依頼を残し、patrol の打ち切りを上限の回復に合わせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2301",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T13:15:47Z",
+          "prs": []
+        },
+        {
           "number": 2037,
           "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2037",
@@ -2087,9 +2161,9 @@
       ],
       "progress": {
         "done": 7,
-        "total": 7
+        "total": 10
       },
-      "updatedAt": "2026-12-24T13:10:36Z",
+      "updatedAt": "2026-12-24T13:16:17Z",
       "prs": [
         {
           "number": 2019,
@@ -3276,11 +3350,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T12:58:22Z",
+          "updatedAt": "2026-12-24T13:14:35Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
