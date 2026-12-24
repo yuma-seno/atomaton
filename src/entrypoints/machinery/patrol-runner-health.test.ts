@@ -92,4 +92,61 @@ describe("patrol-runner-health.ts", () => {
     expect(creates).toHaveLength(1);
     expect(creates[0]).toContain(RUNNER_STALL_TITLE);
   });
+
+  describe("a standing notice with one stuck and one recovered run", () => {
+    const standing = () => postedBody(patrol([1, 2], { 1: 0, 2: 0 }).writes[0]);
+    /** Run 2 has left the queued listing; `run` and `jobs` answer the reads of it alone. */
+    function pass(body: string, run: Partial<FakeGhRule>, jobs: Partial<FakeGhRule> = {}, listed: number[] = [1]) {
+      const rules: FakeGhRule[] = [
+        { match: ["actions/runs?status=queued"], stdout: JSON.stringify({ workflow_runs: listed.map(queuedRun) }) },
+        { match: ["actions/runs/1/jobs"], stdout: JSON.stringify({ total_count: 0 }) },
+        { match: ["actions/runs/2/jobs"], ...jobs },
+        { match: ["actions/runs/2"], ...run },
+        { match: ["issue", "list", JOBLESS_RUN_TITLE], stdout: open(20, body) },
+        { match: ["issue", "list"], stdout: "[]" },
+        { match: ["repos/o/r/issues/20"], stdout: JSON.stringify({ body }) },
+        { match: ["issue"], stdout: "" },
+      ];
+      const { ghCalls } = runWithFakeGh(SCRIPT, ["--repo", "o/r"], { rules });
+      return ghCalls.filter((c) => c[0] === "issue" && c[1] !== "list");
+    }
+    const status = (word: string) => ({ stdout: JSON.stringify({ status: word }) });
+
+    test("the recovered run leaves the list and the ID line, by an edit that mentions nobody", () => {
+      const writes = pass(standing(), status("completed"));
+      expect(writes.map((c) => c.slice(0, 3).join(" "))).toEqual(["issue edit 20"]);
+      const body = postedBody(writes[0]);
+      expect(body).toContain("atomaton:jobless-run-ids 1 ");
+      expect(body).toContain("[w1](https://github.com/o/r/actions/runs/1) (run ID 1)");
+      expect(body).not.toContain("run ID 2");
+      expect(body).not.toContain("@");
+    });
+
+    test("a queued run that now has a job, or that was deleted, is removed too", () => {
+      for (const writes of [
+        pass(standing(), status("queued"), { stdout: JSON.stringify({ total_count: 1 }) }),
+        pass(standing(), { code: 1, stderr: "gh: Not Found (HTTP 404)" }),
+      ]) {
+        expect(postedBody(writes[0])).toContain("atomaton:jobless-run-ids 1 ");
+      }
+    });
+
+    test("a run that cannot be read stays", () => {
+      expect(pass(standing(), { code: 1, stderr: "boom" })).toEqual([]);
+      expect(pass(standing(), status("queued"), { code: 1, stderr: "boom" })).toEqual([]);
+    });
+
+    const onlyRun2 = () => postedBody(patrol([2], { 2: 0 }).writes[0]);
+
+    test("a stuck run that fell out of the listing keeps the notice open", () => {
+      expect(pass(onlyRun2(), status("queued"), { stdout: JSON.stringify({ total_count: 0 }) }, [])).toEqual([]);
+    });
+
+    test("when every listed run has recovered, the list is emptied and the notice closed", () => {
+      const writes = pass(onlyRun2(), status("completed"), {}, []);
+      expect(writes.map((c) => c.slice(0, 3).join(" "))).toEqual(["issue edit 20", "issue close 20"]);
+      expect(postedBody(writes[0])).toContain("atomaton:jobless-run-ids  -->");
+      expect(postedBody(writes[0])).not.toContain("(run ID");
+    });
+  });
 });
