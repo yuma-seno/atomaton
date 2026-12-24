@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T13:32:33.864Z",
+  "generatedAt": "2026-12-24T13:33:17.223Z",
   "fullReadAt": "2026-12-24T12:40:46.542Z",
-  "runNumber": "4352",
+  "runNumber": "4358",
   "truncated": [],
   "issues": [
     {
@@ -1885,11 +1885,13 @@
               "title": "metrics に、上限ごとの GitHub の上限と残りを出す (#2300)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2303",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "FAILURE",
-              "labels": [],
-              "updatedAt": "2026-12-24T13:29:28Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-24T13:32:49Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
