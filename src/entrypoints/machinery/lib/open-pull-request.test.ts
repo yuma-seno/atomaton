@@ -25,6 +25,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { hermeticEnv } from "../testing/harness.ts";
 import { prOnHead, type PrOnHead } from "./open-pull-request.ts";
 
 const LIB = join(import.meta.dir, "open-pull-request.ts");
@@ -73,7 +74,8 @@ function search(token: string, options: { answer?: unknown[]; refuse?: boolean }
       cmd: [process.execPath, "-e", script],
       stdout: "pipe",
       stderr: "pipe",
-      env: { ...process.env, ATOMATON_FAKE_GH: impl, GH_TOKEN: "the-ambient-token" },
+      // Without the job's calls file, which would add a quota read after the call looked at.
+      env: { ...hermeticEnv(), ATOMATON_FAKE_GH: impl, GH_TOKEN: "the-ambient-token" },
     });
     if (proc.exitCode !== 0) throw new Error(proc.stderr.toString() || proc.stdout.toString());
     const { answer } = JSON.parse(proc.stdout.toString()) as { answer: PrOnHead };

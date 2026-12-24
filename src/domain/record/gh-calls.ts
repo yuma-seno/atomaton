@@ -6,6 +6,35 @@
  * `now` is passed in, as in `within`, so the same input renders the same output.
  */
 
+/** The identities a `gh` call is made as: the workflow's own token, and the update's personal access token. */
+export const LIMIT_TOKENS = ["github.token", "ATOMATON_UPDATE_TOKEN"] as const;
+export type LimitToken = (typeof LIMIT_TOKENS)[number];
+
+/** The `rate_limit` resources this project's calls spend. */
+export const LIMIT_BUCKETS = ["core", "graphql", "search", "code_search"] as const;
+export type LimitBucket = (typeof LIMIT_BUCKETS)[number];
+
+/** What GitHub said one quota of one token had, at one moment. */
+export interface LimitReading {
+  token: LimitToken;
+  bucket: LimitBucket;
+  /** ISO time of the reading. A job can outlive a clock hour, so the record's `at` cannot say it. */
+  at: string;
+  limit: number;
+  remaining: number;
+}
+
+/** Of the buckets `rate_limit` reported, those this project spends, as readings of `token`. */
+export function limitReadings(
+  buckets: readonly { name: string; limit: number; remaining: number }[],
+  token: LimitToken,
+  at: string,
+): LimitReading[] {
+  return LIMIT_BUCKETS.flatMap((bucket) =>
+    buckets.filter((b) => b.name === bucket).map(({ limit, remaining }) => ({ token, bucket, at, limit, remaining })),
+  );
+}
+
 /** What one job of one run asked GitHub for. Written by the job, read by the metrics report. */
 export interface GhCallRecord {
   runId: string; // GITHUB_RUN_ID
@@ -26,18 +55,21 @@ export interface GhCallRecord {
    * cannot say how much of it a job spent.
    */
   graphqlUsed?: { start?: number; end?: number };
+  /** The reading with the lowest `remaining` of each token and quota in each clock hour. Absent when none. */
+  limits?: LimitReading[];
 }
 
 /**
  * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` as each call is
- * made and `notModified` as each 304 comes back, and `log-rate-limit.ts` writes `coreUsed`
- * and `graphqlUsed`; any may be absent.
+ * made, `notModified` as each 304 comes back and `limits` when it reads `rate_limit`, and
+ * `log-rate-limit.ts` writes `coreUsed`, `graphqlUsed` and `limits`; any may be absent.
  */
 export interface GhCallLine {
   counts?: Record<string, number>;
   notModified?: number;
   coreUsed?: { start?: number; end?: number };
   graphqlUsed?: { start?: number; end?: number };
+  limits?: LimitReading[];
 }
 
 /** The env name of the file every process in a job appends its `GhCallLine` to. */
@@ -61,6 +93,7 @@ export function buildGhCallRecord(
   const counts: Record<string, number> = {};
   const coreUsed: { start?: number; end?: number } = {};
   const graphqlUsed: { start?: number; end?: number } = {};
+  const limits = new Map<string, LimitReading>();
   let notModified = 0;
   for (const text of lines) {
     if (text.trim() === "") continue;
@@ -69,6 +102,11 @@ export function buildGhCallRecord(
       line = JSON.parse(text) as GhCallLine;
     } catch {
       continue;
+    }
+    for (const reading of line.limits ?? []) {
+      const key = `${reading.token} ${reading.bucket} ${reading.at.slice(0, "YYYY-MM-DDTHH".length)}`;
+      const kept = limits.get(key);
+      if (!kept || reading.remaining < kept.remaining) limits.set(key, reading);
     }
     for (const [key, n] of Object.entries(line.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
     if (typeof line.notModified === "number") notModified += line.notModified;
@@ -85,6 +123,7 @@ export function buildGhCallRecord(
     at,
     counts,
     ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
+    ...(limits.size > 0 ? { limits: [...limits.values()] } : {}),
     ...(notModified > 0 ? { notModified } : {}),
     ...(Object.keys(graphqlUsed).length > 0 ? { graphqlUsed } : {}),
   };
@@ -230,6 +269,51 @@ function table(header: string[], rows: (string | number)[][]): string[] {
   ];
 }
 
+/** The quotas some call of this project spends, one column each. The update token never searches. */
+const QUOTA_COLUMNS: readonly (readonly [LimitToken, LimitBucket])[] = [
+  ...LIMIT_BUCKETS.map((bucket) => ["github.token", bucket] as const),
+  ["ATOMATON_UPDATE_TOKEN", "core"],
+  ["ATOMATON_UPDATE_TOKEN", "graphql"],
+];
+
+/**
+ * Per clock hour and quota, the lowest `remaining` any job read, beside the `limit` GitHub
+ * returned with it. Never summed: `remaining` already counts everyone who spends that quota.
+ */
+function quotaTable(records: readonly GhCallRecord[], now: Date): string[] {
+  const lowest = new Map<number, Map<string, LimitReading>>();
+  for (const r of records) {
+    for (const reading of r.limits ?? []) {
+      const hour = Math.floor(Date.parse(reading.at) / HOUR_MS) * HOUR_MS;
+      let row = lowest.get(hour);
+      if (!row) lowest.set(hour, (row = new Map()));
+      const column = `${reading.token} ${reading.bucket}`;
+      const kept = row.get(column);
+      if (!kept || reading.remaining < kept.remaining) row.set(column, reading);
+    }
+  }
+  // An hour with calls and no reading is listed too, so that it reads as unknown rather than as absent.
+  const hours = [...new Set([...usageByHour(records).map((h) => h.hour), ...lowest.keys()])]
+    .filter((hour) => hour >= now.getTime() - GH_CALLS_HOURS_SHOWN * HOUR_MS)
+    .sort((a, b) => a - b);
+  return [
+    "### Quotas by hour",
+    "",
+    "Lowest `remaining` / `limit` GitHub returned in the hour. Jobs read it now and then, not after every call, " +
+      "so the real low can be lower. `unknown`: not read in that hour. A quota is shared by everything that uses " +
+      "its token, so figures of two repositories are not to be added.",
+    "",
+    ...table(["hour (UTC)", ...QUOTA_COLUMNS.map(([token, bucket]) => `${token} ${bucket}`)], hours.map((hour) => [
+      hourLabel(hour),
+      ...QUOTA_COLUMNS.map(([token, bucket]) => {
+        const reading = lowest.get(hour)?.get(`${token} ${bucket}`);
+        return reading ? `${reading.remaining} / ${reading.limit}` : "unknown";
+      }),
+    ])),
+    "",
+  ];
+}
+
 /** How many runs the per-run table lists, the latest to start last. */
 const RUNS_SHOWN = 20;
 
@@ -265,6 +349,8 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
     Object.entries(h.byWorkflow).map(([wf, c]) => `${wf}: ${total(c)}`).join(", "),
   ])));
   out.push("");
+
+  out.push(...quotaTable(records, now));
 
   out.push(`### By run (latest ${RUNS_SHOWN})`, "");
   // The input is in the order it was read, not in time order.

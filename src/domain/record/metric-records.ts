@@ -21,7 +21,7 @@
  * | `metrics/ledger/<YYYY-MM-DD>.json`  | the patrol only     | both of the above     |
  * | `metrics/collect-state.json`        | the patrol only     | -                     |
  */
-import type { GhCallRecord } from "./gh-calls.ts";
+import { type GhCallRecord, LIMIT_BUCKETS, LIMIT_TOKENS, type LimitReading } from "./gh-calls.ts";
 import type { TokenRecord } from "./metrics.ts";
 
 export const LEDGER_DIR = "metrics/ledger";
@@ -148,7 +148,7 @@ export function parseCallRecord(key: string, text: string): GhCallRecord | undef
   const id = parseCallKey(key);
   const v = jsonObject(text);
   if (!id || !v) return undefined;
-  const { workflow, job, at, counts, coreUsed, notModified, graphqlUsed } = v;
+  const { workflow, job, at, counts, coreUsed, notModified, graphqlUsed, limits } = v;
   if (typeof workflow !== "string" || typeof job !== "string" || typeof at !== "string") return undefined;
   if (!isObject(counts) || !Object.values(counts).every(isCount)) return undefined;
   const record: GhCallRecord = { runId: id.runId, attempt: id.attempt, workflow, job, at, counts: counts as Record<string, number> };
@@ -156,7 +156,19 @@ export function parseCallRecord(key: string, text: string): GhCallRecord | undef
   // Both written since conditional reads (`adapters/github/gh-conditional.ts`); older records have neither.
   if (isCount(notModified) && notModified > 0) record.notModified = notModified;
   if (isObject(graphqlUsed)) record.graphqlUsed = startEnd(graphqlUsed);
+  const readings = Array.isArray(limits) ? limits.flatMap(limitReading) : [];
+  if (readings.length > 0) record.limits = readings;
   return record;
+}
+
+/** One reading, or nothing. The names are matched against the known ones because they reach the report's markdown. */
+function limitReading(v: unknown): LimitReading[] {
+  if (!isObject(v)) return [];
+  const token = LIMIT_TOKENS.find((t) => t === v.token);
+  const bucket = LIMIT_BUCKETS.find((b) => b === v.bucket);
+  const { at, limit, remaining } = v;
+  if (!token || !bucket || typeof at !== "string" || Number.isNaN(Date.parse(at)) || !isCount(limit) || !isCount(remaining)) return [];
+  return [{ token, bucket, at, limit, remaining }];
 }
 
 function startEnd({ start, end }: Record<string, unknown>): { start?: number; end?: number } {
