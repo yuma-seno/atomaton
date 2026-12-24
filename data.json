@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T10:05:06.333Z",
+  "generatedAt": "2026-12-24T10:06:40.311Z",
   "fullReadAt": "2026-12-24T09:39:10.848Z",
-  "runNumber": "4310",
+  "runNumber": "2167",
   "truncated": [],
   "issues": [
     {
@@ -2291,6 +2291,59 @@
       ]
     },
     {
+      "number": 2274,
+      "title": "dashboard の data.json に、Issue ごとの最後の人のコメント（lastHumanComment）を書く",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2274",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T10:03:02Z"
+      },
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T10:06:23Z",
+      "prs": [
+        {
+          "number": 2277,
+          "title": "dashboard: data.json の各 Issue に lastHumanComment を書く",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2277",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T09:38:48Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2274
+          ]
+        }
+      ]
+    },
+    {
       "number": 1991,
       "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
       "url": "https://github.com/yuma-seno/atomaton/issues/1991",
@@ -3437,11 +3490,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T10:04:53Z",
+          "updatedAt": "2026-12-24T10:06:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3504,8 +3557,27 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T09:52:57Z",
+          "updatedAt": "2026-12-24T10:06:29Z",
           "prs": [
+            {
+              "number": 2289,
+              "title": "merge_pr が列に入れ、機械が取り込み・CI 待ち・マージまで行う（#2190 の4本目）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2289",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-24T10:06:26Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "issues": [
+                2190
+              ]
+            },
             {
               "number": 2256,
               "title": "承認済みの head は、検証が agent を起動せず列に渡す（#2190 の3本目）",
@@ -3691,58 +3763,6 @@
       },
       "updatedAt": "2026-12-23T14:52:38Z",
       "prs": []
-    },
-    {
-      "number": 2274,
-      "title": "dashboard の data.json に、Issue ごとの最後の人のコメント（lastHumanComment）を書く",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2274",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T10:03:02Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T10:03:02Z",
-      "prs": [
-        {
-          "number": 2277,
-          "title": "dashboard: data.json の各 Issue に lastHumanComment を書く",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2277",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T09:38:48Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2274
-          ]
-        }
-      ]
     },
     {
       "number": 2286,
