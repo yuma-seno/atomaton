@@ -12,7 +12,7 @@
  *
  * Nothing. There is no record of what a particular stop covered, and there does not
  * have to be: a node is resumable when it is open, nothing is running on it, and its
- * last run ended on a stop. All three are readable from the tree and the thread, so
+ * last run ended on a stop, or a stop ended its last request before a run began. All three are readable from the tree and the thread, so
  * `/resume` asks the same question `/stop` asked rather than replaying an answer.
  *
  * ## Only a node with nothing left under it gets an agent (#2084)
