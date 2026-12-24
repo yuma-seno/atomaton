@@ -78,7 +78,7 @@ export const atomatonUpdate = new Workflow("atomaton-update", {
     "update",
     {
       "runs-on": runsOn("default"),
-      // The update's own budget, not the shared five: it downloads releases, applies
+      // The update's own budget, not the shared script-job one: it downloads releases, applies
       // one, pushes and opens a pull request.
       "timeout-minutes": 60,
     },

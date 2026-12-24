@@ -113,13 +113,11 @@ export const EXACT_TOOL_SETS: readonly ExactToolSet[] = [
   {
     server: "atomaton_env",
     // `mcp/atomaton.ts` also offers `launch_sub_agent`. Withholding it is what
-    // keeps an engineer from dispatching another agent; `request_close_issue`
-    // stays, because concluding the issue it is working on is an engineer's own
-    // post-merge outcome.
-    tools: ["reload_environment", "request_close_issue"],
+    // keeps an engineer from dispatching another agent.
+    tools: ["reload_environment"],
     promise:
       "atomaton_env is the atomaton server with `launch_sub_agent` withheld, so an engineer can rebuild " +
-      "its environment, conclude its own issue, and cannot dispatch another agent.",
+      "its environment and cannot dispatch another agent.",
   },
 ];
 
