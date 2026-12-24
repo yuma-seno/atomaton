@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T02:41:20.621Z",
+  "generatedAt": "2026-12-24T02:43:39.819Z",
   "fullReadAt": "2026-12-24T01:43:31.366Z",
-  "runNumber": "4180",
+  "runNumber": "4182",
   "truncated": [],
   "issues": [
     {
@@ -734,12 +734,12 @@
           "number": 2190,
           "title": "本体: 承認済みで遅れているだけの PR を、順番待ちの列で機械が取り込んでマージする",
           "url": "https://github.com/yuma-seno/atomaton/issues/2190",
-          "state": "needs",
-          "subtreeState": "needs",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
-            "atomaton/launched",
-            "atomaton/waiting-for-person"
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -753,7 +753,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T02:40:17Z",
+          "updatedAt": "2026-12-24T02:43:26Z",
           "prs": [
             {
               "number": 2251,
