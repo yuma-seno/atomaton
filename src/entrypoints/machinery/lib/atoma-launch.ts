@@ -48,7 +48,7 @@
  * at all.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { closeSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import {
   AGENT_DEFINITIONS_DIR,
@@ -90,6 +90,31 @@ export const LAUNCH_HEADROOM_SECS = 180;
  */
 export const TIMED_OUT = 124;
 
+/**
+ * How long atoma has to end by itself once the stop file is there.
+ *
+ * atoma reads `--stop-file` between turns, so a tool call that never returns (or a
+ * start-up that never reaches the loop) leaves the stop unread until the budget.
+ * The price is that a healthy call longer than this is cut off after a stop: the
+ * person who stopped the run is taken at their word.
+ */
+export const STOP_GRACE_SECS = 180;
+
+/**
+ * The exit status of a run this ended because a person stopped it.
+ *
+ * Its own number, not 2: 2 says atoma wrote its ending into the session, and a run
+ * ended from here may not have, so the session's last record can be an earlier run's.
+ * Not 143 or `TIMED_OUT`: those close the turn as a failure.
+ */
+export const STOPPED = 130;
+
+/** Where `watch-for-stop.ts`'s output lands, inside the run directory. */
+export const STOP_WATCH_LOG = "stop-watch.log";
+
+/** How often the stop file and the watcher's log are looked at. */
+const STOP_POLL_SECS = 1;
+
 /** How long a signalled child has to go away before it is killed outright. */
 const KILL_GRACE_SECS = 10;
 
@@ -106,6 +131,8 @@ export interface LaunchOpts {
   toolsFile: string;
   credentialsFile: string;
   stopFile: string;
+  /** The stop watcher's log, relayed to the step's log while atoma runs. */
+  stopWatchLog: string;
   /** In-session and out-session are the same file, as the runner has always passed them. */
   session: string;
   /**
@@ -181,6 +208,12 @@ export async function launchAtoma(opts: LaunchOpts): Promise<number> {
       process.stderr.write(chunk);
     },
     stop: stopProcess,
+    stopRequest: {
+      file: opts.stopFile,
+      watchLog: opts.stopWatchLog,
+      graceSecs: STOP_GRACE_SECS,
+      pollSecs: STOP_POLL_SECS,
+    },
   });
   let text = "";
   try {
@@ -205,8 +238,19 @@ export interface Bounds {
   appendLogs: boolean;
   /** Where each chunk is relayed as it arrives — the step's own log. */
   mirror: (chunk: Buffer) => void;
-  /** How the child, and what it started, are stopped at the ceiling. */
+  /** How the child, and what it started, are stopped at the ceiling or after a stop. */
   stop: (child: ChildProcess, signal: NodeJS.Signals) => void;
+  /** A person's stop: once `file` exists the child has `graceSecs` left. */
+  stopRequest?: {
+    file: string;
+    /**
+     * The watcher's log. It and the line about the stop go to `mirror` only, never
+     * to `logsFile`: a 429 or 5xx line there would read as atoma's transient failure.
+     */
+    watchLog?: string;
+    graceSecs: number;
+    pollSecs: number;
+  };
 }
 
 /**
@@ -257,7 +301,11 @@ function watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: numbe
   return new Promise<number>((resolve) => {
     const timers: NodeJS.Timeout[] = [];
     let settled = false;
-    let timedOut = false;
+    /** The status this is ending the child with; undefined while it is left to run. */
+    let ending: number | undefined;
+    let stopSeen = false;
+    let relayed = 0;
+    let poll: NodeJS.Timeout | undefined;
     let spawnError: NodeJS.ErrnoException | undefined;
 
     const note = (line: string) => {
@@ -266,10 +314,21 @@ function watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: numbe
       bounds.mirror(chunk);
     };
 
+    const relayWatchLog = () => {
+      const path = bounds.stopRequest?.watchLog;
+      if (path === undefined || !existsSync(path)) return;
+      const fresh = readFileSync(path).subarray(relayed);
+      if (fresh.length === 0) return;
+      relayed += fresh.length;
+      bounds.mirror(fresh);
+    };
+
     const settle = (status: number) => {
       if (settled) return;
       settled = true;
       for (const timer of timers) clearTimeout(timer);
+      clearInterval(poll);
+      relayWatchLog();
       resolve(status);
     };
 
@@ -285,10 +344,10 @@ function watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: numbe
     });
 
     child.on("close", (code, signal) => {
-      if (timedOut) return settle(TIMED_OUT);
+      if (ending !== undefined) return settle(ending);
       if (spawnError) return settle(execFailureStatus(spawnError));
       if (code === null && signal === "SIGTERM") {
-        // Killed rather than exited — the stop watcher's SIGTERM. The shell reports
+        // Killed from outside rather than exited. The shell reports
         // 128+n; keep that spelling so the ending classification reads the same
         // numbers it always has.
         return settle(143);
@@ -296,37 +355,59 @@ function watchChild(argv: string[], bounds: Bounds, outFd: number, logsFd: numbe
       settle(code ?? 1);
     });
 
+    /** SIGTERM, then SIGKILL, then give up waiting; the step's status is `status`. */
+    const end = (status: number, why: () => void) => {
+      if (ending !== undefined || settled) return;
+      ending = status;
+      why();
+      bounds.stop(child, "SIGTERM");
+      timers.push(
+        setTimeout(() => {
+          bounds.stop(child, "SIGKILL");
+          timers.push(
+            setTimeout(() => {
+              // Nothing died, or something outside the group still holds the pipes.
+              // The wait ends here either way: the step's own end is what this
+              // ceiling promises, and `unref` is what lets this process go while
+              // the child lives — measured: without it the parent waits for the
+              // child's own exit, which is the four-hour hang again.
+              note("atoma-launch: still running after SIGKILL; ending the step here and leaving it");
+              child.stdout?.destroy();
+              child.stderr?.destroy();
+              child.unref();
+              settle(status);
+            }, 5_000),
+          );
+        }, bounds.killGraceSecs * 1_000),
+      );
+    };
+
     timers.push(
       setTimeout(() => {
-        timedOut = true;
-        note(
-          `atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` +
-            `budget; stopping it here so the step ends with what it wrote rather than with nothing`,
-        );
-        bounds.stop(child, "SIGTERM");
-        timers.push(
-          setTimeout(() => {
-            bounds.stop(child, "SIGKILL");
-            timers.push(
-              setTimeout(() => {
-                // Nothing died, or something outside the group still holds the pipes.
-                // The wait ends here either way: the step's own end is what this
-                // ceiling promises, and `unref` is what lets this process go while
-                // the child lives — measured: without it the parent waits for the
-                // child's own exit, which is the four-hour hang again.
-                note(
-                  "atoma-launch: still running after SIGKILL; ending the step here and leaving it",
-                );
-                child.stdout?.destroy();
-                child.stderr?.destroy();
-                child.unref();
-                settle(TIMED_OUT);
-              }, 5_000),
-            );
-          }, bounds.killGraceSecs * 1_000),
+        // A stop already received outranks the ceiling: the person asked first.
+        end(stopSeen ? STOPPED : TIMED_OUT, () =>
+          note(
+            `atoma-launch: no exit within ${bounds.ceilingSecs}s, the ceiling above its own ` +
+              `budget; stopping it here so the step ends with what it wrote rather than with nothing`,
+          ),
         );
       }, bounds.ceilingSecs * 1_000),
     );
+
+    const stopRequest = bounds.stopRequest;
+    if (stopRequest === undefined) return;
+    const say = (line: string) => bounds.mirror(Buffer.from(`${line}\n`));
+    poll = setInterval(() => {
+      relayWatchLog();
+      if (stopSeen || !existsSync(stopRequest.file)) return;
+      stopSeen = true;
+      say(`atoma-launch: stop request received; waiting up to ${stopRequest.graceSecs}s for atoma to end`);
+      timers.push(
+        setTimeout(() => {
+          end(STOPPED, () => say("atoma-launch: atoma did not end after the stop request; stopping it here"));
+        }, stopRequest.graceSecs * 1_000),
+      );
+    }, stopRequest.pollSecs * 1_000);
   });
 }
 
