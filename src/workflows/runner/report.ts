@@ -20,7 +20,7 @@ import { ref as saveAgentSessionRef } from "../../entrypoints/machinery/save-age
 import { runCredentialEnv, secretSlotEnv } from "../actions/secret-slots.ts";
 import { ref as writeCredentialsFileRef } from "../../entrypoints/machinery/write-credentials-file.ts";
 import { buildContextStep } from "./context.ts";
-import { CREDENTIALS_FILE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
+import { CREDENTIALS_FILE, RESCUE_NOTE, RUN_DIR, STOP_FILE, TOOL_CACHE } from "./paths.ts";
 import { fetchEventsStep, notifyStep } from "./preflight.ts";
 import { MIN_AGENT_BUDGET_SECS, claimTurnStep, deadlineStep, hasTurn } from "./prepare.ts";
 import { atomatonRunEnv, runAgentStep } from "./run-agent.ts";
@@ -390,6 +390,7 @@ export const postResultCommentStep = new TypedOutputsStep(
       session: `${RUN_DIR}/session.json`,
       output: `${RUN_DIR}/atomaton_output.txt`,
       "logs-file": `${RUN_DIR}/atomaton_logs.txt`,
+      "rescue-note": RESCUE_NOTE,
       // Where a session-ending tool recorded the comment this run ended on, when
       // one did. Read only when the output is empty, and it is the ONE evidence
       // that something already spoke for this run: where it exists the footer is
@@ -497,6 +498,7 @@ export const reportCancelledStep = new TypedOutputsStep({
     ask: "\${ASK}",
     "run-id": "\${RUN_ID}",
     cancelled: "\${CANCELLED}",
+    "rescue-note": RESCUE_NOTE,
   })}\n`,
   // `comment_id` is the anchor the release step names on a cancellation: the ending
   // this run wrote, which the label move rides behind. The result step publishes the
