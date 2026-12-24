@@ -416,11 +416,11 @@ describe("the page a close writes", () => {
     expect(result.stdout).not.toContain("9999");
   });
 
-  test("--stdout prints the page, which holds no data", () => {
+  test("--stdout prints the page, with the data in it", () => {
     const result = page(["--stdout"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("<!doctype html>");
-    expect(result.stdout).not.toContain("closed between two runs");
+    expect(result.stdout).toContain("closed between two runs");
   });
 
   test("--stdout --json prints data.json, with the closed node done", () => {
@@ -765,7 +765,8 @@ describe("writing the branch", () => {
       expect(write({ node: 2 }, at(T0))).toBeUndefined();
       expect(repo.calls.some((q) => q.includes(`issues(first: ${ISSUES_PAGE}, after`))).toBe(false);
       expect((JSON.parse(show("state.json")) as DashboardState).fullReadAt).toBeUndefined();
-      expect(show("index.html")).toContain("<!doctype html>");
+      const carried = () => JSON.parse(show("index.html").match(/id="data">([\s\S]*?)<\/script>/)![1]!);
+      expect(carried()).toEqual(JSON.parse(show("data.json")));
 
       // No read of everything yet is as old as one can be: the patrol reads everything now.
       repo.calls.length = 0;
