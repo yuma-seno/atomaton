@@ -256,10 +256,10 @@ index f03e16a44f..8640f74584 100644
  
 diff --git a/src/entrypoints/machinery/lib/lost-wake.ts b/src/entrypoints/machinery/lib/lost-wake.ts
 new file mode 100644
-index 0000000000..803a21c3cb
+index 0000000000..16c1f099eb
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/lost-wake.ts
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,116 @@
 +/**
 + * lost-wake.ts — the patrol's second chance at waking a parked issue (#2299).
 + *
@@ -276,6 +276,7 @@ index 0000000000..803a21c3cb
 +import { dispatchPostMergeAgent } from "../../../adapters/actions/dispatch-targets.ts";
 +import { dispatchOrchestratorIfReady } from "../../../adapters/aggregation.ts";
 +import { awaitedOn } from "../../../adapters/github/awaited-issues.ts";
++import { busyDescendants } from "../../../adapters/github/busy-descendants.ts";
 +import { ghRead } from "../../../adapters/github/gh.ts";
 +import { issueLinks } from "../../../adapters/github/issue-links.ts";
 +import { mergedNodeOn } from "../../../adapters/github/merged-node.ts";
@@ -297,6 +298,9 @@ index 0000000000..803a21c3cb
 +  return time > after && Date.now() - time >= ASK_RUN_GRACE_MINUTES * 60_000;
 +};
 +
++/** Work the dispatch would refuse to start over; unreadable counts, as it does there. */
++const busyUnder = (repo: string, number: number): boolean => busyDescendants(repo, number).kind !== "idle";
++
 +/** An awaited issue that closed, settled as the job its close started would have. `"open"`: still awaited. */
 +function fromAwaited(repo: string, number: number): LostWake | "open" {
 +  let open = false;
@@ -309,7 +313,7 @@ index 0000000000..803a21c3cb
 +      continue;
 +    }
 +    if (!settledSince(issue.closed_at, 0)) continue;
-+    const settled = settleWaiter(repo, awaited, issue.state_reason ?? "no reason", number);
++    const settled = settleWaiter(repo, awaited, issue.state_reason ?? "no reason", number, { fromPatrol: true });
 +    if (settled === "resumed") return "redispatched";
 +    if (settled === "handed-over") return "escalated";
 +    if (settled === "failed") return "refused";
@@ -330,8 +334,9 @@ index 0000000000..803a21c3cb
 +    originAgent: acceptedAddressee(agentResolver()(word.originAgent ?? "")),
 +  });
 +  if (handoff.kind !== "reinvoke-origin-agent" || handoff.parentIssue !== number) return undefined;
-+  // Asked first: the dispatch refuses a busy node with a notice, which every pass would repeat.
-+  if (workingChildren(repo, number).length > 0) return undefined;
++  // Both are asked before anything is posted: the dispatch refuses either one only after
++  // writing its directive, and every pass would write it again. Neither covers the other.
++  if (workingChildren(repo, number).length > 0 || busyUnder(repo, number)) return undefined;
 +  const outcome = dispatchPostMergeAgent(repo, number, addresseeName(handoff.agent), word.notify);
 +  return outcome === "dispatched" ? "redispatched" : "refused";
 +}
@@ -373,10 +378,10 @@ index 0000000000..803a21c3cb
 +}
 diff --git a/src/entrypoints/machinery/patrol-lost-wake.test.ts b/src/entrypoints/machinery/patrol-lost-wake.test.ts
 new file mode 100644
-index 0000000000..8545814c12
+index 0000000000..6b51cca940
 --- /dev/null
 +++ b/src/entrypoints/machinery/patrol-lost-wake.test.ts
-@@ -0,0 +1,258 @@
+@@ -0,0 +1,287 @@
 +/**
 + * A wake-up lost to a failed API call (#2299): each way a parked issue is woken is one job
 + * run by one event, so when GitHub refuses it (a spent rate limit) only a later patrol pass
@@ -634,7 +639,36 @@ index 0000000000..8545814c12
 +    const closed = issue40({ state: "closed", state_reason: "completed", closed_at: hoursAgo(3) });
 +    stays({ thread: [...parked(AWAITS), resumed], extra: [closed] });
 +  });
++
++  /** #6 was started by a person, so it is not the parent's to wait for, and its run is going. */
++  const personsRun = (world: World): World => ({
++    ...world,
++    children: [{ number: 6, unlaunched: true }],
++    extra: [
++      ...(world.extra ?? []),
++      {
++        match: ["api", "issues/6/comments"],
++        stdout: JSON.stringify([bot(1, "Atomaton: `engineer` starting.\n<!-- atomaton:took=1 run=200 -->", 1)]),
++      },
++      { match: ["api", "actions/runs/200"], stdout: JSON.stringify({ status: "in_progress", conclusion: null }) },
++    ],
++  });
++  const comments = (calls: string[][]) =>
++    calls.filter((c) => (c[0] === "issue" && c[1] === "comment") || (c.includes("POST") && c.some((a) => a.includes("/comments"))));
++
++  const lost: [string, World][] = [
++    ["after a merge", { thread: parked(), merged: 3 }],
++    ["whose awaited issue closed", { thread: parked(AWAITS), extra: [issue40({ state: "closed", state_reason: "completed", closed_at: hoursAgo(3) })] }],
++  ];
++  for (const [name, world] of lost) {
++    test(`a parent ${name}, while a person's run works under it: no start and no comment`, () => {
++      const pass = patrol(personsRun(world));
++      expect(pass.dispatches).toBe(0);
++      expect(comments(pass.ghCalls)).toEqual([]);
++    });
++  }
 +});
++
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
 index 92c706e333..b02431911b 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
@@ -704,10 +738,21 @@ index 92c706e333..b02431911b 100644
    if (typeof stranded === "string") return stranded;
    const { ask, agent } = stranded;
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
-index d7acfbc242..cdc41c2bf7 100644
+index d7acfbc242..7228a48262 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.ts
-@@ -47,23 +47,26 @@ export interface ResumeWaitingIssueArgs {
+@@ -31,8 +31,10 @@ import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-tar
+ import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
+ import { commentOn } from "../../adapters/github/comments.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
++import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { ghRead } from "../../adapters/github/gh.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
++import { workingChildren } from "../../adapters/github/sibling-check.ts";
+ import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
+ import { readTargetState } from "../../adapters/github/target-state.ts";
+@@ -47,23 +49,38 @@ export interface ResumeWaitingIssueArgs {
  
  export const ref = defineScript<ResumeWaitingIssueArgs>(import.meta.url);
  
@@ -716,8 +761,20 @@ index d7acfbc242..cdc41c2bf7 100644
 +/** What settling one waiter came to. `nothing`: there was nothing to do; `failed`: it could not be done. */
 +export type Settled = "resumed" | "handed-over" | "nothing" | "failed";
 +
-+/** Resume one waiter of the closed issue, or hand it to a person. */
-+export function settleWaiter(repo: string, closed: number, reason: string, waiting: number): Settled {
++/**
++ * Resume one waiter of the closed issue, or hand it to a person.
++ *
++ * `fromPatrol`: the caller comes back, so a waiter the dispatch would refuse as busy is left
++ * without asking. The refusal writes a notice that drops `RESUMED_BY_TAG`, so every pass
++ * would add another. Working sub-issues still go to the dispatch: they end in a tagged note.
++ */
++export function settleWaiter(
++  repo: string,
++  closed: number,
++  reason: string,
++  waiting: number,
++  { fromPatrol = false } = {},
++): Settled {
    const state = readTargetState(waiting, repo);
    if (!state.known) {
      console.error(`::error::Could not read waiting issue #${waiting}: ${state.why}`);
@@ -739,7 +796,7 @@ index d7acfbc242..cdc41c2bf7 100644
      }
      const notify = resolveNotify(repo, waiting);
      const text =
-@@ -72,27 +75,27 @@ function settle(repo: string, closed: number, reason: string, waiting: number):
+@@ -72,27 +89,31 @@ function settle(repo: string, closed: number, reason: string, waiting: number):
      const answers = openClaimOn(repo, waiting)?.ask ?? 0;
      // Not through `turnCommentBody`, which strips every tag from the body it is given.
      const header = turnHeader({ ended: "done", audience: "person", answers });
@@ -769,10 +826,14 @@ index d7acfbc242..cdc41c2bf7 100644
      console.error(`agents.on_agent_issue names no agent, so #${waiting} was not resumed.`);
 -    return true;
 +    return "nothing";
++  }
++  if (fromPatrol && workingChildren(repo, waiting).length === 0 && busyDescendants(repo, waiting).kind !== "idle") {
++    console.error(`Work under #${waiting} is running. Left for a later pass.`);
++    return "nothing";
    }
    const outcome = dispatchAgentOnResumedIssue(repo, waiting, agent, closed);
    console.error(`Resumed #${waiting} for #${closed}: ${outcome}`);
-@@ -107,9 +110,10 @@ function settle(repo: string, closed: number, reason: string, waiting: number):
+@@ -107,9 +128,10 @@ function settle(repo: string, closed: number, reason: string, waiting: number):
          `${RESUMED_BY_TAG.write(closed)}\nAtomaton: #${closed}, which this issue was waiting for, was closed as completed. No agent was started, because sub-issues here are still working.`,
        ),
      );
@@ -785,7 +846,7 @@ index d7acfbc242..cdc41c2bf7 100644
  }
  
  /**
-@@ -152,7 +156,7 @@ export function resumeWaiters(repo: string, closed: number): boolean {
+@@ -152,7 +174,7 @@ export function resumeWaiters(repo: string, closed: number): boolean {
    for (const waiting of waiters) {
      // One waiter's failed read must not strand the rest.
      try {
