@@ -180,6 +180,18 @@ describe("dispatch-post-merge.ts", () => {
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
 
+  test("an issue waiting for an environment issue is not re-invoked, and is not aggregated", () => {
+    const awaiting = "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->";
+    const r = run(BODY, [
+      { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 3, body: awaiting, user: { type: "Bot" } }]) },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.output).toContain("reinvoked=true");
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+  });
+
   test("with work under the issue running, says so on the thread and keeps the aggregate job down", () => {
     const r = run(BODY, [
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
@@ -240,14 +252,14 @@ describe("dispatch-post-merge.ts", () => {
     expect(notice.join(" ")).toContain("comment `/engineer`");
   }, 30_000);
 
-  // The request lands and the ordering check's read (the third of this thread) fails: the
-  // dispatch takes the comment back and answers `refused-outstanding`, so the notice is all
-  // that is left.
+  // The request lands and the ordering check's read (the fourth of this thread: the wait
+  // check reads it first) fails: the dispatch takes the comment back and answers
+  // `refused-outstanding`, so the notice is all that is left.
   test("when the thread cannot be read after the request, says so there and fails", () => {
     const r = run(BODY, [
       ...unlinkedIssue(17),
       { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
-      { match: ["api", "issues/17/comments", "--paginate"], attempt: 3, code: 1, stderr: "HTTP 422: no" },
+      { match: ["api", "issues/17/comments", "--paginate"], attempt: 4, code: 1, stderr: "HTTP 422: no" },
       { match: ["api", "issues/17/comments", "--paginate"], stdout: JSON.stringify([{ id: 555, body: "x", user: { type: "Bot" } }]) },
       { match: ["api", "issues/comments/555", "--method", "DELETE"] },
       { match: ["issue", "comment"] },
