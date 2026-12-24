@@ -868,7 +868,7 @@ index c61756db24..199c7cbf99 100644
  
    /**
 diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
-index 609f5aa7b0..22171c6428 100644
+index 9f72194dc2..bf9c91372f 100644
 --- a/src/adapters/github/thread.ts
 +++ b/src/adapters/github/thread.ts
 @@ -33,6 +33,7 @@
@@ -956,7 +956,7 @@ index 609f5aa7b0..22171c6428 100644
    }
    return undefined;
  }
-@@ -575,18 +580,14 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
+@@ -581,18 +586,14 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
    // names the resume the person is actually waiting for, so they are answered separately.
    const awaitingChecks = lock.park?.awaitingChecks === true;
    const parked = lock.park !== undefined && !awaitingChecks;
@@ -978,7 +978,7 @@ index 609f5aa7b0..22171c6428 100644
    return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
  }
  
-@@ -639,7 +640,7 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
+@@ -645,7 +646,7 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
    }
    const park = comments[ending];
    if (park === undefined) return neither;
@@ -987,7 +987,7 @@ index 609f5aa7b0..22171c6428 100644
    for (let index = ending + 1; index < comments.length; index += 1) {
      const entry = comments[index]!;
      if (entry.quoted) continue;
-@@ -810,7 +811,7 @@ export function runInFlight(
+@@ -816,7 +817,7 @@ export function runInFlight(
  ): boolean {
    const shaped = readComments(repo, number);
    if (options.merged === true) return shaped.holder === "agent";
@@ -996,7 +996,7 @@ index 609f5aa7b0..22171c6428 100644
  }
  
  /**
-@@ -871,7 +872,9 @@ export function wasLaunchedByAgentOn(repo: string, number: string | number): boo
+@@ -877,7 +878,9 @@ export function wasLaunchedByAgentOn(repo: string, number: string | number): boo
   * its author it will not be acted on.
   */
  export function requestOutstandingOn(repo: string, number: string | number, excludeCommentId?: string | number): boolean {
@@ -1007,7 +1007,7 @@ index 609f5aa7b0..22171c6428 100644
  }
  
  /** What a dispatch learns from one read of the thread after posting its marker. */
-@@ -952,6 +955,8 @@ export function checkDispatchMarker(
+@@ -958,6 +961,8 @@ export function checkDispatchMarker(
    number: string | number,
    markerId: string | number,
    peersWith?: (body: string, at: string) => boolean,
@@ -1016,7 +1016,7 @@ index 609f5aa7b0..22171c6428 100644
  ): MarkerCheck {
    const comments = listComments(repo, number);
  
-@@ -964,11 +969,16 @@ export function checkDispatchMarker(
+@@ -970,11 +975,16 @@ export function checkDispatchMarker(
    const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
    return {
      markerVisible,
@@ -1034,7 +1034,7 @@ index 609f5aa7b0..22171c6428 100644
  /** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */
  function peerOf(peerIds: readonly number[], marker: string): NonNullable<MarkerCheck["peer"]> {
    const oldest = Math.min(...peerIds);
-@@ -1101,15 +1111,13 @@ export interface ThreadRequest {
+@@ -1107,15 +1117,13 @@ export interface ThreadRequest {
     */
    newestRequest?: ResolvedRequest;
    /**
@@ -1051,7 +1051,7 @@ index 609f5aa7b0..22171c6428 100644
  }
  
  /** What one read of a node's thread says about the request it carries and the turn's hold. */
-@@ -1118,8 +1126,6 @@ export interface ThreadRequestRead {
+@@ -1124,8 +1132,6 @@ export interface ThreadRequestRead {
    newest?: LatestRequest;
    /** The turn's hold, from the same walk — see `ThreadRequest.hold`. */
    hold: ThreadHold;
@@ -1060,7 +1060,7 @@ index 609f5aa7b0..22171c6428 100644
  }
  
  /**
-@@ -1137,32 +1143,11 @@ export function readThreadRequest(repo: string, number: string | number): Thread
+@@ -1143,32 +1149,11 @@ export function readThreadRequest(repo: string, number: string | number): Thread
  }
  
  /** One read, one walk: the two answers `latestRequestOn` and `readThreadRequest` return. */
@@ -1096,7 +1096,7 @@ index 609f5aa7b0..22171c6428 100644
  }
  
  /**
-@@ -1183,6 +1168,7 @@ export function latestRequestOn(
+@@ -1189,6 +1174,7 @@ export function latestRequestOn(
    repo: string,
    number: string | number,
    resolve: AddresseeResolver,
@@ -1104,7 +1104,7 @@ index 609f5aa7b0..22171c6428 100644
  ): ThreadRequest {
    // A name with no definition cannot be dispatched, so each answer routes by the
    // nearest name that can.
-@@ -1195,16 +1181,14 @@ export function latestRequestOn(
+@@ -1201,16 +1187,14 @@ export function latestRequestOn(
    const read = requestRead(repo, number, {
      ...readers,
      requestedAgent: (text) => known(readers.requestedAgent(text)),
@@ -1122,7 +1122,7 @@ index 609f5aa7b0..22171c6428 100644
    };
  }
  
-@@ -1223,8 +1207,7 @@ function healedThread<T extends DatedEntry>(
+@@ -1229,8 +1213,7 @@ function healedThread<T extends DatedEntry>(
    shaped: ShapedThread<T>,
    runListing?: LiveRunListing,
  ): { hold: ThreadHold; released: boolean; comments: T[] } {
@@ -1132,7 +1132,7 @@ index 609f5aa7b0..22171c6428 100644
    return { hold, released, comments: released ? entries : shaped.comments };
  }
  
-@@ -1233,7 +1216,7 @@ function healedThread<T extends DatedEntry>(
+@@ -1239,7 +1222,7 @@ function healedThread<T extends DatedEntry>(
   *
   * ## Why the thread's answer is not the last word
   *
@@ -1141,7 +1141,7 @@ index 609f5aa7b0..22171c6428 100644
   * truth about who TOOK the turn and nothing about who is still there. A run killed
   * by its job — cancelled, the runner lost, a timeout — leaves the claim standing,
   * and the claim then reads as "in flight" forever: the guard heals itself (it asks
-@@ -1265,9 +1248,9 @@ function holdHealed(
+@@ -1271,9 +1254,9 @@ function holdHealed(
    number: string | number,
    shaped: ShapedThread<DatedEntry>,
    runListing?: LiveRunListing,
@@ -1154,7 +1154,7 @@ index 609f5aa7b0..22171c6428 100644
  
    // The lock facts from the SAME read — `lockOf` folds what `shapedThread` already
    // walked — plus the two outside reads the verdict needs. A claim without a run id
-@@ -1291,5 +1274,5 @@ function holdHealed(
+@@ -1297,5 +1280,5 @@ function holdHealed(
      nowMs: Date.now(),
    });
    // `undetermined` is not an answer, and the side that starts nothing stays.
@@ -2227,7 +2227,7 @@ index 20f67ee088..810dd7557b 100644
 -  });
  });
 diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
-index 8ff456895c..f123399c91 100644
+index 8ff456895c..df7ff74fcf 100644
 --- a/src/domain/work/pr-validation.ts
 +++ b/src/domain/work/pr-validation.ts
 @@ -10,26 +10,18 @@
@@ -2572,7 +2572,7 @@ index 8ff456895c..f123399c91 100644
    const clause = `${why}${askFor(engineerAgent)}`;
    return {
      verdict: "failed",
-@@ -634,17 +560,13 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -634,17 +560,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
  /**
   * Whether a verdict leaves the pull request waiting for a person, with nobody to start.
   *
@@ -2588,8 +2588,9 @@ index 8ff456895c..f123399c91 100644
 - * be read. In all of those the labels record a turn some other actor took, and
 - * writing this one would claim a hand-over the validation never made.
 + * The case it names is exactly one: green, and a request waiting for this commit's checks
-+ * that no agent can take -- a pull request opened with `reviewer: ""` (#821) asks a
-+ * person, so `next` is absent however green CI is. That is a fact the label
++ * that no agent can take, so `next` is absent however green CI is. A pull request opened
++ * with `reviewer: ""` (#821) writes no request at all; the caller sees it by the hold it
++ * gives back. That is a fact the label
 + * `atomaton/waiting-for-person` can carry and the thread cannot show at a glance; the
 + * label write lives in the validation workflow, this decides it. With no such request
 + * the labels record a turn some other actor took, and writing this one would claim a
@@ -2597,7 +2598,7 @@ index 8ff456895c..f123399c91 100644
   *
   * Red is excluded for a second reason, and it is the reason nobody may relax this:
   * `applyTurnLabels("with-person", ...)` runs `ensureMergeableAtHandoff` (#632), which
-@@ -654,9 +576,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -654,9 +577,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   * is different because the mirror this script just wrote for the head is passing, so
   * the hand-off check skips and the write is the last word.
   */
@@ -2609,7 +2610,7 @@ index 8ff456895c..f123399c91 100644
  }
  
  /**
-@@ -664,12 +585,12 @@ export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boo
+@@ -664,12 +586,12 @@ export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boo
   *
   * `handsToPerson`'s wider sibling: every verdict, red included, because a mention only
   * posts a comment and starts nothing, so it cannot feed the loop that keeps red out of
@@ -4557,8 +4558,32 @@ index d8ee68af4e..bbbf1bf456 100644
      verdict: "blocked",
      isOpen: true,
      isDraft: false,
+diff --git a/src/entrypoints/machinery/lib/thread-standing.test.ts b/src/entrypoints/machinery/lib/thread-standing.test.ts
+index 93333be158..fe591bdca2 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.test.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.test.ts
+@@ -355,4 +355,19 @@ describe("threadStandingOn", () => {
+     expect(result.readable && result.comments.find((comment) => comment.id === 1003)?.quoted).toBe(true);
+     expect(result.readable && result.standingStop).toEqual({ id: 1003 });
+   });
++
++  test("a writer's command is the node's request", () => {
++    const rules: Rule[] = [
++      { match: ["collaborators/alice/permission"], stdout: "write" },
++      {
++        match: ["comments"],
++        stdout: JSON.stringify([
++          { id: 1001, body: "/engineer", user: { type: "User", login: "alice" }, created_at: "2026-12-01T00:00:00Z" },
++        ]),
++      },
++      STATE,
++    ];
++    const { result } = withFakeGh(rules, () => threadStandingOn({ repo: "o/r", number: 42 }));
++    expect(result.readable && result.request).toMatchObject({ read: true, request: { to: "agent", state: "waiting" } });
++  });
+ });
 diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
-index 5a6cc7cbb9..ae0b4f7631 100644
+index 5a6cc7cbb9..2c42a3259a 100644
 --- a/src/entrypoints/machinery/lib/thread-standing.ts
 +++ b/src/entrypoints/machinery/lib/thread-standing.ts
 @@ -38,9 +38,11 @@ import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
@@ -4578,7 +4603,7 @@ index 5a6cc7cbb9..ae0b4f7631 100644
        ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
        : {}),
 +    request: (facts: ThreadFacts) =>
-+      requestOf(facts.comments.map((c) => ({ id: c.id, ...requestFieldsOf(c.body, c, source.repo) }))),
++      requestOf(facts.comments.map((c) => ({ id: c.id, ...requestFieldsOf(c.body, { isHuman: c.isHuman, login: c.authorLogin }, source.repo) }))),
    });
  }
  
@@ -5302,10 +5327,10 @@ index da1cebe540..6cc63e5cab 100644
        expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
 diff --git a/src/entrypoints/machinery/request-path.test.ts b/src/entrypoints/machinery/request-path.test.ts
 new file mode 100644
-index 0000000000..76807c1736
+index 0000000000..e2a9f52242
 --- /dev/null
 +++ b/src/entrypoints/machinery/request-path.test.ts
-@@ -0,0 +1,388 @@
+@@ -0,0 +1,389 @@
 +/**
 + * request-path.test.ts — one thread carried through the four scripts that decide how often a
 + * reviewer starts after an engineer's push: Post result comment → Decide how this turn ended
@@ -5673,6 +5698,7 @@ index 0000000000..76807c1736
 +  test("with nobody named, green starts nobody and gives the turn back over the hold", () => {
 +    const verdict = validate(openedPullRequest(undefined), "success");
 +    expect(verdict.out.next_agent).toBe("");
++    expect(verdict.out.hand_to_person).toBe("true");
 +    expect(verdict.posted.some((body) => ENDED_TAG.readProse(body)?.verb === "done")).toBe(true);
 +  }, 30_000);
 +
@@ -6703,7 +6729,7 @@ index 7f6723b70b..948f0197d9 100644
        expect(v.comments.length).toBe(1);
        expect(v.comments[0]).toContain("CI concluded failure");
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 54d6699da6..f4a0e8f385 100644
+index 54d6699da6..b2725aba49 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -141,13 +141,14 @@
@@ -7015,7 +7041,7 @@ index 54d6699da6..f4a0e8f385 100644
    };
    let outcome = decideValidationOutcome(decisionInput);
    if (outcome.repair !== undefined) {
-@@ -1804,38 +1737,21 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1804,38 +1737,24 @@ function validate(values: Record<string, string | undefined>): void {
      .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
      .find(Boolean);
  
@@ -7042,6 +7068,9 @@ index 54d6699da6..f4a0e8f385 100644
 +    if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
 +      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
 +      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
++      // Named like a lifted park's record: on green the labels move to a person, and
++      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
++      parkRecord = released.id ?? undefined;
 +    } else if (conclusion !== "") {
 +      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
 +      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
@@ -7066,7 +7095,7 @@ index 54d6699da6..f4a0e8f385 100644
    // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
    //
    // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
-@@ -1897,7 +1813,7 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1897,7 +1816,7 @@ function validate(values: Record<string, string | undefined>): void {
      // A mention posts a comment and starts nothing, so it cannot feed the loop that keeps
      // red out of the label write (`handsToPerson`).
      let owner = "";
@@ -7075,7 +7104,7 @@ index 54d6699da6..f4a0e8f385 100644
        try {
          owner = resolveNotify(repo, Number(values.number));
        } catch (error) {
-@@ -1976,15 +1892,11 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1976,15 +1895,11 @@ function validate(values: Record<string, string | undefined>): void {
      // step output rather than something the label step re-derives, because the hold is
      // read here and re-reading it after the dispatch step could see a thread this
      // validation just changed.
