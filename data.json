@@ -1,11 +1,164 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T01:03:02.608Z",
+  "generatedAt": "2026-12-24T01:06:17.301Z",
   "fullReadAt": "2026-12-24T00:52:36.871Z",
-  "runNumber": "4143",
+  "runNumber": "4155",
   "truncated": [],
   "issues": [
+    {
+      "number": 2196,
+      "title": "走っている run に !stop を出しても、道具の呼び出しが返らないと job の上限まで止まらない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2196",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2232,
+          "title": "!stop が効いていない run を、巡回が外から cancel する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2232",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 2196,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T22:59:24Z",
+          "prs": [
+            {
+              "number": 2238,
+              "title": "!stop が効いていない run を、巡回が外から cancel する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2238",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T22:54:35Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2232
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2199,
+          "title": "!stop を出した run を job の中で必ず止める（開始前の !stop も拾う）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2199",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "agent": "engineer",
+          "parent": 2196,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T21:46:04Z",
+          "prs": [
+            {
+              "number": 2201,
+              "title": "!stop を出した run を job の中で止める（開始前の !stop も拾う）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2201",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T20:40:38Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "agent": "reviewer",
+              "issues": [
+                2199
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-24T01:04:24Z",
+      "prs": [
+        {
+          "number": 2244,
+          "title": "!stop を出した run を必ず止める（job 内の停止と、巡回による cancel）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2244",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T01:04:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "atomaton",
+          "issues": [
+            2196
+          ]
+        }
+      ]
+    },
     {
       "number": 2206,
       "title": "patrol の「6 時間以上起動できなかった」知らせが、断られたものでなく、済んだもとの依頼の agent を名指す",
@@ -105,17 +258,17 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "SUCCESS",
+              "checks": "NONE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-24T01:00:48Z",
+              "updatedAt": "2026-12-24T01:05:49Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2190
               ]
@@ -231,7 +384,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -422,161 +575,6 @@
           "agent": "atomaton",
           "issues": [
             2214
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2196,
-      "title": "走っている run に !stop を出しても、道具の呼び出しが返らないと job の上限まで止まらない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2196",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2232,
-          "title": "!stop が効いていない run を、巡回が外から cancel する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2232",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 2196,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T22:59:24Z",
-          "prs": [
-            {
-              "number": 2238,
-              "title": "!stop が効いていない run を、巡回が外から cancel する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2238",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T22:54:35Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2232
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2199,
-          "title": "!stop を出した run を job の中で必ず止める（開始前の !stop も拾う）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2199",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "agent": "engineer",
-          "parent": 2196,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T21:46:04Z",
-          "prs": [
-            {
-              "number": 2201,
-              "title": "!stop を出した run を job の中で止める（開始前の !stop も拾う）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2201",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T20:40:38Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "agent": "reviewer",
-              "issues": [
-                2199
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-23T23:41:55Z",
-      "prs": [
-        {
-          "number": 2244,
-          "title": "!stop を出した run を必ず止める（job 内の停止と、巡回による cancel）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2244",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-24T01:01:36Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "atomaton",
-          "issues": [
-            2196
           ]
         }
       ]
@@ -1621,11 +1619,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-24T01:02:31Z",
+              "updatedAt": "2026-12-24T01:03:12Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3453,7 +3451,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [],
           "updatedAt": "2026-12-24T00:50:20Z",
           "author": {
