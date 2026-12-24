@@ -2300,7 +2300,8 @@ describe("the log excerpt a failure notice carries", () => {
     const cases: [string, string, FailureCause][] = [
       ["auth", "ATOMA_LLM_ERROR: label=x code=401 type=authentication_error invalid x-api-key", "auth"],
       ["provider", "ATOMA_LLM_ERROR: label=x code=500 type=api_error upstream down", "provider"],
-      ["context_limit", "ATOMA_LLM_ERROR: label=x code=400 type=invalid_request Prompt is too long", "context_limit"],
+      // The agent quoting the words in its output is not the context window filling (#1888).
+      ["a quoted error", "I check whether an ATOMA_LLM_ERROR line says prompt is too long.", "provider"],
       ["tool", "ERROR: MCP server closed connection", "tool"],
       ["cancelled", "received SIGTERM", "cancelled"],
       ["unknown", "WARN: something odd", "unknown"],
