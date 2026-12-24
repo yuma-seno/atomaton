@@ -1077,7 +1077,8 @@ function main(): void {
   // only vouches for the pull request: the provenance status says this workflow wrote
   // the head, and it is written only on a verdict that merges (`updateMergeVerdict`:
   // nothing of this repository's was replaced, and the green covers the tree). A verdict
-  // that does not merge leaves no status, so the job refuses and a person merges.
+  // that does not merge leaves no status, so validation does not take the pull request for
+  // the job's and a person merges.
   const decision = updateMergeVerdict({ localDifferences, checks });
   let merging = false;
   if (!decision.merge) {
