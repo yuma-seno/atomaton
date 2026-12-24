@@ -66,6 +66,9 @@ checks:
         - "bun run src/entrypoints/machinery/scan-secrets.ts"
         - "bun run typecheck"
         - "bun run synth"
+        # What `synth` wrote is what ships; a workflow GitHub rejects must fail here,
+        # not after release.
+        - "tests/workflow-lint/lint-workflows.sh"
         - "bun run test"
 
   # your_workflow: ci.yml
