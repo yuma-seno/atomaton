@@ -16980,7 +16980,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-24T03:40:42.947Z",
+      "readAt": "2026-12-24T04:13:28.860Z",
       "parentReadAt": "2026-12-24T03:40:42.947Z"
     },
     {
@@ -17120,8 +17120,8 @@
       "commenters": [],
       "agent": "engineer",
       "readAt": "2026-12-24T04:13:30.039Z",
-      "parentNumber": 2076,
-      "parentReadAt": "2026-12-24T03:40:42.947Z"
+      "parentReadAt": "2026-12-24T04:13:28.860Z",
+      "parentNumber": 2076
     },
     {
       "number": 2085,
