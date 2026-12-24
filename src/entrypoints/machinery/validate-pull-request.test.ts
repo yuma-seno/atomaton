@@ -730,10 +730,13 @@ describe("notifyCiWaiting, through the whole script", () => {
    * written — a reviewer started beside the merge would race it.
    */
   const MARKED = "<!-- atomaton:auto-merge=release -->\n/reviewer\n";
-  const markedRules = [
-    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED }) },
-    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: MARKED },
+  const VOUCHED = [{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }];
+  const pullRules = ({ body = MARKED, bot = true, statuses = VOUCHED as object[] } = {}): FakeGhRule[] => [
+    { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body, author: { is_bot: bot } }) },
+    { match: ["repos/o/r/issues/7", "--jq", ".body"], stdout: body },
+    { match: [`commits/${HEAD}/statuses`], stdout: JSON.stringify(statuses) },
   ];
+  const markedRules = pullRules();
   const openedThread = [
     {
       id: 600,
@@ -752,6 +755,25 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.out.next_agent).toBe("");
     expect(v.out.hand_to_person).toBe("false");
     expect(v.out.auto_merge).toBe("true");
+  });
+
+  /**
+   * A marker is a claim. Without what backs it the pull request is nobody's to merge, so it
+   * goes on to the next agent like any other.
+   */
+  test.each([
+    ["the marker is only inside a fence (a quoted release script)", { body: "```yaml\n<!-- atomaton:auto-merge=release -->\n```\n/reviewer\n" }],
+    ["a person opened it", { bot: false }],
+    ["the head has no provenance status", { statuses: [] }],
+  ])("a green pull request is not the auto-merge job's when %s", (_name, facts) => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      agents: ["reviewer"],
+      thread: openedThread,
+      extraRules: pullRules(facts),
+    });
+    expect(v.out.auto_merge).toBe("false");
+    expect(v.out.next_agent).toBe("reviewer");
   });
 
   test("a red marked pull request is not the auto-merge job's", () => {
@@ -1484,6 +1506,21 @@ jobs:
       expect(notice).toContain("atomaton:quotes=9");
       expect(notice).toContain("@mocha");
       expect(notice).toContain("nothing was dispatched");
+    }, WAIT);
+
+    test("a marked pull request the machinery does not merge keeps the person's command", () => {
+      const v = runValidation({
+        existing: ciActionRun("completed", "success"),
+        agents: ["reviewer"],
+        thread: [COMMAND(9)],
+        ask: 9,
+        extraRules: [
+          ...askRules(9),
+          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: MARKED, author: { is_bot: false } }) },
+        ],
+      });
+      expect(v.out.next_agent).toBe("reviewer");
+      expect(removed(v.ghCalls)).toBe(false);
     }, WAIT);
 
     /**
