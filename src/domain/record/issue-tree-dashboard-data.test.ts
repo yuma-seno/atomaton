@@ -56,7 +56,7 @@ describe("renderDashboardData", () => {
     ]);
     expect(Object.keys(root.children[0]!.prs[0] ?? root.children[1]!.prs[0]!)).toEqual([
       "number", "title", "url", "state", "turnState", "draft", "checks", "labels", "updatedAt",
-      "author", "commenters", "agent", "issues",
+      "author", "commenters", "lastHumanComment", "agent", "issues",
     ]);
   });
 
