@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T10:38:59.536Z",
+  "generatedAt": "2026-12-24T10:40:47.345Z",
   "fullReadAt": "2026-12-24T09:39:10.848Z",
-  "runNumber": "4320",
+  "runNumber": "4321",
   "truncated": [],
   "issues": [
     {
@@ -2327,11 +2327,13 @@
           "title": "dashboard: data.json の PR にも lastHumanComment を書く",
           "url": "https://github.com/yuma-seno/atomaton/pull/2294",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-24T10:32:08Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T10:39:00Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2427,7 +2429,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T10:37:05Z",
+          "updatedAt": "2026-12-24T10:40:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3077,11 +3079,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T10:37:24Z",
+          "updatedAt": "2026-12-24T10:40:11Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
