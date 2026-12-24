@@ -16,6 +16,9 @@
  *
  * ## What it does, per open node
  *
+ * Before the steps below, a `!stop` that did not take effect (`cancelUnstoppedRun`): the
+ * job stops itself (`watch-for-stop.ts`), and this is the backup from outside.
+ *
  *   1. Read the thread (`threadStandingOn`, the canonical read) and stop unless the ball
  *      is the machinery's. An agent's turn is a run's; a person's turn is nobody's to
  *      take.
@@ -146,10 +149,10 @@
  * pass that cannot see the nodes must not read as "nothing is stranded".
  */
 import { parseArgs } from "node:util";
-import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { gh, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
-import { listLiveRuns, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
+import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
@@ -189,6 +192,7 @@ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { stopRequested } from "./watch-for-stop.ts";
 import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
@@ -589,7 +593,52 @@ function escalate(args: {
 }
 
 /** What the pass did about one node, for the log line at the end. */
-type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused";
+type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused" | "cancelled";
+
+/** Far past the job's own stop (a 30s poll, then 180s), so only a run that missed it is cancelled. */
+const STOP_OVERDUE_MS = 15 * 60_000;
+
+/**
+ * What the thread is told of a run cancelled here. Neither an ending nor a request: either
+ * would make `report-cancelled-run.ts` stand down and leave the claim open.
+ */
+export function unstoppedRunBody(repo: string, runId: number): string {
+  return withLLMContext(
+    "exclude",
+    `Atomaton: \`!stop\` did not take effect — [run ${runId}](https://github.com/${repo}/actions/runs/${runId}) ` +
+      `was still going ${STOP_OVERDUE_MS / 60_000} minutes later, so the patrol cancelled it.`,
+  );
+}
+
+/**
+ * Cancels the run holding the claim when a `!stop` newer than it has gone unheeded.
+ *
+ * Only the claim's own run: the node's listing also holds validations and queued requests,
+ * which nobody asked to stop here. `undefined` is "not this".
+ */
+function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStanding): Verdict | undefined {
+  const runId = standing.openClaim?.run ?? 0;
+  if (runId <= 0 || !standing.comments.some((comment) => STOP_TAG.hasProse(comment.body))) return undefined;
+  const run = readRunState(repo, runId);
+  if (!run.read) {
+    log(`#${number}: run ${runId} could not be read (${run.why}), so it is not cancelled`);
+    return "skipped";
+  }
+  const startedAt = new Date(run.startedAt ?? "");
+  if (run.status === "completed" || Number.isNaN(startedAt.getTime())) return undefined;
+  const overdue = listComments(repo, number).filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
+  if (!stopRequested(overdue, startedAt)) return undefined;
+
+  const cancel = gh("run", "cancel", String(runId), "--repo", repo);
+  if (cancel.code !== 0) {
+    console.error(`::warning::could not cancel run ${runId} for #${number}: ${cancel.stderr || cancel.stdout}`);
+    return "skipped";
+  }
+  log(`#${number}: \`!stop\` did not take effect, so run ${runId} was cancelled`);
+  const posted = commentOnDetailed(repo, number, unstoppedRunBody(repo, runId));
+  if (!posted.ok) console.error(`::warning::cancelled run ${runId} but could not write it on #${number}: ${posted.stderr || posted.stdout}`);
+  return "cancelled";
+}
 
 /**
  * A pull request whose validation result never arrived, and the validation started again
@@ -984,6 +1033,9 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   const standing = threadStandingOn({ repo, number, nodeClosed: false });
   if (!standing.readable) return "skipped";
 
+  const cancelled = cancelUnstoppedRun(repo, number, standing);
+  if (cancelled !== undefined) return cancelled;
+
   // Whose turn the thread says it is, decided before anything is spent on the node. A
   // node whose last word gave the ball back to a person is nobody's to start: it is not a
   // `release` the pass may act on, and asking the hold's judgement first would read a
@@ -1319,6 +1371,7 @@ function main(): void {
     escalated: 0,
     "waiting-on-children": 0,
     refused: 0,
+    cancelled: 0,
   };
   const order = rotatedForRun(nodes, Number(process.env.GITHUB_RUN_NUMBER ?? 0));
   const unreached = visitUntil(order, deadline, Date.now, (node) => {
@@ -1351,7 +1404,7 @@ function main(): void {
   log(
     `${nodes.length} open node(s): ${tally.skipped} left alone, ` +
       `${tally["waiting-on-children"]} waiting on their children, ` +
-      `${tally.redispatched} re-dispatched, ${tally.escalated} escalated, ${tally.refused} refused.`,
+      `${tally.redispatched} re-dispatched, ${tally.escalated} escalated, ${tally.refused} refused, ${tally.cancelled} cancelled.`,
   );
 }
 
