@@ -47,8 +47,7 @@ describe("restartDecision", () => {
   });
 
   test("an old request no restart was ever tried for is tried before a person is told", () => {
-    // `unknown`: the decision has no `overdue` until the implementation lands.
-    expect<unknown>(restartDecision({ ...quiet, askAgeMs: PATROL_STALL_MS * 2 })).toEqual({ action: "restart", overdue: true });
+    expect(restartDecision({ ...quiet, askAgeMs: PATROL_STALL_MS * 2 })).toEqual({ action: "restart", overdue: true });
   });
 
   test("a runner that failed to start goes to a person at once", () => {

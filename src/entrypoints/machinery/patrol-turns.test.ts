@@ -1249,8 +1249,10 @@ describe("patrol-turns.ts", () => {
     expect(waiting.stdout).toContain("1 open item(s) under this node");
     expect(waiting.ghCalls.some((call) => call.join(" ").includes("atomaton/waiting-for-person"))).toBe(false);
 
-    // The control: with that issue closed, the same thread is the pass's to act on again.
-    const over = run(PASS, [env("closed"), ...rules(comments)]);
+    // The control: with that issue closed, the same thread is the pass's to act on again. The
+    // request is past the stall limit, so it gets its one restart, refused here.
+    const refused = { match: ["workflow", "run", "--field"], code: 1, stdout: "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)" };
+    const over = run(PASS, [env("closed"), ...rules([markerVisible(), ...comments], [refused])]);
     expect(over.stdout).not.toContain("open item(s) under this node");
     expect(over.stdout).toContain("1 escalated");
   });
