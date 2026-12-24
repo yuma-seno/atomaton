@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T16:54:21.816Z",
+  "generatedAt": "2026-12-24T16:56:02.411Z",
   "fullReadAt": "2026-12-24T16:37:38.494Z",
-  "runNumber": "4390",
+  "runNumber": "4391",
   "truncated": [],
   "issues": [
     {
@@ -1256,11 +1256,13 @@
           "title": "files の grep で、名前の glob と exclude の波かっこを効かせる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2309",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2026-12-24T16:52:24Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T16:55:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1745,7 +1747,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T16:53:37Z",
+          "updatedAt": "2026-12-24T16:54:31Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
