@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T07:16:04.010Z",
+  "generatedAt": "2026-12-24T07:16:52.919Z",
   "fullReadAt": "2026-12-24T06:46:39.445Z",
-  "runNumber": "4283",
+  "runNumber": "4284",
   "truncated": [],
   "issues": [
     {
@@ -3158,51 +3158,6 @@
       ]
     },
     {
-      "number": 2065,
-      "title": "patrol: the jobless-runs notice keeps listing runs that have since completed",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2065",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T07:14:28Z",
-      "prs": [
-        {
-          "number": 2270,
-          "title": "patrol: keep only still-stuck runs on the jobless-runs notice",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2270",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T07:11:20Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2065
-          ]
-        }
-      ]
-    },
-    {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2079",
@@ -4071,6 +4026,49 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 2065,
+      "title": "patrol: the jobless-runs notice keeps listing runs that have since completed",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2065",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T07:16:50Z",
+      "prs": [
+        {
+          "number": 2270,
+          "title": "patrol: keep only still-stuck runs on the jobless-runs notice",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2270",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T07:11:20Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2065
+          ]
+        }
+      ]
     },
     {
       "number": 2255,
