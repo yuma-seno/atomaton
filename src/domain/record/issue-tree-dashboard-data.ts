@@ -15,6 +15,7 @@ import {
   issueUrl,
   prUrl,
   type DashboardMeta,
+  type HumanComment,
   type IssueData,
   type Person,
   type PrData,
@@ -71,6 +72,8 @@ export interface DashboardDataIssue {
   labels: readonly string[];
   author?: Person;
   commenters: readonly Person[];
+  /** The newest comment a person wrote, or `null`. */
+  lastHumanComment: HumanComment | null;
   agent?: string;
   /** The parent's number, kept even when the parent is outside the data and this stands as a root. */
   parent: number | null;
@@ -148,6 +151,7 @@ function issueOf(node: TreeNode, repo: string): DashboardDataIssue {
     labels: issue.labels,
     author: issue.author,
     commenters: issue.commenters,
+    lastHumanComment: issue.lastHumanComment ?? null,
     agent: issue.agent,
     parent: issue.parentNumber ?? null,
     children: node.children.map((child) => issueOf(child, repo)),

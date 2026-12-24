@@ -80,8 +80,11 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
     const kept = issues.get(read.number);
     if (kept && timeOf(kept.readAt) > at) continue;
     const { parentNumber: _ignored, ...facts } = read;
+    // Absent from a read that could not see far enough back, which says nothing either way.
+    const lastHumanComment = facts.lastHumanComment === undefined ? kept?.lastHumanComment : facts.lastHumanComment;
     issues.set(read.number, {
       ...facts,
+      ...(lastHumanComment === undefined ? {} : { lastHumanComment }),
       readAt: reading.readAt,
       ...(kept?.parentNumber === undefined ? {} : { parentNumber: kept.parentNumber }),
       ...(kept?.parentReadAt === undefined ? {} : { parentReadAt: kept.parentReadAt }),
