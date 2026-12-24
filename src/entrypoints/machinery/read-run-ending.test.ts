@@ -72,6 +72,15 @@ describe("read-run-ending.ts", () => {
     }
   }
 
+  // atoma was ended from outside and may not have saved: the last record is then an
+  // earlier run's, and must not be read as this one's.
+  test("exit 130 is a person's stop whatever the session says", () => {
+    const { status, out } = run({ session: sessionWith("completed") }, "130");
+
+    expect(status).toBe(0);
+    expect(out).toMatchObject({ ended_because: "stopped", reported: "false", limit_reached: "false" });
+  });
+
   test("takes the core's word for it", () => {
     expect(run({ session: sessionWith("stopped") }, "2").out.ended_because).toBe("stopped");
     expect(run({ session: sessionWith("runtime") }, "2").out.ended_because).toBe("runtime");

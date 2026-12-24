@@ -97,6 +97,44 @@ describe("dispatchWorkflow", () => {
   });
 });
 
+describe("a call that does not return", () => {
+  /**
+   * The real `gh` wrapper over a fake that never finishes. The bound is minutes long, so the
+   * child process shortens whatever `spawnSync` was asked for and reports what that was.
+   */
+  test("it is stopped and comes back as a failure that says it timed out", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gh-hang-"));
+    const impl = join(dir, "fake-gh.ts");
+    writeFileSync(impl, "setTimeout(() => {}, 20_000);\n");
+    try {
+      const script = `
+        const spawn = Bun.spawnSync;
+        let asked;
+        Bun.spawnSync = (options) => {
+          asked = options.timeout;
+          return spawn({ ...options, timeout: asked === undefined ? undefined : 200 });
+        };
+        const { gh } = await import(${JSON.stringify(GH)});
+        const result = gh("api", "user");
+        process.stdout.write(JSON.stringify({ asked, result }));
+      `;
+      const proc = Bun.spawnSync({
+        cmd: [process.execPath, "-e", script],
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, ATOMATON_FAKE_GH: impl },
+      });
+      if (proc.exitCode !== 0) throw new Error(proc.stderr.toString());
+      const { asked, result } = JSON.parse(proc.stdout.toString()) as { asked: number; result: { code: number; stderr: string } };
+      expect(asked).toBe(600_000);
+      expect(result.code).not.toBe(0);
+      expect(result.stderr).toContain("timed out after 600s");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("mustSucceed", () => {
   /** stderr is the failure; stdout is where a command that worked puts its answer. */
   test("a failure throws with its stderr rather than its stdout", () => {

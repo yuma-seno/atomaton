@@ -201,3 +201,19 @@ describe("dispatchRunner while sub-issues are still working", () => {
     expect(started(r.ghCalls)).toBe(false);
   });
 });
+
+// Nothing but the running-descendants gate sees this child: the parent does not wait for one
+// it did not start (#1283).
+test("a merged child a person started holds the parent while its run is going", () => {
+  const command = { id: 600, body: "/engineer", user: { type: "User" }, author_association: "OWNER", created_at: "2026-12-18T10:00:00Z" };
+  const claim = { id: 740, user: { type: "Bot" }, body: TOOK_TAG.write({ ask: 600, run: 2 }), created_at: "2026-12-18T10:01:00Z" };
+  const r = dispatch({
+    childThread: [command, claim],
+    extra: [
+      links(301, [], [{ number: 400, state: "MERGED" }]),
+      { match: ["api", "repos/owner/repo/actions/runs/2"], stdout: JSON.stringify({ status: "in_progress", conclusion: null }) },
+    ],
+  });
+  expect(r.outcome, r.stderr).toBe("refused-busy");
+  expect(started(r.ghCalls)).toBe(false);
+});

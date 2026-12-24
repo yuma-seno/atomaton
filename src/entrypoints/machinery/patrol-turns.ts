@@ -16,6 +16,9 @@
  *
  * ## What it does, per open node
  *
+ * Before the steps below, a `!stop` that did not take effect (`cancelUnstoppedRun`): the
+ * job stops itself (`watch-for-stop.ts`), and this is the backup from outside.
+ *
  *   1. Read the thread (`threadStandingOn`, the canonical read) and stop unless the ball
  *      is the machinery's. An agent's turn is a run's; a person's turn is nobody's to
  *      take.
@@ -146,10 +149,10 @@
  * pass that cannot see the nodes must not read as "nothing is stranded".
  */
 import { parseArgs } from "node:util";
-import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { gh, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
-import { listLiveRuns, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
+import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
@@ -190,6 +193,7 @@ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
+import { stopRequested } from "./watch-for-stop.ts";
 import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
@@ -319,6 +323,9 @@ function stripClosedNode(node: OpenNode, repo: string): void {
  */
 const NO_REFUSAL_TEXT = "GitHub gave no reason for the refusals. Check the dispatch workflow.";
 const NO_VERDICT = "GitHub gave no reason, and no validation verdict reached the head commit.";
+// A stall is judged on age alone, and a refusal that can pass leaves no record on the thread,
+// so the notice can neither say GitHub refused nor that it gave no reason.
+const STALL_REFUSALS_IN_LOG = "If GitHub refused to start it, the reason is in the logs of the patrol's runs.";
 
 export function redispatchRecordBody(agent: string, attempt: number, refusal?: string): string {
   return withLLMContext(
@@ -379,6 +386,7 @@ function triedSentence(
   args: {
     agent: string;
     attempts: number;
+    ask: number;
     recordFailed?: boolean;
     strandedHold?: boolean;
     reason?: ImmediateReason;
@@ -390,10 +398,11 @@ function triedSentence(
     return "Atomaton: this issue was held waiting for checks, which an issue never has, and nothing is running for it.";
   }
   switch (args.reason) {
+    // `ask` is a request or a base-sync hold, so the sentence calls it neither.
     case "stalled":
       return (
-        `Atomaton: \`${args.agent}\` was asked for on this ${what} more than 6 hours ago, and GitHub kept ` +
-        "refusing to start it for reasons that pass (a rate limit or a server error)."
+        `Atomaton: \`${args.agent}\` has been needed on this ${what} for more than 6 hours, since ` +
+        `[this comment](#issuecomment-${args.ask}), and no run has finished the work.`
       );
     case "ci-running":
       return `Atomaton: CI on the head commit of this ${what} was still unfinished after 6 hours, so the patrol stopped waiting for it.`;
@@ -435,6 +444,8 @@ export function escalationBody(args: {
   type: "issue" | "pr";
   attempts: number;
   notify: string;
+  /** The comment the chain stands on. A stall notice links it, and its age is what stalled. */
+  ask: number;
   /** The request this notice ends, when the thread has one to name. */
   answers?: number;
   /**
@@ -473,7 +484,7 @@ export function escalationBody(args: {
       ...(args.lastRefusal === undefined
         ? args.recordFailed === true || args.reason === "ci-running"
           ? []
-          : ["", args.agent === "validation" ? NO_VERDICT : NO_REFUSAL_TEXT]
+          : ["", args.reason === "stalled" ? STALL_REFUSALS_IN_LOG : args.agent === "validation" ? NO_VERDICT : NO_REFUSAL_TEXT]
         : ["", "GitHub's last answer:", "", "```text", args.lastRefusal.replaceAll("```", "'''"), "```"]),
       ...entryFailureLines(args.entryFailure),
       "",
@@ -537,9 +548,8 @@ function escalate(args: {
   // notice's words on a node nobody can work, with both labels stripped off it (#352), which
   // is the one state a reader cannot tell from a person holding the turn.
   const standing = threadStandingOn({ repo, number });
-  // The word this handover rides behind: the thread's newest turn event, which after a
-  // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
-  // The ask is named too, so a claim on it — or a sweep record superseding it — stands
+  // The word this handover rides behind: the thread's newest turn event, which is not
+  // always the ask. The ask is named too, so a claim on it — or a sweep record superseding it — stands
   // the notice down.
   const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
   const verdict = handbackStands({
@@ -560,6 +570,7 @@ function escalate(args: {
       attempts,
       answers: standing.readable && standing.comments.some((c) => c.id === ask && eventOf(c, readers) !== undefined) ? ask : undefined,
       notify: resolveNotify(repo, number),
+      ask,
       recordFailed: args.recordFailed === true,
       lastRefusal: args.lastRefusal,
       entryFailure: args.entryFailure,
@@ -583,7 +594,52 @@ function escalate(args: {
 }
 
 /** What the pass did about one node, for the log line at the end. */
-type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused";
+type Verdict = "skipped" | "redispatched" | "escalated" | "waiting-on-children" | "refused" | "cancelled";
+
+/** Far past the job's own stop (a 30s poll, then 180s), so only a run that missed it is cancelled. */
+const STOP_OVERDUE_MS = 15 * 60_000;
+
+/**
+ * What the thread is told of a run cancelled here. Neither an ending nor a request: either
+ * would make `report-cancelled-run.ts` stand down and leave the claim open.
+ */
+export function unstoppedRunBody(repo: string, runId: number): string {
+  return withLLMContext(
+    "exclude",
+    `Atomaton: \`!stop\` did not take effect — [run ${runId}](https://github.com/${repo}/actions/runs/${runId}) ` +
+      `was still going ${STOP_OVERDUE_MS / 60_000} minutes later, so the patrol cancelled it.`,
+  );
+}
+
+/**
+ * Cancels the run holding the claim when a `!stop` newer than it has gone unheeded.
+ *
+ * Only the claim's own run: the node's listing also holds validations and queued requests,
+ * which nobody asked to stop here. `undefined` is "not this".
+ */
+function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStanding): Verdict | undefined {
+  const runId = standing.openClaim?.run ?? 0;
+  if (runId <= 0 || !standing.comments.some((comment) => STOP_TAG.hasProse(comment.body))) return undefined;
+  const run = readRunState(repo, runId);
+  if (!run.read) {
+    log(`#${number}: run ${runId} could not be read (${run.why}), so it is not cancelled`);
+    return "skipped";
+  }
+  const startedAt = new Date(run.startedAt ?? "");
+  if (run.status === "completed" || Number.isNaN(startedAt.getTime())) return undefined;
+  const overdue = listComments(repo, number).filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
+  if (!stopRequested(overdue, startedAt)) return undefined;
+
+  const cancel = gh("run", "cancel", String(runId), "--repo", repo);
+  if (cancel.code !== 0) {
+    console.error(`::warning::could not cancel run ${runId} for #${number}: ${cancel.stderr || cancel.stdout}`);
+    return "skipped";
+  }
+  log(`#${number}: \`!stop\` did not take effect, so run ${runId} was cancelled`);
+  const posted = commentOnDetailed(repo, number, unstoppedRunBody(repo, runId));
+  if (!posted.ok) console.error(`::warning::cancelled run ${runId} but could not write it on #${number}: ${posted.stderr || posted.stdout}`);
+  return "cancelled";
+}
 
 /**
  * A pull request whose validation result never arrived, and the validation started again
@@ -980,23 +1036,22 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   const standing = threadStandingOn({ repo, number, nodeClosed: false });
   if (!standing.readable) return "skipped";
 
+  const cancelled = cancelUnstoppedRun(repo, number, standing);
+  if (cancelled !== undefined) return cancelled;
+
   // Whose turn the thread says it is, decided before anything is spent on the node. A
   // node whose last word gave the ball back to a person is nobody's to start: it is not a
   // `release` the pass may act on, and asking the hold's judgement first would read a
   // run-listing it has no business paying for.
   //
-  // The one state the fold answers `person` and the machinery does hold is one
-  // `dispatchRunner` writes itself. A dispatch that goes past a dead ask posts its marker
-  // FIRST and settles that ask after (`settleDeadAsk`), so the newest turn event is the
-  // machinery's own `wrapped-up` receipt while the marker it supersedes — unclaimed, and
-  // the request this pass must keep acting on — sits one comment below. Reading the
-  // receipt as a person is how the pass would stop after one attempt and tell nobody;
-  // re-dispatching past it is the whole job.
+  // The one state the fold answers `person` and the machinery does hold is a request under a
+  // `wrapped-up` record that settled something else: a run that died before claiming writes
+  // one (#1966), and nothing reported on the request. Reading the record as a person is how
+  // the pass would stop and tell nobody.
   //
   // A `wrapped-up` newest event is not on its own enough to act on, and `release` is what
-  // finishes the thought: a receipt for the ask that is standing reads as `settled`,
-  // which is `fresh`, so an ask the hold released under a receipt is always one a receipt
-  // settled some OTHER ask beneath.
+  // finishes the thought: a record for the ask that is standing reads as `settled`, which is
+  // `fresh`.
   const settledPast = standing.newestTurnEvent?.event === "wrapped-up";
 
   // CI that was never started is nobody's turn to wait on, so it is judged before a person's
@@ -1058,8 +1113,8 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     notify: resolveNotify(repo, number),
     // The ask this pass is re-dispatching FOR (#1299), recorded on the marker it posts.
     // The request is still on the thread by construction — that is what `release` means:
-    // a person's command this dispatch's run is the execution of (left in place above),
-    // or a dead request `settleDeadAsk` writes a receipt for rather than an answer. The
+    // a person's command this dispatch's run is the execution of, or a marker of the
+    // machinery's that nothing answered. The
     // run claims the MARKER and its ending answers the marker, so without this the ask
     // stands for ever and the next validation dispatches the same agent again, for work
     // this run already did.
@@ -1319,6 +1374,7 @@ function main(): void {
     escalated: 0,
     "waiting-on-children": 0,
     refused: 0,
+    cancelled: 0,
   };
   const order = rotatedForRun(nodes, Number(process.env.GITHUB_RUN_NUMBER ?? 0));
   const unreached = visitUntil(order, deadline, Date.now, (node) => {
@@ -1351,7 +1407,7 @@ function main(): void {
   log(
     `${nodes.length} open node(s): ${tally.skipped} left alone, ` +
       `${tally["waiting-on-children"]} waiting on their children, ` +
-      `${tally.redispatched} re-dispatched, ${tally.escalated} escalated, ${tally.refused} refused.`,
+      `${tally.redispatched} re-dispatched, ${tally.escalated} escalated, ${tally.refused} refused, ${tally.cancelled} cancelled.`,
   );
 }
 

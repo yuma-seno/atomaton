@@ -41,7 +41,7 @@ import { setupFakeGh } from "./fake-gh.ts";
 import { startMockLlmServer } from "./mock-llm-server.ts";
 import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from "./run-atoma.ts";
 
-const ATOMA_MCP_SCRIPT = join(REPO_ROOT, "dist/.github/atomaton-runtime/tools/mcp/atomaton.ts");
+const ATOMA_MCP_SCRIPT = join(REPO_ROOT, "dist/.github/atomaton-runtime/tools/mcp/github.ts");
 
 /** The parent whose children are all done, and the child being concluded. */
 const PARENT = 5;
@@ -248,14 +248,14 @@ name: e2e-test-orchestrator
 description: Minimal orchestrator agent for E2E testing.
 model: test-model
 provider: openai
-mcp_servers: ["atomaton"]
+mcp_servers: ["github"]
 ---
 You are a test orchestrator agent.
 `,
       );
       writeFileSync(
         join(dir, "tools.yaml"),
-        `atomaton:
+        `github:
   unprefixed: true
   command: bun
   args: ["run", "${posixPath(ATOMA_MCP_SCRIPT)}"]

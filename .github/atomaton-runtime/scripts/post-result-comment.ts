@@ -698,18 +698,22 @@ function explainRefusal(result, env) {
   } catch {}
   console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
 }
+var RUN_TIMEOUT_MS = 10 * 60000;
 function run(cmd, env) {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: RUN_TIMEOUT_MS,
     ...env === undefined ? {} : { env }
   });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : ""
-  };
+  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
+  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
+  if (!proc.exitedDueToTimeout)
+    return { code: proc.exitCode ?? 1, stdout, stderr };
+  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
+  return { code: 1, stdout, stderr: stderr ? `${stderr}
+${reason}` : reason };
 }
 function ghCommand() {
   const fake = (process.env.ATOMATON_FAKE_GH ?? "").trim();
@@ -3656,7 +3660,8 @@ function endingOf(signals) {
     return { ended: "spent", ...held };
   if (signals.loopLimitReached)
     return { ended: "chain-over", ...next ? { next } : {}, ...held };
-  if (next && !signals.merged && (signals.checksUnread === true || signals.checksNotLanded === true))
+  const awaitsResult = signals.checksUnread === true || signals.checksNotLanded === true && signals.checksRed !== true;
+  if (next && !signals.merged && awaitsResult)
     return { ended: "awaiting-checks", next, ...stillComing ? { continues: true } : {} };
   if (next)
     return { ended: "handed-off", next, ...stillComing ? { continues: true } : {} };
@@ -3698,11 +3703,22 @@ function checksStanding(standing, isPullRequest) {
     return "unread";
   return checksOf(merge.signals);
 }
+function hasRedRequired(standing) {
+  if (!standing.readable || !standing.mergeSignals?.read)
+    return false;
+  return anyRed(standing.mergeSignals.signals);
+}
+function requiredStandings(signals) {
+  return signals.requiredChecks.map((context) => standingFor(signals.checks, context));
+}
+function anyRed(signals) {
+  return requiredStandings(signals).some((check) => check.standing === "failing");
+}
 function checksOf(signals) {
   if (signals.activeRuns.length > 0)
     return "waiting";
-  const required = signals.requiredChecks.map((context) => standingFor(signals.checks, context));
-  if (required.some((check) => check.standing === "failing"))
+  const required = requiredStandings(signals);
+  if (anyRed(signals))
     return "settled";
   return required.some((check) => check.standing !== "passing") ? "waiting" : "settled";
 }
@@ -3726,6 +3742,7 @@ function endingFromStanding(standing, word) {
       reported: word.reported,
       checksNotLanded: checks === "waiting",
       checksUnread: checks === "unread",
+      checksRed: hasRedRequired(standing),
       ...standing.readable && standing.nodeClosed ? { merged: true } : {}
     }),
     heldByOpenWork: workOpenUnder(openUnder)
@@ -4089,12 +4106,11 @@ function handbackStands(state) {
   if (standing.nodeClosed) {
     return { stands: false, why: "the node is closed, and a closed node is nobody's turn to hand to a person" };
   }
-  if (state.checksScope !== "none" && standing.checks !== undefined && standing.checks.length > 0) {
-    const owned = standing.checks.every((verdict) => state.checksScope === "concluded" ? verdict.standing === "passing" || verdict.standing === "failing" : verdict.standing === "passing");
-    if (owned) {
+  if (state.checksScope === "passing" && standing.checks !== undefined && standing.checks.length > 0) {
+    if (standing.checks.every((verdict) => verdict.standing === "passing")) {
       return {
         stands: false,
-        why: state.checksScope === "passing" ? "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off" : "the head's required checks have their conclusion, and the verdict that wrote it owns the hand-off"
+        why: "the head's required checks have concluded passing, so the verdict that wrote them owns the hand-off"
       };
     }
   }
@@ -4429,6 +4445,7 @@ function gatherMergeSignals(repo, num, throwOnFailure) {
   const checks = standingVerdicts(runs?.check_runs ?? [], ciRuns.latest);
   const activeRuns = sha ? [...readActiveRuns(repo, sha), ...ciRuns.active] : [];
   const headStarted = checks.length > 0 || activeRuns.length > 0 || ciRuns.namesHead;
+  const headVerdictWritten = (runs?.check_runs ?? []).some((run) => run.name === CHECK_JOB_NAME && isMirrorCheckRun(run) && run.status === "completed");
   const baseRefName = view.baseRefName ?? "";
   const state = view.state ?? "UNKNOWN";
   const required = readBranchRules(repo, baseRefName);
@@ -4471,7 +4488,8 @@ function gatherMergeSignals(repo, num, throwOnFailure) {
       headRefOid: sha,
       body: view.body ?? "",
       changedPaths: changed.problem ? undefined : changed.files.map((file) => file.path)
-    }
+    },
+    headVerdictWritten
   };
 }
 // src/adapters/github/sub-issue-report.ts
@@ -4759,7 +4777,6 @@ async function main() {
   const standing = threadStandingOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number,
-    checks: isPullRequest,
     runLiveness: true,
     siblings: !isPullRequest,
     mergeSignals: isPullRequest
@@ -4793,7 +4810,7 @@ async function main() {
     const hold = ending.ended === "awaiting-checks" ? ownHold(standing, askId, runId) : undefined;
     const verdict = handbackStands({
       standing,
-      checksScope: ending.ended === "awaiting-checks" ? "concluded" : "none",
+      checksScope: "none",
       anchor: { newest: hold ?? askId, ask: askId, ...runId > 0 ? { run: runId } : {} }
     });
     if (!verdict.stands) {

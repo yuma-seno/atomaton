@@ -13,10 +13,13 @@ function resolveLimit(configured, fallback) {
 // src/domain/work/progress.ts
 var DEFAULT_NO_PROGRESS_LIMIT = 2;
 var SELF_HANDOFF_LIMIT = 2;
-function runsWithoutChange(comments, isNoChangeResult) {
+function runsWithoutChange(comments, isNoChangeResult, isSkipped = () => false) {
   let runs = 0;
   for (let i = comments.length - 1;i >= 0; i--) {
-    if (!isNoChangeResult(comments[i]?.body ?? ""))
+    const body = comments[i]?.body ?? "";
+    if (isSkipped(body))
+      continue;
+    if (!isNoChangeResult(body))
       break;
     runs++;
   }
@@ -1523,18 +1526,22 @@ function explainRefusal(result, env) {
   } catch {}
   console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
 }
+var RUN_TIMEOUT_MS = 10 * 60000;
 function run(cmd, env) {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: RUN_TIMEOUT_MS,
     ...env === undefined ? {} : { env }
   });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : ""
-  };
+  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
+  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
+  if (!proc.exitedDueToTimeout)
+    return { code: proc.exitCode ?? 1, stdout, stderr };
+  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
+  return { code: 1, stdout, stderr: stderr ? `${stderr}
+${reason}` : reason };
 }
 function ghCommand() {
   const fake = (process.env.ATOMATON_FAKE_GH ?? "").trim();
@@ -2056,7 +2063,7 @@ function main() {
     console.error(`::warning::could not read comments on ${repo}#${number}: ${error}. ` + "The count of runs that changed nothing started again from zero, so the chain's limit was not checked against the earlier runs.");
   }
   const stalled = runsWithoutChange(comments, (body) => isResultComment(body) && CHANGED_TAG.readProse(body) === "no");
-  const selfHandoffs = runsWithoutChange(comments, (body) => isResultComment(body) && CHANGED_TAG.readProse(body) !== "yes" && NEXT_TAG.readProse(body) !== undefined && NEXT_TAG.readProse(body) === AGENT_TAG.readProse(body));
+  const selfHandoffs = runsWithoutChange(comments, (body) => isResultComment(body) && CHANGED_TAG.readProse(body) !== "yes" && NEXT_TAG.readProse(body) !== undefined && NEXT_TAG.readProse(body) === AGENT_TAG.readProse(body), (body) => LLM_CONTEXT_TAG.readProse(body) === "exclude" && (TOOK_TAG.hasProse(body) || DISPATCH_TAG.hasProse(body)) && !DISPATCHED_BY_TAG.hasProse(body));
   const decision = stopReason({ runsWithoutChange: stalled, noProgressLimit, selfHandoffs });
   writeStepOutput({
     loop_limit_reached: decision.stop,

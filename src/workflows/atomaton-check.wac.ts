@@ -1,7 +1,7 @@
 import { PLAN_RUNS_ON_ENV, runsOn } from "./actions/runs-on.ts";
 import { Workflow, type GeneratedWorkflowTypes as GWT } from "@github-actions-workflow-ts/lib";
 import { ActionsCheckoutV4 } from "@github-actions-workflow-ts/actions";
-import { countGhCallLine, DefinedJob, JobCondition, TypedOutputsStep } from "./actions/base.ts";
+import { countGhCallLine, DefinedJob, JobCondition, SCRIPT_JOB_TIMEOUT_MINUTES, TypedOutputsStep } from "./actions/base.ts";
 import {
   COMMANDS_VAR,
   matrixJob,
@@ -262,7 +262,7 @@ const planChecksJob = new DefinedJob<Record<CheckWaveOutput | "degraded", string
   PLAN_JOB,
   {
     "runs-on": runsOn("default"),
-    "timeout-minutes": 5,
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     permissions: { contents: "read" },
     outputs: {
       ...(Object.fromEntries(
@@ -575,7 +575,7 @@ export const checkResultJob = new DefinedJob<Record<"parent", string>>(
     needs: [planChecksJob, ...waveJobs, toolsJob],
     if: JobCondition.always(),
     "runs-on": runsOn("default"),
-    "timeout-minutes": 5,
+    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
     // `issues: read` is for the launch record on the parent's thread. A public repository
     // answers that read without it; a private one refuses it, and the held launch stayed held.
     permissions: { contents: "read", issues: "read" },

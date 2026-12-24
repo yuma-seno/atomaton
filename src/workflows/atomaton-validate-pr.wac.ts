@@ -409,7 +409,7 @@ const definitionsJob = new DefinedJob(
   "definitions",
   {
     "runs-on": runsOn("default"),
-    // Not the five minutes a script job gets: this one installs the atoma CLI as well, and
+    // Not the bound a script job gets: this one installs the atoma CLI as well, and
     // that step's own retry loop documents a worst case of about twelve minutes on a bad
     // day. Timing out here is safe — the verdict reads it as "did not complete" and goes red
     // — but it makes a network hiccup a red update pull request, so the budget is the thirty

@@ -184,6 +184,9 @@ about. When the body names no agent — a person opened the pull request — wri
 no directive line at all: report the findings and end. Nobody will be dispatched,
 and that is the answer; the person takes them.
 
+While a child is running, do not wake the parent or write to it to set it
+going. Keep the shape of the tree intact.
+
 Call `check_merge_readiness` once you have a verdict, not before. It
 answers who may merge and under what conditions, never whether the change is sound,
 and a review that begins there becomes merge administration. What it reports are
