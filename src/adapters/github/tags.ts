@@ -171,6 +171,13 @@ function makeCompoundTag<T>(
 export const STOP_TAG = stringTag("stop", "requested");
 
 /**
+ * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
+ * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
+ * outside fences like every other, and a release script quoted in a body is not a marker.
+ */
+export const AUTO_MERGE_TAG = stringTag("auto-merge", "[A-Za-z0-9_-]+");
+
+/**
  * How a run ended, written on its own result comment — with what the run was
  * answering and which run wrote it (#285).
  *

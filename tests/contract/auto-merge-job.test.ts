@@ -78,6 +78,10 @@ describe("the auto-merge job", () => {
     expect(dispatch?.if).toBe("steps.validate.outputs.next_agent != ''");
     expect(JSON.stringify(steps)).not.toContain("auto-merge.ts");
   });
+
+  test("the verdict job reads the provenance status it decides on", () => {
+    expect(validate.jobs.validate?.permissions?.statuses).toBe("read");
+  });
 });
 
 describe("statuses: write", () => {
