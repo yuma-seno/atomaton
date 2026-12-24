@@ -29,6 +29,28 @@ index 9797f4b476..30c09e66e2 100644
  
  A turn that hands back hands back to a person even when a run it started elsewhere is
  still coming — `finished` with `continues`, and the same on the endings above it. The
+diff --git a/docs/setup/update.md b/docs/setup/update.md
+index a0691a5d40..10a6c2e8f8 100644
+--- a/docs/setup/update.md
++++ b/docs/setup/update.md
+@@ -113,11 +113,12 @@ branch, with no secret. A red result in either stage blocks the merge. A release
+ drops one of your `checks` entries is also left for a person to merge.
+ 
+ When the update's CI is red and the thread names nobody, the `engineer` agent is started
+-once, on the update branch. A comment carrying `atomaton:update-repair`, the end of the failed
+-job's log and a brief says what to fix: only `.github/atomaton/` and your own code, the
+-cause first looked for in the body's `## 定義の差分`, and a fault in the release itself
+-handed back to a person. A second red, or a project with no `engineer` definition, mentions a person as
+-for any other pull request. There is no setting for this.
++once (not while a run is working on the pull request, or after one handed it back to a
++person), on the update branch. A comment carrying `atomaton:update-repair`, the end of the
++failed job's log and a brief says what to fix: only `.github/atomaton/` and your own code,
++the cause first looked for in the body's `## 定義の差分`, and a fault in the release itself
++handed back to a person. A second red, or a project with no `engineer` definition, mentions
++a person as for any other pull request. There is no setting for this.
+ 
+ ## Appendix: by hand
+ 
 diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
 index 13fe2835f2..664a5bec38 100644
 --- a/src/adapters/actions/dispatch.test.ts
@@ -1409,7 +1431,7 @@ index 647382f816..b32fcabf1a 100644
  export interface HandoverReaders {
    /** The claim a body carries — `atomaton:took`, ask and run together. */
 diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
-index 20f67ee088..810dd7557b 100644
+index 20f67ee088..6fa420f563 100644
 --- a/src/domain/work/pr-validation.test.ts
 +++ b/src/domain/work/pr-validation.test.ts
 @@ -1,29 +1,24 @@
@@ -1710,13 +1732,13 @@ index 20f67ee088..810dd7557b 100644
 -    }
 -    const noName = decideValidationOutcome({ conclusion: "failure", engineerAgent: addressed("engineer"), hold: free });
 -    expect(noName.summary).toContain("the thread names no agent to start");
--  });
--
--  test("a parked turn is collected on red as it is on green", () => {
--    expect(addresseeName(decide("failure", { kind: "parked" }).next!.agent)).toBe("reviewer");
 +    expect(outcome.summary).toContain("the request waiting for this commit's checks names nobody who can be started");
    });
  
+-  test("a parked turn is collected on red as it is on green", () => {
+-    expect(addresseeName(decide("failure", { kind: "parked" }).next!.agent)).toBe("reviewer");
+-  });
+-
 -  test("a call that names nobody starts nobody", () => {
 -    const outcome = decideValidationOutcome({
 -      conclusion: "failure",
@@ -2001,22 +2023,22 @@ index 20f67ee088..810dd7557b 100644
  describe("a verdict that hands the pull request to a person", () => {
 -  const nobodyToStart = (conclusion: string, hold: ThreadHold = free) =>
 -    decideValidationOutcome({ conclusion, reviewerRequest: undefined, engineerAgent: addressed("engineer"), hold });
+-
+-  test("green with nobody named, on a free thread", () => {
+-    expect(handsToPerson(nobodyToStart("success"), free)).toBe(true);
+-  });
 +  const toPerson: ValidationRequest = { claim: { kind: "comment", id: 1 }, to: "person" };
 +  const toPersonVerdict = (conclusion: string, extra: object = {}) =>
 +    decideValidationOutcome({ conclusion, request: toPerson, engineerAgent: addressed("engineer"), ...extra });
- 
--  test("green with nobody named, on a free thread", () => {
--    expect(handsToPerson(nobodyToStart("success"), free)).toBe(true);
-+  test("green with a request that names a person", () => {
-+    expect(handsToPerson(toPersonVerdict("success"), toPerson)).toBe(true);
-   });
  
 -  // The `create_pr` shape: this validation is the collection of the park, and the park
 -  // promised the machinery would come back. It did, and nobody is left to run.
 -  test("green with nobody named, collecting a parked turn", () => {
 -    expect(handsToPerson(nobodyToStart("success", { kind: "parked" }), { kind: "parked" })).toBe(true);
--  });
--
++  test("green with a request that names a person", () => {
++    expect(handsToPerson(toPersonVerdict("success"), toPerson)).toBe(true);
+   });
+ 
 -  test("red is not this state, whatever the thread says", () => {
 -    for (const hold of [free, { kind: "parked" as const }] as ThreadHold[]) {
 -      expect(handsToPerson(nobodyToStart("failure", hold), hold), hold.kind).toBe(false);
@@ -2064,7 +2086,7 @@ index 20f67ee088..810dd7557b 100644
    });
  });
  
-@@ -733,44 +581,42 @@ describe("a verdict that hands the pull request to a person", () => {
+@@ -733,44 +581,54 @@ describe("a verdict that hands the pull request to a person", () => {
   * about. Wider than `handsToPerson` because it only mentions, which starts nothing.
   */
  describe("a verdict that owes a person a mention", () => {
@@ -2105,7 +2127,7 @@ index 20f67ee088..810dd7557b 100644
 -
  /** A red update pull request: the one red that starts the engineer unasked, and once (#1749). */
  describe("an update pull request whose CI is red", () => {
-   const update = { updatePull: true, repairAgent: addressed("engineer"), engineerAgent: undefined };
+-  const update = { updatePull: true, repairAgent: addressed("engineer"), engineerAgent: undefined };
 -  const red = (extra: object = {}, hold: ThreadHold = free) =>
 -    decideValidationOutcome({ conclusion: "failure", ...update, hold, ...extra });
 -
@@ -2115,6 +2137,12 @@ index 20f67ee088..810dd7557b 100644
 -      expect(outcome.verdict, hold.kind).toBe("failed");
 -      expect(outcome.repair && addresseeName(outcome.repair), hold.kind).toBe("engineer");
 -      expect(outcome.handOver, hold.kind).toBeUndefined();
++  const update = {
++    updatePull: true,
++    repairAgent: addressed("engineer"),
++    engineerAgent: undefined,
++    hold: { kind: "free" as const },
++  };
 +  const red = (extra: object = {}) => decideValidationOutcome({ conclusion: "failure", ...update, ...extra });
 +
 +  test("starts the repair agent the first time", () => {
@@ -2124,13 +2152,20 @@ index 20f67ee088..810dd7557b 100644
 +    expect(outcome.handOver).toBeUndefined();
 +  });
 +
++  test("starts nobody where the thread is not waiting for the work", () => {
++    for (const kind of ["in-flight", "with-person", "unreadable"] as const) {
++      expect(red({ hold: { kind } }).repair, kind).toBeUndefined();
++    }
++    expect(red({ hold: { kind: "parked" } }).repair).toBeDefined();
++  });
++
 +  test("starts the repair agent where the request names a person or the subtree", () => {
 +    for (const to of ["person", "subtree"] as const) {
 +      expect(red({ request: { claim: { kind: "comment", id: 1 }, to } }).repair, to).toBeDefined();
      }
    });
  
-@@ -785,12 +631,6 @@ describe("an update pull request whose CI is red", () => {
+@@ -785,12 +643,6 @@ describe("an update pull request whose CI is red", () => {
      expect(red({ repairAgent: undefined }).repair).toBeUndefined();
    });
  
@@ -2143,7 +2178,7 @@ index 20f67ee088..810dd7557b 100644
    test("starts the repair agent for an inconsistent .github/atomaton/, once", () => {
      const problems = { deliverableProblems: ["models.yaml is missing"] };
      expect(red(problems).verdict).toBe("deliverable-invalid");
-@@ -799,7 +639,7 @@ describe("an update pull request whose CI is red", () => {
+@@ -799,7 +651,7 @@ describe("an update pull request whose CI is red", () => {
    });
  
    test("leaves a request the thread already carries to be the one that runs", () => {
@@ -2152,7 +2187,7 @@ index 20f67ee088..810dd7557b 100644
      expect(outcome.repair).toBeUndefined();
      expect(outcome.next && addresseeName(outcome.next.agent)).toBe("reviewer");
    });
-@@ -811,62 +651,27 @@ describe("an update pull request whose CI is red", () => {
+@@ -811,62 +663,27 @@ describe("an update pull request whose CI is red", () => {
    });
  
    test("a pull request that is not an update is judged exactly as before", () => {
@@ -2227,7 +2262,7 @@ index 20f67ee088..810dd7557b 100644
 -  });
  });
 diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
-index 8ff456895c..df7ff74fcf 100644
+index 8ff456895c..807d7ee5d7 100644
 --- a/src/domain/work/pr-validation.ts
 +++ b/src/domain/work/pr-validation.ts
 @@ -10,26 +10,18 @@
@@ -2320,16 +2355,16 @@ index 8ff456895c..df7ff74fcf 100644
 -   * comment's `/<agent>` line or the pull request's own, which a dispatch serves once and
 -   * then leaves spent (#1402). This is who works next, and the ask the run that starts
 -   * for it claims (#1230).
--   */
++   * The request this validation advances: the one the thread holds as waiting for this
++   * commit's checks, with the agents it names already resolved. Absent when there is none,
++   * and then the verdict starts nobody and says nothing to a person about it.
+    */
 -  reviewerRequest?: ResolvedRequest;
 -  /**
 -   * The agent that wrote `reviewerRequest` as a hand-off held for this head's CI — a
 -   * push whose closing line named somebody before the checks landed. Absent for every
 -   * other request. Only a red verdict reads it: the work goes back to its author.
-+   * The request this validation advances: the one the thread holds as waiting for this
-+   * commit's checks, with the agents it names already resolved. Absent when there is none,
-+   * and then the verdict starts nobody and says nothing to a person about it.
-    */
+-   */
 -  heldFrom?: Addressee;
 +  request?: ValidationRequest;
    /** The agent that opened the pull request, from `atomaton:origin-agent` -- the name the failure comment offers. */
@@ -2348,7 +2383,7 @@ index 8ff456895c..df7ff74fcf 100644
    /**
     * Ways the pull request's own `.github/atomaton/` is inconsistent, from
     * `validate-deliverable.ts`. Empty is the normal case.
-@@ -292,32 +245,6 @@ export interface ValidationInput {
+@@ -292,32 +245,8 @@ export interface ValidationInput {
    repairAgent?: Addressee;
    /** Whether this pull request has already been handed to the repair agent once. */
    repairCalled?: boolean;
@@ -2378,10 +2413,12 @@ index 8ff456895c..df7ff74fcf 100644
 - */
 -export function claimHandledAtHead(claims: readonly TookClaim[], ask: number, head: string): TookClaim | undefined {
 -  return claims.find((claim) => claim.ask === ask && claim.head === head);
++  /** Whose turn the pull request is in (`verdictHold`). Read for the repair only; absent starts none. */
++  hold?: ThreadHold;
  }
  
  /**
-@@ -341,6 +268,18 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
+@@ -341,6 +270,18 @@ export function contextsPassed(verdict: ValidationVerdict): boolean {
    return verdict === "passed";
  }
  
@@ -2400,7 +2437,7 @@ index 8ff456895c..df7ff74fcf 100644
  /**
   * Who this verdict hands the turn to, and the request that asks for it (#1230).
   *
-@@ -352,16 +291,27 @@ export interface ValidationNext extends NextTurn {
+@@ -352,16 +293,27 @@ export interface ValidationNext extends NextTurn {
    readonly claim: RequestClaim;
  }
  
@@ -2435,7 +2472,7 @@ index 8ff456895c..df7ff74fcf 100644
  }
  
  /**
-@@ -439,18 +389,12 @@ export function noConclusionLead(runStatus: string): string {
+@@ -439,18 +391,12 @@ export function noConclusionLead(runStatus: string): string {
    return `${seen} This validation recorded a failing check on this commit, so the pull request will not merge until a verdict that passes is written.`;
  }
  
@@ -2460,7 +2497,7 @@ index 8ff456895c..df7ff74fcf 100644
  
  /**
   * Translate a completed CI run into a verdict, who works next, and one sentence.
-@@ -469,44 +413,24 @@ const notDispatchedBecause: Record<ThreadHold["kind"], string> = {
+@@ -469,44 +415,27 @@ const notDispatchedBecause: Record<ThreadHold["kind"], string> = {
   * thread is holding.
   *
   * An empty `conclusion` — the run timed out, was cancelled, or could not be
@@ -2509,14 +2546,17 @@ index 8ff456895c..df7ff74fcf 100644
 -    : "";
    // An update pull request nobody is waiting on is the one red that starts an agent
    // unasked, and once: the engineer is the only one placed to fix what a release's
-   // definitions broke. Everything else here is unchanged.
--  const repair =
+-  // definitions broke. Everything else here is unchanged.
++  // definitions broke. Not under a working run or a hand-back: a second engineer would race
++  // the one, and overrule the other.
++  const turnIsOpen = input.hold?.kind === "free" || input.hold?.kind === "parked";
+   const repair =
 -    callWaiting && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
-+  const repair = !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
++    turnIsOpen && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
    const repairNote = repair === undefined ? "" : `${addresseeName(repair)} was started to repair this update pull request.`;
  
    // First of all, because it is the one answer that was never about the work: the rules the
-@@ -562,8 +486,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -562,8 +491,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
      const ask = unloadable ? "" : askFor(engineerAgent);
      return {
        verdict: "machinery-mismatch",
@@ -2527,7 +2567,7 @@ index 8ff456895c..df7ff74fcf 100644
      };
    }
  
-@@ -576,8 +500,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -576,8 +505,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
      }
      return {
        verdict: "deliverable-invalid",
@@ -2538,7 +2578,7 @@ index 8ff456895c..df7ff74fcf 100644
      };
    }
  
-@@ -597,12 +521,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -597,12 +526,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
      }
      return {
        verdict: "passed",
@@ -2554,7 +2594,7 @@ index 8ff456895c..df7ff74fcf 100644
      const clause = "No agent was started. Comment `/<agent>` here to have this commit checked again.";
      return {
        verdict: "no-conclusion",
-@@ -615,14 +541,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -615,14 +546,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
    // posts, so a dispatched run gets the one line and reads the comment for the rest.
    // The automatic retry this replaced started the opener without a call, on a verdict
    // nobody had asked it to act on.
@@ -2572,7 +2612,7 @@ index 8ff456895c..df7ff74fcf 100644
    const clause = `${why}${askFor(engineerAgent)}`;
    return {
      verdict: "failed",
-@@ -634,17 +560,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -634,17 +565,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
  /**
   * Whether a verdict leaves the pull request waiting for a person, with nobody to start.
   *
@@ -2598,7 +2638,7 @@ index 8ff456895c..df7ff74fcf 100644
   *
   * Red is excluded for a second reason, and it is the reason nobody may relax this:
   * `applyTurnLabels("with-person", ...)` runs `ensureMergeableAtHandoff` (#632), which
-@@ -654,9 +577,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+@@ -654,9 +582,8 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   * is different because the mirror this script just wrote for the head is passing, so
   * the hand-off check skips and the write is the last word.
   */
@@ -2610,7 +2650,7 @@ index 8ff456895c..df7ff74fcf 100644
  }
  
  /**
-@@ -664,12 +586,12 @@ export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boo
+@@ -664,12 +591,12 @@ export function handsToPerson(outcome: ValidationOutcome, hold: ThreadHold): boo
   *
   * `handsToPerson`'s wider sibling: every verdict, red included, because a mention only
   * posts a comment and starts nothing, so it cannot feed the loop that keeps red out of
@@ -6045,7 +6085,7 @@ index 490b82fda1..9755544779 100644
  ];
  
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index 7f6723b70b..948f0197d9 100644
+index 7f6723b70b..9157db8856 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
 @@ -1,12 +1,14 @@
@@ -6178,7 +6218,32 @@ index 7f6723b70b..948f0197d9 100644
    /**
     * A pull request marked for auto-merge, green: the `auto-merge` job owns the outcome. The
     * body even names a reviewer here, and still nobody is dispatched and no label is
-@@ -1252,6 +1273,18 @@ jobs:
+@@ -1232,6 +1253,24 @@ jobs:
+     expect(v.comments[0]).toContain(problem);
+   }, WAIT);
+ 
++  test("a red update pull request starts the repair agent, but not under a run that holds it", () => {
++    const repair = (thread: unknown[]) =>
++      runValidation({
++        ...redVerdict,
++        thread,
++        agents: ["engineer"],
++        update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
++        // The repair request is posted for its id, which the thread's read rule would swallow.
++        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" }],
++      }).out.next_agent;
++    const claimed = [
++      { id: 400, body: "/engineer", user: { type: "User" } },
++      { id: 401, body: "<!-- atomaton:took=400 run=77 -->\nAtomaton: claimed this turn.", user: { type: "Bot" } },
++    ];
++    expect(repair([])).toBe("engineer");
++    expect(repair(claimed)).toBe("");
++  }, WAIT);
++
+   test("a run already going for this commit is announced, with its run URL", () => {
+     const v = runValidation({ existing: ciActionRun("in_progress", null) });
+     const notice = waiting(v.comments);
+@@ -1252,6 +1291,18 @@ jobs:
      expect(v.comments[0]).toContain("CI never reported a conclusion");
    }, WAIT);
  
@@ -6197,7 +6262,7 @@ index 7f6723b70b..948f0197d9 100644
    // The empty conclusion still has facts attached: the run it dispatched is real and
    // visible, so the comment names it instead of the old bare "a human should look",
    // which read as if nothing was running when in fact the run had just gone quiet.
-@@ -1483,7 +1516,7 @@ jobs:
+@@ -1483,7 +1534,7 @@ jobs:
     * the take-down checks the author, the body and the thread itself.
     */
    describe("the ask a verdict dispatches nobody for", () => {
@@ -6206,7 +6271,7 @@ index 7f6723b70b..948f0197d9 100644
  
      /** The ask's own comment as the API answers one by id, and the DELETE that follows. */
      const askRules = (id: number): FakeGhRule[] => [
-@@ -1491,6 +1524,7 @@ jobs:
+@@ -1491,6 +1542,7 @@ jobs:
        // path answers a DELETE on that path as well.
        { match: ["api", "--method", "DELETE"], stdout: "" },
        { match: ["api", `repos/o/r/issues/comments/${id}`], stdout: JSON.stringify({ body: "/reviewer", login: "mocha", type: "User" }) },
@@ -6214,7 +6279,7 @@ index 7f6723b70b..948f0197d9 100644
      ];
  
      const removed = (calls: string[][]): boolean => calls.some((call) => call.includes("DELETE"));
-@@ -1528,7 +1562,8 @@ jobs:
+@@ -1528,7 +1580,8 @@ jobs:
        ];
        expect(askStanding(thread, readers, 9)).toBe("answered");
        expect(latestRequest("", thread, readers)).toBeUndefined();
@@ -6224,7 +6289,7 @@ index 7f6723b70b..948f0197d9 100644
      }, WAIT);
  
      test("a marked pull request the machinery does not merge keeps the person's command", () => {
-@@ -1598,396 +1633,6 @@ jobs:
+@@ -1598,396 +1651,6 @@ jobs:
      }, WAIT);
    });
  
@@ -6621,7 +6686,7 @@ index 7f6723b70b..948f0197d9 100644
    /**
     * A red verdict posts its brief -- what CI concluded, and the failing run's URL --
     * and nothing else. It used to be followed by a second comment telling a person
-@@ -2017,48 +1662,25 @@ jobs:
+@@ -2017,48 +1680,25 @@ jobs:
    /**
     * Red meets the same gate as green, through the whole script (#616).
     *
@@ -6677,7 +6742,7 @@ index 7f6723b70b..948f0197d9 100644
    /**
     * #1041, through the whole script: the verdict reads the thread after CI and decides
     * "nobody was dispatched"; the brief is written seconds later, and a parallel
-@@ -2111,8 +1733,8 @@ jobs:
+@@ -2111,8 +1751,8 @@ jobs:
        user: { type: "Bot" },
      });
  
@@ -6688,7 +6753,7 @@ index 7f6723b70b..948f0197d9 100644
        expect(v.out.next_agent).toBe("");
        expect(v.comments.length).toBe(1);
        expect(v.comments[0]).toContain(`${OWNER}Atomaton:`);
-@@ -2134,11 +1756,10 @@ jobs:
+@@ -2134,11 +1774,10 @@ jobs:
      test("does not mention anyone when an agent is dispatched", () => {
        const v = runValidation({
          ...redVerdict,
@@ -6703,7 +6768,7 @@ index 7f6723b70b..948f0197d9 100644
        expect(v.comments.join("\n")).not.toContain("@o");
      }, WAIT);
  
-@@ -2390,17 +2011,17 @@ jobs:
+@@ -2390,17 +2029,17 @@ jobs:
      // the duplicate it may leave is the cheaper mistake -- the same trade the check-run
      // mirror makes (#632, #807).
      //
@@ -6729,7 +6794,7 @@ index 7f6723b70b..948f0197d9 100644
        expect(v.comments.length).toBe(1);
        expect(v.comments[0]).toContain("CI concluded failure");
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index 54d6699da6..b2725aba49 100644
+index 54d6699da6..eb19d3835d 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -141,13 +141,14 @@
@@ -7032,16 +7097,18 @@ index 54d6699da6..b2725aba49 100644
      deliverableProblems,
      machineryProblems,
      // What the update check said when the deliverable check was skipped for it. The green
-@@ -1748,8 +1683,6 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1747,9 +1682,8 @@ function validate(values: Record<string, string | undefined>): void {
+     // only where the verdict could use it.
      updatePull: updateExempt !== "",
      repairAgent: addresseeOf(resolver("engineer")),
++    hold: latest?.hold ?? { kind: "unreadable" as const },
      repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
 -    // Red only: an ask that already ran on this commit is not started a second time.
 -    ...(handled === undefined ? {} : { handledAtHead: handled }),
    };
    let outcome = decideValidationOutcome(decisionInput);
    if (outcome.repair !== undefined) {
-@@ -1804,38 +1737,24 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1804,38 +1738,24 @@ function validate(values: Record<string, string | undefined>): void {
      .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
      .find(Boolean);
  
@@ -7095,7 +7162,7 @@ index 54d6699da6..b2725aba49 100644
    // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
    //
    // The verdict decided "nothing was dispatched" from a read taken after the CI wait;
-@@ -1897,7 +1816,7 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1897,7 +1817,7 @@ function validate(values: Record<string, string | undefined>): void {
      // A mention posts a comment and starts nothing, so it cannot feed the loop that keeps
      // red out of the label write (`handsToPerson`).
      let owner = "";
@@ -7104,7 +7171,7 @@ index 54d6699da6..b2725aba49 100644
        try {
          owner = resolveNotify(repo, Number(values.number));
        } catch (error) {
-@@ -1976,15 +1895,11 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1976,15 +1896,11 @@ function validate(values: Record<string, string | undefined>): void {
      // step output rather than something the label step re-derives, because the hold is
      // read here and re-reading it after the dispatch step could see a thread this
      // validation just changed.
