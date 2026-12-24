@@ -101,7 +101,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readConfigFile } from "../../adapters/runner/config.ts";
 import { agentNamesIn, workflowFilesIn } from "../../adapters/runner/deliverable-facts.ts";
-import { DEPLOYED_CONFIG_DECLARATION, configProblems } from "../../domain/delivery/deliverable-integrity.ts";
+import { DEPLOYED_CONFIG_DECLARATION, configProblems, configWarnings } from "../../domain/delivery/deliverable-integrity.ts";
 import { readConfigDeclaration, type ConfigDeclaration } from "../../domain/delivery/declared-config.ts";
 import { ATOMA_DEFAULT_VERSION } from "../../domain/machinery/atoma-pin.ts";
 import { releaseFiles } from "./lib/release-files.ts";
@@ -529,6 +529,8 @@ export function collect(
       problems.push(`${configFile} is not valid YAML: ${config.reason}`);
     }
     if (config.status === "read" && config.config !== undefined) {
+      // Not problems: a warning fails no check.
+      for (const warning of configWarnings(config.config)) console.log(`::warning::${configFile}: ${warning}`);
       problems.push(
         ...configProblems({
           config: config.config,

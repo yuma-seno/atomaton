@@ -24,7 +24,7 @@
  *
  * Whether the run changed anything used to be one of these facts, because the stalled
  * re-ask refused a run that had already committed. That re-ask is gone (#1297) and the
- * fact went with it: `summarize-run.ts` answers it for the no-progress guard, which is
+ * fact went with it: `summarize-run.ts` answers it for the chain's limits, which are
  * the reader that acts on it.
  */
 import { endingCalls, type EndingCalls } from "./ending-calls.ts";

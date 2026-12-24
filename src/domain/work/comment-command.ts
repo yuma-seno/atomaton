@@ -25,7 +25,7 @@
  * words on a page that the next reader — `entrypoints/machinery/lib/directive.ts` on a pull request,
  * `resolve-entry-agent.ts` on an issue — will take for a request. The route an agent
  * has to start someone is a tool argument (`reviewer`, `launch_sub_agent`), which the
- * machinery writes in the form it reads and which the no-progress count sees as a
+ * machinery writes in the form it reads and which the hand-off count sees as a
  * result comment.
  *
  * Pure: text in, text out.

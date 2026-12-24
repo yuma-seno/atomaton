@@ -231,7 +231,7 @@ fi
 # that log. Skipping this on the failure path left the output unwritten, and
 # "Post result comment" read an unwritten \`changed\` as NO -- so a run that did the
 # work and then crashed was recorded as one that changed nothing, which is also the
-# input the no-progress limit counts from the thread.
+# input the hand-off limits read from the thread.
 ${scriptCommandWithArgs(EXPORTED_MACHINERY, summarizeRunRef, {
   "run-dir": `${RUN_DIR}`,
   "ending-invalid": "\${ENDING_INVALID}",
@@ -377,7 +377,7 @@ export const postResultCommentStep = new TypedOutputsStep(
       // an earlier run's conclusion. See `lastAgentText`.
       "messages-before": buildContextStep.outputs.messages_before,
       // Written into the comment, because that is where the next run reads it:
-      // the no-progress limit counts consecutive runs from the thread rather than
+      // the hand-off limits count from the thread rather than
       // from a counter -- see domain/work/progress.ts.
       changed: finishStep.outputs.changed,
       "run-url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
