@@ -8068,6 +8068,51 @@ describe("mcp/atomaton.ts", () => {
     }
   });
 
+  // GitHub starts no `issues: closed` run for this close, so the tool resumes the waiter.
+  test("request_close_issue resumes the issue that was waiting for the closed one", async () => {
+    const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-close-waiter-"));
+    const log = join(dir, "gh.log");
+    try {
+      const r = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 2079, method: "tools/call",
+          params: { name: "request_close_issue", arguments: { summary: "Fixed." } },
+        },
+        {
+          ...fakeGhSeam(),
+          NUMBER: "5",
+          ATOMATON_MACHINERY_ROOT: configDir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([
+            ...issueLinksGraphql(5),
+            ...issueLinksGraphql(9),
+            { match: ["api", "issues/9/comments", "--method", "POST"], stdout: "900" },
+            { match: ["api", "issues/5/comments"], stdout: "[]" },
+            { match: ["api", "issues/5"], stdout: JSON.stringify({ state: "closed", state_reason: "completed", body: "<!-- atomaton:waiting-issue=9 -->" }) },
+            { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 900, body: "<!-- atomaton:dispatch=atomaton -->" }]) },
+            { match: ["api", "issues/9"], stdout: JSON.stringify({ state: "open", labels: [] }) },
+            { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+            { match: ["matching-refs"], stdout: "[]" },
+            { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+            { match: ["issue", "close"], stdout: "" },
+            linkHistoryRule(5, null),
+            linkHistoryRule(9, null),
+          ]),
+        },
+      );
+      expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const started = calls.filter((argv) => argv[0] === "workflow" && argv[1] === "run");
+      expect(started).toHaveLength(1);
+      expect(started[0]).toContain("number=9");
+    } finally {
+      removeTemp(dir);
+      removeTemp(configDir);
+    }
+  });
+
   /**
    * The converse, and the half the record's contract depends on: a parent that could
    * not be read leaves the gate `undetermined`, the session open, and the model with
