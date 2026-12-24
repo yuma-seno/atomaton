@@ -54,6 +54,7 @@ import {
   formatBlockers,
   type MergeActor,
   type MergeDeclaration,
+  type Blocker,
   type MergeReadiness,
 } from "../../domain/delivery/merge-readiness.ts";
 import type { MergeStanding, ThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -87,6 +88,15 @@ export interface MergeRequest {
    */
   autoMerge?: AutoMergeParams;
   /**
+   * Asked with the verdict in hand, before anything is called on it. True leaves the pull
+   * request unmerged (stage `held`): the merge queue takes it from here (#2190).
+   */
+  hold?: (gate: {
+    readonly blockers: readonly Blocker[];
+    readonly refs: PullRequestRefs;
+    readonly validationInFlight: boolean;
+  }) => boolean;
+  /**
    * What to do when a read fails hard enough that no verdict is possible. Injected
    * rather than imported so each caller keeps ownership: an MCP server turns it into a
    * tool error, a workflow step into a red step.
@@ -110,7 +120,7 @@ export interface MergeExecution {
   declared: MergeDeclaration;
   refs: PullRequestRefs;
   readiness: MergeReadiness;
-  stage: "not-ready" | "refused" | "merged";
+  stage: "not-ready" | "refused" | "merged" | "held";
   /** Set on a refusal because the head is not `expectedHead`. */
   headMoved?: true;
   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
@@ -157,6 +167,12 @@ export function executeMerge(request: MergeRequest): MergeExecution {
     const detail = `#${number} is at ${refs.headRefOid}, not ${request.expectedHead}`;
     log(`refusing #${number} (as ${actor}): ${detail}`);
     return { standing, declared, refs, readiness, stage: "refused", headMoved: true, detail };
+  }
+  const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
+  const validationInFlight = signals?.validationInFlight === true;
+  if (request.hold?.({ blockers: readiness.blockers, refs, validationInFlight })) {
+    log(`holding #${number} for the merge queue`);
+    return { standing, declared, refs, readiness, stage: "held", detail: formatBlockers(readiness.blockers) };
   }
   if (!readiness.ready) {
     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);

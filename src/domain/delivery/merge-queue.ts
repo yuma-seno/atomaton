@@ -1,88 +1,53 @@
 /**
- * merge-queue.ts — the rules for merging an approved pull request that is only behind its base.
+ * merge-queue.ts — the rules for merging a pull request that is only behind its base.
  *
- * A reviewer's approval is a commit status on the head it reviewed, and that status is the
- * only record of "approved and waiting": the queue is not stored, it is read off the open
- * pull requests each time. So every way an approval stops counting is a way of reading it as
- * absent, and nothing here has to clean up.
+ * `merge_pr` records that it was called, as a mark on the run's report comment, naming the head
+ * it was called on. That record is the only record of "waiting to be merged": the queue is not
+ * stored, it is read off the threads of the open pull requests each time. So every way a record
+ * stops counting is a way of reading it as absent, and nothing here has to clean up.
  *
- * Pure: the workflow that writes the status and walks the queue does the reading (#2190).
+ * Pure: reading the threads and writing the marks is `adapters/github/merge-queue-thread.ts`'s.
  */
 
-import { PROVENANCE_CREATOR } from "./auto-merge.ts";
 import type { Blocker, BlockerKind } from "./merge-readiness.ts";
 
-export const APPROVAL_CONTEXT = "atomaton/approved";
-
-/** GitHub refuses a longer status description. */
-const DESCRIPTION_LIMIT = 140;
-
 export interface Approval {
-  /** The head the reviewer read. A machine merge of the base carries the approval off it. */
-  readonly reviewedSha: string;
+  /** The head `merge_pr` was called on, or the one the machine merged the base into it to make. */
+  readonly head: string;
   readonly base: string;
   /** Epoch seconds. Kept when carried, so the pull request keeps its place in the queue. */
   readonly approvedAt: number;
 }
 
-/** A commit status as the list endpoint answers it. */
-export interface CommitStatus {
-  readonly context: string;
-  readonly state: string;
-  readonly creator: string | undefined;
-  readonly description: string;
-}
+/** One mark on a pull request's thread: it entered the queue, or left it. */
+export type QueueRecord = ({ readonly kind: "entered" } & Approval) | { readonly kind: "left" };
 
-const APPROVED = /^approved at=(\d+) reviewed=([0-9a-f]{40}) base=(\S+)$/;
-
-/**
- * The status description recording `approval`, or undefined when it does not fit: a
- * truncated base name would be read back as an approval for another base.
- */
-export function describeApproval(approval: Approval): string | undefined {
-  const text = `approved at=${approval.approvedAt} reviewed=${approval.reviewedSha} base=${approval.base}`;
-  return text.length <= DESCRIPTION_LIMIT && APPROVED.test(text) ? text : undefined;
-}
-
-/**
- * The description that withdraws an approval. The status stays `success`: a `failure` would
- * be read by the merge readiness as a failing check.
- */
-export function describeWithdrawal(why: string): string {
-  return `withdrawn: ${why}`.slice(0, DESCRIPTION_LIMIT);
-}
-
-/** What an approval has to still match to count. */
+/** What a record has to still match to count. */
 export interface ApprovalStanding {
-  /** The base the pull request aims at now. */
+  /** The base and head the pull request has now. */
   readonly base: string;
+  readonly head: string;
   /** Epoch seconds a person or an agent last took the pull request's turn, if ever. */
   readonly turnTakenAt: number | undefined;
 }
 
 /**
- * The approval that counts on a head, from that head's statuses, newest first. A push by
- * anyone else needs no test here: it makes a head that carries no status.
- *
- * Only the workflow token's status counts. No agent holds `statuses: write`, so that login
- * is what tells an approval from a status somebody else wrote under the same context.
+ * The approval that counts, from a thread's records oldest first. Only the newest one is read,
+ * and a push makes a head it does not name.
  */
-export function approvalOn(statuses: readonly CommitStatus[], standing: ApprovalStanding): Approval | undefined {
-  const newest = statuses.find((s) => s.context === APPROVAL_CONTEXT);
-  if (newest?.state !== "success" || newest.creator !== PROVENANCE_CREATOR) return undefined;
-  const match = APPROVED.exec(newest.description);
-  if (match === null) return undefined;
-  const approval = { approvedAt: Number(match[1]), reviewedSha: match[2]!, base: match[3]! };
-  if (approval.base !== standing.base) return undefined;
-  if (standing.turnTakenAt !== undefined && standing.turnTakenAt > approval.approvedAt) return undefined;
-  return approval;
+export function approvalOn(records: readonly QueueRecord[], standing: ApprovalStanding): Approval | undefined {
+  const newest = records.at(-1);
+  if (newest?.kind !== "entered") return undefined;
+  if (newest.base !== standing.base || newest.head !== standing.head) return undefined;
+  if (standing.turnTakenAt !== undefined && standing.turnTakenAt > newest.approvedAt) return undefined;
+  return { head: newest.head, base: newest.base, approvedAt: newest.approvedAt };
 }
 
 /** An open pull request, as the queue reads it. */
 export interface QueueCandidate extends ApprovalStanding {
   readonly number: number;
-  /** The head's statuses, or undefined when they could not be read. */
-  readonly statuses: readonly CommitStatus[] | undefined;
+  /** The thread's records, or undefined when the thread could not be read. */
+  readonly records: readonly QueueRecord[] | undefined;
 }
 
 export interface QueueEntry {
@@ -98,37 +63,11 @@ export function mergeQueue(base: string, candidates: readonly QueueCandidate[]):
   const entries: QueueEntry[] = [];
   for (const candidate of candidates) {
     if (candidate.base !== base) continue;
-    if (candidate.statuses === undefined) return undefined;
-    const approval = approvalOn(candidate.statuses, candidate);
+    if (candidate.records === undefined) return undefined;
+    const approval = approvalOn(candidate.records, candidate);
     if (approval) entries.push({ number: candidate.number, approval });
   }
   return entries.sort((a, b) => a.approval.approvedAt - b.approval.approvedAt || a.number - b.number);
-}
-
-/** What `merge_pr` knows when it decides between merging, queueing and refusing. */
-export interface MergeRequest {
-  readonly callerIsReviewer: boolean;
-  readonly blockers: readonly Blocker[];
-  /** The head when the run claimed the turn, or undefined when that is unknown. */
-  readonly claimedHead: string | undefined;
-  readonly head: string;
-  /** `mergeQueue` of the pull request's base. */
-  readonly queue: readonly QueueEntry[] | undefined;
-}
-
-export type MergeRoute = "merge" | "enqueue" | "refuse";
-
-/**
- * Only the reviewer's call records an approval, and only of the head its run started on:
- * anything else is a head nobody is known to have reviewed. An unreadable queue lets a
- * pull request that is not behind merge as it would have without one.
- */
-export function mergeRoute(request: MergeRequest): MergeRoute {
-  const { blockers, queue } = request;
-  if (blockers.some((b) => b.kind !== "behind")) return "refuse";
-  const mayQueue = request.callerIsReviewer && request.claimedHead === request.head;
-  if (blockers.length > 0) return mayQueue ? "enqueue" : "refuse";
-  return mayQueue && queue !== undefined && queue.length > 0 ? "enqueue" : "merge";
 }
 
 /** What the queue's job does with its head pull request when the merge was refused. */
@@ -167,6 +106,26 @@ export function headAction(blockers: readonly Blocker[], validationInFlight: boo
   return "hand-to-person";
 }
 
+/** What `merge_pr` knows when it decides between merging, queueing and refusing. */
+export interface MergeRequest {
+  readonly blockers: readonly Blocker[];
+  readonly validationInFlight: boolean;
+  /** `mergeQueue` of the pull request's base, without the pull request itself. */
+  readonly queue: readonly QueueEntry[] | undefined;
+}
+
+export type MergeRoute = "merge" | "enqueue" | "refuse";
+
+/**
+ * Queued when the queue's job can finish the merge by itself: merging the base in, or waiting for
+ * CI. An unreadable queue lets a ready pull request merge as it would have without one.
+ */
+export function mergeRoute(request: MergeRequest): MergeRoute {
+  if (request.blockers.length === 0) return request.queue !== undefined && request.queue.length > 0 ? "enqueue" : "merge";
+  const action = headAction(request.blockers, request.validationInFlight);
+  return action === "update" || action === "wait" ? "enqueue" : "refuse";
+}
+
 /** What `POST /merges` answered when asked to merge the base into the approved head. */
 export type BaseMerge =
   | { readonly kind: "merged"; readonly sha: string; readonly parents: readonly string[] }
@@ -176,8 +135,8 @@ export type BaseMerge =
   | { readonly kind: "refused" };
 
 export type AfterBaseMerge =
-  /** Write `approval` on `head`; no second review. */
-  | { readonly kind: "carry"; readonly head: string; readonly approval: Approval }
+  /** Record `approval`, which names the new head; no second review. */
+  | { readonly kind: "carry"; readonly approval: Approval }
   /** The branch moved while merging, so the new head holds commits nobody approved. */
   | { readonly kind: "drop" }
   | { readonly kind: "return-to-author" }
@@ -188,5 +147,5 @@ export function afterBaseMerge(approval: Approval, approvedHead: string, answer:
   if (answer.kind === "refused") return { kind: "return-to-author" };
   if (answer.kind === "unchanged") return { kind: "hand-to-person" };
   if (answer.parents[0] !== approvedHead) return { kind: "drop" };
-  return { kind: "carry", head: answer.sha, approval };
+  return { kind: "carry", approval: { ...approval, head: answer.sha } };
 }

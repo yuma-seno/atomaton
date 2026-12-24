@@ -138,7 +138,7 @@ interface Answer {
 
 function run(
   rules: unknown[],
-  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown; expectedHead?: string },
+  request: { actor: "agent" | "machinery"; token?: string; autoMerge?: unknown; expectedHead?: string; hold?: boolean },
   env: Record<string, string>,
 ): Answer {
   const script = `
@@ -153,6 +153,7 @@ function run(
         ...(request.token ? { token: request.token } : {}),
         ...(request.autoMerge ? { autoMerge: request.autoMerge } : {}),
         ...(request.expectedHead ? { expectedHead: request.expectedHead } : {}),
+        ...(request.hold ? { hold: () => true } : {}),
         throwOnFailure: (message) => { throw new Error(message); },
       });
       answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind) };
@@ -245,6 +246,22 @@ describe("executeMerge", () => {
       // And the head that is expected is the one GitHub is held to.
       expect(run(rules, { actor: "agent", expectedHead: "abc123" }, env).stage).toBe("merged");
       expect(calls().find((argv) => argv.join(" ").includes("pr merge 7"))?.join(" ")).toContain("--match-head-commit abc123");
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a pull request held for the merge queue is not merged, ready as it is", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const rules = [
+        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+        ...READY_READS,
+        { match: ["pr", "merge"], stdout: "" },
+      ];
+      const answer = run(rules, { actor: "agent", hold: true }, { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log });
+      expect(answer.stage, answer.error).toBe("held");
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
     } finally {
       cleanUp();
     }

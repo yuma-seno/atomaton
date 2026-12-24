@@ -152,7 +152,7 @@ import {
 } from "../../domain/work/pr-validation.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
-import { queueHolds } from "./lib/merge-queue-ports.ts";
+import { queuedApproval } from "../../adapters/github/merge-queue-thread.ts";
 import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
 import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import {
@@ -1717,7 +1717,7 @@ function main(): void {
   const queued =
     conclusion !== "" &&
     !isTrue(values["asked-by-person"]) &&
-    queueHolds(repo, Number(values.number), baseRef, headSha);
+    queuedApproval(repo, Number(values.number), baseRef, headSha) !== undefined;
   let outcome = decideValidationOutcome(decisionInput);
   if (outcome.repair !== undefined && !queued) {
     const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
