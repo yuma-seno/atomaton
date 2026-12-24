@@ -84,7 +84,7 @@ const UNREADABLE: Omit<FakeGhRule, "match"> = { code: 1, stdout: '{"message":"No
 
 describe("resume-subtree.ts", () => {
   test("a node whose thread could not be read is warned about, not called unstopped", () => {
-    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5"], {
+    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5", "--ask", "7000", "--asked-at", "2026-01-03T00:00:00Z"], {
       env: { GITHUB_REPOSITORY: "o/r" },
       rules: fixture(UNREADABLE),
     });
@@ -100,7 +100,7 @@ describe("resume-subtree.ts", () => {
   });
 
   test("a node whose last run ended otherwise is not resumed, and nothing is warned about", () => {
-    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5"], {
+    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5", "--ask", "7000", "--asked-at", "2026-01-03T00:00:00Z"], {
       env: { GITHUB_REPOSITORY: "o/r" },
       rules: fixture(ENDED_WAITING),
     });

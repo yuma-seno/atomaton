@@ -244,6 +244,41 @@ describe("how gatherMergeSignals reads one pull request", () => {
     }
   }, 30_000);
 
+  /** The reads with `mergeStateStatus` answered by `states`, and how often it was asked. */
+  function gatherWithMergeStates(states: unknown[]): { verdict: string | undefined; reads: number } {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const answer = gather(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...states,
+          ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("mergeStateStatus")),
+        ],
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      const reads = readFileSync(log, "utf8").split("\n").filter((line) => line.includes('"mergeStateStatus"')).length;
+      return { verdict: answer.verdict, reads };
+    } finally {
+      cleanUp();
+    }
+  }
+
+  const MERGE_STATE = ["pr", "view", "7", "mergeStateStatus"];
+  const answering = (mergeStateStatus: string) => JSON.stringify({ mergeStateStatus });
+
+  test("an UNKNOWN that GitHub then computes is judged on the computed answer", () => {
+    const answer = gatherWithMergeStates([
+      { match: MERGE_STATE, attempt: 1, stdout: answering("UNKNOWN") },
+      { match: MERGE_STATE, stdout: answering("CLEAN") },
+    ]);
+    expect(answer).toEqual({ verdict: "clear", reads: 2 });
+  }, 30_000);
+
+  test("an UNKNOWN that stays is given up on after a bounded number of reads", () => {
+    const answer = gatherWithMergeStates([{ match: MERGE_STATE, stdout: answering("UNKNOWN") }]);
+    expect(answer).toEqual({ verdict: "unknown", reads: 4 });
+  }, 60_000);
+
   /**
    * Which merge the three merge-time checks describe.
    *

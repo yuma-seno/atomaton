@@ -32,7 +32,7 @@ A stopped run has handed back to a person: `atomaton/in-progress` comes off and 
 !resume
 ```
 
-This starts again the agent that ran last on the node, on its saved session, with no instruction. On a parent issue it also restarts the descendants that a stop held. To resume with something to say, use `/<agent>` and write the instruction below it. That is the one to use when you stopped the run because it was going the wrong way.
+This starts again the agent that ran last on the node, on its saved session, with no instruction. On a parent issue it keeps the shape of the tree: among the descendants a stop held (including one that was asked to start and was stopped before its run began), only those with no unfinished work under them get an agent. A node that still waits for a sub-issue it launched or for an open pull request, including the issue you typed on, gets no agent. It goes back to waiting (`atomaton/in-progress`, and comments on it are removed as before the stop), and its agent is started when the last of that work closes. A sub-issue that was never asked to start is not started. If a child it waits for does not start, comment `/<agent>` on that child. To resume with something to say, use `/<agent>` and write the instruction below it. That is the one to use when you stopped the run because it was going the wrong way.
 
 ## Close an issue a run is working on
 
