@@ -59,7 +59,7 @@ describe("parsing records", () => {
     expect(parseCallRecord("9-1-scan", text)).toEqual({ ...call, coreUsed: { start: 1, end: 4 }, graphqlUsed: { start: 20 } });
   });
   test("quota readings are read back, and one that is not a reading is dropped", () => {
-    const good = { token: "github.token", bucket: "core", at: "2026-01-01T00:00:00Z", limit: 77, remaining: 3 };
+    const good = { token: "github.token", bucket: "core", at: "2026-01-01T00:00:00Z", limit: 77, remaining: 3 } as const;
     const limits = [good, { ...good, token: "x | y" }, { ...good, bucket: "a|b" }, { ...good, limit: "77" }, { ...good, at: "soon" }, null];
     expect(parseCallRecord("9-1-scan", JSON.stringify({ ...call, limits }))).toEqual({ ...call, limits: [good] });
     expect(parseCallRecord("9-1-scan", JSON.stringify({ ...call, limits: "none" }))).toEqual(call);
