@@ -51,7 +51,7 @@ function noBranchMessage(): string {
   const state = "This run is on a detached checkout with no local branch, so there is no branch to push";
   return runIssueNumber() === undefined
     ? `${state}: commit_and_push and create_pr cannot publish this run's work. Report the work on the issue instead.`
-    : `${state} yet: commit_and_push creates one with its first commit. Call it first.`;
+    : `${state} yet. Call commit_and_push first: it creates and pushes this issue's branch, even with nothing to commit.`;
 }
 
 /**

@@ -727,7 +727,7 @@ describe("branch-placement.ts resolveBranch", () => {
       git(repo, "checkout", "--detach", "HEAD");
       git(repo, "branch", "-D", "main");
       const issue = resolveIn(repo, { BRANCH: "", TYPE: "issue", NUMBER: "808" }).error;
-      expect(issue).toContain("commit_and_push creates one");
+      expect(issue).toContain("Call commit_and_push first");
       expect(issue).not.toContain("cannot publish");
       expect(resolveIn(repo, { BRANCH: "", TYPE: "pr", NUMBER: "802" }).error).toContain("cannot publish");
     } finally {
