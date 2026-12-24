@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T04:06:40.140Z",
+  "generatedAt": "2026-12-24T04:06:47.850Z",
   "fullReadAt": "2026-12-24T03:40:42.947Z",
-  "runNumber": "4212",
   "truncated": [],
   "issues": [
     {
@@ -143,7 +142,12 @@
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "agent": "engineer",
           "parent": 2183,
           "children": [],
@@ -151,7 +155,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T03:58:55Z",
+          "updatedAt": "2026-12-24T04:06:45Z",
           "prs": [
             {
               "number": 2256,
@@ -3604,6 +3608,27 @@
       "prs": []
     },
     {
+      "number": 2262,
+      "title": "悪意のある PR への守り：レビューを必須にし、エージェントが承認する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T04:06:46Z",
+      "prs": []
+    },
+    {
       "number": 2217,
       "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
       "url": "https://github.com/yuma-seno/atomaton/issues/2217",
@@ -3798,6 +3823,30 @@
       "updatedAt": "2026-12-24T04:06:34Z",
       "prs": [
         {
+          "number": 2069,
+          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T04:06:38Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "issues": [
+            2060
+          ]
+        },
+        {
           "number": 2219,
           "title": "fix: 開いている子（Issue・PR）がある間、親を待ちのままにする (#2060)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2219",
@@ -3813,30 +3862,6 @@
           },
           "commenters": [],
           "agent": "reviewer",
-          "issues": [
-            2060
-          ]
-        },
-        {
-          "number": 2069,
-          "title": "fix: 自分の PR が動いている間、Issue は atomaton/in-progress のままにする (#2060)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2069",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T18:27:57Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
           "issues": [
             2060
           ]
