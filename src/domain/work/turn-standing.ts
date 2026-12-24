@@ -248,5 +248,5 @@ function openUnderOf(standing: ThreadStanding): { openUnder?: number; openUnderU
   const siblings = standing.siblings;
   if (siblings === undefined) return {};
   if (!siblings.read) return { openUnderUnread: true };
-  return { openUnder: openUnder(siblings) };
+  return { openUnder: openUnder(siblings) + (siblings.awaited?.length ?? 0) };
 }
