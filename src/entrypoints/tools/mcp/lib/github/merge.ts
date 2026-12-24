@@ -78,12 +78,15 @@ export async function mergePr(args: { report?: string } = {}): Promise<string | 
   };
   if (execution.stage === "held") return enqueue(num, execution.refs, args.report ?? "");
   if (execution.stage === "not-ready") {
-    log(`mergePr: refusing PR #${num} — ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+    // Not the verdict's own list: `behind` hides a red check, and the caller has to hear
+    // of it to return the pull request rather than call again.
+    const blockers = execution.queueBlockers ?? readiness.blockers;
+    log(`mergePr: refusing PR #${num} — ${blockers.map((b) => b.kind).join(", ")}`);
     return JSON.stringify({
       merged: false,
-      blockers: readiness.blockers,
+      blockers,
       ...stackedMerge,
-      reason: `Not mergeable:\n${formatBlockers(readiness.blockers)}`,
+      reason: `Not mergeable:\n${formatBlockers([...blockers])}`,
     });
   }
   // Allowed, and it did not happen anyway — the API refused it. That is not a verdict

@@ -5425,7 +5425,7 @@ describe("mcp/github.ts", () => {
       const base = "atomaton/issue-299";
 
       // The gate reads of the post-merge test above, with the branch behind its base.
-      async function mergeBehind(options: { mergeState?: string; comment: FakeGhRule }) {
+      async function mergeBehind(options: { mergeState?: string; red?: boolean; comment: FakeGhRule }) {
         const dir = mkdtempSync(join(tmpdir(), "atomaton-merge-queue-"));
         const ghLog = join(dir, "gh.log");
         const configDir = makeConfigDir({ merge: { policy: "auto" } });
@@ -5465,10 +5465,13 @@ describe("mcp/github.ts", () => {
                 { match: ["compare/"], stdout: "2" },
                 {
                   match: [`commits/${head}/check-runs`],
-                  stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: "success" }] }),
+                  stdout: JSON.stringify({ check_runs: [{ name: "validate", status: "completed", conclusion: "success" }, { name: "atomaton-check", status: "completed", conclusion: options.red ? "failure" : "success" }] }),
                 },
                 { match: [`actions/runs?head_sha=${head}`], stdout: JSON.stringify({ workflow_runs: [] }) },
-                { match: [`rules/branches/${base}`], stdout: "[]" },
+                {
+                  match: [`rules/branches/${base}`],
+                  stdout: JSON.stringify(options.red ? [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "atomaton-check" }] } }] : []),
+                },
                 { match: ["pulls/802/files"], stdout: "" },
                 { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
                 ...parentChain(300, 299),
@@ -5523,6 +5526,19 @@ describe("mcp/github.ts", () => {
         expect(result._meta?.session_ends).toBeUndefined();
         expect(comments).toEqual([]);
         expect(calls.some((c) => c.some((a) => a.includes("atomaton:queue=")))).toBe(false);
+        expect(dispatches).toEqual([]);
+        expect(merges).toEqual([]);
+      });
+
+      test("merge_pr names a red check that `behind` hides, and does not queue it", async () => {
+        const { result, comments, dispatches, merges } = await mergeBehind({ mergeState: "BEHIND", red: true, comment: posted });
+        expect(result.isError, result.content?.[0]?.text).toBeFalsy();
+        const parsed = JSON.parse(result.content[0].text) as { merged: boolean; blockers: { kind: string }[]; reason: string };
+        expect(parsed.merged).toBe(false);
+        expect(parsed.blockers.map((b) => b.kind)).toEqual(["behind", "checks-failing"]);
+        expect(parsed.reason).toContain("atomaton-check");
+        expect(result._meta?.session_ends).toBeUndefined();
+        expect(comments).toEqual([]);
         expect(dispatches).toEqual([]);
         expect(merges).toEqual([]);
       });
