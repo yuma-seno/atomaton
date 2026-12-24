@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T00:28:02.632Z",
+  "generatedAt": "2026-12-24T00:28:28.441Z",
   "fullReadAt": "2026-12-23T23:46:38.961Z",
-  "runNumber": "4141",
+  "runNumber": "4148",
   "truncated": [],
   "issues": [
     {
@@ -1754,13 +1754,13 @@
           "title": "fix(patrol): 6 時間の知らせは、確かめたことだけを書き、名指した依頼にリンクする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2215",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T00:28:00Z",
+          "updatedAt": "2026-12-24T00:28:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
