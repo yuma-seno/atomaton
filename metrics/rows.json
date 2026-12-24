@@ -83093,6 +83093,49 @@
       ]
     },
     {
+      "path": "sessions/issue-1898/reviewer.json",
+      "agent": "reviewer",
+      "messages": 73,
+      "calls": 35,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "read": 19,
+        "grep": 14,
+        "load_skill": 1,
+        "check_merge_readiness": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-24T00:02:03Z",
+          "ended": "2026-12-24T00:05:02Z",
+          "seconds": 179,
+          "ended_because": "completed",
+          "messages": 73,
+          "compactions": 1,
+          "iterations": 37,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 15,
+              "read": 29
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr": 1,
+              "get_pr_diff": 1,
+              "list_prs": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-1899/atomaton.json",
       "agent": "atomaton",
       "messages": 28,
@@ -113408,8 +113451,8 @@
     {
       "path": "sessions/issue-2190/reviewer.json",
       "agent": "reviewer",
-      "messages": 58,
-      "calls": 23,
+      "messages": 68,
+      "calls": 27,
       "failed": 0,
       "refused": 0,
       "skills": [
@@ -113421,10 +113464,11 @@
       "tools": {
         "load_skill": 3,
         "read": 13,
-        "grep": 3,
+        "grep": 4,
         "delegate_readonly_large": 1,
-        "check_merge_readiness": 2,
-        "get_pr_diff": 1
+        "check_merge_readiness": 3,
+        "get_pr_diff": 2,
+        "merge_pr": 1
       },
       "acts": {},
       "runs": [
@@ -113465,6 +113509,26 @@
             "github": {
               "check_merge_readiness": 1,
               "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T00:04:54Z",
+          "ended": "2026-12-24T00:05:35Z",
+          "seconds": 41,
+          "ended_because": "completed",
+          "messages": 68,
+          "compactions": 0,
+          "iterations": 5,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 1
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1,
+              "merge_pr": 1
             }
           },
           "loop_recoveries": 0
