@@ -190,6 +190,8 @@ export interface ActiveRunStanding {
  * configuration beside the facts read from GitHub.
  */
 export interface MergeStanding {
+  /** The head commit everything below was read on. */
+  readonly headSha: string;
   /** What the forge's computed merge state came to, against the active ruleset. */
   readonly verdict: MergeStandingVerdict;
   /** Whether the pull request is still open. A closed one is not mergeable. */

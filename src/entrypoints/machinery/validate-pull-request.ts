@@ -182,6 +182,8 @@ import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
+import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
+import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
@@ -1234,11 +1236,46 @@ function runCiAndWait(
  * leaves no run to answer it, so this `ended=done` is the answer: the turn is a person's.
  * `run=0` is the honest zero `turnHeader` gives an ending no run wrote.
  */
-export function holdReleasedRecord(): string {
+export function holdReleasedRecord(answers?: number): string {
   return [
-    ...turnHeader({ ended: "done", audience: "person" }),
+    ...turnHeader({ ended: "done", audience: "person", ...(answers === undefined ? {} : { answers }) }),
     "The validation of this commit is over and no agent was dispatched: the turn is a person's. `/<agent>` asks for the next run once you have decided what it should be.",
   ].join("\n");
+}
+
+/**
+ * Write off a `waiting` ending that a concluded verdict leaves with nobody coming (#1347):
+ * a run that named nobody and ended before the checks did. Left standing, the thread says
+ * the machinery holds the pull request, and the guard takes a person's comments down.
+ *
+ * `checksScope: "none"` because the head's passing mirror is this verdict's own write.
+ * Returns the record's id, which the label move anchors on: it is newer than the park.
+ */
+function liftChecksPark(args: { repo: string; number: string; askId: number; standing: ThreadStanding }): string | undefined {
+  const { repo, number, askId, standing } = args;
+  if (!standing.readable) {
+    log("could not read the thread to write off the park this verdict ended, so it stands");
+    return undefined;
+  }
+  const park = standing.newestTurnEvent;
+  if (park === undefined || park.event !== "waiting") return undefined;
+  if (askId > 0 && askId !== park.id) {
+    log(`the park on #${number} is not the wait this validation was armed for (ask ${askId}, park ${park.id}), so it stands`);
+    return undefined;
+  }
+  const anchor = endingAnchor(standing, park.id);
+  const verdict = handbackStands({ standing, checksScope: "none", anchor });
+  if (!verdict.stands) {
+    log(`the park is left as it is: ${verdict.why}`);
+    return undefined;
+  }
+  const claim = claimAftermath(standing, anchor);
+  const posted = commentOnWithIdDetailed(repo, number, holdReleasedRecord(claim.state === "answered" ? claim.ask : park.id));
+  if (!posted.ok) {
+    log(`could not write the park off: ${posted.stderr || posted.stdout}`);
+    return undefined;
+  }
+  return posted.id ?? undefined;
 }
 
 /** The request as the verdict needs it: the agent it names, resolved against the roster. */
@@ -1695,11 +1732,15 @@ function validate(values: Record<string, string | undefined>): void {
   // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
   // still the newest turn event: a run that has claimed the turn since is the thread's next
   // word, and an ending written over it would be a new word about a node it is working.
+  let parkRecord: string | undefined;
   if (outcome.next === undefined) {
     const standing = threadStandingOn({ repo, number: values.number ?? "" });
     if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
       const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
       if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+    } else if (conclusion !== "") {
+      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
+      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
     }
   }
 
@@ -1843,7 +1884,9 @@ function validate(values: Record<string, string | undefined>): void {
     // step output rather than something the label step re-derives, because the hold is
     // read here and re-reading it after the dispatch step could see a thread this
     // validation just changed.
-    hand_to_person: !autoMerge && handsToPerson(outcome, decisionInput.request),
+    hand_to_person:
+      !autoMerge && (handsToPerson(outcome, decisionInput.request) || (parkRecord !== undefined && contextsPassed(outcome.verdict))),
+    park_record: parkRecord ?? "",
     // Whether the `auto-merge` job takes this pull request: marked, and green.
     auto_merge: autoMerge,
     summary: outcome.summary,

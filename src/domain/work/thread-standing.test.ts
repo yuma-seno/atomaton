@@ -205,6 +205,7 @@ describe("readThreadStanding", () => {
             checks: [{ name: "atomaton-check", standing: "passing" }],
             activeRuns: [],
             headStarted: true,
+            headSha: "abc123",
             validationInFlight: false,
             requiredChecks: ["atomaton-check"],
             requiredChecksEnforceable: true,

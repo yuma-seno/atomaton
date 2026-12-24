@@ -15,7 +15,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ENDED_TAG, HOLD_TAG } from "../../adapters/github/tags.ts";
+import { ENDED_TAG, HOLD_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
 import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import {
   commentWrites,
@@ -91,18 +91,22 @@ const pullRequestRules = (apiHead: string): FakeGhRule[] => [
   { match: [`repos/${REPO}/rules/branches/main`], stdout: "[]" },
 ];
 
-function postResultComment(thread: Thread, apiHead: string): void {
+function postResultComment(
+  thread: Thread,
+  apiHead: string,
+  { agent = "engineer", answer = "Fixed the failing test.\n\n/reviewer\nPlease review the new commit.", head = [] as FakeGhRule[] } = {},
+): void {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-path-post-"));
   try {
-    writeFileSync(join(dir, "output.txt"), "Fixed the failing test.\n\n/reviewer\nPlease review the new commit.");
+    writeFileSync(join(dir, "output.txt"), answer);
     const r = runWithFakeGh(
       scriptPath("post-result-comment.ts"),
       [
-        "--number", PR, "--type", "pr", "--agent", "engineer", "--run-url", "http://example.com/run/42",
+        "--number", PR, "--type", "pr", "--agent", agent, "--run-url", "http://example.com/run/42",
         "--output", join(dir, "output.txt"),
         "--run-id", RUN_ID, "--ask", String(ASK_ID), "--outcome", "success",
       ],
-      { env: { GITHUB_REPOSITORY: REPO }, rules: [...thread.rules(), ...pullRequestRules(apiHead)] },
+      { env: { GITHUB_REPOSITORY: REPO }, rules: [...thread.rules(), ...head, ...pullRequestRules(apiHead)] },
     );
     expect(r.status, r.stderr).toBe(0);
     thread.absorb(r.ghCalls);
@@ -111,7 +115,7 @@ function postResultComment(thread: Thread, apiHead: string): void {
   }
 }
 
-function decideEnding(thread: Thread, apiHead: string): Record<string, string> {
+function decideEnding(thread: Thread, apiHead: string, head: FakeGhRule[] = []): Record<string, string> {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-path-decide-"));
   try {
     const output = join(dir, "output");
@@ -119,7 +123,7 @@ function decideEnding(thread: Thread, apiHead: string): Record<string, string> {
     const r = runWithFakeGh(
       scriptPath("decide-turn-ending.ts"),
       ["--number", PR, "--type", "pr", "--run-id", RUN_ID, "--outcome", "success", "--reported", "true"],
-      { env: { GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output }, rules: [...thread.rules(), ...pullRequestRules(apiHead)] },
+      { env: { GITHUB_REPOSITORY: REPO, GITHUB_OUTPUT: output }, rules: [...thread.rules(), ...head, ...pullRequestRules(apiHead)] },
     );
     expect(r.status, r.stderr).toBe(0);
     return parseGithubOutput(readFileSync(output, "utf8"));
@@ -272,6 +276,53 @@ describe("an engineer's push handed to the reviewer, through the four scripts", 
     thread.absorb(dispatched.ghCalls);
 
     expect(validate(thread, "success").out.next_agent).toBe("");
+  }, 30_000);
+});
+
+/** A head with a workflow run still going on it: its checks are not in. */
+const stillRunning: FakeGhRule[] = [
+  { match: [`commits/${PUSHED}/check-runs`], stdout: JSON.stringify({ check_runs: [] }) },
+  { match: [`actions/runs?head_sha=${PUSHED}`], stdout: JSON.stringify({ workflow_runs: [{ name: "Check", status: "in_progress" }] }) },
+];
+
+/** A thread where a run on the pull request ended while the head's checks were still running. */
+function endedBeforeChecks(agent: string, answer: string): Thread {
+  const thread = new Thread();
+  thread.add("/reviewer", person, ASK_ID);
+  thread.add(TOOK_TAG.write({ ask: ASK_ID, run: Number(RUN_ID) }), bot);
+  postResultComment(thread, PUSHED, { agent, answer, head: stillRunning });
+  return thread;
+}
+
+describe("a run that ended before the head's checks did", () => {
+  for (const conclusion of ["success", "failure"] as const) {
+    test(`the reviewer calling itself back is started by CI's ${conclusion}, not by its ending`, () => {
+      const thread = endedBeforeChecks("reviewer", "The checks are still running.\n\n/reviewer\nLook again.");
+      const ending = decideEnding(thread, PUSHED, stillRunning);
+      expect(ending.ended).toBe("awaiting-checks");
+      expect(ending.dispatch_to).toBe("");
+      expect(ending.arm_checks).toBe("true");
+      // The checks may have landed by the time the ending is decided: the comment's word holds.
+      expect(decideEnding(thread, PUSHED).ended).toBe("awaiting-checks");
+
+      expect(validate(thread, conclusion).out.next_agent).toBe("reviewer");
+    }, 30_000);
+  }
+
+  test("a call to another agent is not held for the checks", () => {
+    const thread = endedBeforeChecks("reviewer", "One defect.\n\n/engineer\nFix it.");
+    expect(decideEnding(thread, PUSHED, stillRunning).dispatch_to).toBe("engineer");
+  }, 30_000);
+
+  test("naming nobody, green releases the pull request to a person", () => {
+    const thread = endedBeforeChecks("reviewer", "The checks are still running.");
+    const verdict = validate(thread, "success");
+    expect(verdict.out.next_agent).toBe("");
+    expect(verdict.out.hand_to_person).toBe("true");
+    expect(verdict.out.park_record).not.toBe("");
+    const released = verdict.posted.map((body) => ENDED_TAG.readProse(body)).find((ended) => ended?.verb === "done");
+    // Naming the claim's ask is what closes it, so the guard stops taking comments down.
+    expect(released?.answers).toBe(ASK_ID);
   }, 30_000);
 });
 

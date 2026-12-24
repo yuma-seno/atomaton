@@ -347,6 +347,8 @@ export interface TurnSignals {
    * of, so the two facts about one run come from one file at one moment.
    */
   reported: boolean;
+  /** The directive is a call back to this run's own agent, to be started by the checks' verdict. */
+  heldForChecks?: boolean;
 }
 
 /**
@@ -416,6 +418,9 @@ export function endingOf(signals: TurnSignals): TurnEnding {
   // A named agent is started by this ending and nowhere else, whatever the head's checks
   // say: it reads them itself (#1872). Holding the hand-off for a verdict made a second
   // starter, and CI had often concluded before the ending was written.
+  // The one call this ending does not start: a run calling itself back while the checks it
+  // needs are still running. Validate PR starts it once they are in.
+  if (next && signals.heldForChecks === true && !signals.merged) return { ended: "awaiting-checks", next, ...(stillComing ? { continues: true as const } : {}) };
   if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
   // A park is read from the thread, not from this run's path (#1118): work is open
   // under this node. It beats every ordinary ending below, because that work is

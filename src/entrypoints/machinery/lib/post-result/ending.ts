@@ -44,14 +44,16 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
 /**
  * The request tags an ending carries: who it is for. A hand-off is for the agent it named;
  * a park or a checks wait is for the subtree
- * (the machinery collects it). Every other ending makes no request.
+ * (the machinery collects it), except a run calling itself back once `headSha`'s checks
+ * are in. Every other ending makes no request.
  */
-export function requestTags(ending: TurnEnding): { to?: "agent" | "subtree" } {
+export function requestTags(ending: TurnEnding, headSha?: string): { to?: "agent" | "subtree"; checksSha?: string } {
   switch (ending.ended) {
     case "handed-off":
       return { to: "agent" };
-    case "parked":
     case "awaiting-checks":
+      return ending.next !== undefined && headSha !== undefined ? { to: "agent", checksSha: headSha } : { to: "subtree" };
+    case "parked":
       return { to: "subtree" };
     default:
       return {};

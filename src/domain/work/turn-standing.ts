@@ -68,6 +68,14 @@ export interface RunWord {
    * reads a destination, never a name.
    */
   readonly directive?: Addressee;
+  /** The directive names the agent whose run this is. */
+  readonly selfCall?: boolean;
+  /**
+   * Whether the run's own comment wrote its directive as waiting for the head's checks.
+   * Set by a reader that comes after that comment, so the two agree even when the checks
+   * moved between them; absent, it is decided from this read.
+   */
+  readonly heldForChecks?: boolean;
   /** The cross-run chain reached its own limit, counted from the thread by its owner. */
   readonly loopLimitReached: boolean;
   /**
@@ -210,6 +218,9 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
       chainContinuesUnread: dispatch === "unknown",
       ...openUnder,
       directive: word.directive,
+      // A call back to itself, started now, would find the same checks still running (#1872).
+      // Only on a read that answered: an unread one names no commit to wait on.
+      heldForChecks: word.heldForChecks ?? (word.selfCall === true && checks === "waiting"),
       reported: word.reported,
       checksNotLanded: checks === "waiting",
       checksUnread: checks === "unread",

@@ -58,6 +58,7 @@ const NO_READERS = {} as TurnReaders;
 
 function signals(overrides: Partial<Signals> = {}): Signals {
   return {
+    headSha: "abc123",
     verdict: "clear",
     // Level with its base: the ordinary head. An unread distance blocks, and has its own test.
     behindBy: 0,
@@ -101,7 +102,7 @@ function signals(overrides: Partial<Signals> = {}): Signals {
 
 /** The reading half, as the canonical read hands it over. */
 function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableStanding {
-  const { verdict, behindBy, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels } = s;
+  const { headSha, verdict, behindBy, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels } = s;
   return {
     readable: true,
     nodeClosed: false,
@@ -116,7 +117,7 @@ function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableS
     mergeSignals: {
       source: "merge-signals",
       read: true,
-      signals: { verdict, behindBy, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels },
+      signals: { headSha, verdict, behindBy, isOpen, isDraft, authoredByAgent, checks, activeRuns, headStarted, validationInFlight, requiredChecks, requiredChecksEnforceable, labels },
     },
     runLiveness: undefined,
     sessions: undefined,

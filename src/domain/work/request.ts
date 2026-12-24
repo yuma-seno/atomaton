@@ -8,7 +8,7 @@
  * A request is made by an ending comment (`ended=handoff` / `ended=waiting`, or any
  * ending carrying `to=`). Its state then moves only on later comments that point at that
  * ending's comment id with `answers=`: a dispatch marker or a claim hands it over, a
- * `refused` ending gives it back, a `stopped` ending withdraws it.
+ * `refused` or `done` ending gives it back, a `stopped` ending withdraws it.
  */
 
 /** Who the request is for. */
@@ -70,7 +70,7 @@ export function requestOf(entries: readonly RequestEntry[]): Request | undefined
   const to = ended.to ?? legacyTarget(ended.verb);
   let state: RequestState = "waiting";
   for (const later of entries.slice(index + 1)) {
-    const next = stateAfter(later, entry.id);
+    const next = stateAfter(later, entry.id, ended.answers);
     if (next !== undefined) state = next;
   }
   return {
@@ -103,8 +103,13 @@ function legacyTarget(verb: string): RequestTarget {
 }
 
 /** The state a comment moves the request `ask` to, or undefined when it does not answer it. */
-function stateAfter(entry: RequestEntry, ask: number): RequestState | undefined {
+function stateAfter(entry: RequestEntry, ask: number, answered: number): RequestState | undefined {
   if (entry.dispatchedFor === ask || entry.tookAsk === ask) return "handed-over";
+  // A release written over a parked wait names the claim the parking run still holds, which
+  // is the ask the waiting ending answered, not the ending itself.
+  if (entry.ended?.verb === "done" && (entry.ended.answers === ask || (answered > 0 && entry.ended.answers === answered))) {
+    return "returned";
+  }
   if (entry.ended?.answers === ask) {
     if (entry.ended.verb === "refused") return "returned";
     if (entry.ended.verb === "stopped") return "withdrawn";

@@ -150,6 +150,7 @@ const merge = (
     checks: [{ name: "test", standing: "passing" }],
     activeRuns: [],
     headStarted: true,
+    headSha: "abc123",
     validationInFlight: false,
     requiredChecks: ["test"],
     requiredChecksEnforceable: true,
