@@ -237,6 +237,9 @@ function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | und
  */
 function handedToPerson(standing: ThreadStanding | undefined, why: string): Extract<TurnLabelMove, { readonly write: true }> {
   const siblings = standing?.readable === true ? standing.siblings : undefined;
+  if (siblings?.read === true && (siblings.awaited?.length ?? 0) > 0) {
+    return { write: true, phase: "running", why: "the turn is parked on an open environment issue, not on a person" };
+  }
   if (siblings?.read === true && openUnder(siblings) > 0) {
     return { write: true, phase: "running", why: "work is still open under this node, so the turn waits on it, not on a person (#1850, #2060)" };
   }

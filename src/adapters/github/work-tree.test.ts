@@ -76,6 +76,13 @@ function lastEndingStdout(stdout: string, code = 0): ReadAnswer {
 }
 
 describe("lastEnding", () => {
+  test("a start that failed with no stop on the thread is not held by a stop", () => {
+    // `asComments` numbers from 1, so `ask=1` is the marker.
+    expect(lastEnding(["<!-- atomaton:dispatch=engineer -->", "<!-- atomaton:handover=wrapped-up ask=1 run=0 -->"])).toEqual({
+      readable: true,
+    });
+  });
+
   test("returns the most recent ending", () => {
     expect(
       lastEnding(["<!-- atomaton:ended=stopped answers=0 run=0 -->", "<!-- atomaton:ended=waiting answers=0 run=0 -->"]),

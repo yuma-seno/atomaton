@@ -9,9 +9,9 @@
  * the next run's start. It collects every issue with its sub-issue parent, its pull
  * requests and the people in both, and pushes `data.json` with the page that draws it to
  * the root of the orphan `atomaton-dashboard` branch — `index.html`, so Pages needs
- * nothing more than "branch: atomaton-dashboard / root". The page holds no data
- * (`domain/record/issue-tree-dashboard-page.ts`). `state.json`, which `data.json` is built
- * from, goes in the same commit (schemas: `docs/concepts/issue-tree.md`).
+ * nothing more than "branch: atomaton-dashboard / root". The page also holds the same
+ * data itself (`domain/record/issue-tree-dashboard-page.ts`). `state.json`, which the data
+ * is built from, goes in the same commit (schemas: `docs/concepts/issue-tree.md`).
  *
  * Usage:
  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] (--node N | --rebuild-if-stale)
@@ -26,9 +26,8 @@
  * `WriteDashboardArgs`).
  *
  * `--stdout` prints instead of pushing, which is how to look at the page without
- * touching the branch: the page alone (it reads nothing), or `data.json` with `--json`
- * (it reads everything, since it does not fetch the branch). Save both into one folder
- * and serve it over HTTP.
+ * touching the branch: the page, or `data.json` with `--json`. Either reads everything,
+ * since it does not fetch the branch.
  *
  * ## A dashboard must never be the thing that breaks the run
  *
@@ -88,6 +87,7 @@ import {
   DASHBOARD_BRANCH,
   DASHBOARD_DATA_PATH,
   renderDashboardData,
+  type DashboardData,
   type IssueRecord,
   type LinkedPr,
   type Snapshot,
@@ -600,12 +600,12 @@ export function publishDashboard(
   }
 }
 
-/** `data.json` for `snapshot`, as of `now`. */
-function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number, fullReadAt: string | undefined): string {
+/** The dashboard's data for `snapshot`, as of `now`. */
+function renderData(snapshot: Snapshot, repo: string, runNumber: string | undefined, now: number, fullReadAt: string | undefined): DashboardData {
   if (snapshot.truncated.length > 0) {
     console.log(`::warning::Issue tree dashboard is incomplete: the ${snapshot.truncated.join(" and ")} walk hit its page bound`);
   }
-  return `${JSON.stringify(renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString(), fullReadAt), null, 2)}\n`;
+  return renderDashboardData(snapshot, { repo, runNumber }, new Date(now).toISOString(), fullReadAt);
 }
 
 export interface WriteDashboardOptions {
@@ -619,6 +619,10 @@ export interface WriteDashboardOptions {
   repoDir?: string;
   clock?: () => number;
   pause?: (attempt: number) => void;
+}
+
+function dataFile(data: DashboardData): string {
+  return `${JSON.stringify(data, null, 2)}\n`;
 }
 
 /** One write of the branch. Returns why nothing was written, or `undefined` when it was (or had no need to be). */
@@ -659,7 +663,7 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
         ? `dashboard: between runs (${count} issues)`
         : `dashboard: after run ${runNumber} (${count} issues)`;
       return {
-        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG), [DASHBOARD_DATA_PATH]: data, [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
+        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG, data), [DASHBOARD_DATA_PATH]: dataFile(data), [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
         message,
       };
     },
@@ -687,14 +691,10 @@ async function main(): Promise<void> {
   const runNumber = values["run-number"];
 
   if (values.stdout) {
-    // The page holds no data, so printing it reads nothing.
-    if (!values.json) {
-      console.log(renderDashboardPage(LOGO_SVG));
-      return;
-    }
     // Everything is collected here, so this is also when everything was last read.
     const now = Date.now();
-    console.log(renderData(collectAll(repoCoordinates(repo)), repo, runNumber, now, new Date(now).toISOString()));
+    const data = renderData(collectAll(repoCoordinates(repo)), repo, runNumber, now, new Date(now).toISOString());
+    console.log(values.json ? dataFile(data) : renderDashboardPage(LOGO_SVG, data));
     return;
   }
 

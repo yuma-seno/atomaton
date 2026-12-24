@@ -1,12 +1,13 @@
 /**
  * issue-tree-dashboard-page.ts — the page that shows the dashboard.
  *
- * A shell with no data in it: the page fetches the `data.json` beside it
- * (`issue-tree-dashboard-data.ts`), draws it with `issue-tree-dashboard-view.ts`
- * and behaves as `issue-tree-dashboard-script.ts` says. The look is the approved design
+ * The page carries the data it was written with (`issue-tree-dashboard-data.ts`), so
+ * it can be opened from a file; served over HTTP it also follows the `data.json` beside
+ * it. It draws with `issue-tree-dashboard-view.ts`, behaves as `issue-tree-dashboard-script.ts` says. The look is the approved design
  * (`designs/1399/v6/dashboard-v6.html` on `business-docs`) — the CSS below is that
  * file's, so the page and the prototype stay comparable.
  */
+import type { DashboardData } from "./issue-tree-dashboard-data.ts";
 import { IN_PROGRESS_LABEL, STATE_ORDER } from "./issue-tree-dashboard.ts";
 import { DASHBOARD_SCRIPT } from "./issue-tree-dashboard-script.ts";
 import { dashboardView } from "./issue-tree-dashboard-view.ts";
@@ -34,13 +35,16 @@ function menuItem(item: { id: string; word: string; pip?: string }, counted: boo
 }
 
 /**
- * The whole page. It holds no data and changes only when this code does.
+ * The whole page, with `data` in it as JSON for the script to draw.
  *
  * `logoSvg` is `assets/logo.svg`, read by the entrypoint: the domain imports nothing
  * outside `src/`.
  */
-export function renderDashboardPage(logoSvg: string): string {
+export function renderDashboardPage(logoSvg: string, data: DashboardData): string {
   const rules = { stateOrder: STATE_ORDER, inProgressLabel: IN_PROGRESS_LABEL };
+  // Every "<" is escaped, so that no title can end the element (`</script>`) or open a
+  // comment in it (`<!--`). JSON has "<" only inside strings, where \u003c means the same.
+  const embedded = JSON.stringify(data).replace(/</g, "\\u003c");
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -94,7 +98,8 @@ ${SORT_ITEMS.map((item) => `          ${menuItem(item, false, item.id === "needs
   <div id="trees"><p class="lede">Loading… If this stays, reload the page.</p></div>
 </main>
 
-<noscript><p class="notice">This page draws data.json with JavaScript, which is off.</p></noscript>
+<noscript><p class="notice">This page draws its data with JavaScript, which is off.</p></noscript>
+<script type="application/json" id="data">${embedded}</script>
 <script>
 const view = (${dashboardView.toString()})(${JSON.stringify(rules)});
 ${DASHBOARD_SCRIPT}</script>

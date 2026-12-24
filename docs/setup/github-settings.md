@@ -108,8 +108,8 @@ do this after [the first run](first-run.md).
 **Settings > Pages**: set **Source** to **Deploy from a branch**, then choose
 `atomaton-dashboard` and **`/ (root)`**. The page is served at
 `https://<owner>.github.io/<repo>/`. Without this step the branch is written and nothing
-serves it: the page reads the `data.json` beside it, so opening the file alone shows no tree
-([how to serve a copy yourself](../concepts/issue-tree.md#the-dashboard)). Skipping the step
-costs nothing else.
+serves it. You can still see the dashboard, in a private repository too: download `index.html`
+from the `atomaton-dashboard` branch on GitHub and open it
+([details](../concepts/issue-tree.md#the-dashboard)). Skipping the step costs nothing else.
 
 With Pages on, the machine-readable tree is served at `/data.json` (see [the issue tree](../concepts/issue-tree.md)).
