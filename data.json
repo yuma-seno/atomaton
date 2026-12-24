@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T18:56:58.813Z",
+  "generatedAt": "2026-12-24T19:00:18.472Z",
   "fullReadAt": "2026-12-24T18:38:23.895Z",
-  "runNumber": "4411",
+  "runNumber": "4412",
   "truncated": [],
   "issues": [
     {
@@ -1719,26 +1719,25 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-24T18:36:12Z",
+      "updatedAt": "2026-12-24T18:59:07Z",
       "prs": [
         {
           "number": 2314,
           "title": "ノードへの起動の印で「子待ち」の依頼を終わらせ、patrol が親を起こし直せるようにする (#1872)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2314",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-24T18:56:13Z",
+          "labels": [],
+          "updatedAt": "2026-12-24T19:00:14Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             1872
           ]
@@ -1859,11 +1858,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "FAILURE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T18:40:26Z",
+          "updatedAt": "2026-12-24T19:00:06Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
