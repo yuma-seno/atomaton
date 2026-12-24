@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T04:16:25.035Z",
+  "generatedAt": "2026-12-24T04:17:37.098Z",
   "fullReadAt": "2026-12-24T03:40:42.947Z",
-  "runNumber": "2105",
+  "runNumber": "4220",
   "truncated": [],
   "issues": [
     {
@@ -53,435 +53,6 @@
       },
       "updatedAt": "2026-12-24T04:14:17Z",
       "prs": []
-    },
-    {
-      "number": 1991,
-      "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1991",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [
-        {
-          "number": 1999,
-          "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1999",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T04:04:35Z",
-          "prs": [
-            {
-              "number": 2253,
-              "title": "release: 版上げの PR を作って終わる形にし、同じ版の二重公開で落ちないようにする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2253",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-24T03:49:11Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "engineer",
-              "issues": [
-                1999
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2047,
-          "title": "Leaf A: Remove the shipped release feature (release workflow and `release.bump`)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2047",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T19:38:08Z",
-          "prs": [
-            {
-              "number": 2049,
-              "title": "Remove the shipped release feature (release workflow and `release.bump`)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2049",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T19:22:08Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2047
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1995,
-          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:19:11Z",
-          "prs": [
-            {
-              "number": 2000,
-              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-21T21:02:08Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "engineer",
-              "issues": [
-                1995
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1998,
-          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T06:23:18Z",
-          "prs": [
-            {
-              "number": 2031,
-              "title": "L5: update PR goes through the auto-merge job; drop the check-watching loop",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2031",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-22T06:17:19Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                1998
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1996,
-          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T03:17:24Z",
-          "prs": [
-            {
-              "number": 2015,
-              "title": "L3: shipped release workflow that opens a marked release PR",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2015",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-22T03:09:56Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "engineer",
-              "issues": [
-                1996
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1997,
-          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T23:03:50Z",
-          "prs": [
-            {
-              "number": 2016,
-              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-21T22:56:36Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "agent": "reviewer",
-              "issues": [
-                1997
-              ]
-            }
-          ]
-        },
-        {
-          "number": 1994,
-          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1991,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T17:59:43Z",
-          "prs": [
-            {
-              "number": 2001,
-              "title": "L1: auto-merge eligibility inside machineryMayMerge",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-21T17:52:47Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "engineer",
-              "issues": [
-                1994
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 7,
-        "total": 7
-      },
-      "updatedAt": "2026-12-24T04:13:19Z",
-      "prs": [
-        {
-          "number": 2252,
-          "title": "配布物から release 機能を取り除く（#1991）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2252",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T01:37:40Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "atomaton",
-          "issues": [
-            1991
-          ]
-        },
-        {
-          "number": 2041,
-          "title": "Declare release.bump for this repository (#1991)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2041",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T00:01:37Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "issues": [
-            1991
-          ]
-        },
-        {
-          "number": 2033,
-          "title": "Release as a pull request that bumps the version (#1991, L1–L5)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2033",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-22T07:39:41Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "agent": "reviewer",
-          "issues": [
-            1991
-          ]
-        }
-      ]
     },
     {
       "number": 2054,
@@ -2035,222 +1606,6 @@
       ]
     },
     {
-      "number": 1888,
-      "title": "エージェントの出力の文に「ATOMA_LLM_ERROR」と「prompt is too long」が並ぶと、文脈切れと誤判定される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1888",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T04:15:33Z",
-      "prs": [
-        {
-          "number": 2263,
-          "title": "ログの文字から run の終わり方を推測する判定をやめる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2263",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-24T04:15:47Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "issues": [
-            1888
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2076,
-      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2084,
-          "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2084",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T04:15:08Z",
-          "prs": [
-            {
-              "number": 2124,
-              "title": "!resume を木の形のまま再開し、下に作業が残るノードは子待ちに戻す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2124",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-24T04:10:31Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2084
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2083,
-          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T23:44:38Z",
-          "prs": [
-            {
-              "number": 2094,
-              "title": "子孫が動いているノードでは、エージェントを起こさない (#2083)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2094",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T23:44:35Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "engineer",
-              "issues": [
-                2083
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2082,
-          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 2076,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T19:51:52Z",
-          "prs": [
-            {
-              "number": 2107,
-              "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2107",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-22T19:43:23Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2082
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 3
-      },
-      "updatedAt": "2026-12-24T04:14:51Z",
-      "prs": []
-    },
-    {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1872",
@@ -2269,7 +1624,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [
         {
@@ -2856,7 +2211,652 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-24T04:08:38Z",
+      "updatedAt": "2026-12-24T04:17:25Z",
+      "prs": []
+    },
+    {
+      "number": 1991,
+      "title": "Release as a pull request that bumps the version; merge it on green CI and let the existing CD run",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1991",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [
+        {
+          "number": 1999,
+          "title": "L6: Atomaton only: delete release.yml, its contract test and unused release scripts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1999",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T04:04:35Z",
+          "prs": [
+            {
+              "number": 2253,
+              "title": "release: 版上げの PR を作って終わる形にし、同じ版の二重公開で落ちないようにする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2253",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-24T03:49:11Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "engineer",
+              "issues": [
+                1999
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2047,
+          "title": "Leaf A: Remove the shipped release feature (release workflow and `release.bump`)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2047",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T19:38:08Z",
+          "prs": [
+            {
+              "number": 2049,
+              "title": "Remove the shipped release feature (release workflow and `release.bump`)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2049",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T19:22:08Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2047
+              ]
+            }
+          ]
+        },
+        {
+          "number": 1995,
+          "title": "L2: `release.bump` config key (schema, docs, shipped default, atomaton's bump script)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1995",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:19:11Z",
+          "prs": [
+            {
+              "number": 2000,
+              "title": "L2: `release.bump` config key (schema, docs, atomaton's bump script)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2000",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-21T21:02:08Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "engineer",
+              "issues": [
+                1995
+              ]
+            }
+          ]
+        },
+        {
+          "number": 1998,
+          "title": "L5: update PR goes through the auto-merge job; delete the check-watching loop in update-atomaton.ts",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1998",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T06:23:18Z",
+          "prs": [
+            {
+              "number": 2031,
+              "title": "L5: update PR goes through the auto-merge job; drop the check-watching loop",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2031",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-22T06:17:19Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                1998
+              ]
+            }
+          ]
+        },
+        {
+          "number": 1996,
+          "title": "L3: Shipped release workflow atomaton-release.wac.ts that opens a marked PR",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1996",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T03:17:24Z",
+          "prs": [
+            {
+              "number": 2015,
+              "title": "L3: shipped release workflow that opens a marked release PR",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2015",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-22T03:09:56Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "engineer",
+              "issues": [
+                1996
+              ]
+            }
+          ]
+        },
+        {
+          "number": 1997,
+          "title": "L4: auto-merge job in validate-pr, dispatchCd on workflow token, statuses:write contract test",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1997",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T23:03:50Z",
+          "prs": [
+            {
+              "number": 2016,
+              "title": "L4: auto-merge job in validate-pr, deploy bridge on workflow-token merges, statuses:write contract",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2016",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-21T22:56:36Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "agent": "reviewer",
+              "issues": [
+                1997
+              ]
+            }
+          ]
+        },
+        {
+          "number": 1994,
+          "title": "L1: Auto-merge eligibility in machineryMayMerge (marker kind table, provenance status)",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1994",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1991,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T17:59:43Z",
+          "prs": [
+            {
+              "number": 2001,
+              "title": "L1: auto-merge eligibility inside machineryMayMerge",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2001",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-21T17:52:47Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "engineer",
+              "issues": [
+                1994
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 7,
+        "total": 7
+      },
+      "updatedAt": "2026-12-24T04:17:24Z",
+      "prs": [
+        {
+          "number": 2252,
+          "title": "配布物から release 機能を取り除く（#1991）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2252",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T01:37:40Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "atomaton",
+          "issues": [
+            1991
+          ]
+        },
+        {
+          "number": 2041,
+          "title": "Declare release.bump for this repository (#1991)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2041",
+          "state": "CLOSED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T00:01:37Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "issues": [
+            1991
+          ]
+        },
+        {
+          "number": 2033,
+          "title": "Release as a pull request that bumps the version (#1991, L1–L5)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2033",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-22T07:39:41Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "agent": "reviewer",
+          "issues": [
+            1991
+          ]
+        }
+      ]
+    },
+    {
+      "number": 1888,
+      "title": "エージェントの出力の文に「ATOMA_LLM_ERROR」と「prompt is too long」が並ぶと、文脈切れと誤判定される",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1888",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T04:15:33Z",
+      "prs": [
+        {
+          "number": 2263,
+          "title": "ログの文字から run の終わり方を推測する判定をやめる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2263",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T04:15:47Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            1888
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2076,
+      "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2076",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2084,
+          "title": "!resume が、木の形のまま再開する（葉から起こし、子がある親は子待ちに戻す）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2084",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T04:15:08Z",
+          "prs": [
+            {
+              "number": 2124,
+              "title": "!resume を木の形のまま再開し、下に作業が残るノードは子待ちに戻す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2124",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-24T04:10:31Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2084
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2083,
+          "title": "子孫が動いている間は、人の操作でも親のエージェントを起こさない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2083",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T23:44:38Z",
+          "prs": [
+            {
+              "number": 2094,
+              "title": "子孫が動いているノードでは、エージェントを起こさない (#2083)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2094",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T23:44:35Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "engineer",
+              "issues": [
+                2083
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2082,
+          "title": "!stop が、届いた子・孫の待ちも解いて人の番にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2082",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 2076,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T19:51:52Z",
+          "prs": [
+            {
+              "number": 2107,
+              "title": "!stop が、下のノードの待ちも解いて人の番にする (#2082)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2107",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-22T19:43:23Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2082
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 3
+      },
+      "updatedAt": "2026-12-24T04:14:51Z",
       "prs": []
     },
     {
@@ -3104,11 +3104,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T04:14:11Z",
+          "updatedAt": "2026-12-24T04:16:51Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3159,7 +3159,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T04:13:37Z",
+          "updatedAt": "2026-12-24T04:17:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
