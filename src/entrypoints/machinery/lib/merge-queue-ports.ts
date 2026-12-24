@@ -12,6 +12,7 @@ import { agentResolver } from "../../../adapters/runner/agent-definitions.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
 import { mentionPrefix } from "../../../domain/work/mention.ts";
 import { endingIdentity } from "../../tools/lib/turn-identity.ts";
+import { APPROVAL_CONTEXT, approvalOn } from "../../../domain/delivery/merge-queue.ts";
 import type { OpenPull, QueuePorts } from "../merge-queue.ts";
 import { applyTurnLabels } from "./turn-labels.ts";
 
@@ -135,4 +136,22 @@ export function githubQueuePorts(repo: string, context: string): QueuePorts {
     },
     handToPerson,
   };
+}
+
+/**
+ * Whether the queue holds `head`: an approval on it that still counts. False when that
+ * cannot be read, so the caller carries on as it would without a queue.
+ */
+export function queueHolds(repo: string, number: number, base: string, head: string): boolean {
+  const ports = githubQueuePorts(repo, APPROVAL_CONTEXT);
+  try {
+    const statuses = ports.statuses(head);
+    if (statuses === undefined) return false;
+    // The thread is only read for a head that carries an approval at all.
+    if (approvalOn(statuses, { base, turnTakenAt: undefined }) === undefined) return false;
+    return approvalOn(statuses, { base, turnTakenAt: ports.turnTakenAt(number) }) !== undefined;
+  } catch (error) {
+    console.error(`could not read the approval of #${number}: ${(error as Error).message}`);
+    return false;
+  }
 }

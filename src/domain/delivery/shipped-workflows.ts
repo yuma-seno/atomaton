@@ -115,6 +115,12 @@ export const PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr
  */
 export const ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
 
+/**
+ * The approval merge queue of one base branch (#2190). Nothing on GitHub tells it that an
+ * approved head got its verdict, so validation starts it by name.
+ */
+export const MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
+
 /** The update machinery, started by `!upgrade` and by the release that just landed. */
 export const UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
 

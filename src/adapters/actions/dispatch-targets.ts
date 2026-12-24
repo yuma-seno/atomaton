@@ -21,6 +21,7 @@
  * | `dispatchDeployForPush` | `push`, for the deploy that must not be started by the pushed tree |
  * | `dispatchTagDeploy` | `push` of a tag a deployment created, and the publish that follows |
  * | `dispatchPostMergeAgent` | `pull_request.closed`, when an agent did the merging |
+ * | `dispatchMergeQueue` | `check_run.completed`, which GitHub does not deliver for the check runs validation writes with its own token |
  * | `dispatchIssueClosed` | `issues.closed`, which GitHub does not deliver for the close `!close_with_remove_branch` makes |
  * | `dispatchUpdate` | `!upgrade`, and the release the notice just announced |
  * | `dispatchAgentOnFiledIssue` | `issues.opened`, which GitHub does not deliver for an issue `create_root_issue` creates with the run's own token |
@@ -76,7 +77,8 @@ import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { isIssueBranch } from "../../adapters/github/branch-placement.ts";
 import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../domain/delivery/deploy-jobs.ts";
-import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW,
+  MERGE_QUEUE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 
 // Every workflow name this module starts is a constant in
 // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
@@ -577,6 +579,16 @@ export function dispatchCi(repo: string, prHead: string, branch: string): boolea
     return false;
   }
   return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
+}
+
+/** Walk the queue of `base`, after an approved head got its verdict. */
+export function dispatchMergeQueue(repo: string, base: string): boolean {
+  return dispatchWorkflow(
+    `dispatchMergeQueue: walking the merge queue of ${base}`,
+    MERGE_QUEUE_WORKFLOW,
+    ["--repo", repo, "-f", `base=${base}`],
+    log,
+  );
 }
 
 /**

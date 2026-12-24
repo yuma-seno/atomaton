@@ -680,7 +680,8 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
         group: "atomaton-validate-${{ inputs.number }}",
         "cancel-in-progress": true,
       },
-      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write" },
+      // `statuses: read` for the approval on the head (#2190). Never `write` here.
+      permissions: { ...ATOMATON_WORKFLOW_PERMISSIONS, checks: "write", statuses: "read" },
       outputs: { auto_merge: validateStep.outputs.auto_merge },
       // The verdict is the last word, so it waits for both stages — and runs whatever they
       // concluded, because the one thing this job must never do is leave the pull request with
