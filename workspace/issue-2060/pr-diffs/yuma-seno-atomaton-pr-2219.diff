@@ -1,13 +1,13 @@
 diff --git a/docs/reference/commands-and-labels.md b/docs/reference/commands-and-labels.md
-index fb16b17cae..fa9e78854d 100644
+index 9fb1a2680a..138b7ef9f2 100644
 --- a/docs/reference/commands-and-labels.md
 +++ b/docs/reference/commands-and-labels.md
 @@ -39,7 +39,7 @@ Starts the agent with `session_mode=recover`: the saved session is archived and
  
  ### `!stop`
  
--Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on child issues, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
-+Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on open sub-issues or pull requests, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
+-Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant; the agent stops at its next turn. An agent that has not ended 180 seconds after the job saw the request (a long tool call or model reply) is ended by the job, and its session may not be saved. A run still going 15 minutes after the request is cancelled by the scheduled patrol, which says so on the thread; a cancelled run saves no session. The patrol runs every 30 minutes, and not at all when `patrol.mode` is `off` or it is skipped for a low API quota. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on child issues, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
++Asks the run currently executing on the node to stop and save its session. It is not a cancel. The running job polls the thread for the request (default interval 30 seconds), so it is not instant; the agent stops at its next turn. An agent that has not ended 180 seconds after the job saw the request (a long tool call or model reply) is ended by the job, and its session may not be saved. A run still going 15 minutes after the request is cancelled by the scheduled patrol, which says so on the thread; a cancelled run saves no session. The patrol runs every 30 minutes, and not at all when `patrol.mode` is `off` or it is skipped for a low API quota. The machinery deletes the comment (so the resumed agent does not read it as an instruction), posts a receipt naming who asked, and keeps the removed text in the receipt. If the same comment held further commands, the receipt names them and says they were not acted on. Where the node's work is parked waiting on open sub-issues or pull requests, or held for the checks a validation is waiting on, `!stop` also ends the wait and takes `atomaton/in-progress` off. The notice that replaces a comment removed during a turn names `!stop` as the way to take the turn back. Works on a closed node too: a run can continue after an agent closes its own issue, and refusing `!stop` there would remove the only way to stop it. It reaches the work under a parent issue as well as the node it was typed on.
  
  Closing an issue or a pull request by hand also asks the run on it to stop, by posting the same request; an agent closing its own issue does not.
  
@@ -138,7 +138,7 @@ index 94f273db42..ce92e631be 100644
    test("a parent's thread that could not be read throws rather than counting zero", () => {
      const configDir = makeConfigDir({});
 diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
-index 6d99bc397a..c00a2accab 100644
+index 01a14d4852..c39545a876 100644
 --- a/src/adapters/aggregation.ts
 +++ b/src/adapters/aggregation.ts
 @@ -303,9 +303,8 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
@@ -378,10 +378,10 @@ index 8ea5a7cf64..ae8563ce08 100644
      });
      // Not asked is not the same as read and empty: a path that did not ask pays no read.
 diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
-index c4fd27bd95..e08f3ec735 100644
+index c8144a4bbf..7d694e0353 100644
 --- a/src/domain/work/thread-standing.ts
 +++ b/src/domain/work/thread-standing.ts
-@@ -242,53 +242,11 @@ export type MergeSignalsRead =
+@@ -243,53 +243,11 @@ export type MergeSignalsRead =
    | { readonly source: "merge-signals"; readonly read: true; readonly signals: MergeStanding }
    | { readonly source: "merge-signals"; readonly read: false; readonly why: string };
  
@@ -436,7 +436,7 @@ index c4fd27bd95..e08f3ec735 100644
  }
  
  /**
-@@ -298,23 +256,28 @@ export interface LinkedPullStanding {
+@@ -299,23 +257,28 @@ export interface LinkedPullStanding {
   * this node and waits for it, and `create_pr` waits on the pull request it just opened.
   * A leaf issue has no children at all, so a read that carried only children would call
   * that park "nothing is open under this node" and release a node a reviewer is working
@@ -473,7 +473,7 @@ index c4fd27bd95..e08f3ec735 100644
  /**
   * The claim the walk leaves open: the unanswered ask and the run that holds it.
   *
-@@ -367,7 +330,7 @@ export interface ThreadStandingReads {
+@@ -368,7 +331,7 @@ export interface ThreadStandingReads {
    readonly sessions?: (facts: ThreadFacts) => SessionLedger;
    /** What the pull request says of itself and its head, read now (#1144). */
    readonly mergeSignals?: (facts: ThreadFacts) => MergeSignalsRead;
@@ -1211,18 +1211,18 @@ index 8e55b4965b..a3ee2bae8e 100644
      // on a child (`create_pr` waits on what it opened, #1145 review).
      pullRequests: links.pullRequests.map((pr) => ({ number: pr.number, state: pr.state })),
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index faa08eecdb..cff3e1b8e4 100644
+index c8b7110df4..121c390109 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
-@@ -535,7 +535,7 @@ function escalate(args: {
+@@ -546,7 +546,7 @@ function escalate(args: {
    // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
    // notice's words on a node nobody can work, with both labels stripped off it (#352), which
    // is the one state a reader cannot tell from a person holding the turn.
 -  const standing = threadStandingOn({ repo, number });
 +  const standing = threadStandingOn({ repo, number, siblings: true });
-   // The word this handover rides behind: the thread's newest turn event, which after a
-   // re-dispatch is the machinery's own settle of the ask before this one, not the ask.
-   // The ask is named too, so a claim on it — or a sweep record superseding it — stands
+   // The word this handover rides behind: the thread's newest turn event, which is not
+   // always the ask. The ask is named too, so a claim on it — or a sweep record superseding it — stands
+   // the notice down.
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
 index 6696eee55f..245ab3a6c4 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
