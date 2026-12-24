@@ -117234,17 +117234,23 @@
     {
       "path": "sessions/issue-2183/reviewer.json",
       "agent": "reviewer",
-      "messages": 66,
-      "calls": 27,
+      "messages": 94,
+      "calls": 42,
       "failed": 0,
       "refused": 0,
-      "skills": [],
+      "skills": [
+        "testing",
+        "object-design",
+        "japanese"
+      ],
       "reported": true,
       "tools": {
+        "read": 34,
         "get_pr_diff": 1,
         "check_merge_readiness": 1,
-        "grep": 1,
-        "read": 24
+        "grep": 2,
+        "load_skill": 3,
+        "merge_pr": 1
       },
       "acts": {},
       "runs": [
@@ -117287,6 +117293,27 @@
             "github": {
               "check_merge_readiness": 1,
               "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-24T13:21:45Z",
+          "ended": "2026-12-24T13:23:28Z",
+          "seconds": 103,
+          "ended_because": "completed",
+          "messages": 94,
+          "compactions": 1,
+          "iterations": 13,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 2,
+              "read": 26
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1,
+              "merge_pr": 1
             }
           },
           "loop_recoveries": 0
@@ -127207,6 +127234,19 @@
           "loop_recoveries": 0
         }
       ]
+    },
+    {
+      "path": "sessions/issue-2299/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
     },
     {
       "path": "sessions/issue-23/engineer.json",
