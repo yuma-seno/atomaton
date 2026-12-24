@@ -20,13 +20,14 @@ import { classifyDispatchRejection, type DispatchRejection } from "../../domain/
 import {
   CallCounter,
   endpointKey,
+  isSearchCall,
   looksRateLimited,
   parseRateBuckets,
   type RateBucket,
   refusalLine,
   splitDebugStderr,
 } from "../../domain/delivery/api-usage.ts";
-import { ghCallLine } from "../../domain/record/gh-calls.ts";
+import { GH_CALLS_FILE_ENV, ghCallLine, limitReadings } from "../../domain/record/gh-calls.ts";
 import { appendGhCallLine } from "./gh-call-file.ts";
 import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
 import type { UpdateToken } from "./update-token.ts";
@@ -65,6 +66,34 @@ function countCall(args: readonly string[], requests = 1): void {
 }
 
 /**
+ * Read `rate_limit`, which GitHub does not charge, and keep what it said in the job's file.
+ * `env` is the identity, as for the call: given, it is the update token's.
+ */
+function readRateLimit(env?: Record<string, string | undefined>): RateBucket[] {
+  const argv = ["api", "rate_limit"];
+  countCall(argv);
+  const read = run([...ghCommand(), ...argv], env);
+  if (read.code !== 0) return [];
+  let response: unknown;
+  try {
+    response = JSON.parse(read.stdout);
+  } catch {
+    // An unreadable answer names no bucket.
+    return [];
+  }
+  const token = env === undefined ? "github.token" : "ATOMATON_UPDATE_TOKEN";
+  const buckets = parseRateBuckets(response);
+  const limits = limitReadings(buckets, token, new Date().toISOString());
+  if (limits.length > 0) appendGhCallLine(ghCallLine({ limits }));
+  return buckets;
+}
+
+/** Read the quotas only for the record: a process nobody is recording asks for nothing. */
+function sampleRateLimit(env?: Record<string, string | undefined>): void {
+  if (process.env[GH_CALLS_FILE_ENV]) readRateLimit(env);
+}
+
+/**
  * Say which bucket refused a call, once per process.
  *
  * Without it a refusal reads "rate limit exceeded" and nothing says whether it was
@@ -77,16 +106,8 @@ let refusalExplained = false;
 function explainRefusal(result: { code: number; text: string }, env?: Record<string, string | undefined>): void {
   if (result.code === 0 || refusalExplained || !looksRateLimited(result.text)) return;
   refusalExplained = true;
-  const limits = ["api", "rate_limit"];
-  countCall(limits);
   // As the same identity: another token's buckets would not be the ones that refused.
-  const read = run([...ghCommand(), ...limits], env);
-  let buckets: RateBucket[] = [];
-  try {
-    buckets = read.code === 0 ? parseRateBuckets(JSON.parse(read.stdout)) : [];
-  } catch {
-    // An unreadable answer names no bucket; the line says so.
-  }
+  const buckets = readRateLimit(env);
   console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
 }
 
@@ -202,6 +223,8 @@ function runGh(args: string[], env?: Record<string, string | undefined>): RunRes
   refuseDispatch(args);
   const result = runCounted(args, env);
   explainRefusal({ code: result.code, text: result.stderr || result.stdout }, env);
+  // Right away: the search quotas refill within minutes, so a later reading shows them full.
+  if (isSearchCall(args)) sampleRateLimit(env);
   return result;
 }
 
@@ -306,8 +329,15 @@ function runDispatch(argv: string[]): RunResult {
  * makes per call or not at all.
  */
 export function ghAs(token: UpdateToken, ...args: string[]): RunResult {
-  return runGh(args, { ...process.env, GH_TOKEN: token });
+  const env = { ...process.env, GH_TOKEN: token };
+  if (!updateQuotaHooked) {
+    updateQuotaHooked = true;
+    // Once, at exit, so that it follows everything this process spent as the token.
+    process.on("exit", () => sampleRateLimit(env));
+  }
+  return runGh(args, env);
 }
+let updateQuotaHooked = false;
 
 /**
  * Run a READ through `gh`, treating an upstream failure as no answer rather than as
