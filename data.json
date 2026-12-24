@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T12:12:52.889Z",
+  "generatedAt": "2026-12-24T12:25:30.949Z",
   "fullReadAt": "2026-12-24T11:38:34.152Z",
-  "runNumber": "4347",
+  "runNumber": "4341",
   "truncated": [],
   "issues": [
     {
@@ -127,6 +127,54 @@
           "agent": "reviewer",
           "issues": [
             2285
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2293,
+      "title": "CI のテストの偽の gh 呼び出し（1 回の check で 414 回）が、API 呼び出しの集計に本物として入る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2293",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T10:45:20Z",
+      "prs": [
+        {
+          "number": 2295,
+          "title": "テストの偽の gh 呼び出しを、API 呼び出しの記録に入れない",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2295",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-24T12:13:13Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "atomaton",
+          "issues": [
+            2293
           ]
         }
       ]
@@ -2556,11 +2604,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T12:12:30Z",
+          "updatedAt": "2026-12-24T12:15:24Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2654,54 +2702,6 @@
       },
       "updatedAt": "2026-12-24T11:13:05Z",
       "prs": []
-    },
-    {
-      "number": 2293,
-      "title": "CI のテストの偽の gh 呼び出し（1 回の check で 414 回）が、API 呼び出しの集計に本物として入る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2293",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T10:45:20Z",
-      "prs": [
-        {
-          "number": 2295,
-          "title": "テストの偽の gh 呼び出しを、API 呼び出しの記録に入れない",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2295",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-24T11:54:49Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "atomaton",
-          "issues": [
-            2293
-          ]
-        }
-      ]
     },
     {
       "number": 1872,
@@ -3340,17 +3340,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T12:10:58Z",
+          "updatedAt": "2026-12-24T12:24:50Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             1872
           ]
@@ -46883,6 +46883,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2298,
+      "title": "Take Atomaton v0.45.37 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2298",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-24T12:13:55Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2292,
       "title": "このリポジトリの定義とスキルの複製を配布版 v0.45.36 にそろえる",
