@@ -1,29 +1,17 @@
 /**
  * issues.ts — the issue-tree family: filing an issue under the one this run is working
  * on (or as a root), reading an issue, its children and its comments, and closing one.
- *
- * `closeParentAndReport` is here rather than beside the merge that calls it because its
- * other caller is `closeIssue`: a merge's last act is an issue close, and an issue close
- * whose author must be asked instead of closed is the same handoff. Beside
- * `closeIssueAndDispatch` it is one story; in `merge.ts` the two files would have to
- * import each other.
  */
 
 import { gh, ghGraphql } from "../../../../../adapters/github/gh.ts";
 import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
-import { resolveNotify } from "../../../../../adapters/github/notify.ts";
-import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention, type DispatchGateResult } from "../../../../../adapters/aggregation.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
-import { conclusionComment } from "../../../../../domain/work/close-request.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
-import { remainingIssueBranches } from "../../../../../adapters/github/remaining-branches.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { postTurnComment, postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
 import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
 import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
-import { actorOfIsBot } from "../../../../../adapters/github/actor.ts";
-import type { GhIssueAuthor } from "../../../../../adapters/github/wire-types.ts";
 import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, MIN_COMMENT_BUDGET, TOOL_OUTPUT_BUDGET } from "../../../../../shared/tool-output.ts";
 import { isPrRun, nodeNumber, refusePrRun } from "../../../../../adapters/runner/run-node.ts";
@@ -32,7 +20,6 @@ import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
 import { childCheck, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
 import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
-import { reportSubIssueToParent } from "../../../../../adapters/github/sub-issue-report.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
 import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
@@ -45,12 +32,11 @@ import { posix } from "node:path";
 import { isOverwrittenByUpdate } from "../../../../../domain/machinery/machinery-code.ts";
 import { UPSTREAM_REPOSITORY } from "../../../../machinery/lib/release-files.ts";
 import { applyTurnLabels } from "../../../../machinery/lib/turn-labels.ts";
-import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
 import { defectKeyText, NON_SERVER_SOURCES, reportedFromLine, type DefectKey, type ReportingRun } from "../../../../../domain/work/filed-issue.ts";
 import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts";
 import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
 import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
-import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_NUMBER_ARG, ISSUE_NUMBER_ARG_SCHEMA, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
+import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -1002,255 +988,4 @@ export function getIssueComments(a: z.infer<typeof ISSUE_COMMENTS_SCHEMA>): stri
     showing: range.showing,
     comments: selected,
   });
-}
-
-/**
- * What `closeIssue` answers: the issue is closed, a person was asked to close it, or
- * nobody could read whether either was needed.
- *
- * `"already-closed"` is not one of them, and that is the difference from the domain's
- * `CloseAsk`: an issue found closed is closed, so it is answered `"closed"` and the
- * caller goes on to tell the parent. The comment is simply not written.
- */
-type CloseOutcome = "closed" | "asked" | "state-unreadable" | "branch-remains";
-
-/**
- * Close the issue, or ask the person who opened it to.
- *
- * The github server's close used to answer a person-opened issue with a tool
- * ERROR -- "Refusing to close issue #N: opened by a human, not a bot" -- and
- * post nothing. Two things were wrong with that, and
- * `domain/work/close-request.ts` holds the measurement: the error arrived at the
- * moment the agent had decided it was finished, so it went into the report as a
- * paragraph about tools; and because an error posts no comment, nobody was ever
- * asked to close anything. The issue just stayed open with a merged pull request
- * against it.
- *
- * `request_close_issue` settled the shape for the same question, and this
- * internal path follows it: the close decides, it does not fail, and it leaves
- * the request where a person will read it. Its only caller is `merge_pr`,
- * through `closeParentAndReport` -- an agent concludes its own issue with
- * `request_close_issue`, which this tool surface no longer duplicates.
- *
- * It reads the issue's state before writing anything, the way `concludeIssue` does,
- * and for the same reason (#1054): a merge can land against an issue a person closed
- * themselves, and asking them to close it then is a sentence about a state nobody
- * looked at. Already closed is the one outcome with no comment at all -- the comment
- * here exists only to ask for a close, and there is nothing to ask.
- */
-function closeIssue(a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>): CloseOutcome {
-  const num = a[ISSUE_NUMBER_ARG];
-  log(`closeIssue: #${num}`);
-  // The same branch gate `request_close_issue` applies (#1760), ahead of the author: a
-  // branch that is still there, or a list nobody could read, means the work may not be
-  // taken in, and neither closing nor asking a person to close is right.
-  const left = remainingIssueBranches(REPO, num);
-  if (left.remains) {
-    log(`closeIssue: #${num} not closed, ${left.unreadable ?? left.branches.join(", ")} remains`);
-    logOp("close_issue", { number: num, closed: false, branch_remains: true });
-    return "branch-remains";
-  }
-  // NOTE: `gh issue view --json author` returns {id, is_bot, login, name} --
-  // there is NO `.type` field (that only exists on the REST
-  // `gh api repos/OWNER/REPO/issues/N` endpoint, as `.user.type`). Use the
-  // reliable `.author.is_bot` boolean instead.
-  const d = ghJsonOrThrow<GhIssueAuthor>("issue", "view", String(num), "--repo", REPO, "--json", "author");
-  const isBot = actorOfIsBot(d?.author?.is_bot) === "machinery";
-  log(`closeIssue: author.is_bot=${isBot}`);
-  if (!isBot) {
-    const { comment, ask } = conclusionComment({
-      notify: resolveNotify(REPO, num),
-      body: "Atomaton: an agent finished the work on this issue and asked for it to be closed.",
-      state: readTargetState(num, REPO),
-    });
-    if (ask === "already-closed") {
-      // Nothing is posted. On this path the comment is the request and nothing else,
-      // and a request for something done is what #1054 reported.
-      log(`closeIssue: #${num} is already closed, nothing to ask`);
-      logOp("close_issue", { number: num, closed: true });
-      return "closed";
-    }
-    // `ended: "done"`, `audience: "person"`: this is the turn ending (the run is over and
-    // the issue stays open for the person who was just asked, or nobody could tell it was
-    // not), and it is addressed to that person rather than to the model. Both used to be
-    // missing — the `exclude` tag was written by hand and the ending was not written at
-    // all — and the missing ending is what let the guard delete the person's agreement to
-    // close the issue. See `conclude-issue.ts`, which has the same bug, and
-    // `turn-comment.ts`.
-    const posted = commentOnDetailed(
-      REPO, num,
-      turnCommentBody({ ended: "done", audience: "person", body: comment, ...endingIdentity() }),
-    );
-    // The one failure still worth an error. Saying nothing here would leave an
-    // issue that nobody has been asked to close and an agent that believes
-    // somebody has -- which is the defect above with the comment removed.
-    if (!posted.ok) mcpFail(`Could not ask for issue #${num} to be closed: ${posted.stderr || posted.stdout}`);
-    logOp("close_issue", { number: num, closed: false, close_request: ask });
-    return ask;
-  }
-  const { code, stdout, stderr } = gh("issue", "close", String(num), "--repo", REPO);
-  if (code) mcpFail(stderr || stdout);
-  logOp("close_issue", { number: num, closed: true });
-  resumeWaiters(REPO, num);
-  return "closed";
-}
-
-/**
- * Runs closeIssue()'s own logic, then -- whether this is a sub-issue closed
- * via the normal merge_pr path or via an origin-agent re-invocation
- * confirming its own work -- checks phase-gating/aggregation for its
- * parent, so it fires regardless of which path closed the issue.
- * dispatchOrchestratorIfSubIssueReady no-ops harmlessly if GitHub has #num under
- * nothing. Awaited by every caller (matching the original
- * Bun.spawnSync-based blocking behavior) so the tool response isn't
- * returned before phase-gating has actually run.
- *
- * The gate is skipped entirely when the close was only requested, or when nobody
- * could read whether it was needed. Aggregation asks whether every sibling is
- * closed, and on those two paths this one is not known to be -- running it would
- * either answer "not yet" pointlessly or, worse, re-invoke a parent on the strength
- * of an issue that is still open.
- */
-async function closeIssueAndDispatch(
-  a: z.infer<typeof ISSUE_NUMBER_ARG_SCHEMA>,
-  options: { continuesChain?: boolean } = {},
-): Promise<string> {
-  const closed = closeIssue(a);
-  const num = a[ISSUE_NUMBER_ARG];
-
-  if (closed === "branch-remains") {
-    return JSON.stringify({
-      ok: true,
-      closed: null,
-      branch_remains: num,
-      note: `Issue #${num} was not closed: its branch is still on the remote, or the branch list could not be read. Nothing further is needed from you; deliver or delete the branch and close the issue.`,
-    });
-  }
-  if (closed !== "closed") {
-    // Success, stated as what happened rather than as what was declined. It says
-    // the close was requested because an agent that believed it had closed the
-    // issue would go on to tell a person so -- the honest half of the old refusal,
-    // kept, with the part that read as a failure to work around removed.
-    //
-    // The unread state is its own sentence, because "asked to close it" would be a
-    // claim about an issue nobody read: the comment on the thread says the read
-    // failed, and so does this.
-    return JSON.stringify({
-      ok: true,
-      close_requested: num,
-      close_request_state: closed,
-      note:
-        closed === "asked"
-          ? "The issue's author was asked on the thread to close it."
-          : "Whether the issue is still open could not be read; the comment on the thread says so.",
-    });
-  }
-
-  // The parent's thread is where the agent about to be re-invoked reads what happened
-  // here, and this path has no summary to carry: `merge_pr` closed the issue itself
-  // because no origin agent was tagged on the pull request, so no run wrote one down.
-  // What the report carries instead is what GitHub links to the issue -- above all the
-  // pull request that delivered it -- read through `issueLinks` rather than searched
-  // for.
-  reportSubIssueToParent(REPO, num, "");
-
-  // The aggregation outcome is part of what happened, so it goes in the result.
-  // This used to be awaited and discarded, and `{ok: true}` was returned whether
-  // the parent's atomaton had been re-invoked, had been left waiting, or had
-  // been skipped because something could not be read. The last of those leaves a
-  // parent that nothing will ever come back to -- and the agent that closed the
-  // issue is the last thing in a position to notice.
-  let aggregation: DispatchGateResult;
-  try {
-    aggregation = await dispatchOrchestratorIfSubIssueReady(REPO, num, options);
-  } catch (e) {
-    const why = (e as Error).message ?? String(e);
-    log(`closeIssueAndDispatch: aggregation check failed for #${num}: ${why}`);
-    aggregation = { kind: "undetermined", why };
-  }
-
-  return JSON.stringify({
-    ok: true,
-    closed: num,
-    aggregation: aggregation.kind,
-    ...(needsAttention(aggregation)
-      ? { note: describeGateResult(aggregation, num) }
-      : {}),
-  });
-}
-
-/** closeIssueAndDispatch also triggers phase-gating/aggregation itself. mergePr()'s "close-directly" case: no origin agent is tagged to judge the merge. */
-export async function closeParentAndReport(
-  parentIssue: number,
-  /** `stackedMergeFields`' answer, carried through to the merge's own output. */
-  extra: Record<string, unknown> = {},
-): Promise<string> {
-  try {
-    // Read, not discarded. `closeIssueAndDispatch` stopped throwing when the author
-    // is a person: it asks them on the thread and reports success. A caller that
-    // ignores the answer therefore reports a parent as closed while it is open --
-    // which is the failure this change exists to remove, and discarding the return
-    // value here would have moved it rather than fixed it.
-    //
-    // `continuesChain`, because this fallback is the same conclusion as the
-    // re-invocation it replaces: the merge closed this run's own issue, and the
-    // aggregation dispatch that may follow is that conclusion continuing -- not work
-    // started under the pull request. See `RunnerDispatch.continuesChain`.
-    const outcome = JSON.parse(
-      await closeIssueAndDispatch({ [ISSUE_NUMBER_ARG]: parentIssue }, { continuesChain: true }),
-    ) as {
-      close_requested?: number;
-      close_request_state?: Exclude<CloseOutcome, "closed" | "branch-remains">;
-      branch_remains?: number;
-    };
-    if (outcome.branch_remains !== undefined) {
-      return JSON.stringify({
-        merged: true,
-        closed_issue: null,
-        parent_issue: parentIssue,
-        parent_outcome: "branch-remains",
-        ...extra,
-        note: `The pull request merged. Issue #${parentIssue} was not closed: its branch is still on the remote, or the branch list could not be read. Delete the branch and close the issue, or use \`!close_with_remove_branch\`.`,
-      });
-    }
-    if (outcome.close_requested !== undefined) {
-      // Which of the two the thread says, not one sentence for both: the author was
-      // asked only when the issue was read as open, and on the other path nobody
-      // knows whether there was anything to close (#1054).
-      const asked = outcome.close_request_state !== "state-unreadable";
-      return JSON.stringify({
-        merged: true,
-        closed_issue: null,
-        parent_issue: parentIssue,
-        parent_outcome: "close-requested",
-        ...extra,
-        note: `The pull request merged. Issue #${parentIssue} was opened by a person, so it was not closed -- ${
-          asked
-            ? "they have been asked on the thread to close it"
-            : "whether it is still open could not be read, and the comment on the thread says so"
-        }. Nothing further is needed from you.`,
-      });
-    }
-    return JSON.stringify({
-      merged: true,
-      closed_issue: parentIssue,
-      parent_issue: parentIssue,
-      parent_outcome: "closed",
-      ...extra,
-    });
-  } catch (e) {
-    const why = (e as Error).message ?? String(e);
-    log(`mergePr: could not close parent issue #${parentIssue}: ${why}`);
-    // The one outcome that leaves work undone. The merge happened, the parent
-    // is still open, and nothing is scheduled to close it -- so the caller is
-    // told, rather than being handed the same shape as "there was no parent".
-    return JSON.stringify({
-      merged: true,
-      closed_issue: null,
-      parent_issue: parentIssue,
-      parent_outcome: "close-failed",
-      ...extra,
-      note: `The pull request merged, but issue #${parentIssue} could not be closed: ${why}. It is still open and nothing will retry. Close it with request_close_issue, or report it.`,
-    });
-  }
 }

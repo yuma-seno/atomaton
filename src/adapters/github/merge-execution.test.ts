@@ -131,11 +131,12 @@ interface Answer {
   stage?: string;
   detail?: string;
   blockers?: string[];
+  queueBlockers?: string[];
 }
 
 function run(
   rules: unknown[],
-  request: { actor: "agent" | "machinery"; token?: string },
+  request: { actor: "agent" | "machinery"; token?: string; expectedHead?: string; hold?: boolean },
   env: Record<string, string>,
 ): Answer {
   const script = `
@@ -148,9 +149,11 @@ function run(
         number: 7,
         actor: request.actor,
         ...(request.token ? { token: request.token } : {}),
+        ...(request.expectedHead ? { expectedHead: request.expectedHead } : {}),
+        ...(request.hold ? { hold: () => true } : {}),
         throwOnFailure: (message) => { throw new Error(message); },
       });
-      answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind) };
+      answer = { ok: true, stage: r.stage, detail: r.detail, blockers: r.readiness.blockers.map((b) => b.kind), queueBlockers: r.queueBlockers?.map((b) => b.kind) };
     } catch (error) {
       answer = { ok: false, error: String((error && error.message) || error) };
     }
@@ -222,6 +225,63 @@ describe("executeMerge", () => {
     }
   });
 
+  test("a ready pull request at another head than the expected one is not merged", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const rules = [
+        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+        ...READY_READS,
+        { match: ["pr", "merge"], stdout: "" },
+        { match: ["git/refs/heads/atomaton/issue-7"], stdout: "" },
+      ];
+      const env = { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log };
+      const moved = run(rules, { actor: "agent", expectedHead: "def456" }, env);
+      expect(moved.ok, moved.error).toBe(true);
+      expect(moved.stage).toBe("refused");
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
+
+      // And the head that is expected is the one GitHub is held to.
+      expect(run(rules, { actor: "agent", expectedHead: "abc123" }, env).stage).toBe("merged");
+      expect(calls().find((argv) => argv.join(" ").includes("pr merge 7"))?.join(" ")).toContain("--match-head-commit abc123");
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a red required check is named to the merge queue even where `behind` hides it", () => {
+    const { configDir, log, cleanUp } = fixture();
+    try {
+      const rules = [
+        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+        { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BEHIND" }) },
+        { match: ["rules/branches/"], stdout: JSON.stringify([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "atomaton-check" }] } }]) },
+        { match: ["commits/abc123/check-runs"], stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "completed", conclusion: "failure" }] }) },
+        ...READY_READS,
+      ];
+      const answer = run(rules, { actor: "agent" }, { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log });
+      expect(answer.queueBlockers, answer.error).toContain("checks-failing");
+      expect(answer.blockers).not.toContain("checks-failing");
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a pull request held for the merge queue is not merged, ready as it is", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const rules = [
+        { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+        ...READY_READS,
+        { match: ["pr", "merge"], stdout: "" },
+      ];
+      const answer = run(rules, { actor: "agent", hold: true }, { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log });
+      expect(answer.stage, answer.error).toBe("held");
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
   /**
    * #1149, as the property that matters: this path reads the thread, and a thread nobody
    * could read is a refusal rather than a merge. Before the judgment took the canonical
@@ -271,6 +331,34 @@ describe("executeMerge", () => {
       // The branch is gone, which is what lets the next piece of work on #7 take the
       // plain name again.
       expect(issued.some((argv) => argv.join(" ").includes("DELETE") && argv.some((a) => a.includes("atomaton/issue-7")))).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  /**
+   * The verdict is about one head. GitHub enforces the comparison, so the fake stands in
+   * for it: it refuses a merge that names the judged head, as it would after a push, and
+   * accepts any other -- a call that stopped naming the head would merge and fail this.
+   */
+  test("a head that moved after the verdict is not merged", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...READY_READS,
+          { match: ["pr", "merge", "--match-head-commit", "abc123"], code: 1, stdout: "Head branch was modified" },
+          { match: ["pr", "merge"], stdout: "" },
+        ],
+        { actor: "agent" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok, answer.error).toBe(true);
+      expect(answer.stage).toBe("refused");
+      expect(answer.detail).toContain("Head branch was modified");
+      // Nothing that follows a merge follows a refused one.
+      expect(calls().some((argv) => argv.includes("DELETE"))).toBe(false);
     } finally {
       cleanUp();
     }

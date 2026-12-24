@@ -34,8 +34,8 @@
  * ## What is deliberately not here
  *
  * The post-merge handoff — which issue the merged pull request delivers, whether to
- * close it or re-invoke the agent that started the work. That is `merge_pr`'s alone
- * (`domain/work/handoff.ts`), and it is about the tree rather than about the merge.
+ * close it or re-invoke the agent that started the work. That is `../post-merge.ts`'s,
+ * and it is about the tree rather than about the merge.
  */
 
 import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
@@ -55,6 +55,7 @@ import {
   formatBlockers,
   type MergeActor,
   type MergeDeclaration,
+  type Blocker,
   type MergeReadiness,
 } from "../../domain/delivery/merge-readiness.ts";
 import type { MergeStanding, ThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -77,6 +78,20 @@ export interface MergeRequest {
    * the deploy — is a type error rather than a silent no-event merge.
    */
   token?: UpdateToken;
+  /**
+   * The only head that may be merged, for a caller acting on something recorded on one
+   * commit. A pull request found at another head is refused, whatever its verdict.
+   */
+  expectedHead?: string;
+  /**
+   * Asked with the verdict in hand, before anything is called on it. True leaves the pull
+   * request unmerged (stage `held`): the merge queue takes it from here (#2190).
+   */
+  hold?: (gate: {
+    readonly blockers: readonly Blocker[];
+    readonly refs: PullRequestRefs;
+    readonly validationInFlight: boolean;
+  }) => boolean;
   /**
    * What to do when a read fails hard enough that no verdict is possible. Injected
    * rather than imported so each caller keeps ownership: an MCP server turns it into a
@@ -101,7 +116,11 @@ export interface MergeExecution {
   declared: MergeDeclaration;
   refs: PullRequestRefs;
   readiness: MergeReadiness;
-  stage: "not-ready" | "refused" | "merged";
+  /** With a `not-ready` refusal: the blockers as the merge queue has to judge them. */
+  queueBlockers?: readonly Blocker[];
+  stage: "not-ready" | "refused" | "merged" | "held";
+  /** Set on a refusal because the head is not `expectedHead`. */
+  headMoved?: true;
   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
   detail: string;
   /**
@@ -141,9 +160,28 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   const { standing, declared, refs } = mergeInputOn(repo, number, request.throwOnFailure);
   const verdict = verdictOn(standing);
   const readiness = decideMergeReadiness(standing, declared, actor);
+  // Ahead of the verdict, which would be about a commit the caller did not ask for.
+  if (request.expectedHead !== undefined && refs.headRefOid !== request.expectedHead) {
+    const detail = `#${number} is at ${refs.headRefOid}, not ${request.expectedHead}`;
+    log(`refusing #${number} (as ${actor}): ${detail}`);
+    return { standing, declared, refs, readiness, stage: "refused", headMoved: true, detail };
+  }
+  const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
+  const validationInFlight = signals?.validationInFlight === true;
+  // A `behind` verdict stops the gate before it names the failing checks, and the queue has to
+  // know: a red head goes back to its author rather than having the base merged into it (#2190).
+  const red = signals?.requiredChecks.find((name) => signals.checks.some((c) => c.name === name && c.standing === "failing"));
+  const queueBlockers: Blocker[] = [...readiness.blockers];
+  if (red !== undefined && !queueBlockers.some((b) => b.kind === "checks-failing")) {
+    queueBlockers.push({ kind: "checks-failing", detail: `required check "${red}" is failing on the head` });
+  }
+  if (request.hold?.({ blockers: queueBlockers, refs, validationInFlight })) {
+    log(`holding #${number} for the merge queue`);
+    return { standing, declared, refs, readiness, stage: "held", detail: formatBlockers(readiness.blockers) };
+  }
   if (!readiness.ready) {
     log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    return { standing, declared, refs, readiness, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
+    return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
   }
 
   if (actor === "machinery") {
@@ -164,7 +202,11 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // deploy (docs/concepts/pipeline.md). The ruleset pins the method as well
   // (`allowed_merge_methods`), so this flag and that file say the same thing; passing it
   // is what keeps them saying it from both ends.
-  const argv = ["pr", "merge", String(number), "--repo", repo, "--merge"];
+  //
+  // `--match-head-commit` is what ties the verdict to the merge: every signal above was
+  // read for `refs.headRefOid`, and a commit pushed since is one nothing judged, so
+  // GitHub is told to refuse rather than take it in.
+  const argv = ["pr", "merge", String(number), "--repo", repo, "--merge", "--match-head-commit", refs.headRefOid];
   const result = token === undefined ? gh(...argv) : ghAs(token, ...argv);
   log(`merge #${number}: rc=${result.code}, out=${JSON.stringify(result.stdout)}, err=${JSON.stringify(result.stderr)}`);
   if (result.code) {
