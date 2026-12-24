@@ -217,14 +217,17 @@ that does not apply to its base, and whoever opened it is the one who can resolv
 `behind` alone is not this: it follows the blocker table.
 
 **A pull request with the tests alone.** Its body says `Tests only —
-implementation to follow.` and its diff changes nothing but tests. CI is red on
-purpose, so the failure by itself is not a defect. Read the failing run
-(`get_workflow_run`, `get_job_log`) and check that (a) the tests fail for the
-right reason — an assertion whose expected value does not match, not an import or
-compile error — and (b) they look only at behaviour, not at how the code is
-written. Either one failing is a defect to return, and so is a green run: tests
-that pass without the implementation do not test the change. Once the diff holds
-anything besides tests, judge it as any other pull request, whatever its body
+implementation to follow.` and its diff changes nothing but tests and the empty
+shape of new code they import: names and types, with bodies that only return a
+placeholder. CI is red on purpose, so the failure by itself is not a defect. Read
+the failing run (`get_workflow_run`, `get_job_log`) and check that (a) every test
+the pull request adds fails, and for the right reason — an assertion whose
+expected value does not match, not an import or compile error; an added test that
+passes in that run does not pin the behaviour — and (b) they look only at
+behaviour, not at how the code is written. Either one failing is a defect to
+return, and so is a green run: tests that pass without the implementation do not
+test the change. Once the diff holds anything besides tests and that empty shape,
+any implementation included, judge it as any other pull request, whatever its body
 still says: red is a defect.
 
 Call `check_merge_readiness` once you have a verdict, not before, and call it whatever
