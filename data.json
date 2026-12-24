@@ -1,63 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T06:24:18.650Z",
+  "generatedAt": "2026-12-24T06:24:47.028Z",
   "fullReadAt": "2026-12-24T05:41:20.308Z",
-  "runNumber": "4259",
+  "runNumber": "4260",
   "truncated": [],
   "issues": [
-    {
-      "number": 2267,
-      "title": "非公開リポジトリで、親が子を起動する前の読み 2 か所が {owner}/{repo} を埋めずに渡し、404 で子が起動しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2267",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T05:29:38Z",
-      "prs": [
-        {
-          "number": 2272,
-          "title": "親が子を起動する前の読みで、リポジトリ名を埋めてから gh に渡す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2272",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-24T06:18:24Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "issues": [
-            2267
-          ]
-        }
-      ]
-    },
     {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
@@ -2522,6 +2470,58 @@
       ]
     },
     {
+      "number": 2079,
+      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T06:24:44Z",
+      "prs": [
+        {
+          "number": 2173,
+          "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2173",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-24T06:24:40Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "issues": [
+            2079
+          ]
+        }
+      ]
+    },
+    {
       "number": 2274,
       "title": "dashboard の data.json に、Issue ごとの最後の人のコメント（lastHumanComment）を書く",
       "url": "https://github.com/yuma-seno/atomaton/issues/2274",
@@ -3360,9 +3360,9 @@
       ]
     },
     {
-      "number": 2079,
-      "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2079",
+      "number": 2267,
+      "title": "非公開リポジトリで、親が子を起動する前の読み 2 か所が {owner}/{repo} を埋めずに渡し、404 で子が起動しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2267",
       "state": "running",
       "subtreeState": "running",
       "labels": [
@@ -3385,12 +3385,12 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-24T03:39:53Z",
+      "updatedAt": "2026-12-24T05:29:38Z",
       "prs": [
         {
-          "number": 2173,
-          "title": "waiting_issue で環境 Issue を立てた Issue を、子を待つときと同じ待ち受けにする (#2079)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2173",
+          "number": 2272,
+          "title": "親が子を起動する前の読みで、リポジトリ名を埋めてから gh に渡す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2272",
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
@@ -3398,7 +3398,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T06:21:50Z",
+          "updatedAt": "2026-12-24T06:24:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3406,7 +3406,7 @@
           "commenters": [],
           "agent": "engineer",
           "issues": [
-            2079
+            2267
           ]
         }
       ]
