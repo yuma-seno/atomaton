@@ -27,8 +27,8 @@
  *
  *   - `PATROL_ATTEMPT_LIMIT` restarts since progress (see `patrolRecords`), or
  *   - the request has hung for `PATROL_STALL_MS` without progress. This is what bounds the
- *     refusals that are not counted: a rate limit or a 5xx is GitHub saying "not now", so
- *     it is not an attempt, and the clock is what stops it being waited on for ever. A
+ *     refusals that are not counted: a rate limit is GitHub saying "not now", so it is not
+ *     an attempt, and the clock is what stops it being waited on for ever. A
  *     request that reaches it with no restart on record still gets one (`overdue`).
  */
 

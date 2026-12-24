@@ -92,8 +92,9 @@
  * Three things reach a person without the count: a refusal that will repeat (a 403, 404 or 422,
  * a disabled workflow), a runner run that ended `startup_failure`, and a request that has hung
  * for six hours. The last is what bounds a refused agent restart that is NOT counted — a rate
- * limit or a 5xx (`deferred`) is GitHub saying "not now", leaves no record and is tried again
- * next pass. A request that reaches the six hours with no restart on record gets one first.
+ * limit (`deferred`) is GitHub saying "not now", leaves no record and is tried again next
+ * pass. A 5xx or a timeout is deferred too, but a run may have started, so its marker stays
+ * and counts. A request that reaches the six hours with no restart on record gets one first.
  *
  * A person's decision after the request (a stop, a `stopped` ending, a cancelled run, a
  * comment) and a closed node leave the node alone: restarting would undo what somebody chose. The restart's own record mentions nobody; only the notice does.
@@ -1352,10 +1353,10 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }
-  // A refusal that can pass (a rate limit, a 5xx) is not a restart and leaves no record: the
-  // request stays as it is, and `PATROL_STALL_MS` is what ends the wait.
+  // A refusal that can pass (a rate limit, a 5xx) writes nothing more: the request stays as
+  // it is, and `dispatchRunner` has already decided whether the restart's marker may go.
   if (outcome === "deferred") {
-    log(`#${number}: GitHub refused for a reason that can pass, so this is not counted — ${refusal ?? "no text"}`);
+    log(`#${number}: GitHub refused for a reason that can pass, so this is left for the next pass — ${refusal ?? "no text"}`);
     return "skipped";
   }
   // A refusal GitHub will repeat is a person's to hear about now, not after two more tries.

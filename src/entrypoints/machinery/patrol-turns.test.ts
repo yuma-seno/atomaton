@@ -853,7 +853,7 @@ describe("patrol-turns.ts", () => {
     );
     expect(r.status).toBe(0);
     expect(posted(r.ghCalls)).toEqual([]);
-    expect(r.stdout).toContain("not counted");
+    expect(r.stdout).toContain("left for the next pass");
   });
 
   test("the marker of a restart refused by a rate limit is taken back, so it is never counted", () => {
@@ -862,10 +862,24 @@ describe("patrol-turns.ts", () => {
       rules([markerVisible(), marker(900, "reviewer", 3)], [{ match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED }]),
     );
     // The start was reached: the marker had been posted and seen on the thread (id 1001).
-    expect(r.stdout).toContain("not counted");
+    expect(r.stdout).toContain("left for the next pass");
     expect(r.ghCalls.some((call) => call.join(" ").includes("atomaton:patrol=redispatched"))).toBe(true);
     expect(r.ghCalls).toContainEqual(["api", "--method", "DELETE", "repos/acme/repo/issues/comments/1001"]);
   });
+
+  // The run may be on its way, and it claims the marker: only the marker says the restarted
+  // request was served.
+  const lost = { match: ["workflow", "run", "--field"], code: 1, stdout: "HTTP 502: Bad Gateway" };
+  for (const [what, answers] of [
+    ["every answer was lost", [lost]],
+    ["an answer was lost before a rate limit", [{ ...lost, attempt: 1 }, { ...lost, stdout: RATE_LIMITED }]],
+  ] as const) {
+    test(`the marker of a restart stays when ${what}`, () => {
+      const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [...answers]));
+      expect(r.stdout).toContain("left for the next pass");
+      expect(r.ghCalls.filter((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments"))).toEqual([]);
+    }, 30_000);
+  }
 
   test("a restart refused for now leaves the node waiting for the retry, and no person is asked", () => {
     const r = run(
