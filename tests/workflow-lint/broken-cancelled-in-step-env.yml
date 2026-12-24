@@ -1,0 +1,12 @@
+# Regression fixture: the shape v0.45.15 shipped. `cancelled()` is allowed only in
+# `if:` conditions, so GitHub rejects a workflow that uses it in a step's `env`.
+# lint-workflows.sh requires actionlint to FAIL on this file.
+name: broken
+on: push
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$RESULT"
+        env:
+          RESULT: ${{ cancelled() && 'cancelled' || 'ok' }}
