@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T01:36:14.043Z",
+  "generatedAt": "2026-12-24T01:38:05.524Z",
   "fullReadAt": "2026-12-24T00:52:36.871Z",
-  "runNumber": "4165",
+  "runNumber": "4162",
   "truncated": [],
   "issues": [
     {
@@ -53,7 +53,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-22T21:40:51Z",
+          "updatedAt": "2026-12-24T01:37:14Z",
           "prs": []
         },
         {
@@ -346,26 +346,24 @@
         "done": 6,
         "total": 7
       },
-      "updatedAt": "2026-12-24T01:11:08Z",
+      "updatedAt": "2026-12-24T01:37:01Z",
       "prs": [
         {
           "number": 2252,
           "title": "配布物から release 機能を取り除く（#1991）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2252",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-24T01:33:04Z",
+          "labels": [],
+          "updatedAt": "2026-12-24T01:37:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "reviewer",
+          "agent": "atomaton",
           "issues": [
             1991
           ]
@@ -803,13 +801,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T01:35:51Z",
+          "updatedAt": "2026-12-24T01:37:50Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2195
           ]
