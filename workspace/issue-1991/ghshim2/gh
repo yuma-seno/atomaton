@@ -1,3 +1,0 @@
-#!/bin/sh
-echo "$*" >> /tmp/atomaton-workspace/ghshim2/reached.log
-exit 1

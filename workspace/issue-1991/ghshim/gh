@@ -1,4 +1,0 @@
-#!/bin/sh
-# Records every call that reaches a real `gh` on PATH, and refuses it.
-echo "$*" >> /tmp/atomaton-workspace/ghshim/reached.log
-exit 1
