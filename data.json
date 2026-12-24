@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T09:53:09.416Z",
+  "generatedAt": "2026-12-24T09:56:46.365Z",
   "fullReadAt": "2026-12-24T09:39:10.848Z",
-  "runNumber": "2164",
+  "runNumber": "2165",
   "truncated": [],
   "issues": [
     {
@@ -3195,9 +3195,10 @@
           "number": 2057,
           "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
           "url": "https://github.com/yuma-seno/atomaton/issues/2057",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue"
           ],
           "author": {
@@ -3220,7 +3221,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-24T09:52:15Z",
+          "updatedAt": "2026-12-24T09:56:28Z",
           "prs": []
         }
       ],
