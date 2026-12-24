@@ -1,0 +1,63 @@
+diff --git a/src/entrypoints/tools/mcp/files.ts b/src/entrypoints/tools/mcp/files.ts
+index 81d0afc8d..43b67ec06 100644
+--- a/src/entrypoints/tools/mcp/files.ts
++++ b/src/entrypoints/tools/mcp/files.ts
+@@ -638,14 +638,16 @@ function grepFiles(a: z.infer<typeof GREP_SCHEMA>): McpToolResult {
+   const args = ["-E", "-n", "-H", "-I", "-r"];
+   if (!a.case_sensitive) args.push("-i");
+   if (a.context) args.push(`-C${a.context}`);
+-  if (glob && !pathGlob) args.push(`--include=${glob}`);
++  // grep's --include and --exclude take `{a,b}` literally (#2307), so each alternative
++  // gets its own flag. Only these flags need it: Bun.Glob reads braces itself.
++  if (glob && !pathGlob) args.push(...Bun.$.braces(glob).map((one) => `--include=${one}`));
+   // Both forms per pattern, because a caller writing `node_modules` means the
+   // directory and one writing `*.min.js` means the files, and asking which they meant
+   // is a round trip to learn something neither of them cares about. The path-glob
+   // branch skips these flags on purpose: it applies the same names during its walk,
+   // and a filter that can empty the set has to be the one that says so.
+   if (!pathGlob) {
+-    for (const skip of skips) {
++    for (const skip of skips.flatMap((one) => Bun.$.braces(one))) {
+       args.push(`--exclude=${skip}`, `--exclude-dir=${skip}`);
+     }
+   }
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index ac4b51cbb..2670a7ea1 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -10527,6 +10527,35 @@ describe("mcp/files.ts", () => {
+     expect(prefixed).not.toContain("other/three.ts");
+   });
+ 
++  // #2307: `--include` and `--exclude` do not expand braces, so `*.{ts,md}` named no
++  // file and answered No match, or left out nothing.
++  test("a name glob with braces searches every alternative and nothing else", async () => {
++    const root = fixture({
++      "one.ts": "wanted\n",
++      "deep/two.md": "wanted\n",
++      "three.js": "wanted\n",
++    });
++    const text = (await call(root, "grep", { pattern: "wanted", path: ".", glob: "*.{ts,md}" })).result
++      .content[0].text;
++    expect(text).toContain("one.ts:1:");
++    expect(text).toContain("deep/two.md:1:");
++    expect(text).not.toContain("three.js");
++  });
++
++  test("an exclude with braces leaves out every alternative, files and directories alike", async () => {
++    const root = fixture({
++      "one.ts": "wanted\n",
++      "deep/two.md": "wanted\n",
++      "three.js": "wanted\n",
++      "dist/four.js": "wanted\n",
++      "build/five.js": "wanted\n",
++    });
++    const text = (await call(root, "grep", { pattern: "wanted", path: ".", exclude: ["*.{ts,md}", "{dist,build}"] }))
++      .result.content[0].text;
++    expect(text.startsWith("1 matching line(s) under")).toBe(true);
++    expect(text).toContain("three.js:1:");
++  });
++
+   /**
+    * #728: `dot: false` made every wildcard stop at hidden trees, and the miss was the
+    * quiet kind -- a double-star glob for SKILL.md answered 9 where the tree held 20,
