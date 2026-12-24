@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T02:04:46.687Z",
+  "generatedAt": "2026-12-24T02:05:28.043Z",
   "fullReadAt": "2026-12-24T01:43:31.366Z",
-  "runNumber": "4173",
+  "runNumber": "4172",
   "truncated": [],
   "issues": [
     {
@@ -792,19 +792,19 @@
           "title": "結論を出せずに失敗した検証は、わけを書いて手番を人に返す (#2195)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2248",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T02:02:42Z",
+          "updatedAt": "2026-12-24T02:05:27Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2195
           ]
@@ -1045,19 +1045,19 @@
           "title": "「変化なし」の上限をなくし、同じ2者の往復を止める上限に置き換える",
           "url": "https://github.com/yuma-seno/atomaton/pull/2242",
           "state": "OPEN",
-          "turnState": "running",
+          "turnState": "needs",
           "draft": false,
           "checks": "SUCCESS",
           "labels": [
-            "atomaton/in-progress"
+            "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-24T02:03:11Z",
+          "updatedAt": "2026-12-24T02:05:25Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
-          "agent": "engineer",
+          "agent": "reviewer",
           "issues": [
             2210
           ]
