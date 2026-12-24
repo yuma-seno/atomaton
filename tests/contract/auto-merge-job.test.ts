@@ -78,9 +78,9 @@ describe("the auto-merge job", () => {
 });
 
 describe("statuses: write", () => {
-  const GRANTED_TO = new Set(["atomaton-release.yml", "atomaton-update.yml"]);
+  const GRANTED_TO = new Set(["atomaton-merge-queue.yml", "atomaton-release.yml", "atomaton-update.yml"]);
 
-  test("only the release and update workflows grant it", () => {
+  test("only the release, update and merge queue workflows grant it", () => {
     const granting = readdirSync(DIR)
       .filter((file) => file.endsWith(".yml"))
       .filter((file) => {
