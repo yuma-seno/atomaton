@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T12:06:21.401Z",
+  "generatedAt": "2026-12-24T12:08:27.256Z",
   "fullReadAt": "2026-12-24T11:38:34.152Z",
   "runNumber": "4346",
   "truncated": [],
@@ -2560,12 +2560,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T12:03:44Z",
+          "updatedAt": "2026-12-24T12:08:15Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2183
           ]
@@ -46887,13 +46888,13 @@
       "title": "このリポジトリの定義とスキルの複製を配布版 v0.45.36 にそろえる",
       "url": "https://github.com/yuma-seno/atomaton/pull/2292",
       "state": "OPEN",
-      "turnState": "running",
+      "turnState": "needs",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-24T12:06:05Z",
+      "updatedAt": "2026-12-24T12:08:24Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -46904,6 +46905,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
+      "agent": "reviewer",
       "issues": []
     },
     {
