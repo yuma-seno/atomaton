@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readers } from "../../adapters/github/thread.ts";
+import { askStanding, latestRequest, requestOutstanding, shapedThread } from "../../domain/work/thread.ts";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -1508,7 +1510,7 @@ jobs:
       expect(notice).toContain("nothing was dispatched");
     }, WAIT);
 
-    test("a pull request handed to the auto-merge job keeps the person's command, which the job may yet refuse", () => {
+    test("a pull request handed to the auto-merge job keeps the person's command and answers it", () => {
       const v = runValidation({
         existing: ciActionRun("completed", "success"),
         agents: ["reviewer"],
@@ -1518,6 +1520,15 @@ jobs:
       });
       expect(v.out.auto_merge).toBe("true");
       expect(removed(v.ghCalls)).toBe(false);
+      // Asked of the thread as the patrol and the guard read it: the job may yet refuse.
+      const record = v.comments.find((body) => body.includes("auto-merge job")) ?? "";
+      const thread = [
+        { id: 9, body: "/reviewer", isHuman: true },
+        { id: 10, body: record, isHuman: false },
+      ];
+      expect(askStanding(thread, readers, 9)).toBe("answered");
+      expect(latestRequest("", thread, readers)).toBeUndefined();
+      expect(requestOutstanding(shapedThread(thread, readers).events)).toBe(false);
     }, WAIT);
 
     test("a marked pull request the machinery does not merge keeps the person's command", () => {

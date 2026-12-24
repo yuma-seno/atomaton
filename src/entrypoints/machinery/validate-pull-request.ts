@@ -1940,11 +1940,11 @@ function validate(values: Record<string, string | undefined>): void {
   // the meantime. An agent-asked validation names a machinery comment as its ask, and
   // does not get here at all.
   //
-  // Not the auto-merge job's either: it can still refuse an eligible pull request (behind
-  // its base, say), and nothing here knows that yet. A command left on a merged pull request
-  // costs nothing; one removed before a refusal has to be written again.
-  if (!autoMerge && outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
-    closeAsk({ repo, number: values.number ?? "", askId, closing: { kind: "never-run", reason: outcome.summary }, log });
+  // For the auto-merge job's the comment is kept and only answered: the job can still refuse
+  // the pull request (behind its base, say), and nothing here knows that yet.
+  if (outcome.next === undefined && isTrue(values["asked-by-person"]) && Number.isInteger(askId) && askId > 0) {
+    const closing = autoMerge ? ({ kind: "auto-merge" } as const) : ({ kind: "never-run", reason: outcome.summary } as const);
+    closeAsk({ repo, number: values.number ?? "", askId, closing, log });
   }
 
   writeStepOutput({
