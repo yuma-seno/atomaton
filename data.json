@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T06:28:13.076Z",
+  "generatedAt": "2026-12-24T06:29:54.434Z",
   "fullReadAt": "2026-12-24T05:41:20.308Z",
-  "runNumber": "4265",
+  "runNumber": "4266",
   "truncated": [],
   "issues": [
     {
@@ -781,58 +781,6 @@
           "agent": "engineer",
           "issues": [
             1888
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2265,
-      "title": "dashboardをHTML内で完結するようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2265",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T05:09:42Z",
-      "prs": [
-        {
-          "number": 2268,
-          "title": "ダッシュボードの index.html にデータを埋め込み、ファイルを開くだけで見られるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2268",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-24T06:27:54Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2265
           ]
         }
       ]
@@ -2470,6 +2418,104 @@
       ]
     },
     {
+      "number": 2247,
+      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T06:29:50Z",
+      "prs": [
+        {
+          "number": 2278,
+          "title": "atoma の版を v0.12.8 に上げる（圧縮直後の context_limit 終了を直す）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2278",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-24T06:29:49Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "issues": [
+            2247
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2265,
+      "title": "dashboardをHTML内で完結するようにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2265",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T06:28:42Z",
+      "prs": [
+        {
+          "number": 2268,
+          "title": "ダッシュボードの index.html にデータを埋め込み、ファイルを開くだけで見られるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2268",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T06:28:40Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2265
+          ]
+        }
+      ]
+    },
+    {
       "number": 2079,
       "title": "waiting_issue を付けて環境 Issue を立てたら、呼んだ Issue をその場で待ち受けに入れる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2079",
@@ -2558,12 +2604,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T06:27:12Z",
+          "updatedAt": "2026-12-24T06:29:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
+          "agent": "reviewer",
           "issues": [
             2274
           ]
@@ -3094,34 +3141,6 @@
       ]
     },
     {
-      "number": 2247,
-      "title": "大きく読み込むサブ run が、圧縮されずに context_limit で終わり、何も返さない（atoma 0.12.7）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2247",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T06:03:27Z",
-      "prs": []
-    },
-    {
       "number": 2076,
       "title": "親子が絡む止め方と起こし直しが、木の形を崩さず成り立つかを調べる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2076",
@@ -3345,7 +3364,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-24T06:26:12Z",
+          "updatedAt": "2026-12-24T06:29:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
