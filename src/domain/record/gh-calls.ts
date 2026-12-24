@@ -26,22 +26,46 @@ export interface GhCallRecord {
    * cannot say how much of it a job spent.
    */
   graphqlUsed?: { start?: number; end?: number };
+  /** `server/tool` -> what that MCP tool did. Absent when no tool was called. */
+  tools?: Record<string, ToolUsage>;
 }
+
+/** How often one MCP tool was called, and what it asked GitHub for while it ran. */
+export interface ToolUsage {
+  calls: number;
+  /** `endpointKey` -> number of calls. Also counted in the record's `counts`. */
+  counts: Record<string, number>;
+}
+
+/** The shape of `server/tool`. A name is rendered into the report, so nothing else is kept. */
+export const TOOL_NAME = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 
 /**
  * One line of a job's `gh-calls.jsonl`. A `gh` process writes `counts` as each call is
  * made and `notModified` as each 304 comes back, and `log-rate-limit.ts` writes `coreUsed`
- * and `graphqlUsed`; any may be absent.
+ * and `graphqlUsed`; any may be absent. An MCP server writes `toolCall` as a tool call
+ * arrives, and the `counts` made during it carry `tool`.
  */
 export interface GhCallLine {
   counts?: Record<string, number>;
   notModified?: number;
   coreUsed?: { start?: number; end?: number };
   graphqlUsed?: { start?: number; end?: number };
+  toolCall?: string;
+  tool?: string;
 }
 
 /** The env name of the file every process in a job appends its `GhCallLine` to. */
 export const GH_CALLS_FILE_ENV = "ATOMATON_GH_CALLS_FILE";
+
+/**
+ * Where a server that may not write the job's file leaves its tool calls: the servers on
+ * the untrusted uid can only read the run directory, and the runner opens this one file
+ * to them.
+ */
+export function untrustedCallsFile(file: string): string {
+  return `${file}.untrusted`;
+}
 
 /** One JSONL line. */
 export function ghCallLine(line: GhCallLine): string {
@@ -52,30 +76,35 @@ export function ghCallLine(line: GhCallLine): string {
  * Sum a job's JSONL lines into one record. A line that is not JSON is skipped: an
  * MCP process killed mid-write must not lose the rest of the job's counts. When
  * several lines carry the same side of `coreUsed` or `graphqlUsed`, the last one wins.
+ *
+ * `untrustedLines` can be written by any shell command of the run, so only tool calls
+ * are read from them, and none for a tool the job's own file already has.
  */
 export function buildGhCallRecord(
   lines: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
   at: string,
+  untrustedLines: readonly string[] = [],
 ): GhCallRecord {
   const counts: Record<string, number> = {};
   const coreUsed: { start?: number; end?: number } = {};
   const graphqlUsed: { start?: number; end?: number } = {};
   let notModified = 0;
-  for (const text of lines) {
-    if (text.trim() === "") continue;
-    let line: GhCallLine;
-    try {
-      line = JSON.parse(text) as GhCallLine;
-    } catch {
-      continue;
-    }
+  const tools: Record<string, ToolUsage> = {};
+  const toolUsage = (name: string): ToolUsage => (tools[name] ??= { calls: 0, counts: {} });
+  for (const line of parseLines(lines)) {
+    if (line.toolCall !== undefined) toolUsage(line.toolCall).calls += 1;
+    if (line.tool !== undefined) add(toolUsage(line.tool).counts, line.counts ?? {});
     for (const [key, n] of Object.entries(line.counts ?? {})) counts[key] = (counts[key] ?? 0) + n;
     if (typeof line.notModified === "number") notModified += line.notModified;
     if (line.coreUsed?.start !== undefined) coreUsed.start = line.coreUsed.start;
     if (line.coreUsed?.end !== undefined) coreUsed.end = line.coreUsed.end;
     if (line.graphqlUsed?.start !== undefined) graphqlUsed.start = line.graphqlUsed.start;
     if (line.graphqlUsed?.end !== undefined) graphqlUsed.end = line.graphqlUsed.end;
+  }
+  const trusted = new Set(Object.keys(tools));
+  for (const { toolCall } of parseLines(untrustedLines)) {
+    if (typeof toolCall === "string" && TOOL_NAME.test(toolCall) && !trusted.has(toolCall)) toolUsage(toolCall).calls += 1;
   }
   return {
     runId: env.GITHUB_RUN_ID ?? "",
@@ -87,7 +116,20 @@ export function buildGhCallRecord(
     ...(Object.keys(coreUsed).length > 0 ? { coreUsed } : {}),
     ...(notModified > 0 ? { notModified } : {}),
     ...(Object.keys(graphqlUsed).length > 0 ? { graphqlUsed } : {}),
+    ...(Object.keys(tools).length > 0 ? { tools } : {}),
   };
+}
+
+/** The lines that are JSON objects. */
+function parseLines(lines: readonly string[]): GhCallLine[] {
+  return lines.flatMap((text) => {
+    try {
+      const line: unknown = JSON.parse(text);
+      return line !== null && typeof line === "object" ? [line as GhCallLine] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** Total calls in a record. */
@@ -230,6 +272,31 @@ function table(header: string[], rows: (string | number)[][]): string[] {
   ];
 }
 
+/** Over every record the report holds, since what to batch first is decided by the sum. */
+function toolTable(records: readonly GhCallRecord[]): string[] {
+  const tools: Record<string, ToolUsage> = {};
+  for (const r of records) {
+    for (const [name, used] of Object.entries(r.tools ?? {})) {
+      const sum = (tools[name] ??= { calls: 0, counts: {} });
+      sum.calls += used.calls;
+      add(sum.counts, used.counts);
+    }
+  }
+  const out = ["### By MCP tool, all records", ""];
+  const sorted = Object.entries(tools).sort(
+    ([a, x], [b, y]) => total(y.counts) - total(x.counts) || y.calls - x.calls || a.localeCompare(b),
+  );
+  if (sorted.length === 0) return [...out, "No tool call was recorded.", ""];
+  const rows = sorted.map(([name, { calls, counts }]) => [
+    `\`${name}\``,
+    calls,
+    total(counts),
+    calls > 0 ? (total(counts) / calls).toFixed(1) : "",
+    sortedRows(counts).map(([key, n]) => `\`${key}\` ${n}`).join(", "),
+  ]);
+  return [...out, ...table(["tool", "times called", "API calls", "per call", "by endpoint"], rows), ""];
+}
+
 /** How many runs the per-run table lists, the latest to start last. */
 const RUNS_SHOWN = 20;
 
@@ -240,6 +307,7 @@ export function renderGhCalls(records: readonly GhCallRecord[], now: Date): stri
     return out;
   }
 
+  out.push(...toolTable(records));
   out.push("### Last hour, all runs", "");
   const recent = lastHour(records, now);
   const byWorkflow: Record<string, Record<string, number>> = {};
