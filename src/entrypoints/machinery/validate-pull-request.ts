@@ -152,8 +152,9 @@ import {
 } from "../../domain/work/pr-validation.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
+import { queueHolds } from "./lib/merge-queue-ports.ts";
 import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
-import { ciDispatchArgs } from "../../adapters/actions/dispatch-targets.ts";
+import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import {
   aboutHead,
   findReusableCiRun,
@@ -1684,8 +1685,15 @@ function main(): void {
     // Red only: an ask that already ran on this commit is not started a second time.
     ...(handled === undefined ? {} : { handledAtHead: handled }),
   };
+  // A head the merge queue holds (#2190): the queue decides what follows, on green and on
+  // red, so this run starts nobody and lifts no wait. A person's command still gets its own
+  // answer, and a verdict with no conclusion is nothing the queue can act on.
+  const queued =
+    conclusion !== "" &&
+    !isTrue(values["asked-by-person"]) &&
+    queueHolds(repo, Number(values.number), baseRef, headSha);
   let outcome = decideValidationOutcome(decisionInput);
-  if (outcome.repair !== undefined) {
+  if (outcome.repair !== undefined && !queued) {
     const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
     // A request that did not land is not a call: the mention a person gets is the same
     // verdict the pull request would have had without this exception.
@@ -1700,7 +1708,7 @@ function main(): void {
   // label written here would be the opposite of what the job then writes. Red is not
   // the job's — the failure brief and its dispatch are unchanged.
   const autoMerge = autoMergeMarkerKind(prBody) !== undefined && contextsPassed(outcome.verdict);
-  if (autoMerge) {
+  if (autoMerge || queued) {
     const { next: _dropped, ...unhanded } = outcome;
     outcome = unhanded;
   }
@@ -1751,7 +1759,7 @@ function main(): void {
   // Only a park: a verdict on a thread whose turn is already a person's has nothing to
   // write off, and an ending posted there would be a new word about a settled node.
   const parkRecord =
-    owedToPerson(outcome, hold) && hold.kind === "parked"
+    !queued && owedToPerson(outcome, hold) && hold.kind === "parked"
       ? (liftChecksPark({ repo, number: values.number ?? "", askId }) ?? "")
       : "";
 
@@ -1764,8 +1772,9 @@ function main(): void {
   // taken here, with the ask as this validation's own identity; a verdict that started
   // somebody carries no such clause to judge, and one that names no ask has no identity
   // to judge against.
-  const brief =
-    outcome.handOver === undefined
+  const brief = queued
+    ? "CI did not pass on an approved head. The merge queue decides what happens next."
+    : outcome.handOver === undefined
       ? outcome.summary
       : failureBrief(
           outcome.handOver,
@@ -1887,6 +1896,9 @@ function main(): void {
     });
   }
 
+  // Last, because the queue reads the check runs and the holds written above.
+  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
+
   writeStepOutput({
     next_agent: outcome.next === undefined ? "" : addresseeName(outcome.next.agent),
     // How the thread carries the request this verdict hands the turn to (#1230). The
@@ -1916,7 +1928,7 @@ function main(): void {
     // step output rather than something the label step re-derives, because the hold is
     // read here and re-reading it after the dispatch step could see a thread this
     // validation just changed.
-    hand_to_person: !autoMerge && handsToPerson(outcome, hold),
+    hand_to_person: queueNotStarted || (!autoMerge && !queued && handsToPerson(outcome, hold)),
     // Whether the `auto-merge` job takes this pull request: marked, and green.
     auto_merge: autoMerge,
     // The record this verdict wrote over the park it ended (#1347), so the label move
