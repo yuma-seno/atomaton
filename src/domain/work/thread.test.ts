@@ -3,22 +3,22 @@ import {
   askStanding,
   askSuperseded,
   latestRequest,
-  requestOutstanding,
   shapedThread,
-  threadHold,
+  verdictHold,
   turnEvents,
-  whoseTurn,
+  runComing,
   type IdentifiedComment,
   type ThreadEntry,
   type TurnReaders,
 } from "./thread.ts";
+import { requestReaderOf } from "./test-request-reader.ts";
 
 /**
  * The readers, stubbed. The real ones live in `adapters/github/tags.ts` and
  * `parse-comment-command.ts`; what this module owns is the fold over their answers,
  * so the tests hand it the answers directly.
  */
-const readers: TurnReaders = {
+const readersStubs: Omit<TurnReaders, "request" | "now"> = {
   // `RESULT ...` simulates a result comment: it carries an ending AND the result tag.
   // `ENDED ...` simulates a body with an ending and NO result tag -- the failure
   // notice, or a `launch_sub_agent` comment. Both are endings, which is the point.
@@ -69,6 +69,7 @@ const readers: TurnReaders = {
     return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
   },
 };
+const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
 
 const events = (bodies: string[]) => turnEvents(bodies, readers);
 
@@ -139,78 +140,17 @@ describe("turnEvents", () => {
   });
 });
 
-describe("whoseTurn", () => {
-  test("an empty thread is a person's", () => {
-    expect(whoseTurn([])).toBe("person");
+describe("runComing", () => {
+  test("an ask, a hand-off and a park each leave a run working or coming", () => {
+    expect(runComing(["asked"])).toBe(true);
+    expect(runComing(["asked", "handed-off"])).toBe(true);
+    expect(runComing(["asked", "waiting"])).toBe(true);
   });
 
-  test("a command with nothing after it leaves the node with the agent", () => {
-    expect(whoseTurn(["asked"])).toBe("agent");
-  });
-
-  // The window this exists to close: a person asks, and before the runner starts
-  // another person comments. The node is still the agent's.
-  test("a hand-off leaves the node with the agent", () => {
-    expect(whoseTurn(["asked", "handed-off"])).toBe("agent");
-  });
-
-  test("a result that did not hand off gives the node back", () => {
-    expect(whoseTurn(["asked", "returned"])).toBe("person");
-  });
-
-  // The node's own run is over and the ball is parked on the children (#208): the
-  // turn stays with the machinery until the aggregation re-invokes the node, which
-  // is why a person's comment during the wait is an interruption the guard removes.
-  test("waiting on a child parks the turn with the machinery", () => {
-    expect(whoseTurn(["asked", "waiting"])).toBe("agent");
-  });
-
-  // The whole point of reading the last event rather than any of them.
-  test("a later command takes the node back from a person", () => {
-    expect(whoseTurn(["asked", "returned", "asked"])).toBe("agent");
-  });
-
-  test("a later result gives it back again", () => {
-    expect(whoseTurn(["asked", "returned", "asked", "returned"])).toBe("person");
-  });
-});
-
-/**
- * The question a dispatch asks before it starts a run: is there a request nobody has
- * taken up yet?
- *
- * Narrower than `whoseTurn` in one place that matters. A hand-off leaves the node with
- * the agent, so `whoseTurn` reads it as the agent's — but the dispatch that follows a
- * hand-off IS that hand-off being taken up, so it is not outstanding.
- */
-describe("requestOutstanding", () => {
-  test("nothing asked for, nothing outstanding", () => {
-    expect(requestOutstanding([])).toBe(false);
-  });
-
-  test("a command nobody has taken up is outstanding", () => {
-    expect(requestOutstanding(["asked"])).toBe(true);
-  });
-
-  // The dispatch that follows a hand-off is that hand-off being taken up.
-  test("a hand-off is not outstanding", () => {
-    expect(requestOutstanding(["asked", "handed-off"])).toBe(false);
-  });
-
-  test("a result that came back is not outstanding", () => {
-    expect(requestOutstanding(["asked", "returned"])).toBe(false);
-  });
-
-  // The defect this fixes: a run ends inside `launch_sub_agent`, posting a `waiting`
-  // comment and no result. The `asked` that started it is still in the thread, but the
-  // run took it up -- so the aggregation gate may start the parent again. Reading the
-  // old `asked` was what refused it with `parent-busy`.
-  test("a request a waiting run took up is not outstanding", () => {
-    expect(requestOutstanding(["asked", "waiting"])).toBe(false);
-  });
-
-  test("a command after a result is outstanding again", () => {
-    expect(requestOutstanding(["asked", "returned", "asked"])).toBe(true);
+  test("an empty thread, a return and a wrap-up leave none", () => {
+    expect(runComing([])).toBe(false);
+    expect(runComing(["asked", "returned"])).toBe(false);
+    expect(runComing(["asked", "wrapped-up"])).toBe(false);
   });
 });
 
@@ -242,17 +182,21 @@ describe("shapedThread", () => {
   // then claims it. The person is told whose turn it is instead.
   test("a person's comment after an unclaimed command is removed (#965)", () => {
     expect(bodies([human("/engineer"), human("wait, actually")])).toEqual(["/engineer"]);
-    expect(shapedThread([human("/engineer"), human("wait, actually")], readers).holder).toBe("machine");
+    expect(shapedThread([human("/engineer"), human("wait, actually")], readers).agentTurn).toBe(true);
   });
 
-  // The machinery's own hold — a validation it started — is the same window, with no
-  // command of its own on this node to read (#965). It reads as `asked`, the ball is the
-  // machinery's, and a comment there races the verdict.
-  test("a person's comment while the machinery holds a validation is removed", () => {
+  test("a person's comment while a hand-off waits for an agent is removed", () => {
+    const thread = [machineAt("RESULT handoff"), humanAt("wait, actually")];
+    const shaped = shapedThread(thread, readers);
+    expect(shaped.comments.map((entry) => entry.body)).toEqual(["RESULT handoff"]);
+    expect(shaped.agentTurn).toBe(true);
+  });
+
+  // The hold records that a validation started. It is not a request, so it holds no turn.
+  test("the machinery's hold alone is not a request, so a comment after it is kept", () => {
     const shaped = shapedThread([machine("HOLD"), human("one more thing")], readers);
-    expect(shaped.comments.map((entry) => entry.body)).toEqual(["HOLD"]);
-    expect(shaped.events).toEqual(["asked"]);
-    expect(shaped.holder).toBe("machine");
+    expect(shaped.comments.map((entry) => entry.body)).toEqual(["HOLD", "one more thing"]);
+    expect(shaped.agentTurn).toBe(false);
   });
 
   // The other side of the same line: with the ball back with a person, a comment under a
@@ -291,11 +235,11 @@ describe("shapedThread", () => {
     expect(
       bodies([
         human("/engineer"),
-        machine("CLAIM 5 RUN 7"),
-        machine("RESULT done ANSWERS 5"),
+        machine("CLAIM 1 RUN 7"),
+        machine("RESULT done ANSWERS 1"),
         human("/reviewer"),
       ]),
-    ).toEqual(["/engineer", "CLAIM 5 RUN 7", "RESULT done ANSWERS 5", "/reviewer"]);
+    ).toEqual(["/engineer", "CLAIM 1 RUN 7", "RESULT done ANSWERS 1", "/reviewer"]);
   });
 
   // An ending that answers a DIFFERENT ask does not close this claim: the walk
@@ -739,10 +683,10 @@ describe("latestRequest", () => {
  * (`events`, `openClaim`): a test that fed those facts by hand would pass while the
  * shaping and the hold disagreed about what they mean.
  */
-describe("threadHold", () => {
+describe("verdictHold", () => {
   const hold = (comments: readonly ThreadEntry[]) => {
     const shaped = shapedThread(comments, readers);
-    return threadHold(shaped.events, shaped.openClaim);
+    return verdictHold(shaped.events, shaped.openClaim);
   };
 
   // No news at all: the standing request the node was opened with is untouched, and
@@ -779,8 +723,8 @@ describe("threadHold", () => {
 
   // The node's next agent was named by the run that ended; that call is the chain's
   // to carry, and validation starting a different agent would put two runs on a node.
-  test("a hand-off the chain owns is not validation's to start", () => {
-    expect(hold([machine("RESULT handoff BY reviewer\n/engineer")])).toEqual({ kind: "chain" });
+  test("a result that names the next agent leaves the node in flight", () => {
+    expect(hold([machine("RESULT handoff BY reviewer\n/engineer")])).toEqual({ kind: "in-flight" });
   });
 
   // The run said its piece and gave the turn away. Reviving the standing request
@@ -794,10 +738,8 @@ describe("threadHold", () => {
   // removes the comment with a notice saying the parent has to resume first, and what is
   // left beside the park is the removed comment's quotation. So the park stands, and the
   // request in the removed comment is one the person has to make again.
-  test("a person's command during a park is removed, and the park stands", () => {
-    expect(hold([machine("WAITING"), human("/reviewer")])).toEqual({ kind: "parked" });
-    const shaped = shapedThread([machine("WAITING"), human("/reviewer")], readers);
-    expect(shaped.comments.map((entry) => entry.body)).toEqual(["WAITING"]);
+  test("a person's command during a park leaves the park standing", () => {
+    expect(hold([machine("CLAIM 5 RUN 7"), machine("WAITING ANSWERS 5"), human("/reviewer")])).toEqual({ kind: "parked" });
   });
 
   // ...but a remark is not a command. The park stands; the collection happens as
@@ -839,7 +781,7 @@ describe("quoted entries", () => {
    * command line sits mid-body where the top stubs cannot see it -- and neither can a
    * test written against them, which would pass for the wrong reason.
    */
-  const lineReaders: TurnReaders = {
+  const lineStubs: Omit<TurnReaders, "request" | "now"> = {
     ending: (body) => {
       if (body.includes("atomaton:ended=handoff")) return "handed-off";
       if (body.includes("atomaton:ended=done")) return "returned";
@@ -876,6 +818,7 @@ describe("quoted entries", () => {
       return value === "self" ? { kind: "self" } : value === "0" ? { kind: "body" } : { kind: "comment", id: Number(value) };
     },
   };
+  const lineReaders: TurnReaders = { ...lineStubs, request: requestReaderOf(lineStubs), now: Date.now };
 
   // A `/agent` line inside the quoted text must not name the next agent: that would
   // make the deleted comment the request the fold acts on, handing it back the power
@@ -1158,7 +1101,7 @@ describe("askStanding", () => {
  */
 describe("a handover that never completed", () => {
   const asked = human("/engineer");
-  const record = machine("WRAPPED 5 RUN 7");
+  const record = machine("WRAPPED 1 RUN 7");
   const thread = [asked, record];
 
   test("it is a turn event of its own — not the turn's ending", () => {
@@ -1167,11 +1110,11 @@ describe("a handover that never completed", () => {
 
   test("every reader of the ball puts it with the person", () => {
     const shaped = shapedThread(thread, readers);
-    expect(whoseTurn(shaped.events)).toBe("person");
-    expect(requestOutstanding(shaped.events)).toBe(false);
+    expect(runComing(shaped.events)).toBe(false);
+    expect(shaped.events.at(-1)).not.toBe("asked");
     expect(shaped.holder).toBe("person");
     expect(shaped.openClaim).toBeUndefined();
-    expect(threadHold(shaped.events, shaped.openClaim)).toEqual({ kind: "with-person" });
+    expect(verdictHold(shaped.events, shaped.openClaim)).toEqual({ kind: "with-person" });
   });
 
   /**

@@ -24,7 +24,7 @@
  * | --- | --- |
  * | `chainContinues` / `…Unread` | the thread asks with nobody claiming it, and the run infrastructure lists a live run for the node |
  * | `openUnder` / `…Unread` | the standing's read of the issue tree, counting what is still open |
- * | `checksNotLanded` / `checksRed` / `checksUnread` | the pull request's own record of its head and its required checks |
+ * | `checksNotLanded` / `checksUnread` | the pull request's own record of its head and its required checks |
  * | `merged` | the node's closure — the record a merge leaves |
  *
  * What is left in `RunWord` is the run's account of ITSELF: whether the step came back,
@@ -68,6 +68,14 @@ export interface RunWord {
    * reads a destination, never a name.
    */
   readonly directive?: Addressee;
+  /** The directive names the agent whose run this is. */
+  readonly selfCall?: boolean;
+  /**
+   * Whether the run's own comment wrote its directive as waiting for the head's checks.
+   * Set by a reader that comes after that comment, so the two agree even when the checks
+   * moved between them; absent, it is decided from this read.
+   */
+  readonly heldForChecks?: boolean;
   /** The cross-run chain reached its own limit, counted from the thread by its owner. */
   readonly loopLimitReached: boolean;
   /**
@@ -151,17 +159,6 @@ function checksStanding(standing: ThreadStanding, isPullRequest: boolean): Check
   return checksOf(merge.signals);
 }
 
-/**
- * Whether a required check on the head is failing, whatever else is running on it.
- *
- * Its own question because `checksStanding` answers `waiting` as soon as anything runs on
- * the head, and a hand-off written over a red check must not be held for that (#2211).
- */
-function hasRedRequired(standing: ThreadStanding): boolean {
-  if (!standing.readable || !standing.mergeSignals?.read) return false;
-  return anyRed(standing.mergeSignals.signals);
-}
-
 function requiredStandings(signals: MergeStanding): readonly CheckStanding[] {
   // Per CONTEXT, never by count: `checks` is every name the head carries a run of, so a
   // green check nobody requires would stand in for an absent required one under a length
@@ -221,10 +218,12 @@ export function endingFromStanding(standing: ThreadStanding, word: RunWord): Sta
       chainContinuesUnread: dispatch === "unknown",
       ...openUnder,
       directive: word.directive,
+      // A call back to itself, started now, would find the same checks still running (#1872).
+      // Only on a read that answered: an unread one names no commit to wait on.
+      heldForChecks: word.heldForChecks ?? (word.selfCall === true && checks === "waiting"),
       reported: word.reported,
       checksNotLanded: checks === "waiting",
       checksUnread: checks === "unread",
-      checksRed: hasRedRequired(standing),
       // The record a merge leaves is the node's closure. A merge and a close without one
       // read alike here, and they answer this signal alike: what it says is that this
       // turn's judgement landed, so nothing is waiting for a check.

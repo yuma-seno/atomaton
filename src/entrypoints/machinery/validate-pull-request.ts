@@ -141,13 +141,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
-import { addresseeName, addresseeOf } from "../../domain/work/addressee.ts";
+import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
   decideValidationOutcome,
+  type ValidationRequest,
   failureBrief,
-  claimHandledAtHead,
   handsToPerson,
+  requestToStart,
   owedToPerson,
 } from "../../domain/work/pr-validation.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
@@ -173,17 +174,19 @@ import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
 import { reportValidationFailure } from "./lib/validation-failure.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
-import type { RequestClaim, ResolvedRequest, ThreadHold } from "../../domain/work/thread.ts";
-import type { Comment, ThreadRequest } from "../../adapters/github/thread.ts";
-import { latestRequestOn, listComments } from "../../adapters/github/thread.ts";
+import { waitingForChecks, type Request } from "../../domain/work/request.ts";
+import type { Comment } from "../../adapters/github/thread.ts";
+import { latestRequestOn, listComments, type ThreadRequest } from "../../adapters/github/thread.ts";
+import { readRequest } from "../../adapters/github/request-thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
-import { closeAsk, takeDownUnclaimedHoldMarkers } from "../../adapters/github/removed-comment.ts";
+import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
 import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
+import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
+import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
 import { findConflictMarkers } from "./lib/conflict-markers.ts";
 import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { checksWaitMinutes, getWorkflowName } from "../../adapters/runner/config.ts";
@@ -473,27 +476,6 @@ const REPAIR_INSTRUCTIONS = [
   "- Look for the cause first in this pull request's body, under `## 定義の差分`, as a change the definitions have to take in.",
   "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
 ].join("\n");
-
-/**
- * The finished run that already took up `ask` while the pull request stood at `head`, if
- * any. A thread or run that cannot be read answers none: the guard only withholds a repeat,
- * and a read failure must not swallow a first request.
- */
-function askAlreadyRanAtHead(repo: string, number: string, ask: number, head: string): { run: number } | undefined {
-  try {
-    const claims = listComments(repo, number).flatMap((comment) => {
-      const claim = TOOK_TAG.readProse(comment.body ?? "");
-      return claim === undefined ? [] : [claim];
-    });
-    const claim = claimHandledAtHead(claims, ask, head);
-    if (claim === undefined) return undefined;
-    const status = claimLivenessOn(repo, claim.run).claim;
-    return status !== undefined && status.read && status.finished ? { run: claim.run } : undefined;
-  } catch (error) {
-    log(`WARN could not tell whether the request already ran on this commit: ${(error as Error).message}`);
-    return undefined;
-  }
-}
 
 /** Whether an earlier validation already called the repair agent on this pull request. A thread that cannot be read counts as yes: the safe side is the mention. */
 function repairAlreadyCalled(repo: string, number: string): boolean {
@@ -1247,27 +1229,19 @@ function runCiAndWait(
 }
 
 /**
- * The record a green verdict writes over the park it ended (#1347).
+ * The record that gives the turn back when a verdict started nobody, written over the
+ * machinery's hold on the pull request.
  *
- * Written in the shape `expire-checks-wait.ts` writes a hand-back in (#1265): the tags
- * first — `ended=done`, addressed to a person, answering the parked claim's ask when this
- * read could name it — and then the least prose that says what happened. The `run` field
- * is the honest zero `turnHeader` gives an ending no run wrote.
- *
- * It does not repeat what a person has already been told: the pull request's arrival left
- * `unattendedNotice` behind, and the label says the turn is theirs. What this record is
- * for is the thread's OWN reading — `shapedThread` closes the claim on that `answers`, and
- * that is what stops the guard taking a person's next comment down.
+ * A hold is the newest turn event until something answers it, and the guard takes a person's
+ * comment down while the machinery holds the turn. A verdict that starts nobody -- a pull
+ * request whose reviewer was `""`, a request that names nobody, a request for another commit --
+ * leaves no run to answer it, so this `ended=done` is the answer: the turn is a person's.
+ * `run=0` is the honest zero `turnHeader` gives an ending no run wrote.
  */
-export function checksPassedRecord(claim: ParkClaim): string {
+export function holdReleasedRecord(answers?: number): string {
   return [
-    ...turnHeader({ ended: "done", audience: "person", ...(claim.state === "answered" ? { answers: claim.ask } : {}) }),
-    "The required checks on this commit concluded passing, and no agent was dispatched: the wait this pull request was held for is over.",
-    // The arm that cannot name the claim must not invite a command the guard will take
-    // down — the sentence the expiry's own notice says in the same state.
-    claim.state === "open"
-      ? "A claim on this node is still open and this record cannot name the ask it holds, so the guard still reads the turn as an agent's, and a comment written now is taken down."
-      : "The turn is a person's: `/<agent>` asks for the next run once you have decided what it should be.",
+    ...turnHeader({ ended: "done", audience: "person", ...(answers === undefined ? {} : { answers }) }),
+    "The validation of this commit is over and no agent was dispatched: the turn is a person's. `/<agent>` asks for the next run once you have decided what it should be.",
   ].join("\n");
 }
 
@@ -1297,52 +1271,23 @@ function leaveUnstartedQueueToPerson(repo: string, number: string): void {
 }
 
 /**
- * Write the park off, when the verdict that ended the wait dispatched nobody (#1347).
+ * Write off a `waiting` ending that a concluded verdict leaves with nobody coming (#1347):
+ * a run that named nobody and ended before the checks did. Left standing, the thread says
+ * the machinery holds the pull request, and the guard takes a person's comments down.
  *
- * A validation holds its node with a `waiting` ending whose claim nothing closes until a
- * run answers it, and the ending that answers it is a run's own. A verdict that dispatches
- * NOBODY is the end of that: no run is coming, so the thread goes on saying the machinery
- * holds the node — and the guard goes on taking a person's comments down, with a notice to
- * wait for a run nobody asked for, for as long as the park's grace lasts. Measured on
- * #1343: green, the labels moved to `waiting-for-person`, and a `/reviewer` written during
- * the grace was removed. The removal took the request off the thread with it, so when the
- * grace ran out there was nothing left to dispatch either — the node sat still until a
- * person stopped it by hand.
- *
- * Everything the decision read is re-read here, because this is a person-ward write and it
- * lands seconds later: whether the thread still reads as a park, whether the park is the
- * wait THIS validation was armed for, and whether a run has claimed the turn since
- * (`handbackStands`, the shared judgment every person-ward write passes). A stand-down
- * writes nothing and moves nothing — the flow that took the turn says the next word.
- *
- * `checksScope: "none"` on purpose: the head's passing mirror is this verdict's own write,
- * and rule 3 of that judgment would stand the hand-back down over the very answer that
- * prompted it.
- *
- * Returns the record's id, so the label move that follows can anchor on it rather than on
- * the park: this ending is newer than the park, and a move anchored on the park would read
- * its own verdict's word as the thread having moved.
+ * `checksScope: "none"` because the head's passing mirror is this verdict's own write.
+ * Returns the record's id, which the label move anchors on: it is newer than the park.
  */
-function liftChecksPark(args: { repo: string; number: string; askId: number }): string | undefined {
-  const { repo, number, askId } = args;
-  const standing = threadStandingOn({ repo, number });
+function liftChecksPark(args: { repo: string; number: string; askId: number; standing: ThreadStanding }): string | undefined {
+  const { repo, number, askId, standing } = args;
   if (!standing.readable) {
     log("could not read the thread to write off the park this verdict ended, so it stands");
     return undefined;
   }
-  // Which park, and whether it is this validation's business. A `waiting` ending is the
-  // whole shape — a pull request has no children to park on, so the only park its thread
-  // can carry is a validation's hold on its checks.
   const park = standing.newestTurnEvent;
-  if (park === undefined || park.event !== "waiting") {
-    log("no park is this thread's newest word, so this verdict has none to write off");
-    return undefined;
-  }
+  if (park === undefined || park.event !== "waiting") return undefined;
   if (askId > 0 && askId !== park.id) {
-    log(
-      `the park on #${number} is not the wait this validation was armed for (ask ${askId}, park ${park.id}): ` +
-        "the wait that is newer owns it, and its own verdict writes it off",
-    );
+    log(`the park on #${number} is not the wait this validation was armed for (ask ${askId}, park ${park.id}), so it stands`);
     return undefined;
   }
   const anchor = endingAnchor(standing, park.id);
@@ -1351,16 +1296,23 @@ function liftChecksPark(args: { repo: string; number: string; askId: number }): 
     log(`the park is left as it is: ${verdict.why}`);
     return undefined;
   }
-  const posted = commentOnWithIdDetailed(repo, number, checksPassedRecord(claimAftermath(standing, anchor)));
+  const claim = claimAftermath(standing, anchor);
+  const posted = commentOnWithIdDetailed(repo, number, holdReleasedRecord(claim.state === "answered" ? claim.ask : park.id));
   if (!posted.ok) {
-    // A warning, not a failure: the verdict is decided and the checks are written, and a
-    // red job here would report the validation as broken over one of its two writes. The
-    // park's grace is what still recovers the node, exactly as it did before this existed.
     log(`could not write the park off: ${posted.stderr || posted.stdout}`);
     return undefined;
   }
-  log(`wrote off the park this verdict ended (comment ${posted.id ?? "unknown"}); the turn is a person's`);
   return posted.id ?? undefined;
+}
+
+/** The request as the verdict needs it: the agent it names, resolved against the roster. */
+function validationRequestOf(request: Request, resolve: AddresseeResolver): ValidationRequest {
+  const addressee = addresseeOf(resolve(request.addressee ?? ""));
+  return {
+    claim: { kind: "comment", id: request.ask },
+    to: request.to,
+    ...(addressee === undefined ? {} : { addressee }),
+  };
 }
 
 /** Why this run fails; `main` reports it on the pull request. */
@@ -1685,54 +1637,46 @@ function validate(values: Record<string, string | undefined>): void {
   // reports. See `runStatusLabel`.
   const runLabel = runStatusLabel(conclusion, runStatus);
 
-  // Read after the wait, so the thread's answer is for the moment the verdict is
-  // decided, not the moment the push landed. One read answers both questions the
-  // routing asks of the thread: who its newest call names (a comment, or the body's
-  // own `/<agent>` line until the first dispatch that serves it spends it — #1402),
-  // and where the ball sits -- the hold the green verdict's dispatch
-  // gates on. See `latestRequestOn`.
+  // The request this verdict may advance, read after the wait so the thread's answer is for
+  // the moment the verdict is decided: the newest request, when it is still waiting for the
+  // checks of THIS commit. A thread that cannot be read advances nothing -- by this point CI
+  // has run and the checks must be written either way.
   //
-  // A read that fails is answered `unreadable` rather than fatal, deliberately
-  // unlike the reads above: by this point CI has run, the checks must be written
-  // either way, and the hold's unreadable arm is the direction that starts nothing
-  // -- the same answer the guard gives when it cannot tell.
-  let hold: ThreadHold;
-  let threadRequest: ThreadRequest | undefined;
-  try {
-    threadRequest = latestRequestOn(repo, values.number ?? "", resolver);
-    hold = threadRequest.hold;
-  } catch (e) {
-    log(`could not read the thread for the routing gate: ${(e as Error).message}`);
-    hold = { kind: "unreadable" };
-  }
-  // The ask this validation was started for (#822): the person's command, the push
-  // comment, the run's own `awaiting-checks` result. Two things below are judged against
-  // it — the failure brief's sentence, and the take-down of a command no run is coming
-  // for — and it is also the identity of the run this verdict starts (#285), which is why
-  // it is read here rather than after the verdict.
+  // The ask this validation was started for (#822): the person's command, the push comment,
+  // the run's own `awaiting-checks` result. The failure brief's sentence and the take-down of
+  // a command no run is coming for are judged against it.
   const askId = Number((values.ask ?? "").trim());
-  // A `chain` hold means the hand-off's own dispatch carries the call. When this validation
-  // was armed with that very hand-off comment as its ask, no chain dispatch happened:
-  // `decide-turn-ending` read CI later than the comment did, saw the run, and ended
-  // `awaiting-checks` instead (#2021). Nobody else carries the call, so the verdict does.
-  // A hand-off a dispatch has served is followed by its marker and is no longer the newest
-  // event, so it never reaches here as `chain`.
-  const newestClaim = threadRequest?.newestRequest?.claim;
-  if (hold.kind === "chain" && askId > 0 && newestClaim?.kind === "comment" && newestClaim.id === askId) {
-    hold = { kind: "free" };
+  let asked: Request | undefined;
+  try {
+    asked = readRequest(repo, values.number ?? "");
+  } catch (e) {
+    log(`could not read the thread for the request this verdict would advance: ${(e as Error).message}`);
   }
-  // WHICH request the dispatched run answers (#1230). The starting ask wins where there is
-  // one: it is the identity the wait was armed against, and re-deriving it from the thread
-  // would answer about a different ask. Where this validation was armed by nothing — a
-  // `commit_and_push` push, a merge — the thread's newest request is the answer, and its
-  // claim is what makes the body's `/<agent>` line nameable at all. That is the case which
-  // used to arrive at the dispatcher as an empty ask and start nobody in silence.
-  const requestClaim: RequestClaim | undefined =
-    Number.isInteger(askId) && askId > 0 ? { kind: "comment", id: askId } : threadRequest?.newestRequest?.claim;
-  const reviewerRequest: ResolvedRequest | undefined =
-    threadRequest?.newestRequest === undefined || requestClaim === undefined
-      ? undefined
-      : { agent: threadRequest.newestRequest.agent, claim: requestClaim };
+  // A person's command is on the same record. The pull request's body is not a comment, so
+  // its `/<agent>` line is read apart.
+  let latest: ThreadRequest | undefined;
+  try {
+    latest = latestRequestOn(repo, values.number ?? "", resolver, true);
+  } catch (e) {
+    log(`could not read the thread for whose turn a written command would be starting in: ${(e as Error).message}`);
+  }
+  const waiting = waitingForChecks(asked, headSha);
+  const command = asked?.command === true && asked.state === "waiting" ? asked : undefined;
+  // A request for an agent on the record is newer than the body (the body is the pull
+  // request's opening word) and is the one the agent is started for: `create_pr` writes
+  // the same request into its hold. Once that request is taken, the body line it repeats
+  // must not start the agent a second time while the first run works (#1872).
+  const inBody =
+    asked?.to !== "agent" && latest?.newestRequest?.claim.kind === "body" ? latest.newestRequest : undefined;
+  const request = requestToStart(
+    waiting === undefined ? undefined : validationRequestOf(waiting, resolver),
+    command !== undefined
+      ? validationRequestOf(command, resolver)
+      : inBody === undefined
+        ? undefined
+        : { claim: inBody.claim, to: "agent", addressee: inBody.agent },
+    latest?.hold ?? { kind: "unreadable" },
+  );
   // Degraded rather than fatal, unlike the reads above: by this point CI has run and the
   // verdict is mostly decided, and an empty read only means the origin agent is unknown and
   // the pull request is not taken for the auto-merge job's.
@@ -1750,14 +1694,10 @@ function validate(values: Record<string, string | undefined>): void {
   // what it says about why. The other kind of refusal never reaches here -- it ends the
   // run in `runCiAndWait`, because a read that failed must not become a verdict. See
   // `CiDispatchForm` for which is which.
-  const handled =
-    reviewerRequest?.claim.kind === "comment" ? askAlreadyRanAtHead(repo, values.number ?? "", reviewerRequest.claim.id, headSha) : undefined;
   const decisionInput = {
     conclusion,
-    reviewerRequest,
-    ...(threadRequest?.heldFrom === undefined ? {} : { heldFrom: threadRequest.heldFrom }),
+    ...(request === undefined ? {} : { request }),
     engineerAgent,
-    hold,
     deliverableProblems,
     machineryProblems,
     // What the update check said when the deliverable check was skipped for it. The green
@@ -1774,9 +1714,8 @@ function validate(values: Record<string, string | undefined>): void {
     // only where the verdict could use it.
     updatePull: updateExempt !== "",
     repairAgent: addresseeOf(resolver("engineer")),
+    hold: latest?.hold ?? { kind: "unreadable" as const },
     repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
-    // Red only: an ask that already ran on this commit is not started a second time.
-    ...(handled === undefined ? {} : { handledAtHead: handled }),
   };
   // A head the merge queue holds (#2190): the queue decides what follows, on green and on
   // red, so this run starts nobody and lifts no wait. A person's command still gets its own
@@ -1838,37 +1777,25 @@ function validate(values: Record<string, string | undefined>): void {
     .map((name) => writeCheckRun(repo, headSha, name, conclusionForContexts, conclusion))
     .find(Boolean);
 
-  // The hold markers this pull request was being validated under (#965), taken back before
-  // the brief is posted.
-  //
-  // A validation puts a hold on the pull request — `commit_and_push`'s push comment,
-  // `create_pr`'s marker, `check_merge_readiness`'s marker — because until its verdict
-  // lands a person's comment there would race the run whose result decides what happens
-  // next. A verdict that dispatches NOBODY is the end
-  // of that: no run is coming to take the hold up, and a marker left standing would keep the
-  // newest event `asked` forever — the guard would remove every comment a person writes on
-  // this pull request, with a notice telling them to wait for a run nobody asked for.
-  //
-  // A marker a run has claimed stays: the push comment is also the ask the re-validated run
-  // took up, so deleting it would erase the record of work that started.
-  if (outcome.next === undefined) {
-    takeDownUnclaimedHoldMarkers({ repo, number: values.number ?? "", log });
+  // The machinery's hold, given back when this verdict starts nobody. Only while the hold is
+  // still the newest turn event: a run that has claimed the turn since is the thread's next
+  // word, and an ending written over it would be a new word about a node it is working.
+  let parkRecord: string | undefined;
+  // Not on a queued head: the merge queue says what happens next, and the record would call
+  // the turn a person's.
+  if (outcome.next === undefined && !queued) {
+    const standing = threadStandingOn({ repo, number: values.number ?? "" });
+    if (standing.readable && standing.machineryHold !== undefined && standing.newestTurnEvent?.id === standing.machineryHold) {
+      const released = commentOnWithIdDetailed(repo, values.number ?? "", holdReleasedRecord());
+      if (!released.ok) log(`could not give the turn back after the hold: ${released.stderr || released.stdout}`);
+      // Named like a lifted park's record: on green the labels move to a person, and
+      // `create_pr(reviewer: "")` leaves no request that would move them otherwise (#821).
+      parkRecord = released.id ?? undefined;
+    } else if (conclusion !== "") {
+      // With no conclusion the park is `expire-checks-wait.ts`'s to hand back.
+      parkRecord = liftChecksPark({ repo, number: values.number ?? "", askId, standing });
+    }
   }
-
-  // The park this verdict ended, written off (#1347). A validation holds its node with a
-  // `waiting` ending no ending but a run's would answer, so a verdict that dispatches
-  // nobody leaves the thread saying the machinery holds the node: the guard then removes a
-  // person's comments for the rest of the park's grace, and takes the request they made off
-  // the thread with them. Green with nobody to start is exactly that verdict, and the one
-  // it happens to most — a pull request that names no agent, or whose request the guard
-  // already removed.
-  //
-  // Only a park: a verdict on a thread whose turn is already a person's has nothing to
-  // write off, and an ending posted there would be a new word about a settled node.
-  const parkRecord =
-    !queued && owedToPerson(outcome, hold) && hold.kind === "parked"
-      ? (liftChecksPark({ repo, number: values.number ?? "", askId }) ?? "")
-      : "";
 
   // The failure brief's sentence, judged on the thread as it reads NOW (#1041).
   //
@@ -1937,7 +1864,7 @@ function validate(values: Record<string, string | undefined>): void {
     // A mention posts a comment and starts nothing, so it cannot feed the loop that keeps
     // red out of the label write (`handsToPerson`).
     let owner = "";
-    if (owedToPerson(outcome, hold) && brief === outcome.summary) {
+    if (owedToPerson(outcome, decisionInput.request) && brief === outcome.summary) {
       try {
         owner = resolveNotify(repo, Number(values.number));
       } catch (error) {
@@ -2018,15 +1945,13 @@ function validate(values: Record<string, string | undefined>): void {
     // step output rather than something the label step re-derives, because the hold is
     // read here and re-reading it after the dispatch step could see a thread this
     // validation just changed.
-    hand_to_person: !autoMerge && !queued && handsToPerson(outcome, hold),
+    hand_to_person:
+      !autoMerge &&
+      !queued &&
+      (handsToPerson(outcome, decisionInput.request) || (parkRecord !== undefined && contextsPassed(outcome.verdict))),
+    park_record: parkRecord ?? "",
     // Whether the `auto-merge` job takes this pull request: marked, and green.
     auto_merge: autoMerge,
-    // The record this verdict wrote over the park it ended (#1347), so the label move
-    // that follows can anchor on its own ending's word rather than on the park: an
-    // ending newer than the anchor is the thread having moved, and that ending is this
-    // run's own. Empty when there was no park to write off, and the move falls back to
-    // the ask.
-    park_record: parkRecord,
     summary: outcome.summary,
     // Whether the deliverable check could be performed at all (#1185). The workflow reads
     // it to keep the no-conclusion hand-back away: `conclusion` is empty for this verdict

@@ -205,7 +205,7 @@ const NEWER_CLAIM = "a newer claim holds the turn";
  * caller cannot come to a different answer than the readers that act on it:
  *
  *   1. An unreadable thread stands down — the conservative answer when nobody can
- *      tell, the same rule `threadHold`'s `unreadable` arm holds.
+ *      tell, the same rule `verdictHold`'s `unreadable` arm holds.
  *   2. A closed node stands down — a closed node is nobody's turn to take.
  *   3. Passing checks stand down, when the caller declared the `passing` scope — a green
  *      verdict's flow owns the hand-off.
