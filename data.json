@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-23T23:56:46.939Z",
+  "generatedAt": "2026-12-24T00:00:52.004Z",
   "fullReadAt": "2026-12-23T23:46:38.961Z",
-  "runNumber": "4136",
+  "runNumber": "4139",
   "truncated": [],
   "issues": [
     {
@@ -1011,7 +1011,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -1249,291 +1249,6 @@
           "agent": "reviewer",
           "issues": [
             2204
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2073,
-      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:41:34Z",
-      "prs": [
-        {
-          "number": 2231,
-          "title": "マージ済みの子でも run が動いていれば、親を起こさない (#2073)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2231",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-23T23:56:43Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2073
-          ]
-        },
-        {
-          "number": 2108,
-          "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2108",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T21:33:45Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2073
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1886,
-      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2208,
-          "title": "reviewer の指示から「未読を残して /reviewer で続ける」動きをなくし、1 回の run で diff を読み切らせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2208",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1886,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T19:50:37Z",
-          "prs": [
-            {
-              "number": 2213,
-              "title": "reviewer の指示: 未読を残して /reviewer で続けるのをやめ、1 回の run で diff を読み切る",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2213",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T19:45:27Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2208
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2209,
-          "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られて効かないのを直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2209",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "engineer",
-          "parent": 1886,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T16:15:03Z",
-          "prs": [
-            {
-              "number": 2212,
-              "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られないようにする",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2212",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T16:10:14Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "agent": "reviewer",
-              "issues": [
-                2209
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-23T22:41:22Z",
-      "prs": [
-        {
-          "number": 2228,
-          "title": "reviewer は 1 回の run で diff を読み切り、自分への引き渡しの上限を効くようにする（#1886）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2228",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T22:35:10Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "atomaton",
-          "issues": [
-            1886
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2072,
-      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-23T22:38:32Z",
-      "prs": [
-        {
-          "number": 2184,
-          "title": "test(search): search の 2 つのツールが 45 秒を超える読み込みを待つことを固定する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2184",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T22:31:31Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2072
-          ]
-        },
-        {
-          "number": 2097,
-          "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2097",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-23T10:46:43Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "agent": "reviewer",
-          "issues": [
-            2072
           ]
         }
       ]
@@ -2653,7 +2368,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -2964,11 +2679,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-23T23:40:04Z",
+              "updatedAt": "2026-12-24T00:00:40Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -3478,7 +3193,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -4499,6 +4214,76 @@
       ]
     },
     {
+      "number": 2073,
+      "title": "report_to_owner を消し、子が動いている間に親を起こさない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2073",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T00:00:42Z",
+      "prs": [
+        {
+          "number": 2231,
+          "title": "マージ済みの子でも run が動いていれば、親を起こさない (#2073)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2231",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T23:57:49Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2073
+          ]
+        },
+        {
+          "number": 2108,
+          "title": "report_to_owner を削除し、子が作業中の親を起こさないようにする (#2073)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2108",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T21:33:45Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2073
+          ]
+        }
+      ]
+    },
+    {
       "number": 2195,
       "title": "PR の検証がブランチルールを読めずに落ちると、CI が起きないまま保留が残る",
       "url": "https://github.com/yuma-seno/atomaton/issues/2195",
@@ -4794,6 +4579,219 @@
       },
       "updatedAt": "2026-12-20T11:03:24Z",
       "prs": []
+    },
+    {
+      "number": 1886,
+      "title": "reviewer の続きの run（未読分を読む /reviewer）が、自分への引き渡しの上限 2 回で止められ、#1880 の約束と食い違う",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1886",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2208,
+          "title": "reviewer の指示から「未読を残して /reviewer で続ける」動きをなくし、1 回の run で diff を読み切らせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2208",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1886,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T19:50:37Z",
+          "prs": [
+            {
+              "number": 2213,
+              "title": "reviewer の指示: 未読を残して /reviewer で続けるのをやめ、1 回の run で diff を読み切る",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2213",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T19:45:27Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2208
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2209,
+          "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られて効かないのを直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2209",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "engineer",
+          "parent": 1886,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T16:15:03Z",
+          "prs": [
+            {
+              "number": 2212,
+              "title": "自分への引き渡しの上限が、claim コメントと起動マーカーに遮られないようにする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2212",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T16:10:14Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "agent": "reviewer",
+              "issues": [
+                2209
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-24T00:00:51Z",
+      "prs": [
+        {
+          "number": 2228,
+          "title": "reviewer は 1 回の run で diff を読み切り、自分への引き渡しの上限を効くようにする（#1886）",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2228",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T22:35:10Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "atomaton",
+          "issues": [
+            1886
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2072,
+      "title": "search ツール：キャッシュ復元に失敗すると reranker の読み込みが 45 秒の上限に入り、並べ直しなしで返る",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2072",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T00:00:47Z",
+      "prs": [
+        {
+          "number": 2184,
+          "title": "test(search): search の 2 つのツールが 45 秒を超える読み込みを待つことを固定する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2184",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T22:31:31Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2072
+          ]
+        },
+        {
+          "number": 2097,
+          "title": "fix(search): reranker の読み込みを呼び出し開始から 240 秒まで待つ",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2097",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-23T10:46:43Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "agent": "reviewer",
+          "issues": [
+            2072
+          ]
+        }
+      ]
     },
     {
       "number": 2223,
