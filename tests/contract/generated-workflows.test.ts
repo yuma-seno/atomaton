@@ -1547,9 +1547,9 @@ describe("generated workflows", () => {
     ).toEqual(["opened", "synchronize", "reopened"]);
     // A check that cannot talk to GitHub is the only thing in the system that
     // cannot, and the failure reads as a broken command rather than no token.
-    expect(step(stepsIn("atomaton-check.yml", "checks-w1"), "Run this check's commands").env?.GH_TOKEN).toBe(
-      "${{ github.token }}",
-    );
+    expect(
+      step(stepsIn("atomaton-check.yml", "credentialled-checks-w1"), "Run this check's commands").env?.GH_TOKEN,
+    ).toBe("${{ github.token }}");
 
     const deploy = load("atomaton-deploy.yml");
     // Cutting a release is a deployment. Read-only would push every project that
@@ -2398,6 +2398,30 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     ).toBeUndefined();
   });
 
+  // The jobs that run the pull request's own code: neither the token nor anything that
+  // outlives the job may be within its reach.
+  test.each(["checks-w1", "atomaton-tools"])("%s leaves the pull request's code no token and no cache to write", (job) => {
+    const steps = stepsIn("atomaton-check.yml", job);
+    for (const checkout of steps.filter((candidate) => candidate.uses?.startsWith("actions/checkout"))) {
+      expect(checkout.with?.["persist-credentials"], String(checkout.name)).toBe(false);
+    }
+    // `actions/cache` saves when the job ends, after the pull request's code has run.
+    expect(steps.filter((candidate) => candidate.uses?.startsWith("actions/cache@"))).toEqual([]);
+    for (const candidate of steps) {
+      expect(JSON.stringify(candidate.env ?? {}), String(candidate.name)).not.toContain("github.token");
+    }
+  });
+
+  // With no token left to fetch with, the history the secret scan reads has to arrive
+  // with the checkout, and so does the default branch's name.
+  test("a check without secrets gets the whole history and the default branch's name", () => {
+    const steps = checkSteps("checks-w1");
+    expect(step(steps, "Checkout the pull request").with?.["fetch-depth"]).toBe(0);
+    expect(step(steps, "Run this check's commands").env?.ATOMATON_DEFAULT_BRANCH).toBe(
+      "${{ github.event.repository.default_branch }}",
+    );
+  });
+
   // (c) and (d) A secret reaches the job of the entry that named it, by a computed
   // key — the generated file cannot know what a project called its token, and
   // `secrets[NAME]` is the only way to read one by a name that arrived as data. A
@@ -2411,9 +2435,6 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
       "a check that named no secret has nowhere to put one",
     ).toEqual([]);
     expect(uncredentialled.env?.[SECRET_NAMES_VAR], "and it does not carry the names either").toBeUndefined();
-    expect(uncredentialled.env?.GH_TOKEN, "github.token is the run's own, not a repository secret").toBe(
-      "${{ github.token }}",
-    );
 
     const credentialled = step(checkSteps("credentialled-checks-w1"), "Run this check's commands");
     for (let slot = 0; slot < SECRET_SLOTS; slot++) {

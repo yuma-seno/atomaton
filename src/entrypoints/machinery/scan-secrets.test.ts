@@ -211,3 +211,42 @@ describe("the scan", () => {
     });
   });
 });
+
+// A check without secrets has no token, so on a private repository nothing can be
+// fetched: the scan reads what the checkout already brought.
+describe("when origin cannot be read", () => {
+  const NO_FETCH: Answer = { match: ["fetch"], code: 128 };
+  const COMPLETE: Answer = { match: ["--is-shallow-repository"], stdout: "false" };
+  const SHALLOW: Answer = { match: ["--is-shallow-repository"], stdout: "true" };
+  const unreadable = (): BaseRead => ({ known: false, why: "could not read origin" });
+
+  test("a complete checkout is scanned against its own copy of the base", () => {
+    const run = scan({ git: [NO_FETCH, COMPLETE, MERGE_BASE, TWO_COMMITS], curl: [RELEASE] });
+    expect(scanSecrets(run.deps)).toBe(0);
+    expect(run.out).toContain("Scanning abc123..HEAD");
+    expect(run.git.calls.find((call) => call[0] === "merge-base")).toContain("refs/remotes/origin/main");
+  });
+
+  test("the base's name comes from the workflow when origin cannot name it", () => {
+    const run = scan({
+      env: { ATOMATON_DEFAULT_BRANCH: "trunk" },
+      projectBase: unreadable,
+      git: [NO_FETCH, COMPLETE, MERGE_BASE, TWO_COMMITS],
+      curl: [RELEASE],
+    });
+    expect(scanSecrets(run.deps)).toBe(0);
+    expect(run.git.calls.find((call) => call[0] === "merge-base")).toContain("refs/remotes/origin/trunk");
+  });
+
+  test("a shallow checkout is still a scan that did not run", () => {
+    const run = scan({ git: [NO_FETCH, SHALLOW, MERGE_BASE, TWO_COMMITS], curl: [RELEASE] });
+    expect(scanSecrets(run.deps)).toBe(1);
+    expect(run.err.join("\n")).toContain("did not run");
+  });
+
+  test("so is a checkout without the base", () => {
+    const run = scan({ git: [NO_FETCH, COMPLETE, { match: ["--verify"], code: 1 }], curl: [RELEASE] });
+    expect(scanSecrets(run.deps)).toBe(1);
+    expect(run.err.join("\n")).toContain("did not run");
+  });
+});
