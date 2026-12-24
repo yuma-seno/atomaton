@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T02:12:01.230Z",
+  "generatedAt": "2026-12-24T02:12:43.579Z",
   "fullReadAt": "2026-12-24T01:43:31.366Z",
-  "runNumber": "4170",
+  "runNumber": "4175",
   "truncated": [],
   "issues": [
     {
@@ -731,13 +731,13 @@
               "title": "承認済み PR の列を進めるワークフローを追加する（#2190 の2本目）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2251",
               "state": "OPEN",
-              "turnState": "needs",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
-                "atomaton/waiting-for-person"
+                "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-24T02:06:42Z",
+              "updatedAt": "2026-12-24T02:12:30Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -43369,6 +43369,23 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2254,
+      "title": "release: declare 0.45.32",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2254",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [],
+      "updatedAt": "2026-12-24T02:12:20Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "issues": []
+    },
     {
       "number": 2250,
       "title": "Take Atomaton v0.45.31 onto this tree",
