@@ -1187,7 +1187,7 @@ index 1aaf31ea4f..44ed097940 100644
   * Before this module existed, the post-merge 4-way branch lived inline inside
 diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
 new file mode 100644
-index 0000000000..ea3194461c
+index 0000000000..6ca83e3354
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
 @@ -0,0 +1,93 @@
@@ -1246,7 +1246,7 @@ index 0000000000..ea3194461c
 +      });
 +      if (execution.stage === "merged") return { kind: "merged" };
 +      if (execution.headMoved) return { kind: "moved" };
-+      if (execution.stage === "refused") throw new Error(execution.detail);
++      if (execution.stage === "refused") return { kind: "refused", detail: execution.detail };
 +      const { standing } = execution;
 +      const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
 +      return {
@@ -1286,10 +1286,10 @@ index 0000000000..ea3194461c
 +}
 diff --git a/src/entrypoints/machinery/merge-queue.test.ts b/src/entrypoints/machinery/merge-queue.test.ts
 new file mode 100644
-index 0000000000..6b468ea72e
+index 0000000000..8ade3d1ee9
 --- /dev/null
 +++ b/src/entrypoints/machinery/merge-queue.test.ts
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,261 @@
 +import { describe, expect, test } from "bun:test";
 +import type { BaseMerge, QueueRecord } from "../../domain/delivery/merge-queue.ts";
 +import type { BlockerKind } from "../../domain/delivery/merge-readiness.ts";
@@ -1407,6 +1407,24 @@ index 0000000000..6b468ea72e
 +    claimed.set(1, 100);
 +    await advance(ports, "main");
 +    expect(log).toEqual(["merge 2", "after 2"]);
++  });
++
++  test("a merge GitHub keeps refusing goes to a person, and the next one is merged", async () => {
++    const { ports, log, records } = fake(2);
++    const merge = ports.merge;
++    ports.merge = (n, head) => (n === 1 ? { kind: "refused", detail: "not allowed" } : merge(n, head));
++    await advance(ports, "main");
++    expect(log).toEqual(["person 1", "merge 2", "after 2"]);
++    expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
++  });
++
++  test("a merge refused once is judged again and merged", async () => {
++    const { ports, log } = fake(1);
++    const merge = ports.merge;
++    let refusals = 1;
++    ports.merge = (n, head) => (refusals-- > 0 ? { kind: "refused", detail: "base branch was modified" } : merge(n, head));
++    await advance(ports, "main");
++    expect(log).toEqual(["merge 1", "after 1"]);
 +  });
 +
 +  test("an update carries the approval, validates once and stops", async () => {
@@ -1535,10 +1553,10 @@ index 0000000000..6b468ea72e
 +});
 diff --git a/src/entrypoints/machinery/merge-queue.ts b/src/entrypoints/machinery/merge-queue.ts
 new file mode 100644
-index 0000000000..6a4ac74555
+index 0000000000..d49b190ea3
 --- /dev/null
 +++ b/src/entrypoints/machinery/merge-queue.ts
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,146 @@
 +/**
 + * merge-queue.ts — the job of `atomaton-merge-queue.yml` (#2190): walk the queue of one
 + * base branch until it is empty or has to wait.
@@ -1571,6 +1589,8 @@ index 0000000000..6a4ac74555
 +  | { readonly kind: "merged" }
 +  /** The head is no longer the approved one, so nothing was merged. */
 +  | { readonly kind: "moved" }
++  /** The gate allowed the merge and GitHub did not make it. */
++  | { readonly kind: "refused"; readonly detail: string }
 +  | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
 +
 +export interface QueuePorts {
@@ -1578,7 +1598,7 @@ index 0000000000..6a4ac74555
 +  thread(number: number): QueueThread | undefined;
 +  /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
 +  record(number: number, record: QueueRecord, note: string): void;
-+  /** Merges `head` and no other. Throws when GitHub refuses a merge the gate allowed. */
++  /** Merges `head` and no other. */
 +  merge(number: number, head: string): MergeAttempt;
 +  afterMerge(number: number): Promise<void>;
 +  mergeBase(branch: string, base: string): BaseMerge;
@@ -1610,7 +1630,11 @@ index 0000000000..6a4ac74555
 +
 +/** Deals with the head of the queue; true when the next one can be taken. */
 +async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Promise<boolean> {
-+  const attempt = ports.merge(pull.number, pull.head);
++  let attempt = ports.merge(pull.number, pull.head);
++  // Asked once more: a base that moved between the verdict and the merge reads as `behind` now.
++  if (attempt.kind === "refused") attempt = ports.merge(pull.number, pull.head);
++  // Left in the queue, a pull request GitHub keeps refusing would stop everything behind it.
++  if (attempt.kind === "refused") return leaveToPerson(ports, pull.number, attempt.detail);
 +  if (attempt.kind === "moved") {
 +    return leaveToPerson(ports, pull.number, "the branch moved after it was queued");
 +  }
