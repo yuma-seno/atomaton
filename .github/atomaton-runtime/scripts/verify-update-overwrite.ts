@@ -360,18 +360,22 @@ function explainRefusal(result, env) {
   } catch {}
   console.error(refusalLine(result.text, buckets, (seconds) => new Date(seconds * 1000).toISOString()));
 }
+var RUN_TIMEOUT_MS = 10 * 60000;
 function run(cmd, env) {
   const proc = Bun.spawnSync({
     cmd,
     stdout: "pipe",
     stderr: "pipe",
+    timeout: RUN_TIMEOUT_MS,
     ...env === undefined ? {} : { env }
   });
-  return {
-    code: proc.exitCode ?? 1,
-    stdout: proc.stdout ? proc.stdout.toString("utf8").trim() : "",
-    stderr: proc.stderr ? proc.stderr.toString("utf8").trim() : ""
-  };
+  const stdout = proc.stdout ? proc.stdout.toString("utf8").trim() : "";
+  const stderr = proc.stderr ? proc.stderr.toString("utf8").trim() : "";
+  if (!proc.exitedDueToTimeout)
+    return { code: proc.exitCode ?? 1, stdout, stderr };
+  const reason = `${cmd[0]} timed out after ${RUN_TIMEOUT_MS / 1000}s and was stopped`;
+  return { code: 1, stdout, stderr: stderr ? `${stderr}
+${reason}` : reason };
 }
 function ghCommand() {
   const fake = (process.env.ATOMATON_FAKE_GH ?? "").trim();
@@ -703,7 +707,7 @@ function gitOrFail(root, args, what) {
 }
 
 // src/entrypoints/machinery/lib/release-files.ts
-import { existsSync as existsSync3, mkdtempSync, readFileSync as readFileSync4, readdirSync, rmSync as rmSync2 } from "fs";
+import { existsSync as existsSync3, mkdtempSync, readFileSync as readFileSync4, rmSync as rmSync2 } from "fs";
 import { tmpdir } from "os";
 import { join as join2 } from "path";
 

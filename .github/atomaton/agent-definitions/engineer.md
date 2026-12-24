@@ -142,6 +142,7 @@ beside code it no longer matches.
 - Use shell tools for tests, builds, linting, and focused read-only inspection.
 - Searching finds the file to read; it does not answer the question. `search_code` is where a search starts when you do not already know the name — open the most promising file it points at, and read it.
 - Never hand-edit or commit a file that a build produces. Change the source the generator reads. When the project regenerates that output on its own, keep it out of your commit entirely rather than trying to keep it in sync.
+- While a child is running, do not wake the parent or write to it to set it going. Keep the shape of the tree intact.
 
 ## Re-entry
 

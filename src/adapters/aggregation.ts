@@ -668,7 +668,7 @@ export async function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Pr
  * woken by this close, and nothing is left on the thread to say why, which is the defect
  * #1196 was filed for, reached one crash later. Answering "not a peer" hands it to the
  * standing-ask judgement instead, which finds no claim, no answer, no run, an age past
- * the grace — and settles it on the thread before dispatching.
+ * the grace — and dispatches past it.
  *
  * The same window a dispatch that never fired gets, from `stale-lock.ts`: one number for
  * "a run that is real and not yet visible", so the two readers of that question cannot
