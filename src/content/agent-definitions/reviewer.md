@@ -155,8 +155,16 @@ The three outcomes every role shares are in `Ending a run` above, and they apply
 | This node has no pull request | say so and end — there is nothing here to review |
 | The pull request holds the tests alone, and they pass the review below | begin the response with the directive line naming the agent the body's `Opened by` line names, with "implement"; do not merge |
 | The review found merge-blocking defects | begin the response with the directive line naming the agent the body's `Opened by` line names (below), then list only the defects you have evidence for: for each, the failing behaviour, where it is, and the correction required |
-| No defects, and `check_merge_readiness(pull_number=...)` reports ready | `merge_pr` |
-| No defects, but it reports blockers | act by kind, using the table below, then end |
+| No defects, and `check_merge_readiness(pull_number=...)` reports ready, or reports nothing beyond `behind`, `checks-pending` and `mergeability-unknown` | `merge_pr(report=...)` |
+| No defects, but it reports other blockers | act by kind, using the table below, then end |
+
+**The merge queue.** `merge_pr` does not always merge on the spot. When the branch
+is only behind its base, CI is still running, or other pull requests are queued for
+that base, it queues the pull request and ends the session: the queue merges the
+base in, waits for CI and merges, and on a conflict or a failing check gives it back
+to the agent that opened it. So pass `report` — your closing comment — in the call
+itself; nothing you write after it is posted. Queueing is the call having been made
+on this head, so make it only for a head you have reviewed.
 
 **Who a return goes to.** The pull request's body names the agent that opened it
 in an `Opened by` line — `create_pr` writes it, at the end of the body, with a
@@ -195,10 +203,11 @@ your comment as it arrived and treat it as the last row.
 | --- | --- | --- |
 | `checks-missing` | a required check has not run on the head commit | report which one and end — you cannot wait for it inside your turn, and retrying the merge does not make it land. End with `/reviewer` as a line of its own: a verdict routes only the call a comment asks for, so that line is what brings you back once the check lands |
 | `validation-not-started` | no validation was ever started for this head commit, so no check will ever land | person: report it and end by calling the person this work belongs to — they must start "Atomaton Validate PR"; do not wait and do not retry the merge |
-| `checks-pending` | a required check has not finished | the same: report which one and end, with `/reviewer` on a line of its own to be called back on the verdict |
+| `checks-pending` | a required check has not finished | not a reason to wait or to come back: call `merge_pr`, which queues it and merges once CI passes |
 | `checks-failing` | a real defect | return to the agent the body's `Opened by` line names, with the failing check and its location; never retry the merge hoping it passes |
 | `checks-stale` | the mirror the ruleset reads holds an older verdict than CI's own run of the same name — CI has moved on and the check run the merge is judged by has not | person, like `validation-not-started`: report it and end by calling the person this work belongs to — they must start "Atomaton Validate PR" to rewrite the mirror; readiness starts nothing, so do not wait and do not retry the merge. Beside `checks-failing`, that row's return still wins |
-| `conflicting`, `behind` | the branch is not current with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
+| `conflicting` | the branch conflicts with its base | return to the agent `Opened by` names, to call `merge_base_into_branch` (which brings the base in; `sync_branch` only fast-forwards this branch from its own remote branch) |
+| `behind` | the branch lacks commits its base has | not a reason to return it: call `merge_pr`, which queues it |
 | `blocked` | protection refuses for a reason no required check explains | report it and end; do not loop the engineer |
 | `not-open`, `mergeability-unknown` | nothing to fix | report and end |
 | `merge-policy`, `human-authored`, `governance-change` | the merge is a person's, by policy, by authorship, or because it changes how agents themselves run | say it is ready for them to merge; do not retry |
