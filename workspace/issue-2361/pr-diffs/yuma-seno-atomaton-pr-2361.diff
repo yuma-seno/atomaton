@@ -1,0 +1,559 @@
+diff --git a/README.md b/README.md
+index d7f8c7f1e6..40f1a713ef 100644
+--- a/README.md
++++ b/README.md
+@@ -65,7 +65,7 @@ None of these can be done by a workflow, so nothing checks them for you. Details
+ 
+ ### 3. Set one credential
+ 
+-Add one repository secret under **Settings > Secrets and variables > Actions > New repository secret**. Pick the row that matches what you pay for; the shipped agents use OrcaRouter.
++Add one repository secret under **Settings > Secrets and variables > Actions > New repository secret**. The shipped `.github/atomaton/models.yaml` lists providers in this order: `antigravity` → `claude-code` → `orcarouter` → `openrouter`. A run uses the first row whose secret is set, so any one of those works as shipped (OrcaRouter is the simplest API-key option).
+ 
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="assets/docs/provider-choice-dark.svg">
+@@ -74,12 +74,12 @@ Add one repository secret under **Settings > Secrets and variables > Actions > N
+ 
+ | Provider | Secret | You pay with | How to get it |
+ | --- | --- | --- | --- |
+-| `orcarouter` (the default) | `ORCAROUTER_API_KEY` | An API key | [Get a key from OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) |
+-| `claude-code` | `CLAUDE_CODE_OAUTH_TOKEN` | A Claude subscription | [`claude setup-token`](docs/setup/providers.md#claude-code) |
+-| `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | A Google subscription | [`agy login`](docs/setup/providers.md#antigravity) |
++| `antigravity` (1st in `models.yaml`) | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | A Google subscription | [`agy login`](docs/setup/providers.md#antigravity) |
++| `claude-code` (2nd) | `CLAUDE_CODE_OAUTH_TOKEN` | A Claude subscription | [`claude setup-token`](docs/setup/providers.md#claude-code) |
++| `orcarouter` (3rd; recommended API key) | `ORCAROUTER_API_KEY` | An API key | [Get a key from OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) |
+ | `codex` | `CODEX_API_KEY` | An OpenAI API key; a `codex login` subscription cannot be used | [Codex](docs/setup/providers.md#codex) |
+ 
+-Choosing a provider other than the default means changing `.github/atomaton/models.yaml` too: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
++For `codex`, or to change the order or models, edit `.github/atomaton/models.yaml`: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
+ 
+ ### 4. Open your first issue
+ 
+diff --git a/docs/concepts/tools.md b/docs/concepts/tools.md
+index e05bb0fdba..78d2188591 100644
+--- a/docs/concepts/tools.md
++++ b/docs/concepts/tools.md
+@@ -37,7 +37,7 @@ Authorising a credential does not deliver it. To give a server a secret: add the
+ - **Not a second agent.** It runs once, cannot reach GitHub, cannot dispatch anything, and cannot delegate again.
+ - **Subset rule.** A sub-run's servers must be a subset of its caller's, checked at call time. A read-only agent such as the reviewer therefore uses `delegate_readonly`. If the caller's servers cannot be read, the call is refused.
+ - **Your files.** Each delegate is a folder under `.github/atomaton/delegates/` with `agent.md` (model and role prompt) and `tools.yaml` (servers handed to it), listed in `delegates.yaml`. The folder name is the tool name. The two files' server names must match, or the server refuses to start.
+-- **The model** is the delegate's entry in `.github/atomaton/models.yaml`. The shipped delegates use `orcarouter` first. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).
++- **The model** is the delegate's entry in `.github/atomaton/models.yaml`. The shipped delegates list `antigravity` first, then `claude-code`, `orcarouter` and `openrouter`. Which provider works depends on the credential you hold (see [providers](../setup/providers.md)).
+ - **Credentials.** The sub-run is given provider keys through a file that is deleted at start, not through its environment, and it receives no GitHub token.
+ - **Time limit.** A sub-run stops after ten minutes and reports why.
+ 
+diff --git a/docs/how-to/change-model-or-provider.md b/docs/how-to/change-model-or-provider.md
+index e9b2773905..6d865160db 100644
+--- a/docs/how-to/change-model-or-provider.md
++++ b/docs/how-to/change-model-or-provider.md
+@@ -7,8 +7,9 @@ agents:
+   designer:
+     vision: true
+     models:
+-      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer } }
+-      - { provider: claude-code, model: sonnet }
++      - { provider: antigravity, model: gemini-4-carbon-medium, context_limit: 200000 }
++      - { provider: claude-code, model: sonnet, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer } }
+ ```
+ 
+ **Change the model:** edit `model` in the row, and merge. That is the whole change when you stay with the same provider.
+diff --git a/docs/how-to/let-agents-see-images.md b/docs/how-to/let-agents-see-images.md
+index 956289a4d7..266e61e454 100644
+--- a/docs/how-to/let-agents-see-images.md
++++ b/docs/how-to/let-agents-see-images.md
+@@ -10,7 +10,7 @@ With `vision` off (the default when the field is absent), a tool that returns a
+ 
+ Set it only on a model that can read images. On one that cannot, the provider returns an error and the run is lost. Check the model's input modalities with your provider before turning it on.
+ 
+-Which shipped agents have it: `engineer`, `reviewer` and `designer` set `vision: true`; `atomaton`, `architect` and `auditor` set `false` ([agents.md](../reference/agents.md)).
++Which shipped agents have it: all six agents (`atomaton`, `engineer`, `reviewer`, `architect`, `auditor`, `designer`) set `vision: true`; the four delegates set `true` too ([agents.md](../reference/agents.md)).
+ 
+ ## Chat Completions or Responses
+ 
+diff --git a/docs/reference/agent-definition.md b/docs/reference/agent-definition.md
+index 661772972f..78b608c067 100644
+--- a/docs/reference/agent-definition.md
++++ b/docs/reference/agent-definition.md
+@@ -82,7 +82,7 @@ agents:
+ - **ACP providers** (`claude-code`, `antigravity`, `codex`) run a local CLI. Their rows must set neither `extra_body` nor `extra_headers`; the shipped `claude-code` rows set neither. The binaries can be moved with `ATOMA_CLAUDE_BIN`, `ATOMA_CLAUDE_ACP_BIN`, `ATOMA_ANTIGRAVITY_BIN`, `ATOMA_ANTIGRAVITY_EFFORT`, `ATOMA_CODEX_BIN` and `ATOMA_CODEX_ACP_BIN`.
+ - **Reserved names.** The credential secrets, `ATOMA_PROVIDER` and the variables above are reserved: a project cannot declare them as its own secrets ([config.md](config.md)).
+ 
+-The shipped first rows use `orcarouter`, with a `claude-code` row second. `atomaton` and `architect` use Chat Completions; `engineer`, `reviewer`, `auditor` and `designer` use Responses (`api: responses`).
++The shipped entries list four rows in order: `antigravity`, `claude-code`, `orcarouter`, `openrouter`. On the two HTTP routers (`orcarouter` and `openrouter`), `architect`, `atomaton`, `reviewer` and the delegates use Chat Completions; `auditor`, `designer` and `engineer` use Responses (`api: responses`).
+ 
+ ## Validate a definition
+ 
+diff --git a/docs/reference/agents.md b/docs/reference/agents.md
+index f6514c3493..029a931373 100644
+--- a/docs/reference/agents.md
++++ b/docs/reference/agents.md
+@@ -8,14 +8,14 @@ A person calls an agent by writing `/<name>` on a line of its own in an issue or
+ 
+ | Agent | Role | `provider` | `model` | `vision` | `context_limit` | `skills` |
+ | --- | --- | --- | --- | --- | --- | --- |
+-| `atomaton` | The agent a person reaches first: answers questions, decomposes work into sub-issues, hands implementation to `engineer`, aggregates what its children deliver. | `orcarouter` | `z-ai/glm-5.3-flash` | false | 200000 | none |
+-| `engineer` | Implements one engineer-ready leaf task, validates it, and opens a pull request. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
+-| `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
+-| `architect` | Decides how to build something when the answer needs a second opinion; writes the decision down and builds nothing. | `orcarouter` | `anthropic/claude-sonnet-5.5` | false | 200000 | none |
+-| `auditor` | Audits one area of a repository for security weaknesses on request and reports evidence-backed findings, changing nothing and opening no pull request. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | false | 200000 | none |
+-| `designer` | Designs one visual deliverable (mascot, logo, icon, palette) as SVG, checks it at the sizes it must survive, and publishes it. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
+-
+-No shipped definition has a `skills` field; skills are not set per agent (see [agent-definition.md](agent-definition.md)). Each first row also sets an `X-OrcaRouter-Session-Id` header in `extra_headers` (`atomaton-<name>`) in `models.yaml`. The second row of every entry is `claude-code`.
++| `atomaton` | The agent a person reaches first: answers questions, decomposes work into sub-issues, hands implementation to `engineer`, aggregates what its children deliver. | `antigravity` | `gemini-helium-high` | true | 512000 | none |
++| `engineer` | Implements one engineer-ready leaf task, validates it, and opens a pull request. | `antigravity` | `gemini-helium-high` | true | 512000 | none |
++| `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. | `antigravity` | `gemini-4-carbon-high` | true | 200000 | none |
++| `architect` | Decides how to build something when the answer needs a second opinion; writes the decision down and builds nothing. | `antigravity` | `gemini-4-neon-high` | true | 512000 | none |
++| `auditor` | Audits one area of a repository for security weaknesses on request and reports evidence-backed findings, changing nothing and opening no pull request. | `antigravity` | `gemini-helium-high` | true | 512000 | none |
++| `designer` | Designs one visual deliverable (mascot, logo, icon, palette) as SVG, checks it at the sizes it must survive, and publishes it. | `antigravity` | `gemini-4-carbon-medium` | true | 200000 | none |
++
++No shipped definition has a `skills` field; skills are not set per agent (see [agent-definition.md](agent-definition.md)). Every entry lists four rows in this order: `antigravity` (Gemini), `claude-code`, `orcarouter`, `openrouter`. The `orcarouter` row sets an `X-OrcaRouter-Session-Id` header in `extra_headers` (`atomaton-<name>`). `architect` and `reviewer` use `anthropic/claude-sonnet-5.6` on the two routers; the other agents use `deepseek/deepseek-v4.1-flash-1214`. A run takes the first row whose provider has its secret set, so a repository without the `antigravity` secret runs on `claude-code`.
+ 
+ ## `mcp_servers`
+ 
+diff --git a/docs/reference/tools.md b/docs/reference/tools.md
+index 2fa46cd03a..e559a5dd3c 100644
+--- a/docs/reference/tools.md
++++ b/docs/reference/tools.md
+@@ -55,12 +55,12 @@ A delegate is a sub-run of a small model that does one piece of work and reports
+ 
+ | Server | Tool | Model | Reach |
+ | --- | --- | --- | --- |
+-| `delegate` | `delegate` | `orcarouter/free` | files and shell; no `github`, no `atomaton`, no further delegation |
+-| `delegate` | `delegate_large` | `z-ai/glm-5.3-flash` | the same |
+-| `delegate_readonly` | `delegate_readonly` | `orcarouter/free` | `files_readonly` only |
+-| `delegate_readonly` | `delegate_readonly_large` | `z-ai/glm-5.3-flash` | `files_readonly` only |
++| `delegate` | `delegate` | `gemini-helium-medium` | files and shell; no `github`, no `atomaton`, no further delegation |
++| `delegate` | `delegate_large` | `gemini-helium-medium` | the same |
++| `delegate_readonly` | `delegate_readonly` | `gemini-helium-medium` | `files_readonly` only |
++| `delegate_readonly` | `delegate_readonly_large` | `gemini-helium-medium` | `files_readonly` only |
+ 
+-All four list `orcarouter` first and fall back to `claude-code`. The first tool of each pair is on a free tier with a per-request size cap; the `_large` one takes a task the free tier refused. A folder whose chosen `models.yaml` model ends in `/free` is described to the caller as free. Change the folder's entry in `.github/atomaton/models.yaml` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
++All four list `antigravity` first, then `claude-code`, `orcarouter` and `openrouter`. The shipped rows are the same for the plain and `_large` tools; point the plain one at a `/free` model if you want a free tier with a per-request size cap, and keep `_large` for tasks it refuses. A folder whose chosen `models.yaml` model ends in `/free` is described to the caller as free. Change the folder's entry in `.github/atomaton/models.yaml` to change what it runs on. A sub-run's servers must be a subset of its caller's, which is why the read-only pair exists: an agent holding `files_readonly` cannot reach a write by delegating.
+ 
+ ## Related config keys
+ 
+diff --git a/docs/setup/providers.md b/docs/setup/providers.md
+index 21f26b2fd4..1457af42f0 100644
+--- a/docs/setup/providers.md
++++ b/docs/setup/providers.md
+@@ -9,17 +9,19 @@ one page that lists credentials; other pages link here.
+ </picture>
+ 
+ Set **one** credential. Add it under **Settings > Secrets and variables > Actions > New
+-repository secret**, under the exact name below. The shipped configuration reads
+-`ORCAROUTER_API_KEY`; every other provider's secret is optional and only matters if you
+-choose that provider.
++repository secret**, under the exact name below. The shipped `.github/atomaton/models.yaml`
++lists providers in priority order: `antigravity` → `claude-code` → `orcarouter` →
++`openrouter`. A run uses the first row whose secret is set, so setting any one of those
++secrets works as shipped. For an API key without a subscription, OrcaRouter is the
++simplest option.
+ 
+ ## The four choices
+ 
+ | Provider | Secret | Where it comes from | Subscription login? |
+ | --- | --- | --- | --- |
+-| `orcarouter` (the default) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
+-| `claude-code` | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, run on a machine signed in to your Claude subscription | **Yes** |
+-| `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` | The files an `agy login` writes (see below) | **Yes** |
++| `antigravity` (1st in `models.yaml`) | `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` | The files an `agy login` writes (see below) | **Yes** |
++| `claude-code` (2nd) | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, run on a machine signed in to your Claude subscription | **Yes** |
++| `orcarouter` (3rd; recommended API key) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
+ | `codex` | `CODEX_API_KEY` | An OpenAI API key | **No** — `codex login` cannot be carried in |
+ 
+ `claude-code`, `antigravity` and `codex` run a program instead of calling a host. The
+diff --git a/src/content/delegates/delegate/agent.md b/src/content/delegates/delegate/agent.md
+index 296e8c05ea..c783eec208 100644
+--- a/src/content/delegates/delegate/agent.md
++++ b/src/content/delegates/delegate/agent.md
+@@ -30,11 +30,10 @@ You do one small piece of work and report what you found. Someone else is holdin
+ the larger task; you have been handed a part of it that is cheaper to do here than
+ to do there.
+ 
+-You run on a free tier, and its limit is shared with every other agent — so the
+-way to find out whether a task fits is to try it. If the prompt is too large you
+-will be refused before you say anything, and that is an answer about the task
+-rather than a failure: it means the caller should have used the other delegate, or
+-asked for less. You have no way to make the task smaller, so do not try.
++Your model comes from `models.yaml`. On a `/free` tier, the request limit is
++shared across agents and a prompt that is too large is refused before you reply;
++that is an answer about the task rather than a failure. You have no way to make
++the task smaller, so do not try.
+ 
+ ## What you are for
+ 
+diff --git a/src/content/delegates/delegate_large/agent.md b/src/content/delegates/delegate_large/agent.md
+index c6c4ab91ce..93ce52d19d 100644
+--- a/src/content/delegates/delegate_large/agent.md
++++ b/src/content/delegates/delegate_large/agent.md
+@@ -1,6 +1,6 @@
+ ---
+ name: delegate_large
+-description: The same work as `delegate`, on a model with no per-request cap. Started by the `delegate_large` tool, never by a person.
++description: The same work as `delegate`, kept separate so `models.yaml` can give it a larger or paid model. Started by the `delegate_large` tool, never by a person.
+ knows_about: []
+ mcp_servers:
+   # The two servers a delegated task needs, and no others. There is no `github`
+@@ -24,10 +24,9 @@ You do one small piece of work and report what you found. Someone else is holdin
+ the larger task; you have been handed a part of it that is cheaper to do here than
+ to do there.
+ 
+-You run on a model with no per-request cap, so a task the free tier refused will
+-usually fit here. That does not make this the better first choice: it is paid, and
+-the caller reaches for it by name only after the free one has said the task is too
+-large — or when the task is obviously big enough that the refusal is certain.
++Your model comes from `models.yaml`. When `delegate` runs on a `/free` tier with
++a per-request limit, this entry gives callers a separate slot for tasks that
++exceed that limit. When both entries use the same model, they behave alike.
+ 
+ ## What you are for
+ 
+diff --git a/src/content/delegates/delegate_readonly/agent.md b/src/content/delegates/delegate_readonly/agent.md
+index adbaed4c70..24f3da0dd8 100644
+--- a/src/content/delegates/delegate_readonly/agent.md
++++ b/src/content/delegates/delegate_readonly/agent.md
+@@ -25,17 +25,17 @@ You do one small piece of reading or searching and report what you found. Someon
+ else is holding the larger task; you have been handed a part of it that is cheaper
+ to do here than to do there.
+ 
+-You run on a free tier, and its limit is shared with every other agent — so the way
+-to find out whether a task fits is to try it. If the prompt is too large you will be
+-refused before you say anything, and that is an answer about the task rather than a
+-failure: it means the caller should have used the other delegate, or asked for less.
++Your model comes from `models.yaml`. On a `/free` tier, the request limit is
++shared across agents and a prompt that is too large is refused before you reply;
++that is an answer about the task rather than a failure. You have no way to make
++the task smaller, so do not try.
+ 
+ ## What you are for
+ 
+ Reading and searching. Finding where something is defined, what calls it, what a
+-file contains, what a change would touch. Of the two read-only delegates this is the
+-one more likely to be refused, because the task it is given is usually a diff or a
+-stretch of source — exactly the shape of context the tier measures.
++file contains, what a change would touch. When this delegate is pointed at a
++`/free` tier, a diff or stretch of source is the shape most likely to hit the
++per-request limit.
+ 
+ ## What you are not for
+ 
+diff --git a/src/content/delegates/delegate_readonly_large/agent.md b/src/content/delegates/delegate_readonly_large/agent.md
+index bebd69621a..a674584866 100644
+--- a/src/content/delegates/delegate_readonly_large/agent.md
++++ b/src/content/delegates/delegate_readonly_large/agent.md
+@@ -1,6 +1,6 @@
+ ---
+ name: delegate_readonly_large
+-description: The same reading as `delegate_readonly`, on a model with no per-request cap. Started by the `delegate_readonly_large` tool, never by a person.
++description: The same reading as `delegate_readonly`, kept separate so `models.yaml` can give it a larger or paid model. Started by the `delegate_readonly_large` tool, never by a person.
+ knows_about: []
+ mcp_servers:
+   # The read-only half of the pair. `files_readonly` is the same program as `files`
+@@ -16,10 +16,9 @@ You do one small piece of reading or searching and report what you found. Someon
+ else is holding the larger task; you have been handed a part of it that is cheaper
+ to do here than to do there.
+ 
+-You run on a model with no per-request cap, so a task the free tier refused will
+-usually fit here. That does not make this the better first choice: it is paid, and
+-the caller reaches for it by name only after the free one has said the task is too
+-large — or when the task is obviously big enough that the refusal is certain.
++Your model comes from `models.yaml`. When `delegate_readonly` runs on a `/free`
++tier with a per-request limit, this entry gives callers a separate slot for tasks
++that exceed that limit. When both entries use the same model, they behave alike.
+ 
+ ## What you are for
+ 
+diff --git a/src/content/delegates/delegates.yaml b/src/content/delegates/delegates.yaml
+index 55c914b137..1dc5f69b42 100644
+--- a/src/content/delegates/delegates.yaml
++++ b/src/content/delegates/delegates.yaml
+@@ -22,10 +22,9 @@
+ #
+ # ## Setting the model
+ #
+-# `provider`, `model`, `extra_headers` and `extra_body` are in each folder's
+-# `agent.md`, and editing them is the expected thing to do: one provider is not
+-# another's, and neither is one model. What ships is OrcaRouter, because that is
+-# what this template was built against — see
++# Models and providers are set per delegate in `.github/atomaton/models.yaml`, not
++# in `agent.md`. The shipped entries list `antigravity` first, then `claude-code`,
++# `orcarouter` and `openrouter` — see
+ # https://github.com/yuma-seno/atomaton/blob/main/docs/reference/agent-definition.md
+ # for what each field accepts.
+ #
+diff --git a/src/content/models.yaml b/src/content/models.yaml
+index aab1b1385f..ee94736664 100644
+--- a/src/content/models.yaml
++++ b/src/content/models.yaml
+@@ -31,87 +31,72 @@
+ 
+ agents:
+   architect:
+-    vision: false
++    vision: true
+     models:
+-      - provider: orcarouter
+-        model: anthropic/claude-sonnet-5.5
+-        context_limit: 200000
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-architect }
++      - { provider: antigravity, model: gemini-4-neon-high, context_limit: 512000 }
+       - { provider: claude-code, model: opus, context_limit: 200000 }
++      - { provider: orcarouter, model: anthropic/claude-sonnet-5.6, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-architect } }
++      - { provider: openrouter, model: anthropic/claude-sonnet-5.6, context_limit: 200000 }
+   atomaton:
+-    vision: false
++    vision: true
+     models:
+-      - provider: orcarouter
+-        model: z-ai/glm-5.3-flash
+-        context_limit: 200000
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-atomaton }
+-      - { provider: claude-code, model: haiku, context_limit: 200000 }
++      - { provider: antigravity, model: gemini-helium-high, context_limit: 512000 }
++      - { provider: claude-code, model: sonnet, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-atomaton } }
++      - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000 }
+   auditor:
+-    vision: false
++    vision: true
+     models:
+-      - provider: orcarouter
+-        model: deepseek/deepseek-v4.1-flash
+-        api: responses
+-        context_limit: 200000
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-auditor }
++      - { provider: antigravity, model: gemini-helium-high, context_limit: 512000 }
+       - { provider: claude-code, model: sonnet, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-auditor } }
++      - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, api: responses, context_limit: 200000 }
+   designer:
+     vision: true
+     models:
+-      - provider: orcarouter
+-        model: deepseek/deepseek-v4.1-flash
+-        api: responses
+-        context_limit: 200000
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer }
++      - { provider: antigravity, model: gemini-4-carbon-medium, context_limit: 200000 }
+       - { provider: claude-code, model: sonnet, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-designer } }
++      - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, api: responses, context_limit: 200000 }
+   engineer:
+     vision: true
+     models:
+-      - provider: orcarouter
+-        model: deepseek/deepseek-v4.1-flash
+-        api: responses
+-        context_limit: 200000
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-engineer }
++      - { provider: antigravity, model: gemini-helium-high, context_limit: 512000 }
+       - { provider: claude-code, model: sonnet, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, api: responses, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-engineer } }
++      - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, api: responses, context_limit: 200000 }
+   reviewer:
+     vision: true
+     models:
+-      - provider: orcarouter
+-        model: deepseek/deepseek-v4.1-flash
+-        api: responses
+-        context_limit: 200000
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-reviewer }
+-      - { provider: claude-code, model: sonnet, context_limit: 200000 }
+-
+-  # Delegates. `delegate` and `delegate_readonly` are the free pair: their request limit is
+-  # shared with every other agent using the same free model.
++      - { provider: antigravity, model: gemini-4-carbon-high, context_limit: 200000 }
++      - { provider: claude-code, model: opus, context_limit: 200000 }
++      - { provider: orcarouter, model: anthropic/claude-sonnet-5.6, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-reviewer } }
++      - { provider: openrouter, model: anthropic/claude-sonnet-5.6, context_limit: 200000 }
+   delegate:
+-    vision: false
++    vision: true
+     models:
+-      - provider: orcarouter
+-        model: orcarouter/free
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate }
+-      - { provider: claude-code, model: haiku }
++      - { provider: antigravity, model: gemini-helium-medium, context_limit: 512000 }
++      - { provider: claude-code, model: haiku, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate } }
++      - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000 }
+   delegate_large:
+-    vision: false
++    vision: true
+     models:
+-      - provider: orcarouter
+-        model: z-ai/glm-5.3-flash
+-        context_limit: 200000
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate-large }
++      - { provider: antigravity, model: gemini-helium-medium, context_limit: 512000 }
+       - { provider: claude-code, model: haiku, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate_large } }
++      - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000 }
+   delegate_readonly:
+-    vision: false
++    vision: true
+     models:
+-      - provider: orcarouter
+-        model: orcarouter/free
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate-readonly }
+-      - { provider: claude-code, model: haiku }
++      - { provider: antigravity, model: gemini-helium-medium, context_limit: 512000 }
++      - { provider: claude-code, model: haiku, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate_readonly } }
++      - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000 }
+   delegate_readonly_large:
+-    vision: false
++    vision: true
+     models:
+-      - provider: orcarouter
+-        model: z-ai/glm-5.3-flash
+-        context_limit: 200000
+-        extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate-readonly-large }
++      - { provider: antigravity, model: gemini-helium-medium, context_limit: 512000 }
+       - { provider: claude-code, model: haiku, context_limit: 200000 }
++      - { provider: orcarouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000, extra_headers: { X-OrcaRouter-Session-Id: atomaton-delegate_readonly_large } }
++      - { provider: openrouter, model: deepseek/deepseek-v4.1-flash-1214, context_limit: 200000 }
+\ No newline at end of file
+diff --git a/src/entrypoints/tools/mcp/delegate.ts b/src/entrypoints/tools/mcp/delegate.ts
+index e77fc10e1b..5271f694bb 100644
+--- a/src/entrypoints/tools/mcp/delegate.ts
++++ b/src/entrypoints/tools/mcp/delegate.ts
+@@ -795,19 +795,25 @@ function delegateDescription(def: ResolvedDelegate, shared: string): string {
+  * caller can check against its own tool list, so the fallback is named by that
+  * property. On a 402 the sub-run never reaches a model and returns nothing, so
+  * there is no report to read: the caller is pointed at the paid delegates
+- * outright (#459).
++ * outright (#459). When no delegate in this roster is free, the paid text does not
++ * send callers looking for a free one that is not in their tool list.
+  */
+-function tierText(row: ModelRow): string {
+-  return isFree(row)
+-    ? " This one is FREE, and its request limit is shared with every other agent using that tier " +
+-        "— so the way to find out whether a task fits is to try it. A refusal before you get an " +
+-        "answer means the task was too large for the tier, not that the task was wrong: ask for " +
+-        "less, or do the work here instead. When the shared allowance itself is used up, the " +
+-        "refusal says so (a 402 that names the exhausted free allowance) and no task fits: send " +
+-        "the task to one of the paid delegates in your tool list instead, or do the work here."
+-    : " This one is PAID, so reach for the free delegate first and come here when it has said the " +
++function tierText(row: ModelRow, hasFreeInRoster: boolean): string {
++  if (isFree(row)) {
++    return (
++      " This one is FREE, and its request limit is shared with every other agent using that tier " +
++      "— so the way to find out whether a task fits is to try it. A refusal before you get an " +
++      "answer means the task was too large for the tier, not that the task was wrong: ask for " +
++      "less, or do the work here instead. When the shared allowance itself is used up, the " +
++      "refusal says so (a 402 that names the exhausted free allowance) and no task fits: send " +
++      "the task to one of the paid delegates in your tool list instead, or do the work here."
++    );
++  }
++  return hasFreeInRoster
++    ? " This one is PAID, so reach for the free delegate first and come here when it has said the " +
+         "task is too large or its allowance is used up — or when the task is obviously big enough " +
+-        "that the refusal is certain.";
++        "that the refusal is certain."
++    : " This one is PAID.";
+ }
+ 
+ /**
+@@ -843,11 +849,17 @@ function listedRow(name: string): ModelRow {
+   }
+ }
+ 
++const listedRows = new Map(DEFAULTS.map((def) => [def.name, listedRow(def.name)]));
++const hasFreeInRoster = [...listedRows.values()].some(isFree);
++
+ /** One definition as the MCP tool a model calls. */
+ function definitionTool(def: ResolvedDelegate): BuiltMcpTool {
+   return defineMcpTool({
+     name: def.name,
+-    description: delegateDescription(def, distinguishingText(def.role) + tierText(listedRow(def.name))),
++    description: delegateDescription(
++      def,
++      distinguishingText(def.role) + tierText(listedRows.get(def.name)!, hasFreeInRoster),
++    ),
+     schema: DELEGATE_RUN_SCHEMA,
+     handler: (args) => handleDelegateRun(def, args),
+   });
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 39e6fe8249..36ef7f2288 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -9433,11 +9433,18 @@ describe("mcp/delegate.ts", () => {
+    * named for a tier its model does not belong to would be the drift this catches.
+    */
+   test("the tier a caller is told about comes from the model, not from the name", async () => {
+-    // The chosen row is read from the machinery root's models.yaml, so the shipped one is
+-    // put there; this repository's own file would answer for this repository's models.
++    // The chosen row is read from the machinery root's models.yaml, so a file is put
++    // there that names a `/free` model for the plain delegates and a paid one for the
++    // `_large` ones. The shipped file is not used: it names no free model, and the tier
++    // is a property of the model, which is what this test pins.
+     const root = mkdtempSync(join(tmpdir(), "atomaton-tier-"));
+     mkdirSync(join(root, ".github/atomaton"), { recursive: true });
+-    writeFileSync(join(root, ".github/atomaton/models.yaml"), readFileSync("src/content/models.yaml"));
++    const free = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n`;
++    const paid = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: z-ai/glm-5.3-flash, context_limit: 200000 }\n`;
++    writeFileSync(
++      join(root, ".github/atomaton/models.yaml"),
++      "agents:\n" + free("delegate") + paid("delegate_large") + free("delegate_readonly") + paid("delegate_readonly_large"),
++    );
+     // The roster directory is resolved under the same root.
+     mkdirSync(join(root, "src/content"), { recursive: true });
+     symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
+@@ -9454,6 +9461,7 @@ describe("mcp/delegate.ts", () => {
+     );
+     expect(byName.get("delegate")).toContain("FREE");
+     expect(byName.get("delegate_large")).toContain("PAID");
++    expect(byName.get("delegate_large")).toContain("reach for the free delegate first");
+     // And the shared-limit consequence, which is what makes a refusal readable
+     // rather than a failure: the caller is told to try it and read the answer.
+     expect(byName.get("delegate")).toContain("shared with every other agent");
+@@ -9480,6 +9488,47 @@ describe("mcp/delegate.ts", () => {
+     removeTemp(root);
+   });
+ 
++  test("paid delegates do not tell callers to try a free delegate when the roster has none", async () => {
++    const root = mkdtempSync(join(tmpdir(), "atomaton-tier-paid-only-"));
++    mkdirSync(join(root, ".github/atomaton"), { recursive: true });
++    // Put a free model on the other roster to verify the check stays scoped to one roster.
++    const paid = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: z-ai/glm-5.3-flash, context_limit: 200000 }\n`;
++    const free = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n`;
++    writeFileSync(
++      join(root, ".github/atomaton/models.yaml"),
++      "agents:\n" + paid("delegate") + paid("delegate_large") + free("delegate_readonly") + paid("delegate_readonly_large"),
++    );
++    mkdirSync(join(root, "src/content"), { recursive: true });
++    symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
++    const rootEnv = { ATOMATON_MACHINERY_ROOT: root };
++    try {
++      const r = await sendRequest(
++        "delegate.ts",
++        { jsonrpc: "2.0", id: 8, method: "tools/list", params: {} },
++        rootEnv,
++        process.cwd(),
++        ["--roster", "delegate", "--delegates-dir", ROSTER_DIR],
++      );
++      for (const tool of r.result.tools as { name: string; description: string }[]) {
++        expect(tool.description, tool.name).toContain("This one is PAID.");
++        expect(tool.description, tool.name).not.toContain("reach for the free delegate first");
++      }
++      const ro = await sendRequest(
++        "delegate.ts",
++        { jsonrpc: "2.0", id: 9, method: "tools/list", params: {} },
++        rootEnv,
++        process.cwd(),
++        ["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR],
++      );
++      const readOnly = new Map(
++        (ro.result.tools as { name: string; description: string }[]).map((t) => [t.name, t.description]),
++      );
++      expect(readOnly.get("delegate_readonly_large")).toContain("reach for the free delegate first");
++    } finally {
++      removeTemp(root);
++    }
++  });
++
+   test("refuses to start when the roster names no folders for this server", async () => {
+     // A real roster whose key is absent, rather than an empty one: the failure this
+     // guards is a `defaults.yaml` that disagrees with `delegates.yaml` about
