@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T14:54:02.527Z",
+  "generatedAt": "2026-12-25T14:55:36.901Z",
   "fullReadAt": "2026-12-25T14:10:57.884Z",
+  "runNumber": "2230",
   "truncated": [],
   "issues": [
     {
@@ -266,8 +267,34 @@
         "login": "yuma-seno",
         "at": "2026-12-25T14:46:58Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
+        {
+          "number": 2347,
+          "title": "段 1: 組み立て関数 standNode と読み込み readNodeSnapshot を main の requestOf の上に作る（読み手は変えない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2347",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1974,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-25T14:55:08Z",
+          "prs": []
+        },
         {
           "number": 1979,
           "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
@@ -296,9 +323,9 @@
       ],
       "progress": {
         "done": 1,
-        "total": 1
+        "total": 2
       },
-      "updatedAt": "2026-12-25T14:50:15Z",
+      "updatedAt": "2026-12-25T14:55:11Z",
       "prs": []
     },
     {
@@ -337,9 +364,9 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "FAILURE",
           "labels": [],
-          "updatedAt": "2026-12-25T14:38:25Z",
+          "updatedAt": "2026-12-25T14:55:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
