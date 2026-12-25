@@ -288,8 +288,12 @@ export interface RunWatchThread {
  * notice on a long thread. Throws when the read fails, like every other reader here:
  * a watch deciding whether to post must not read a failed read as "no ending".
  */
-export function readRunWatchThread(repo: string, number: string | number): RunWatchThread {
-  const listed = listComments(repo, number);
+export function readRunWatchThread(
+  repo: string,
+  number: string | number,
+  list: () => Comment[] = () => listComments(repo, number),
+): RunWatchThread {
+  const listed = list();
   const entries: WatchComment[] = listed.map((comment) => ({
     ...shapeComment(comment),
     createdAt: comment.created_at ?? "",
@@ -329,9 +333,10 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
 export function threadOrUnreadable(
   repo: string,
   number: string | number,
+  list?: () => Comment[],
 ): readonly WatchComment[] | undefined {
   try {
-    return readRunWatchThread(repo, number).entries;
+    return readRunWatchThread(repo, number, list).entries;
   } catch (error) {
     console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
     return undefined;

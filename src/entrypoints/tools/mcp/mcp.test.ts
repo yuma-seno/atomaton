@@ -163,6 +163,26 @@ function nothingUnder(number: number): FakeGhRule {
 }
 
 /**
+ * The `gh` calls a tool call made, counted by what each one reads or writes, from a
+ * `FAKE_GH_LOG`. `pr view` costs GraphQL points and so do the `graphql` ones.
+ */
+function ghCallsIn(ghLog: string): Record<string, number> {
+  const kinds: [string, (argv: string[]) => boolean][] = [
+    ["pr view", (argv) => argv[0] === "pr" && argv[1] === "view"],
+    ["graphql", (argv) => argv.includes("graphql")],
+    ["comments", (argv) => argv.some((a) => /\/comments(\/\d+)?$/.test(a))],
+  ];
+  const counts: Record<string, number> = { total: 0, "pr view": 0, graphql: 0, comments: 0 };
+  for (const line of readFileSync(ghLog, "utf8").trim().split("\n")) {
+    const argv = JSON.parse(line) as string[];
+    counts.total! += 1;
+    const kind = kinds.find(([, is]) => is(argv));
+    if (kind) counts[kind[0]]! += 1;
+  }
+  return counts;
+}
+
+/**
  * Send one JSON-RPC request to a server and resolve its first response line.
  *
  * `timeoutMs` is a parameter rather than a fixed five seconds because how long a
@@ -4893,6 +4913,8 @@ describe("mcp/github.ts", () => {
      */
     test("check_merge_readiness says a stacked merge skipped the delivery checks", async () => {
       const configDir = makeConfigDir({});
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-calls-"));
+      const ghLog = join(dir, "gh.log");
       try {
         const r = await call(
           "check_merge_readiness",
@@ -4912,6 +4934,7 @@ describe("mcp/github.ts", () => {
                 title: "Deliver #300",
                 labels: [],
                 body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                mergeStateStatus: "CLEAN",
               }),
             },
             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -4936,7 +4959,7 @@ describe("mcp/github.ts", () => {
             { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
             ...parentChain(300, 299),
           ],
-          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir },
+          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: ghLog },
         );
         const answer = JSON.parse(r.result.content[0].text) as {
           ready: boolean;
@@ -4955,8 +4978,11 @@ describe("mcp/github.ts", () => {
         expect(answer.stacked_merge_note).toContain("#300");
         expect(answer.stacked_merge_note).toContain("#299");
         expect(answer.stacked_merge_note).toContain("atomaton/issue-299");
+        // One read of the pull request, the merge state included.
+        expect(ghCallsIn(ghLog)).toEqual({ total: 10, "pr view": 1, graphql: 2, comments: 1 });
       } finally {
         removeTemp(configDir);
+        removeTemp(dir);
       }
     });
 
@@ -4982,6 +5008,7 @@ describe("mcp/github.ts", () => {
         baseRefName: "atomaton/issue-299",
         title: "Deliver #300",
         labels: [],
+        mergeStateStatus: "CLEAN",
         body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
       };
       try {
@@ -5017,6 +5044,9 @@ describe("mcp/github.ts", () => {
         const calls = readFileSync(log, "utf8");
         expect(calls).not.toContain('"workflow","run"');
         expect(calls).not.toContain("hold=validation");
+        // The thread is asked two questions here (is a validation in flight, and what the
+        // verdict stands on) and is read once.
+        expect(ghCallsIn(log)).toEqual({ total: 10, "pr view": 1, graphql: 2, comments: 1 });
       } finally {
         removeTemp(dir);
         removeTemp(configDir);
@@ -5764,7 +5794,8 @@ describe("mcp/github.ts", () => {
                   baseRefName: "atomaton/issue-299",
                   title: "Deliver #300",
                   labels: [],
-                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                  mergeStateStatus: "CLEAN",
+                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->\nPart of #300\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -5783,12 +5814,6 @@ describe("mcp/github.ts", () => {
               // The merge, the branch deletion, and the body read for the handoff.
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
-              {
-                match: ["pr", "view", "802", "body"],
-                stdout: JSON.stringify({
-                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
-                }),
-              },
               // The parent issue: open (so the re-invocation is chosen), and read
               // again by the notify walk and by the dispatch's own target check.
               // The marker POST is listed first because every needle of the plain
@@ -5834,6 +5859,8 @@ describe("mcp/github.ts", () => {
         const dispatches = ops.filter((entry) => String(entry.op).startsWith("dispatch"));
         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
+        // The hand-off reads the merged pull request from what the gate read.
+        expect(ghCallsIn(ghLog)).toEqual({ total: 35, "pr view": 1, graphql: 13, comments: 6 });
       } finally {
         removeTemp(dir);
         rmSync(configDir, { recursive: true, force: true });
@@ -5876,7 +5903,7 @@ describe("mcp/github.ts", () => {
                   baseRefName: "atomaton/issue-299",
                   title: "Deliver #300",
                   labels: [],
-                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->\nPart of #300\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -5895,12 +5922,6 @@ describe("mcp/github.ts", () => {
               // The merge, the branch deletion, and the body read for the handoff.
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
-              {
-                match: ["pr", "view", "802", "body"],
-                stdout: JSON.stringify({
-                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
-                }),
-              },
               // The parent issue: open (so the re-invocation is chosen), and read
               // again by the notify walk and by the dispatch's own target check.
               // The marker POST is listed first because every needle of the plain
@@ -5987,7 +6008,7 @@ describe("mcp/github.ts", () => {
                   baseRefName: "atomaton/issue-299",
                   title: "Deliver #300",
                   labels: [],
-                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->\nPart of #300\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -6006,12 +6027,6 @@ describe("mcp/github.ts", () => {
               // The merge, the branch deletion, and the body read for the handoff.
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
-              {
-                match: ["pr", "view", "802", "body"],
-                stdout: JSON.stringify({
-                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
-                }),
-              },
               // The parent issue: open (so the re-invocation is chosen), and read
               // again by the notify walk and by the dispatch's own target check.
               // The marker POST is listed first because every needle of the plain
@@ -6135,6 +6150,7 @@ describe("mcp/github.ts", () => {
                   baseRefName: "atomaton/issue-300",
                   title: "Deliver #300",
                   labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -6153,7 +6169,6 @@ describe("mcp/github.ts", () => {
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
               // The pull request delivers #300 and tags NO origin agent: nothing
               // re-invokes anything, so the merge closes the issue itself.
-              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
               // #9 waited for #300. It is already closed, so reading it is all the close does to it.
               { match: ["api", "repos/owner/repo/issues/9"], stdout: JSON.stringify({ state: "closed" }) },
               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:waiting-issue=9 -->" }) },
@@ -6234,6 +6249,7 @@ describe("mcp/github.ts", () => {
                   baseRefName: "atomaton/issue-300",
                   title: "Deliver #300",
                   labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -6252,7 +6268,6 @@ describe("mcp/github.ts", () => {
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
               // The pull request delivers #300 and tags NO origin agent: nothing
               // re-invokes anything, so the merge closes the issue itself.
-              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
               { match: ["issue", "close", "300"], stdout: "" },
@@ -6322,6 +6337,7 @@ describe("mcp/github.ts", () => {
                   baseRefName: "atomaton/issue-300",
                   title: "Deliver #300",
                   labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -6340,7 +6356,6 @@ describe("mcp/github.ts", () => {
               { match: ["git/refs/heads/atomaton/issue-300"], code: 1, stderr: "HTTP 403" },
               // The pull request delivers #300 and tags NO origin agent: nothing
               // re-invokes anything, so the merge closes the issue itself.
-              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
               { match: ["issue", "close", "300"], stdout: "" },
@@ -6420,6 +6435,7 @@ describe("mcp/github.ts", () => {
                   baseRefName: "atomaton/issue-300",
                   title: "Deliver #300",
                   labels: [],
+                  body: "<!-- atomaton:parent-issue=300 -->\n",
                 }),
               },
               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
@@ -6436,7 +6452,6 @@ describe("mcp/github.ts", () => {
               { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
               { match: ["pr", "merge", "802"], stdout: "" },
               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
-              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
               // resolveNotify's own lookup, which asks the same URL with a `--jq`.
               { match: ["api", "--jq"], stdout: JSON.stringify({ body: "", login: "alice", type: "User" }) },
               // The hand-off's read: open, so the merge goes on to close #300 itself.

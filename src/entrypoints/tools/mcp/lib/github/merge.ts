@@ -95,6 +95,7 @@ export async function mergePr(args: { report?: string } = {}): Promise<string | 
     number: num,
     ending: endingIdentity(),
     onClosed: (issue) => resumeWaiters(REPO, issue),
+    ...(execution.comments ? { read: { body: execution.refs.body, comments: execution.comments } } : {}),
   });
   return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
 }
