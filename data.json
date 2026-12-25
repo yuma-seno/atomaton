@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T22:19:52.813Z",
+  "generatedAt": "2026-12-25T22:32:08.727Z",
   "fullReadAt": "2026-12-25T22:10:05.307Z",
-  "runNumber": "4525",
+  "runNumber": "4526",
   "truncated": [],
   "issues": [
     {
@@ -84,7 +84,7 @@
               "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2352",
               "state": "running",
-              "subtreeState": "needs",
+              "subtreeState": "running",
               "labels": [
                 "atomaton/in-progress",
                 "atomaton/sub-issue",
@@ -110,13 +110,13 @@
                   "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2359",
                   "state": "OPEN",
-                  "turnState": "needs",
+                  "turnState": "running",
                   "draft": false,
                   "checks": "FAILURE",
                   "labels": [
-                    "atomaton/waiting-for-person"
+                    "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-25T22:13:26Z",
+                  "updatedAt": "2026-12-25T22:31:52Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -131,7 +131,6 @@
                     "login": "yuma-seno",
                     "at": "2026-12-25T22:10:15Z"
                   },
-                  "agent": "engineer",
                   "issues": [
                     2352
                   ]
@@ -49511,17 +49510,33 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2362,
+      "title": "release: v0.45.46",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2362",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-25T22:23:14Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
       "number": 2361,
       "title": "配布する models.yaml を Antigravity 先頭・全役 vision 有効の形にする",
       "url": "https://github.com/yuma-seno/atomaton/pull/2361",
-      "state": "OPEN",
-      "turnState": "needs",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "updatedAt": "2026-12-25T22:19:50Z",
+      "labels": [],
+      "updatedAt": "2026-12-25T22:20:29Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
