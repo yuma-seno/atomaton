@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T10:27:05.513Z",
+  "generatedAt": "2026-12-25T10:27:28.400Z",
   "fullReadAt": "2026-12-25T10:11:01.540Z",
   "truncated": [],
   "issues": [
@@ -870,6 +870,823 @@
       "prs": []
     },
     {
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T10:26:16Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T10:27:15Z",
+      "prs": [
+        {
+          "number": 2317,
+          "title": "detached で始まった子の run に、変更が無くても commit_and_push で枝ができると伝える",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2317",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-25T10:26:56Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-25T00:01:13Z"
+          },
+          "issues": [
+            1603
+          ]
+        }
+      ]
+    },
+    {
+      "number": 1958,
+      "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1958",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T10:26:18Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2301,
+          "title": "上限で落ちた引き継ぎと新規 Issue の依頼を残し、patrol の打ち切りを上限の回復に合わせる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2301",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T22:21:59Z",
+          "prs": [
+            {
+              "number": 2312,
+              "title": "fix: 上限で印が残らなかった依頼を patrol が拾い、打ち切りを上限の回復に合わせる (#2301)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2312",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-24T22:17:03Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-24T21:38:37Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                2301
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2299,
+          "title": "上限で落ちた「親の起こし直し」を patrol が拾って起こし直す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2299",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T17:06:17Z",
+          "prs": [
+            {
+              "number": 2304,
+              "title": "上限で失われた親の起こし直しを patrol が拾う (#2299)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2304",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-24T17:10:08Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2299
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2300,
+          "title": "metrics に、上限ごと（トークン×REST/GraphQL/search）の GitHub が返す上限と残りを出す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2300",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T15:39:23Z",
+          "prs": [
+            {
+              "number": 2303,
+              "title": "metrics に、上限ごとの GitHub の上限と残りを出す (#2300)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2303",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-24T15:34:36Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2300
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2037,
+          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T12:48:06Z"
+          },
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-24T12:48:59Z",
+          "prs": [
+            {
+              "number": 2061,
+              "title": "1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2061",
+              "state": "CLOSED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "FAILURE",
+              "labels": [],
+              "updatedAt": "2026-12-24T12:49:08Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T10:57:44Z"
+              },
+              "issues": [
+                2037
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2043,
+          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T20:01:56Z",
+          "prs": [
+            {
+              "number": 2045,
+              "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2045",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T19:55:15Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T13:52:26Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                2043
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2042,
+          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-23T12:40:29Z",
+          "prs": [
+            {
+              "number": 2050,
+              "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2050",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-23T12:30:47Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-23T08:15:18Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                2042
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2034,
+          "title": "計測自身の呼び出し（artifacts/:n/zip 毎時 216 回）を、節約になる範囲まで減らす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2034",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "atomaton",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T15:08:14Z",
+          "prs": [
+            {
+              "number": 2039,
+              "title": "Cap the artifacts one metrics report downloads at a constant",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2039",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-22T15:06:01Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-22T12:59:48Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                2034
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2035,
+          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-22T12:33:09Z"
+          },
+          "agent": "engineer",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T13:46:29Z",
+          "prs": [
+            {
+              "number": 2044,
+              "title": "更新のたびに全リリースを取り直すのをやめ、更新元の 1 件とだけ比べる (#2035)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2044",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-22T13:40:53Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2035
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2036,
+          "title": "atomaton-data ブランチの読み書きを contents API から git fetch/push に替える",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2036",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "atomaton",
+          "parent": 1958,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-22T07:44:31Z",
+          "prs": []
+        },
+        {
+          "number": 1960,
+          "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1960",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "atomaton",
+          "parent": 1958,
+          "children": [
+            {
+              "number": 1963,
+              "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1963",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "parent": 1960,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-21T20:09:10Z",
+              "prs": [
+                {
+                  "number": 2006,
+                  "title": "metrics: write-metrics-report が GhCallRecord を実際に読む",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2006",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-21T20:01:33Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "agent": "engineer",
+                  "issues": [
+                    1963
+                  ]
+                },
+                {
+                  "number": 1964,
+                  "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/1964",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-21T18:02:21Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [
+                    {
+                      "login": "yuma-seno",
+                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                    }
+                  ],
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-21T17:02:36Z"
+                  },
+                  "agent": "atomaton",
+                  "issues": [
+                    1963
+                  ]
+                }
+              ]
+            },
+            {
+              "number": 1962,
+              "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/1962",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "atomaton",
+              "parent": 1960,
+              "children": [
+                {
+                  "number": 1988,
+                  "title": "gh 呼び出し記録 2/2: 全 job への終了 step の配線・網羅テスト・synth",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/1988",
+                  "state": "done",
+                  "subtreeState": "done",
+                  "labels": [
+                    "atomaton/sub-issue",
+                    "atomaton/launched"
+                  ],
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "agent": "engineer",
+                  "parent": 1962,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-21T16:47:56Z",
+                  "prs": [
+                    {
+                      "number": 1992,
+                      "title": "gh 呼び出し記録 2/2: 全 job への終了 step の配線・網羅テスト",
+                      "url": "https://github.com/yuma-seno/atomaton/pull/1992",
+                      "state": "MERGED",
+                      "turnState": "done",
+                      "draft": false,
+                      "checks": "SUCCESS",
+                      "labels": [],
+                      "updatedAt": "2026-12-21T16:43:00Z",
+                      "author": {
+                        "login": "github-actions",
+                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                      },
+                      "commenters": [],
+                      "lastHumanComment": null,
+                      "agent": "reviewer",
+                      "issues": [
+                        1988
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "number": 1969,
+                  "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords（workflow 変更なし）",
+                  "url": "https://github.com/yuma-seno/atomaton/issues/1969",
+                  "state": "done",
+                  "subtreeState": "done",
+                  "labels": [
+                    "atomaton/sub-issue",
+                    "atomaton/launched"
+                  ],
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "agent": "engineer",
+                  "parent": 1962,
+                  "children": [],
+                  "progress": {
+                    "done": 0,
+                    "total": 0
+                  },
+                  "updatedAt": "2026-12-21T14:15:07Z",
+                  "prs": [
+                    {
+                      "number": 1983,
+                      "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords",
+                      "url": "https://github.com/yuma-seno/atomaton/pull/1983",
+                      "state": "MERGED",
+                      "turnState": "done",
+                      "draft": false,
+                      "checks": "SUCCESS",
+                      "labels": [],
+                      "updatedAt": "2026-12-21T14:10:26Z",
+                      "author": {
+                        "login": "github-actions",
+                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                      },
+                      "commenters": [],
+                      "lastHumanComment": null,
+                      "agent": "reviewer",
+                      "issues": [
+                        1969
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "progress": {
+                "done": 2,
+                "total": 2
+              },
+              "updatedAt": "2026-12-21T17:20:02Z",
+              "prs": [
+                {
+                  "number": 2002,
+                  "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す (#1962)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2002",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-21T17:14:56Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "agent": "reviewer",
+                  "issues": [
+                    1962
+                  ]
+                }
+              ]
+            }
+          ],
+          "progress": {
+            "done": 2,
+            "total": 2
+          },
+          "updatedAt": "2026-12-22T00:18:30Z",
+          "prs": [
+            {
+              "number": 2012,
+              "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す (#1960)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2012",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-22T00:14:11Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-21T22:01:25Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                1960
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 10,
+        "total": 10
+      },
+      "updatedAt": "2026-12-25T10:27:08Z",
+      "prs": [
+        {
+          "number": 2019,
+          "title": "全 run の GitHub API 呼び出しを数え、metrics に内訳を出す (#1958 の計測部分)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2019",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-22T00:46:11Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            1958
+          ]
+        }
+      ]
+    },
+    {
       "number": 1872,
       "title": "push 後の /reviewer が CI の緑のあと起動されない：Validate PR は保留を外し、ガードは依頼待ちと見て人のコメントを消す（依頼の状態が場所ごとに食い違う）",
       "url": "https://github.com/yuma-seno/atomaton/issues/1872",
@@ -1643,14 +2460,13 @@
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "engineer",
               "parent": 1937,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-24T15:30:29Z",
+              "updatedAt": "2026-12-25T10:27:24Z",
               "prs": [
                 {
                   "number": 1952,
@@ -2079,827 +2895,6 @@
           "agent": "atomaton",
           "issues": [
             1935
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1958,
-      "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1958",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-25T10:26:18Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2301,
-          "title": "上限で落ちた引き継ぎと新規 Issue の依頼を残し、patrol の打ち切りを上限の回復に合わせる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2301",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T22:21:59Z",
-          "prs": [
-            {
-              "number": 2312,
-              "title": "fix: 上限で印が残らなかった依頼を patrol が拾い、打ち切りを上限の回復に合わせる (#2301)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2312",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-24T22:17:03Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-24T21:38:37Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                2301
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2299,
-          "title": "上限で落ちた「親の起こし直し」を patrol が拾って起こし直す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2299",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T17:06:17Z",
-          "prs": [
-            {
-              "number": 2304,
-              "title": "上限で失われた親の起こし直しを patrol が拾う (#2299)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2304",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-24T17:10:08Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2299
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2300,
-          "title": "metrics に、上限ごと（トークン×REST/GraphQL/search）の GitHub が返す上限と残りを出す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2300",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T15:39:23Z",
-          "prs": [
-            {
-              "number": 2303,
-              "title": "metrics に、上限ごとの GitHub の上限と残りを出す (#2300)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2303",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-24T15:34:36Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2300
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2037,
-          "title": "run の頭で何度も読むスレッド・ラベル・コメントを、1 か所の読みと 1 本の GraphQL にまとめる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2037",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-24T12:48:06Z"
-          },
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-24T12:48:59Z",
-          "prs": [
-            {
-              "number": 2061,
-              "title": "1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2061",
-              "state": "CLOSED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "FAILURE",
-              "labels": [],
-              "updatedAt": "2026-12-24T12:49:08Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-23T10:57:44Z"
-              },
-              "issues": [
-                2037
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2043,
-          "title": "タグの deploy 待ち（10 秒ごと最大 420 回の polling）をなくす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2043",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T20:01:56Z",
-          "prs": [
-            {
-              "number": 2045,
-              "title": "タグの deploy 待ちをやめ、dispatch したら終わる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2045",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T19:55:15Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-23T13:52:26Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                2043
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2042,
-          "title": "検証の CI 待ち（10 秒ごとの polling）をやめ、CI の最後の job が検証を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2042",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-23T12:40:29Z",
-          "prs": [
-            {
-              "number": 2050,
-              "title": "検証の CI 待ちの polling をやめ、CI の最後の job が検証を起こす",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2050",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-23T12:30:47Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-23T08:15:18Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                2042
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2034,
-          "title": "計測自身の呼び出し（artifacts/:n/zip 毎時 216 回）を、節約になる範囲まで減らす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2034",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "atomaton",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T15:08:14Z",
-          "prs": [
-            {
-              "number": 2039,
-              "title": "Cap the artifacts one metrics report downloads at a constant",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2039",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-22T15:06:01Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-22T12:59:48Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                2034
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2035,
-          "title": "Release の apply job が checks を polling で待つのをやめ、check の完了で次を起こす",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2035",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-22T12:33:09Z"
-          },
-          "agent": "engineer",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T13:46:29Z",
-          "prs": [
-            {
-              "number": 2044,
-              "title": "更新のたびに全リリースを取り直すのをやめ、更新元の 1 件とだけ比べる (#2035)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2044",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-22T13:40:53Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2035
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2036,
-          "title": "atomaton-data ブランチの読み書きを contents API から git fetch/push に替える",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2036",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "atomaton",
-          "parent": 1958,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-22T07:44:31Z",
-          "prs": []
-        },
-        {
-          "number": 1960,
-          "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1960",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "atomaton",
-          "parent": 1958,
-          "children": [
-            {
-              "number": 1963,
-              "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1963",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "parent": 1960,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-21T20:09:10Z",
-              "prs": [
-                {
-                  "number": 2006,
-                  "title": "metrics: write-metrics-report が GhCallRecord を実際に読む",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/2006",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-21T20:01:33Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "engineer",
-                  "issues": [
-                    1963
-                  ]
-                },
-                {
-                  "number": 1964,
-                  "title": "GhCallRecord を run ごと・1 時間ごとに集計して metrics に出す",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/1964",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-21T18:02:21Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [
-                    {
-                      "login": "yuma-seno",
-                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                    }
-                  ],
-                  "lastHumanComment": {
-                    "login": "yuma-seno",
-                    "at": "2026-12-21T17:02:36Z"
-                  },
-                  "agent": "atomaton",
-                  "issues": [
-                    1963
-                  ]
-                }
-              ]
-            },
-            {
-              "number": 1962,
-              "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す（GhCallRecord の書き出し）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/1962",
-              "state": "done",
-              "subtreeState": "done",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "atomaton",
-              "parent": 1960,
-              "children": [
-                {
-                  "number": 1988,
-                  "title": "gh 呼び出し記録 2/2: 全 job への終了 step の配線・網羅テスト・synth",
-                  "url": "https://github.com/yuma-seno/atomaton/issues/1988",
-                  "state": "done",
-                  "subtreeState": "done",
-                  "labels": [
-                    "atomaton/sub-issue",
-                    "atomaton/launched"
-                  ],
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "engineer",
-                  "parent": 1962,
-                  "children": [],
-                  "progress": {
-                    "done": 0,
-                    "total": 0
-                  },
-                  "updatedAt": "2026-12-21T16:47:56Z",
-                  "prs": [
-                    {
-                      "number": 1992,
-                      "title": "gh 呼び出し記録 2/2: 全 job への終了 step の配線・網羅テスト",
-                      "url": "https://github.com/yuma-seno/atomaton/pull/1992",
-                      "state": "MERGED",
-                      "turnState": "done",
-                      "draft": false,
-                      "checks": "SUCCESS",
-                      "labels": [],
-                      "updatedAt": "2026-12-21T16:43:00Z",
-                      "author": {
-                        "login": "github-actions",
-                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                      },
-                      "commenters": [],
-                      "lastHumanComment": null,
-                      "agent": "reviewer",
-                      "issues": [
-                        1988
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "number": 1969,
-                  "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords（workflow 変更なし）",
-                  "url": "https://github.com/yuma-seno/atomaton/issues/1969",
-                  "state": "done",
-                  "subtreeState": "done",
-                  "labels": [
-                    "atomaton/sub-issue",
-                    "atomaton/launched"
-                  ],
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "engineer",
-                  "parent": 1962,
-                  "children": [],
-                  "progress": {
-                    "done": 0,
-                    "total": 0
-                  },
-                  "updatedAt": "2026-12-21T14:15:07Z",
-                  "prs": [
-                    {
-                      "number": 1983,
-                      "title": "gh 呼び出し記録 1/2: GhCallRecord・書き出し・集計 script・listGhCallRecords",
-                      "url": "https://github.com/yuma-seno/atomaton/pull/1983",
-                      "state": "MERGED",
-                      "turnState": "done",
-                      "draft": false,
-                      "checks": "SUCCESS",
-                      "labels": [],
-                      "updatedAt": "2026-12-21T14:10:26Z",
-                      "author": {
-                        "login": "github-actions",
-                        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                      },
-                      "commenters": [],
-                      "lastHumanComment": null,
-                      "agent": "reviewer",
-                      "issues": [
-                        1969
-                      ]
-                    }
-                  ]
-                }
-              ],
-              "progress": {
-                "done": 2,
-                "total": 2
-              },
-              "updatedAt": "2026-12-21T17:20:02Z",
-              "prs": [
-                {
-                  "number": 2002,
-                  "title": "gh 呼び出しの数え上げを全 job・全 MCP プロセスで記録に残す (#1962)",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/2002",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-21T17:14:56Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "reviewer",
-                  "issues": [
-                    1962
-                  ]
-                }
-              ]
-            }
-          ],
-          "progress": {
-            "done": 2,
-            "total": 2
-          },
-          "updatedAt": "2026-12-22T00:18:30Z",
-          "prs": [
-            {
-              "number": 2012,
-              "title": "全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す (#1960)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2012",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-22T00:14:11Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-21T22:01:25Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                1960
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 10,
-        "total": 10
-      },
-      "updatedAt": "2026-12-25T10:26:19Z",
-      "prs": [
-        {
-          "number": 2019,
-          "title": "全 run の GitHub API 呼び出しを数え、metrics に内訳を出す (#1958 の計測部分)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2019",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-22T00:46:11Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1958
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1603,
-      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-25T10:26:16Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T10:26:16Z",
-      "prs": [
-        {
-          "number": 2317,
-          "title": "detached で始まった子の run に、変更が無くても commit_and_push で枝ができると伝える",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2317",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-25T10:26:56Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-25T00:01:13Z"
-          },
-          "issues": [
-            1603
           ]
         }
       ]
