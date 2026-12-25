@@ -133134,6 +133134,49 @@
       ]
     },
     {
+      "path": "sessions/issue-2345/reviewer.json",
+      "agent": "reviewer",
+      "messages": 52,
+      "calls": 24,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "grep": 5,
+        "get_job_log": 16,
+        "read": 1,
+        "check_merge_readiness": 1,
+        "get_pr_diff": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-25T14:59:37Z",
+          "ended": "2026-12-25T15:02:24Z",
+          "seconds": 167,
+          "ended_because": "completed",
+          "messages": 52,
+          "compactions": 1,
+          "iterations": 25,
+          "server_calls": {
+            "files_readonly": {
+              "glob": 1,
+              "grep": 9,
+              "read": 12
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_job_log": 18,
+              "get_pr_diff": 1,
+              "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-236/atomaton.json",
       "agent": "atomaton",
       "messages": 231,
@@ -206447,6 +206490,19 @@
           "loop_recoveries": 0
         }
       ]
+    },
+    {
+      "path": "sessions/pr-2346/archive/reviewer-1.json",
+      "agent": "reviewer",
+      "messages": 6,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
     },
     {
       "path": "sessions/pr-235/engineer.json",
