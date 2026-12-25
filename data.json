@@ -1,68 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T10:56:34.667Z",
+  "generatedAt": "2026-12-25T11:01:12.889Z",
   "fullReadAt": "2026-12-25T10:11:01.540Z",
-  "runNumber": "4476",
+  "runNumber": "494",
   "truncated": [],
   "issues": [
-    {
-      "number": 2330,
-      "title": "github_public の道具の引数の決まりを、どの実行体でも読める書き方にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2330",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T09:11:39Z",
-      "prs": [
-        {
-          "number": 2331,
-          "title": "github_public の repo 引数の pattern を RE2 で読める書き方にする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2331",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-25T10:56:31Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-25T10:02:38Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2330
-          ]
-        }
-      ]
-    },
     {
       "number": 2320,
       "title": "main を strict（古い PR はマージ不可）にしても、リリース・取り込みを含むすべての PR が順番待ちでマージされるようにする",
@@ -623,14 +566,91 @@
         }
       ],
       "lastHumanComment": null,
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-25T10:48:35Z",
-      "prs": []
+      "updatedAt": "2026-12-25T11:00:45Z",
+      "prs": [
+        {
+          "number": 2337,
+          "title": "Atomaton が使う atoma を v0.12.12 に上げる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2337",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-25T11:00:42Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2336
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2330,
+      "title": "github_public の道具の引数の決まりを、どの実行体でも読める書き方にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2330",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T11:00:31Z",
+      "prs": [
+        {
+          "number": 2331,
+          "title": "github_public の repo 引数の pattern を RE2 で読める書き方にする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2331",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-25T11:00:50Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-25T10:02:38Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2330
+          ]
+        }
+      ]
     },
     {
       "number": 2332,
