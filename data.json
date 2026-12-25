@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T08:54:57.224Z",
+  "generatedAt": "2026-12-25T09:12:05.748Z",
   "fullReadAt": "2026-12-25T08:13:01.776Z",
   "runNumber": "4468",
   "truncated": [],
@@ -2711,15 +2711,36 @@
         }
       ],
       "lastHumanComment": null,
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-25T08:54:38Z",
-      "prs": []
+      "updatedAt": "2026-12-25T09:11:39Z",
+      "prs": [
+        {
+          "number": 2331,
+          "title": "github_public の repo 引数の pattern を RE2 で読める書き方にする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2331",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-25T09:11:35Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2330
+          ]
+        }
+      ]
     },
     {
       "number": 2319,
