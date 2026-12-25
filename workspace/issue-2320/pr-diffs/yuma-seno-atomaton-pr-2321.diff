@@ -1,0 +1,612 @@
+diff --git a/src/adapters/github/merge-queue-thread.ts b/src/adapters/github/merge-queue-thread.ts
+index 90d49a4669..fa0e545c9a 100644
+--- a/src/adapters/github/merge-queue-thread.ts
++++ b/src/adapters/github/merge-queue-thread.ts
+@@ -54,6 +54,8 @@ export interface OpenPull {
+   readonly branch: string;
+   readonly base: string;
+   readonly body: string;
++  readonly authoredByBot: boolean;
++  readonly intoDefaultBranch: boolean;
+ }
+ 
+ interface WirePull {
+@@ -78,6 +80,8 @@ export function openPullsOf(repo: string, base: string): OpenPull[] | undefined
+       branch: p.head.ref,
+       base: p.base.ref,
+       body: p.body ?? "",
++      authoredByBot: false,
++      intoDefaultBranch: false,
+     }));
+   } catch {
+     return undefined;
+diff --git a/src/domain/delivery/auto-merge.test.ts b/src/domain/delivery/auto-merge.test.ts
+index 3562bcf0c5..d3e6bd5397 100644
+--- a/src/domain/delivery/auto-merge.test.ts
++++ b/src/domain/delivery/auto-merge.test.ts
+@@ -4,6 +4,7 @@ import {
+   PROVENANCE_CONTEXT,
+   PROVENANCE_CREATOR,
+   type AutoMergeFacts,
++  provenanceCarries,
+ } from "./auto-merge.ts";
+ 
+ const SHA = "abc123";
+@@ -56,3 +57,27 @@ describe("autoMergeEligibility", () => {
+     refused(release({ markerKind: "constructor" }), "`constructor`"));
+   test("no marker is refused", () => refused(release({ markerKind: undefined }), "no `atomaton:auto-merge"));
+ });
++
++describe("carrying the provenance status to a head the merge queue made", () => {
++  const release = { kind: "release", intoDefaultBranch: true, own: ["package.json"] };
++  const update = { kind: "update", intoDefaultBranch: true, own: ["a.ts", "b.ts"], broughtIn: ["c.ts"] };
++
++  test.each([
++    ["a release that changes package.json only", release],
++    ["an update whose paths the base did not touch", update],
++  ])("is carried for %s", (_name, head) => {
++    expect(provenanceCarries(head)).toBeUndefined();
++  });
++
++  test.each([
++    ["a release that changes another file", { ...release, own: ["package.json", "src/a.ts"] }, "package.json"],
++    ["a release that changes nothing", { ...release, own: [] }, "package.json"],
++    ["a file list that could not be read", { ...release, own: undefined }, "could not be read"],
++    ["an update whose path the base changed", { ...update, broughtIn: ["b.ts"] }, "`b.ts`"],
++    ["an update whose base changes could not be read", { ...update, broughtIn: undefined }, "could not be read"],
++    ["a base that is not the default branch", { ...release, intoDefaultBranch: false }, "default branch"],
++    ["a kind with no condition", { ...release, kind: "deploy" }, "`deploy`"],
++  ])("is not carried for %s", (_name, head, why) => {
++    expect(provenanceCarries(head)).toContain(why);
++  });
++});
+diff --git a/src/domain/delivery/auto-merge.ts b/src/domain/delivery/auto-merge.ts
+index 90d4501975..1fa7e358ae 100644
+--- a/src/domain/delivery/auto-merge.ts
++++ b/src/domain/delivery/auto-merge.ts
+@@ -84,3 +84,18 @@ export function autoMergeEligibility(facts: AutoMergeFacts): AutoMergeEligibilit
+ 
+   return { ok: true, kind: kindName, token };
+ }
++
++/** The head the merge queue made by merging the base into a vouched one (#2320). */
++export interface CarriedHead {
++  readonly kind: string;
++  readonly intoDefaultBranch: boolean;
++  /** The paths the pull request changes over its base; undefined when the list is unread or cut short. */
++  readonly own: readonly string[] | undefined;
++  /** The paths merging the base in changed, asked for an update only; undefined likewise. */
++  readonly broughtIn?: readonly string[] | undefined;
++}
++
++/** Why the provenance status does not follow to `head`, or undefined when it does. */
++export function provenanceCarries(head: CarriedHead): string | undefined {
++  return `not implemented for ${head.kind}`;
++}
+diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
+index 65da07ed52..3216ca940f 100644
+--- a/src/domain/delivery/merge-readiness.test.ts
++++ b/src/domain/delivery/merge-readiness.test.ts
+@@ -680,6 +680,15 @@ describe("decideMergeReadiness", () => {
+     );
+     expect(kinds).toEqual(["draft", "conflicting", "checks-stale"]);
+   });
++
++  test.each([
++    ["behind its base", 2],
++    ["whose compare could not be read", undefined],
++  ])("the machinery's merge is stopped on a branch %s", (_name, behindBy) => {
++    const caseSignals = signals({ authoredByAgent: false, behindBy });
++    const result = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery");
++    expect(result.blockers.map((b) => b.kind)).toEqual(["behind"]);
++  });
+ });
+ 
+ /**
+diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
+index 9310fb1e0e..67bcaaf487 100644
+--- a/src/entrypoints/machinery/auto-merge.test.ts
++++ b/src/entrypoints/machinery/auto-merge.test.ts
+@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, readFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
++import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
+ import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
++import { reads, VIEW } from "./testing/marked-pull.ts";
+ import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
+ 
+ /**
+@@ -14,45 +16,7 @@ import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
+  */
+ const SCRIPT = join(import.meta.dir, "auto-merge.ts");
+ 
+-const MARKED = "<!-- atomaton:auto-merge=release -->\n";
+-const VIEW = {
+-  isDraft: false,
+-  author: { is_bot: true, login: "app/github-actions" },
+-  state: "OPEN",
+-  headRefOid: "abc123",
+-  headRefName: "atomaton/release-1.2.3",
+-  baseRefName: "main",
+-  title: "Release 1.2.3",
+-  labels: [],
+-  body: MARKED,
+-};
+-
+-/** Every read the merge makes, answered for a green, mergeable pull request. */
+-const reads = (files: string[]): unknown[] => [
+-  { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+-  { match: ["compare/"], stdout: "0" },
+-  {
+-    match: ["commits/abc123/check-runs"],
+-    stdout: JSON.stringify({
+-      check_runs: [
+-        { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "", completed_at: "2026-01-01T00:00:00Z" },
+-      ],
+-    }),
+-  },
+-  { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
+-  { match: ["rules/branches/main"], stdout: "[]" },
+-  { match: ["pulls/7/files"], stdout: files.map((file) => JSON.stringify(["modified", file, ""])).join("\n") },
+-  { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
+-  {
+-    match: ["commits/abc123/statuses"],
+-    stdout: JSON.stringify([{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }]),
+-  },
+-  { match: ["api", "issues/7/comments"], stdout: "[]" },
+-  { match: ["git/refs/heads/"], stdout: "" },
+-  { match: ["workflow"], stdout: "" },
+-];
+-
+-function runScript(view: unknown, files: string[], env: Record<string, string> = {}): string[] {
++function runScript(view: unknown, files: string[], env: Record<string, string> = {}, first: unknown[] = []): string[] {
+   const dir = mkdtempSync(join(tmpdir(), "atomaton-auto-merge-"));
+   const configDir = makeConfigDir({});
+   const log = join(dir, "gh.log");
+@@ -68,9 +32,11 @@ function runScript(view: unknown, files: string[], env: Record<string, string> =
+         ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+         FAKE_GH_LOG: log,
+         FAKE_GH_RESPONSES: JSON.stringify([
++          ...first,
+           { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(view) },
+           { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: (view as { body: string }).body }) },
+           ...reads(files),
++          { match: ["api", "issues/7/comments"], stdout: "[]" },
+           { match: ["pr", "merge"], stdout: "" },
+           // The turn-label move reads the node before it writes and again to confirm: the
+           // label is not worn at first, and is once the write has been made. The first rule
+@@ -130,4 +96,43 @@ describe("auto-merge", () => {
+     expect(merged(calls)).toBe(true);
+     expect(labelled(calls)).toBe(false);
+   });
++
++  // The queue (#2320): what only has to wait, or be brought up to date, is not a person's.
++  const another = {
++    number: 3,
++    state: "open",
++    body: null,
++    head: { sha: "c".repeat(40), ref: "other" },
++    base: { ref: "main" },
++  };
++  const ahead = queueRecordBody({ kind: "entered", head: another.head.sha, base: "main", approvedAt: 1 }, "queued");
++  const behind = [{ match: ["compare/"], stdout: "2" }];
++  const queuedBehindAnother = [
++    { match: ["pulls?state=open&base=main"], stdout: JSON.stringify([another]) },
++    {
++      match: ["api", "issues/3/comments"],
++      stdout: JSON.stringify([{ id: 1, body: ahead, user: { login: "github-actions[bot]", type: "Bot" } }]),
++    },
++  ];
++  const UPDATE_VIEW = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
++
++  const pending = [
++    {
++      match: ["commits/abc123/check-runs"],
++      stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "in_progress", conclusion: null, external_id: "" }] }),
++    },
++  ];
++
++  test.each([
++    ["release pull request whose CI is still running", VIEW, pending],
++    ["release pull request behind its base", VIEW, behind],
++    ["update pull request behind its base", UPDATE_VIEW, behind],
++    ["release pull request with another ahead of it in the queue", VIEW, queuedBehindAnother],
++  ])("a %s is queued, not handed to a person", (_name, view, first) => {
++    const calls = runScript(view, ["package.json"], { ATOMATON_UPDATE_TOKEN: "tok" }, first);
++    expect(calls.filter((c) => c.includes("atomaton-merge-queue.yml") && c.includes("base=main"))).toHaveLength(1);
++    expect(commented(calls)).toContain('"head":"abc123"');
++    expect(merged(calls)).toBe(false);
++    expect(labelled(calls)).toBe(false);
++  });
+ });
+diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.test.ts b/src/entrypoints/machinery/lib/merge-queue-ports.test.ts
+new file mode 100644
+index 0000000000..2652aa9fbb
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/merge-queue-ports.test.ts
+@@ -0,0 +1,146 @@
++import { describe, expect, test } from "bun:test";
++import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { FAKE_GH_IMPL } from "../testing/fake-gh-env.ts";
++import { hermeticEnv, importable, makeConfigDir, removeTemp } from "../testing/harness.ts";
++import { reads, VIEW } from "../testing/marked-pull.ts";
++
++/** Runs `body` against `githubQueuePorts("o/r")` as `ports`, and reports what it returned and what `gh` was asked. */
++function withPorts(body: string, rules: unknown[], env: Record<string, string> = {}): { result: unknown; calls: string[] } {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-queue-ports-"));
++  const configDir = makeConfigDir({});
++  const log = join(dir, "gh.log");
++  const script = join(dir, "run.ts");
++  writeFileSync(
++    script,
++    `import { githubQueuePorts } from ${JSON.stringify(importable(join(import.meta.dir, "merge-queue-ports.ts")))};
++const ports = githubQueuePorts("o/r");
++console.log(JSON.stringify({ result: (() => { ${body} })() ?? null }));`,
++  );
++  try {
++    const proc = Bun.spawnSync({
++      cmd: [process.execPath, script],
++      stdout: "pipe",
++      stderr: "pipe",
++      env: {
++        ...hermeticEnv(),
++        ...env,
++        ATOMATON_MACHINERY_ROOT: configDir,
++        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
++        FAKE_GH_LOG: log,
++        FAKE_GH_RESPONSES: JSON.stringify(rules),
++      },
++    });
++    expect(proc.exitCode, proc.stderr.toString()).toBe(0);
++    const calls = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
++    return {
++      result: (JSON.parse(proc.stdout.toString().trim().split("\n").at(-1)!) as { result: unknown }).result,
++      calls: calls.map((line) => (JSON.parse(line) as string[]).join(" ")),
++    };
++  } finally {
++    removeTemp(dir);
++    removeTemp(configDir);
++  }
++}
++
++const pull = (over: object = {}): string =>
++  JSON.stringify({
++    number: 7,
++    state: "open",
++    head: "abc123",
++    branch: "release/v1",
++    base: "main",
++    body: VIEW.body,
++    authoredByBot: true,
++    intoDefaultBranch: true,
++    ...over,
++  });
++
++describe("which pull requests the queue may merge as the machinery", () => {
++  const status = (login: string) =>
++    JSON.stringify([{ context: "atomaton/auto-merge", state: "success", creator: { login } }]);
++  const vouched = (statuses: string, over: object = {}): unknown =>
++    withPorts(`return ports.vouched(${pull(over)});`, [{ match: ["commits/abc123/statuses"], stdout: statuses }]).result;
++
++  test("only a marked one a bot opened, whose head the job's own status vouches for", () => {
++    const genuine = status("github-actions[bot]");
++    expect([
++      vouched(genuine),
++      vouched("[]"),
++      vouched(status("alice")),
++      vouched(genuine, { authoredByBot: false }),
++      vouched(genuine, { body: "" }),
++    ]).toEqual(["release", null, null, null, null]);
++  });
++
++  test("an approved update is merged though it changes workflows, and only with the update's token", () => {
++    const view = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
++    const attempt = (env: Record<string, string>) => {
++      const { result, calls } = withPorts(
++        `return ports.merge(7, "abc123").kind;`,
++        [
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(view) },
++          { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: view.body }) },
++          ...reads([".github/workflows/x.yml", "src/a.ts"]),
++          { match: ["api", "issues/7/comments"], stdout: "[]" },
++          { match: ["pr", "merge"], stdout: "" },
++        ],
++        env,
++      );
++      return { merged: result === "merged", asked: calls.some((c) => c.includes("pr merge 7")) };
++    };
++    expect([attempt({ ATOMATON_UPDATE_TOKEN: "tok" }), attempt({})]).toEqual([
++      { merged: true, asked: true },
++      { merged: false, asked: false },
++    ]);
++  });
++});
++
++test("the open pull requests say who opened each and whether it aims at the default branch", () => {
++  const wire = (number: number, type: string, base: string) => ({
++    number,
++    state: "open",
++    body: null,
++    head: { sha: "abc123", ref: "x" },
++    base: { ref: base, repo: { default_branch: "main" } },
++    user: { type },
++  });
++  const { result } = withPorts(
++    `return ports.openPulls("main").map((p) => [p.authoredByBot, p.intoDefaultBranch]);`,
++    [{ match: ["pulls?state=open"], stdout: JSON.stringify([wire(1, "Bot", "main"), wire(2, "User", "parent")]) }],
++  );
++  expect(result).toEqual([
++    [true, true],
++    [false, false],
++  ]);
++});
++
++describe("carrying the provenance status", () => {
++  /** The reads `carryProvenance` decides on, and the status it writes. */
++  const carry = (kind: string, own: string[], broughtIn: string[]) => {
++    const files = (paths: string[]) => JSON.stringify({ count: paths.length, paths });
++    const { result, calls } = withPorts(
++      `return ports.carryProvenance(${pull({ head: "aaa" })}, ${JSON.stringify(kind)}, "bbb");`,
++      [
++        { match: ["compare/main...bbb"], stdout: files(own) },
++        { match: ["compare/aaa...bbb"], stdout: files(broughtIn) },
++        { match: ["statuses/bbb"], stdout: "{}" },
++      ],
++    );
++    return { why: result, status: calls.find((c) => c.includes("repos/o/r/statuses/bbb")) };
++  };
++
++  test("a head that still meets the job's conditions gets the successful status", () => {
++    const { why, status } = carry("release", ["package.json"], []);
++    expect(why).toBeNull();
++    expect(status).toContain("state=success");
++    expect(status).toContain("context=atomaton/auto-merge");
++  });
++
++  test("an update the base has changed a path of gets none", () => {
++    const { why, status } = carry("update", ["a.ts"], ["a.ts"]);
++    expect(why).toContain("`a.ts`");
++    expect(status).toBeUndefined();
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+index 6ca83e3354..bb9160ce51 100644
+--- a/src/entrypoints/machinery/lib/merge-queue-ports.ts
++++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+@@ -41,6 +41,8 @@ export function githubQueuePorts(repo: string): QueuePorts {
+         throw new Error(`could not record the queue mark on #${number}`);
+       }
+     },
++    vouched: () => undefined,
++    carryProvenance: () => "not implemented",
+     merge: (number, head) => {
+       const execution = executeMerge({
+         repo,
+diff --git a/src/entrypoints/machinery/merge-queue.test.ts b/src/entrypoints/machinery/merge-queue.test.ts
+index 8ade3d1ee9..af42aa44be 100644
+--- a/src/entrypoints/machinery/merge-queue.test.ts
++++ b/src/entrypoints/machinery/merge-queue.test.ts
+@@ -6,7 +6,14 @@ import { advance, type OpenPull, type QueuePorts } from "./merge-queue.ts";
+ const sha = (n: number) => String(n).repeat(40);
+ 
+ /** A repository in memory: each pull request is open until `merge` succeeds on it. */
+-function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answer: BaseMerge = { kind: "refused" }) {
++function fake(
++  count: number,
++  blockers: Record<number, BlockerKind[]> = {},
++  answer: BaseMerge = { kind: "refused" },
++  /** The pull requests the machinery merges on its own, and why a new head of one is not vouched for. */
++  marked: Record<number, string> = {},
++  notCarried?: string,
++) {
+   const pulls = new Map<number, OpenPull>();
+   const records = new Map<number, QueueRecord[]>();
+   const notes: string[] = [];
+@@ -15,7 +22,10 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
+   /** Records that pull request `n` entered the queue with the head it has now. */
+   const approve = (n: number) => write(n, { kind: "entered", head: pulls.get(n)!.head, base: "main", approvedAt: n });
+   for (let n = 1; n <= count; n++) {
+-    pulls.set(n, { number: n, state: "open", head: sha(n), branch: `b${n}`, base: "main", body: "" });
++    pulls.set(n, {
++      number: n, state: "open", head: sha(n), branch: `b${n}`, base: "main", body: "",
++      authoredByBot: true, intoDefaultBranch: true,
++    });
+     approve(n);
+   }
+   const claimed = new Map<number, number>();
+@@ -26,6 +36,11 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
+       write(n, record);
+       notes.push(note);
+     },
++    vouched: (p) => marked[p.number],
++    carryProvenance: (p, kind, head) => {
++      if (notCarried === undefined) log.push(`vouch ${p.number} ${kind} ${head[0]}`);
++      return notCarried;
++    },
+     merge: (n) => {
+       const kinds: BlockerKind[] | undefined = pulls.get(n)!.state === "open" ? blockers[n] : ["not-open"];
+       if (kinds) {
+@@ -259,3 +274,56 @@ describe("merge queue", () => {
+     expect(log).toEqual(["merge 1"]);
+   });
+ });
++
++describe("a pull request the machinery merges, in the queue", () => {
++  const behind = (parent: string): BaseMerge => ({ kind: "merged", sha: sha(9), parents: [parent] });
++
++  test("release, update and agent pull requests are each taken up from behind and merged", async () => {
++    const { ports, log, pulls } = fake(3, {}, { kind: "refused" }, { 1: "release", 2: "update" });
++    const stale = new Set([1, 2, 3]);
++    const merge = ports.merge;
++    ports.merge = (n, head) =>
++      stale.has(n)
++        ? { kind: "not-ready", blockers: [{ kind: "behind", detail: "behind" }] as never, validationInFlight: false }
++        : merge(n, head);
++    ports.mergeBase = (branch) => {
++      const n = Number(branch.slice(1));
++      return { kind: "merged", sha: sha(n + 4), parents: [pulls.get(n)!.head] };
++    };
++    ports.validate = (n, head) => {
++      stale.delete(n);
++      pulls.set(n, { ...pulls.get(n)!, head });
++      log.push(`validate ${n}`);
++    };
++    for (let run = 0; run < 4; run++) await advance(ports, "main");
++    expect(log).toEqual([
++      "vouch 1 release 5", "validate 1", "merge 1", "after 1",
++      "vouch 2 update 6", "validate 2", "merge 2", "after 2",
++      "validate 3", "merge 3", "after 3",
++    ]);
++  });
++
++  test("the status follows the queue's own merge of the base, and no head somebody pushed", async () => {
++    const own = fake(1, { 1: ["behind"] }, behind(sha(1)), { 1: "release" });
++    await advance(own.ports, "main");
++    const pushed = fake(1, { 1: ["behind"] }, behind(sha(7)), { 1: "release" });
++    await advance(pushed.ports, "main");
++    expect([own.log, pushed.log]).toEqual([["vouch 1 release 9", "validate 1"], ["person 1"]]);
++  });
++
++  test("a new head that no longer meets the job's conditions is a person's", async () => {
++    const { ports, log, records } = fake(1, { 1: ["behind"] }, behind(sha(1)), { 1: "update" }, "the base changed a.ts");
++    await advance(ports, "main");
++    expect(log).toEqual(["person 1"]);
++    expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
++  });
++
++  test.each([
++    ["a conflict", ["behind", "conflicting"] as BlockerKind[]],
++    ["red CI", ["checks-failing"] as BlockerKind[]],
++  ])("%s is a person's, since no author can be started", async (_name, blockers) => {
++    const { ports, log } = fake(1, { 1: blockers }, { kind: "refused" }, { 1: "release" });
++    await advance(ports, "main");
++    expect(log).toEqual(["person 1"]);
++  });
++});
+diff --git a/src/entrypoints/machinery/merge-queue.ts b/src/entrypoints/machinery/merge-queue.ts
+index d49b190ea3..67f7295785 100644
+--- a/src/entrypoints/machinery/merge-queue.ts
++++ b/src/entrypoints/machinery/merge-queue.ts
+@@ -40,6 +40,10 @@ export interface QueuePorts {
+   /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
+   record(number: number, record: QueueRecord, note: string): void;
+   /** Merges `head` and no other. */
++  /** The auto-merge kind, when the machinery may merge this head on its own; throws when that is unreadable. */
++  vouched(pull: OpenPull): string | undefined;
++  /** Carries the provenance status to the head made by merging the base in; why not, else undefined. */
++  carryProvenance(pull: OpenPull, kind: string, head: string): string | undefined;
+   merge(number: number, head: string): MergeAttempt;
+   afterMerge(number: number): Promise<void>;
+   mergeBase(branch: string, base: string): BaseMerge;
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 8489dabbde..5170462f20 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -845,7 +845,7 @@ function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStandi
+   if (commit.code || !validationHoldStale(pushedAt, Date.now())) return "skipped";
+   returnToAuthor(
+     githubQueuePorts(repo),
+-    { number, state: "open", head, branch, base, body },
++    { number, state: "open", head, branch, base, body, authoredByBot: true, intoDefaultBranch: false },
+     "its head or base changed after it was queued",
+   );
+   return "redispatched";
+diff --git a/src/entrypoints/machinery/testing/marked-pull.ts b/src/entrypoints/machinery/testing/marked-pull.ts
+new file mode 100644
+index 0000000000..c63d73cdd5
+--- /dev/null
++++ b/src/entrypoints/machinery/testing/marked-pull.ts
+@@ -0,0 +1,37 @@
++/** A green pull request marked for auto-merge, as the fake `gh` answers for it. */
++const MARKED = "<!-- atomaton:auto-merge=release -->\n";
++export const VIEW = {
++  isDraft: false,
++  author: { is_bot: true, login: "app/github-actions" },
++  state: "OPEN",
++  headRefOid: "abc123",
++  headRefName: "atomaton/release-1.2.3",
++  baseRefName: "main",
++  title: "Release 1.2.3",
++  labels: [],
++  body: MARKED,
++};
++
++/** Every read the merge makes, the thread aside, answered for a green, mergeable pull request. */
++export const reads = (files: string[]): unknown[] => [
++  { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
++  { match: ["compare/"], stdout: "0" },
++  {
++    match: ["commits/abc123/check-runs"],
++    stdout: JSON.stringify({
++      check_runs: [
++        { name: "atomaton-check", status: "completed", conclusion: "success", external_id: "", completed_at: "2026-01-01T00:00:00Z" },
++      ],
++    }),
++  },
++  { match: ["actions/runs?head_sha=abc123"], stdout: JSON.stringify({ workflow_runs: [] }) },
++  { match: ["rules/branches/main"], stdout: "[]" },
++  { match: ["pulls/7/files"], stdout: files.map((file) => JSON.stringify(["modified", file, ""])).join("\n") },
++  { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issue: { parent: null } } } }) },
++  {
++    match: ["commits/abc123/statuses"],
++    stdout: JSON.stringify([{ context: "atomaton/auto-merge", state: "success", creator: { login: "github-actions[bot]" } }]),
++  },
++  { match: ["git/refs/heads/"], stdout: "" },
++  { match: ["workflow"], stdout: "" },
++];
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index 65ce8e371c..6298dfd0d5 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -853,6 +853,17 @@ describe("notifyCiWaiting, through the whole script", () => {
+     expect(v.ghCalls.some((c) => c.some((arg) => arg.includes("The validation of this commit is over")))).toBe(false);
+   }, 30_000);
+ 
++  test("a queued head that is marked for auto-merge is the queue's, not the auto-merge job's", () => {
++    const v = runValidation({
++      existing: ciActionRun("completed", "success"),
++      agents: ["reviewer"],
++      thread: queuedThread,
++      extraRules: [...markedRules, { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" }],
++    });
++    expect(v.out.auto_merge).toBe("false");
++    expect(startedQueue(v.ghCalls)).toBe(true);
++  });
++
+   test("a person's command on an approved head is still answered by the agent", () => {
+     const v = runValidation({
+       existing: ciActionRun("completed", "success"),
+diff --git a/tests/contract/auto-merge-job.test.ts b/tests/contract/auto-merge-job.test.ts
+index 121b1e839a..4653b6fb16 100644
+--- a/tests/contract/auto-merge-job.test.ts
++++ b/tests/contract/auto-merge-job.test.ts
+@@ -85,9 +85,9 @@ describe("the auto-merge job", () => {
+ });
+ 
+ describe("statuses: write", () => {
+-  const GRANTED_TO = new Set(["atomaton-update.yml"]);
++  const GRANTED_TO = new Set(["atomaton-update.yml", "atomaton-merge-queue.yml"]);
+ 
+-  test("only the update workflow grants it", () => {
++  test("only the update workflow and the merge queue grant it", () => {
+     const granting = readdirSync(DIR)
+       .filter((file) => file.endsWith(".yml"))
+       .filter((file) => {
+diff --git a/tests/contract/merge-queue-job.test.ts b/tests/contract/merge-queue-job.test.ts
+index 86148567a3..6fa4296489 100644
+--- a/tests/contract/merge-queue-job.test.ts
++++ b/tests/contract/merge-queue-job.test.ts
+@@ -22,3 +22,10 @@ test("a dispatch names a base only, never a pull request or a head to approve",
+   expect(Object.keys(workflow.jobs)).toEqual(["advance"]);
+   expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(["base"]);
+ });
++
++// The queue merges the update's pull request with its token, and vouches for the heads it makes (#2320).
++test("the queue's job holds the update token and may write the provenance status", () => {
++  const whole = workflow as unknown as { permissions: Record<string, string> };
++  expect(whole.permissions.statuses).toBe("write");
++  expect(JSON.stringify(workflow.jobs.advance)).toContain("secrets.ATOMATON_UPDATE_TOKEN");
++});
