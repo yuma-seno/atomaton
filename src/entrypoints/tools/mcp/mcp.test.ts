@@ -11698,7 +11698,7 @@ describe("mcp/github-public.ts", () => {
   });
 
   /** A slug becomes part of a REST path, so what is not an owner/name pair is refused before it can. */
-  test.each(["microsoft", "microsoft/TypeScript/../..", "../TypeScript", "microsoft/..", "micro soft/TypeScript", "microsoft/TypeScript?x=1"])(
+  test.each(["microsoft", "microsoft/TypeScript/../..", "../TypeScript", "microsoft/.", "microsoft/..", "micro soft/TypeScript", "microsoft/TypeScript?x=1"])(
     "`%s` is not a repository to read",
     async (repo) => {
       const { dir, log } = fakeDir();
@@ -11712,6 +11712,17 @@ describe("mcp/github-public.ts", () => {
       }
     },
   );
+
+  /** Only `.` and `..` are traversals; other names that begin with a dot are real repositories. */
+  test.each(["microsoft/...", "microsoft/.github"])("`%s` is a repository to read", async (repo) => {
+    const { dir, log } = fakeDir();
+    try {
+      await call("read_public_thread", { repo, number: 1 }, envFor(dir, log, []));
+      expect(ghCalls(log)[0]).toEqual(["api", `repos/${repo}/issues/1`]);
+    } finally {
+      removeTemp(dir);
+    }
+  });
 
   /**
    * The read-only promise, asserted rather than described.
