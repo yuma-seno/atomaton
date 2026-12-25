@@ -420,3 +420,17 @@ describe("starting the next agent", () => {
     }
   });
 });
+
+describe("the end of a run", () => {
+  // A write that waited out this run is handed over by it (#2352). After the hand-off,
+  // so the run it starts is on the thread before anything else is decided.
+  test("delivers what is waiting, after the hand-off and whether or not the run succeeded", () => {
+    const steps = runnerSteps() as (GeneratedStep & { if?: string })[];
+    const calling = (script: string) => steps.findIndex((step) => step.run?.includes(script) === true);
+    const handOff = calling("dispatch-agent");
+    const deliver = calling("deliver-pending");
+    expect(handOff).toBeGreaterThanOrEqual(0);
+    expect(deliver).toBeGreaterThan(handOff);
+    expect(steps[deliver]?.if).toMatch(/always\(\)|!cancelled\(\)/);
+  });
+});

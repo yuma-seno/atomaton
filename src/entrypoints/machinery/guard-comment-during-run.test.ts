@@ -10,6 +10,7 @@ const RECEIVED = "受け取りました。今の run が終わったら渡しま
 
 interface Options {
   liveRun?: boolean;
+  openChild?: number;
   commands?: number;
   body?: string;
   state?: "open" | "closed";
@@ -88,7 +89,7 @@ describe("guard-comment-during-run.ts", () => {
   });
 
   test("lets a command on a node waiting for its children through", () => {
-    const result = guard([...running, waiting(102, 100), person(123, "/engineer")]);
+    const result = guard([...running, waiting(102, 100), person(123, "/engineer")], { openChild: 10 });
     expect(result).toMatchObject({ deleted: false, said: [], blocked: false });
   });
 

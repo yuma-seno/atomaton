@@ -144,6 +144,29 @@ describe("stop-on-pr-close.ts", () => {
   });
 
   describe("a pull request nobody is holding", () => {
+    test("a claim is stopped only while a live run stands behind it", () => {
+      const at = "2026-01-01T00:00:00Z";
+      const stopsAsked = (live: boolean): number => {
+        const runs = live
+          ? [{ databaseId: 7, displayTitle: "reviewer on #455", status: "in_progress", createdAt: at, conclusion: "" }]
+          : [];
+        const r = runWithFakeGh(scriptPath("stop-on-pr-close.ts"), MERGED_ARGS, {
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: [
+            { match: ["api", "comments", "--paginate"], stdout: CLAIMED_THREAD },
+            { match: ["run", "list", "atomaton-runner.yml"], stdout: JSON.stringify(runs) },
+            { match: ["run", "list"], stdout: "[]" },
+            { match: ["actions/runs/7"], stdout: live ? "in_progress" : "completed" },
+            { match: ["api", "repos/owner/repo/issues/455"], stdout: JSON.stringify({ state: "closed", pull_request: {} }) },
+            { match: ["issue", "comment"] },
+          ],
+        });
+        expect(r.status).toBe(0);
+        return r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment").length;
+      };
+      expect({ dead: stopsAsked(false), live: stopsAsked(true) }).toEqual({ dead: 0, live: 1 });
+    });
+
     test("the run already reported: nothing to stop", () => {
       const r = run(MERGED_ARGS, ANSWERED_THREAD);
       expect(r.status).toBe(0);
