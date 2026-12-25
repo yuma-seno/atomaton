@@ -1,11 +1,64 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T07:53:48.799Z",
+  "generatedAt": "2026-12-25T07:55:11.760Z",
   "fullReadAt": "2026-12-25T07:12:07.514Z",
-  "runNumber": "2217",
+  "runNumber": "4467",
   "truncated": [],
   "issues": [
+    {
+      "number": 2324,
+      "title": "Atomaton が使う atoma を v0.12.10 に上げ、Antigravity と Codex の組込の道具を外す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2324",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T07:55:09Z",
+      "prs": [
+        {
+          "number": 2326,
+          "title": "atoma の既定の版を v0.12.10 に上げる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2326",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T07:49:04Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2324
+          ]
+        }
+      ]
+    },
     {
       "number": 1603,
       "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
@@ -2658,7 +2711,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-25T07:53:33Z",
+      "updatedAt": "2026-12-25T07:54:57Z",
       "prs": [
         {
           "number": 2321,
@@ -2687,59 +2740,6 @@
           "agent": "reviewer",
           "issues": [
             2320
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2324,
-      "title": "Atomaton が使う atoma を v0.12.10 に上げ、Antigravity と Codex の組込の道具を外す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2324",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T07:52:57Z",
-      "prs": [
-        {
-          "number": 2326,
-          "title": "atoma の既定の版を v0.12.10 に上げる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2326",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-25T07:49:04Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "issues": [
-            2324
           ]
         }
       ]
