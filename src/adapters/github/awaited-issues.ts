@@ -47,8 +47,8 @@ function stillOpen(repo: string, awaited: Set<number>): number[] {
 }
 
 /** The issues the thread records `number` as waiting for, open or closed. */
-export function awaitedOn(repo: string, number: number): number[] {
-  return [...readWaits(repo, number).awaited];
+export function awaitedOn(repo: string, number: number, list = listComments): number[] {
+  return [...readWaits(repo, number, list).awaited];
 }
 
 /**
