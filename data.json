@@ -1,11 +1,70 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T00:54:12.644Z",
+  "generatedAt": "2026-12-25T00:55:39.887Z",
   "fullReadAt": "2026-12-25T00:23:27.716Z",
   "runNumber": "4449",
   "truncated": [],
   "issues": [
+    {
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T20:03:47Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T00:55:38Z",
+      "prs": [
+        {
+          "number": 2317,
+          "title": "detached で始まった子の run に、変更が無くても commit_and_push で枝ができると伝える",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2317",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T00:50:54Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-25T00:01:13Z"
+          },
+          "issues": [
+            1603
+          ]
+        }
+      ]
+    },
     {
       "number": 1958,
       "title": "Actions の標準トークンの API 上限（1 時間 1000 回）を使い切り、run が次々と落ちる",
@@ -2567,65 +2626,6 @@
           "agent": "engineer",
           "issues": [
             2123
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1603,
-      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T20:03:47Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T00:53:48Z",
-      "prs": [
-        {
-          "number": 2317,
-          "title": "detached で始まった子の run に、変更が無くても commit_and_push で枝ができると伝える",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2317",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-25T00:50:54Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-25T00:01:13Z"
-          },
-          "issues": [
-            1603
           ]
         }
       ]
