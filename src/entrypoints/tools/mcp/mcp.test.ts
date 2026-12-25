@@ -2685,6 +2685,116 @@ describe("mcp/github.ts", () => {
   }, 60_000);
 
   /**
+   * #2332. A child with no branch of its own takes its parent's work in with one call, and
+   * moves no branch but its own.
+   */
+  describe("merge_base_into_branch on a stacked run with no branch of its own", () => {
+    /** The child of #149, with #149's branch on origin. */
+    function childEnv(dir: string): Record<string, string> {
+      const env = stackedRunEnv(dir);
+      env.FAKE_GH_RESPONSES = JSON.stringify([
+        {
+          match: ["matching-refs/heads/atomaton/issue-149"],
+          stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-149" }]),
+        },
+        ...JSON.parse(env.FAKE_GH_RESPONSES!),
+      ]);
+      return env;
+    }
+
+    const mergeBase = (dir: string, work: string) =>
+      sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 62, method: "tools/call", params: { name: "merge_base_into_branch", arguments: {} } },
+        childEnv(dir),
+        work,
+      );
+
+    const remoteTip = (work: string, branch: string): string =>
+      git(work, "ls-remote", "--heads", "origin", `refs/heads/${branch}`).split(/\s+/)[0] ?? "";
+
+    function detachOnParent(work: string): void {
+      git(work, "fetch", "origin", "refs/heads/atomaton/issue-149:refs/remotes/origin/atomaton/issue-149");
+      git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-149");
+    }
+
+    test("detached on the parent's tip: the parent's later work arrives on the child's branch", async () => {
+      const { root, seed, work } = makeStackedRunFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
+      try {
+        detachOnParent(work);
+        git(seed, "checkout", "atomaton/issue-149");
+        writeFileSync(join(seed, "sibling.ts"), "a sibling's work\n");
+        git(seed, "add", ".");
+        git(seed, "commit", "-m", "a sibling lands");
+        git(seed, "push", "origin", "atomaton/issue-149");
+
+        const merged = await mergeBase(dir, work);
+
+        expect(merged.result.isError, merged.result.content?.[0]?.text).toBeFalsy();
+        expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ branch: "atomaton/issue-1" });
+        expect(git(work, "branch", "--show-current")).toBe("atomaton/issue-1");
+        expect(readFileSync(join(work, "sibling.ts"), "utf8")).toBe("a sibling's work\n");
+        expect(remoteTip(work, "atomaton/issue-1")).toBe(git(work, "rev-parse", "HEAD"));
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }, 60_000);
+
+    // A run that started before the parent had a branch is on the base branch, by name or
+    // as a detached HEAD at its tip. The parent's work must not be merged into the base.
+    test.each(["on the base branch", "detached at the base branch's tip"])(
+      "%s: the base branch does not move",
+      async (start) => {
+        const { root, seed, work } = makeStackedRunFixture();
+        const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
+        try {
+          // The base agrees with the parent's starting point again, so a merge into it
+          // would go through cleanly and be pushed.
+          writeFileSync(join(seed, "diverged.ts"), "base\n");
+          git(seed, "commit", "-am", "main reverts");
+          git(seed, "push", "origin", "main");
+          git(work, "fetch", "--depth=1", "origin", "main");
+          git(work, "reset", "--hard", "FETCH_HEAD");
+          if (start !== "on the base branch") git(work, "checkout", "--detach");
+          const main = git(work, "rev-parse", "main");
+
+          const merged = await mergeBase(dir, work);
+
+          expect(merged.result.isError, merged.result.content?.[0]?.text).toBeFalsy();
+          expect(remoteTip(work, "main")).toBe(main);
+          expect(git(work, "rev-parse", "main")).toBe(main);
+          expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ branch: "atomaton/issue-1" });
+          expect(readFileSync(join(work, "parent-only.ts"), "utf8")).toBe("the parent's work\n");
+        } finally {
+          removeTemp(root);
+          removeTemp(dir);
+        }
+      },
+      60_000,
+    );
+
+    test("uncommitted work is refused before any branch is made", async () => {
+      const { root, work } = makeStackedRunFixture();
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
+      try {
+        detachOnParent(work);
+        writeFileSync(join(work, "touched.ts"), "the run's work\n");
+
+        const refused = await mergeBase(dir, work);
+
+        expect(refused.result.isError).toBe(true);
+        expect(refused.result.content[0].text).toContain("uncommitted changes");
+        expect(git(work, "branch", "--list", "atomaton/issue-1")).toBe("");
+      } finally {
+        removeTemp(root);
+        removeTemp(dir);
+      }
+    }, 60_000);
+  });
+
+  /**
    * #381. The same collision in a file that cannot hold git's markers.
    *
    * Measured before the fix, on this fixture: `stash pop` exited 1 with "Cannot merge
