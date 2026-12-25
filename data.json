@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T12:02:55.127Z",
-  "fullReadAt": "2026-12-25T11:10:24.274Z",
-  "runNumber": "4486",
+  "generatedAt": "2026-12-25T12:15:28.074Z",
+  "fullReadAt": "2026-12-25T12:15:28.074Z",
   "truncated": [],
   "issues": [
     {
@@ -43,10 +42,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-25T11:40:12Z",
+          "labels": [],
+          "updatedAt": "2026-12-25T12:14:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -691,7 +688,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -769,10 +766,8 @@
               "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-25T11:59:10Z",
+              "labels": [],
+              "updatedAt": "2026-12-25T12:14:43Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -49193,11 +49188,13 @@
       "title": "release: v0.45.42",
       "url": "https://github.com/yuma-seno/atomaton/pull/2340",
       "state": "OPEN",
-      "turnState": "open",
+      "turnState": "running",
       "draft": false,
       "checks": "PENDING",
-      "labels": [],
-      "updatedAt": "2026-12-25T11:59:41Z",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-25T12:13:23Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
