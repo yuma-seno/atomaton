@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2333: check_merge_readiness と merge_pr の中の API 呼び出しをまとめて減らす\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2055\n\n親: #2055（道具の中の API 呼び出しを数え、多いものをまとめる）の 2 段目です。\n\n## 直す前の回数\n`atomaton-data` のコミット `81fa6ab5`（2026-12-25 10:29 UTC）の `metrics/report.md`、`### By MCP tool, all records` の値です。\n\n| 道具 | 呼ばれた回数 | API 回数 | 1 回あたり |\n|---|---|---|---|\n| `check_merge_readiness` | 21 | 222 | 10.6 |\n| `merge_pr` | 3 | 63 | 21.0 |\n\n`check_merge_readiness` の内訳は、`pr view` 43、`api graphql` 25、`check-runs` 21、`compare/main...<sha>` 21、`actions/runs`・`atomaton-check.yml/runs`・`issues/:n/comments`・`pulls/:n/files`・`rules/branches/main` が各 21、`collaborators/…/permission` 7 です。\n\n## すること\n- 入口は `src/entrypoints/tools/mcp/lib/github/pr-read.ts` の `checkMergeReadiness` と `merge.ts` の `mergePr` です。\n- 1 回の呼び出しの中の重複した読み（`pr view` は 1 回の呼び出しで約 2 回）をなくします。まとめられる読みは、GraphQL 1 本などにまとめます。\n- `merge_pr` は、判定の読みを共有している部分に加え、merge 後の処理の読み（`issues/:n/comments` の繰り返しなど）も見ます。\n\n## 守ること\n- 判定の結果（`blockers` の種類と条件）と、merge の安全性は変えません。merge の直前に読み直す必要があるものは残し、理由を書きます。\n- GraphQL は REST と別の上限を使います。REST から移す場合は、GraphQL の消費がどれだけ増えるかを PR の本文に書きます。\n- 別の子が `request_close_issue`（`issues.ts`）を同時に直します。共有のスレッド読みを変える場合は、既存の呼び出し側の振る舞いを保ってください。\n- `.github/atomaton-runtime/` と `.github/workflows/` は生成物です。直すのは `src/` 側です。\n\n## 受け入れ条件\n- 代表的な場面で、直す前と直した後の 1 回あたりの API 呼び出し回数をテスト（偽の `gh`）で確かめ、PR の本文に表で書きます。\n- 既存のテストが通ります。\n\n## 閉じる条件\nこの子の PR が親の枝（`atomaton/issue-2055`）へ merge され、その head に直したコードと回数を確かめるテストがあることです。本番の数字は待ちません。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2333",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-25T10:31:46Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "5fe2f20f157ff4297258076ddeb9c706807ec6c3760ca8e5eb905cefa0f85cd3",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
