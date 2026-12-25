@@ -1,11 +1,68 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T18:10:28.587Z",
+  "generatedAt": "2026-12-25T18:10:41.058Z",
   "fullReadAt": "2026-12-25T17:12:55.253Z",
-  "runNumber": "4518",
+  "runNumber": "4517",
   "truncated": [],
   "issues": [
+    {
+      "number": 2351,
+      "title": "巡回が、子の PR が開いている親を「配下に何も無いのに待っている」と誤ってエスカレーションする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2351",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T16:42:55Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T18:10:39Z",
+      "prs": [
+        {
+          "number": 2357,
+          "title": "fix: count an open child pull request that GitHub does not link to its parent (#2351)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2357",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T18:04:00Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2351
+          ]
+        }
+      ]
+    },
     {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
@@ -323,63 +380,6 @@
       },
       "updatedAt": "2026-12-24T09:38:47Z",
       "prs": []
-    },
-    {
-      "number": 2351,
-      "title": "巡回が、子の PR が開いている親を「配下に何も無いのに待っている」と誤ってエスカレーションする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2351",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-25T16:42:55Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T18:10:11Z",
-      "prs": [
-        {
-          "number": 2357,
-          "title": "fix: count an open child pull request that GitHub does not link to its parent (#2351)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2357",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-25T18:04:00Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2351
-          ]
-        }
-      ]
     },
     {
       "number": 2319,
