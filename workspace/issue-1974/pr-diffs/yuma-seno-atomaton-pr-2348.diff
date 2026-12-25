@@ -13,12 +13,45 @@ index 39a47f5f2..2e95d326e 100644
  }
  
  /**
+diff --git a/src/adapters/github/issue-links.ts b/src/adapters/github/issue-links.ts
+index f2999bacf..d8292d94b 100644
+--- a/src/adapters/github/issue-links.ts
++++ b/src/adapters/github/issue-links.ts
+@@ -77,6 +77,7 @@ interface GqlIssue {
+ interface GqlPr extends GqlIssue {
+   merged: boolean;
+   mergedAt?: string | null;
++  closedAt?: string | null;
+   body: string;
+ }
+ 
+@@ -115,10 +116,10 @@ query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {
+       ... on Issue {
+         subIssues(first:$limit) { nodes { number } }
+         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {
+-          nodes { number title state merged mergedAt body }
++          nodes { number title state merged mergedAt closedAt body }
+         }
+         timelineItems(last:$limit, itemTypes:[CROSS_REFERENCED_EVENT]) {
+-          nodes { ... on CrossReferencedEvent { source { ... on PullRequest { number title state merged mergedAt body } } } }
++          nodes { ... on CrossReferencedEvent { source { ... on PullRequest { number title state merged mergedAt closedAt body } } } }
+         }
+       }
+       ... on PullRequest {
+@@ -166,6 +167,7 @@ function asPr(node: GqlPr): LinkedPr {
+     title: node.title,
+     state: saysOpen(node.state) ? "open" : pullRequestOutcome(Boolean(node.merged)),
+     mergedAt: node.mergedAt ?? undefined,
++    closedAt: node.closedAt ?? undefined,
+   };
+ }
+ 
 diff --git a/src/adapters/github/node-snapshot.test.ts b/src/adapters/github/node-snapshot.test.ts
 new file mode 100644
-index 000000000..c2bd94abc
+index 000000000..ebc1b43d6
 --- /dev/null
 +++ b/src/adapters/github/node-snapshot.test.ts
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,131 @@
 +import { describe, expect, test } from "bun:test";
 +import { mkdtempSync, writeFileSync } from "node:fs";
 +import { tmpdir } from "node:os";
@@ -95,6 +128,50 @@ index 000000000..c2bd94abc
 +    expect(calls).toHaveLength(8);
 +  });
 +
++  test("a comment's run is the agent's once its claim names it", () => {
++    const { standing } = restandWith([
++      state({ state: "open" }),
++      thread(comment(1, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:took=1 run=5 -->")),
++      runList("atomaton-manual-comment.yml", [
++        { databaseId: 5, displayTitle: "#7 [manual-comment]", status: "in_progress", createdAt: "2026-01-01T00:00:00Z" },
++      ]),
++    ]);
++    expect(standing.turn).toEqual({ holder: "agent", run: 5 });
++  });
++
++  test("a pull request closed unmerged before the wait does not wake it", () => {
++    const abandoned = {
++      number: 6,
++      title: "#6",
++      state: "CLOSED",
++      merged: false,
++      mergedAt: null,
++      closedAt: "2025-01-01T00:00:00Z",
++      body: "<!-- atomaton:parent-issue=7 -->",
++    };
++    const { standing } = restandWith([
++      state({ state: "open" }),
++      thread(comment(1, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=3 -->")),
++      {
++        match: ["graphql", "closedByPullRequestsReferences"],
++        stdout: JSON.stringify({
++          data: {
++            repository: {
++              issueOrPullRequest: {
++                __typename: "Issue",
++                subIssues: { nodes: [] },
++                closedByPullRequestsReferences: { nodes: [abandoned] },
++                timelineItems: { nodes: [] },
++              },
++            },
++          },
++        }),
++      },
++    ]);
++    expect(standing.turn).toEqual({ holder: "person" });
++    expect(standing.due).toEqual({ kind: "nothing" });
++  });
++
 +  test("a closed issue reads nothing under it", () => {
 +    const { standing, calls } = restandWith([state({ state: "closed", state_reason: "completed" }), thread()]);
 +    expect(standing.turn).toEqual({ holder: "person" });
@@ -108,7 +185,7 @@ index 000000000..c2bd94abc
 +});
 diff --git a/src/adapters/github/node-snapshot.ts b/src/adapters/github/node-snapshot.ts
 new file mode 100644
-index 000000000..125c879d2
+index 000000000..8da37dd21
 --- /dev/null
 +++ b/src/adapters/github/node-snapshot.ts
 @@ -0,0 +1,174 @@
@@ -146,7 +223,7 @@ index 000000000..125c879d2
 +import { readPullRequest } from "./pull-request.ts";
 +import { requestEntryOfBody } from "./request-thread.ts";
 +import { askingRunId, listLiveRuns, VALIDATION_WORKFLOW, type LiveRunListing } from "./run-status.ts";
-+import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG } from "./tags.ts";
++import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
 +import { readTargetState } from "./target-state.ts";
 +
 +/** A `Standing` built just now. Only `restand` makes one, so a writer can ask for it by type. */
@@ -199,10 +276,7 @@ index 000000000..125c879d2
 +    }
 +    const links = issueLinks(repo, number);
 +    if (links.unavailable !== undefined) return { read: false, why: links.unavailable };
-+    const linked = [
-+      ...links.children,
-+      ...links.pullRequests.map((pr) => ({ ...pr, closedAt: pr.mergedAt })),
-+    ].map((child): ChildNode => ({
++    const linked = [...links.children, ...links.pullRequests].map((child): ChildNode => ({
 +      number: child.number,
 +      open: child.state === "open",
 +      ...(child.closedAt === undefined ? {} : { closedAt: child.closedAt }),
@@ -226,10 +300,12 @@ index 000000000..125c879d2
 +    // The line `launch_sub_agent` lists its children under. An `ended=waiting` without it
 +    // (a question, a pull request waiting for CI) started none.
 +    (ENDED_TAG.readProse(body)?.verb === "waiting" && body.includes("Atomaton: Launched sub-agent(s):"));
++  const tookRun = TOOK_TAG.readProse(body)?.run;
 +  return {
 +    ...entry,
 +    isHuman,
 +    ...at,
++    ...(tookRun === undefined ? {} : { tookRun }),
 +    ...(agent === undefined ? {} : { dispatchedAgent: agent }),
 +    ...(launched ? { launched: true as const } : {}),
 +    ...(PATROL_TAG.readProse(body) === PATROL_ESCALATED ? { escalated: true as const } : {}),
@@ -258,6 +334,7 @@ index 000000000..125c879d2
 +      live: false,
 +      running: false,
 +      createdAt: run.createdAt,
++      ...(run.conclusion === "success" ? {} : { unsuccessful: true as const }),
 +    }));
 +  return [...live, ...ended];
 +}
@@ -331,12 +408,25 @@ index 2286f2fda..b5da4463a 100644
      }
    }
    return { read: true, runs: found, ended };
+diff --git a/src/domain/work/issue-links.ts b/src/domain/work/issue-links.ts
+index eec664a90..ec14de5ac 100644
+--- a/src/domain/work/issue-links.ts
++++ b/src/domain/work/issue-links.ts
+@@ -65,6 +65,8 @@ export interface LinkedChild extends LinkedIssue {
+ export interface LinkedPr extends LinkedIssue {
+   /** ISO-8601 time it merged; absent when it did not. */
+   readonly mergedAt?: string;
++  /** ISO-8601 time it was closed, merged or not; absent while it is open. */
++  readonly closedAt?: string;
+ }
+ 
+ export interface IssueLinks {
 diff --git a/src/domain/work/node-standing.test.ts b/src/domain/work/node-standing.test.ts
 new file mode 100644
-index 000000000..39fef7559
+index 000000000..9d963d192
 --- /dev/null
 +++ b/src/domain/work/node-standing.test.ts
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,258 @@
 +import { describe, expect, test } from "bun:test";
 +import {
 +  standNode,
@@ -511,6 +601,35 @@ index 000000000..39fef7559
 +    { comments: [command(1, "engineer", { at: ago(120) })], runs: [run({ live: false, createdAt: ago(100) })] },
 +    settled({}),
 +  ],
++  [
++    "a claim appended to the dispatch marker itself takes the ask",
++    { comments: [c(1, { dispatches: true, dispatchedAgent: "engineer", tookAsk: 1, tookRun: 9, at: ago(120) })] },
++    settled({}),
++  ],
++  [
++    "a comment's run that claimed is the agent's run",
++    {
++      comments: [command(1, "engineer"), c(2, { tookAsk: 1, tookRun: 9 })],
++      runs: [run({ workflow: "router", agent: undefined })],
++    },
++    settled({ turn: { holder: "agent", run: 9 } }),
++  ],
++  [
++    "a comment's run cancelled before its claim is not dispatched again",
++    {
++      comments: [command(1, "engineer", { at: ago(120) })],
++      runs: [run({ workflow: "router", id: undefined, live: false, unsuccessful: true, createdAt: ago(100) })],
++    },
++    settled({}),
++  ],
++  [
++    "a comment's run that only routed does not stand for the ask",
++    {
++      comments: [command(1, "engineer", { at: ago(120) })],
++      runs: [run({ workflow: "router", id: undefined, live: false, createdAt: ago(100) })],
++    },
++    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 }, due: { kind: "redispatch", ask: 1 } }),
++  ],
 +  // #2096, #2061
 +  [
 +    "closed after a dispatch marker",
@@ -568,10 +687,10 @@ index 000000000..39fef7559
 +});
 diff --git a/src/domain/work/node-standing.ts b/src/domain/work/node-standing.ts
 new file mode 100644
-index 000000000..461e13ae8
+index 000000000..bf9d9e4a9
 --- /dev/null
 +++ b/src/domain/work/node-standing.ts
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,307 @@
 +/**
 + * node-standing.ts — whose turn a node is and what it waits for, assembled from one snapshot
 + * of its thread, its tree and the run listing (#1974).
@@ -587,6 +706,8 @@ index 000000000..461e13ae8
 +
 +export interface NodeComment extends RequestEntry {
 +  readonly isHuman: boolean;
++  /** The run that claimed an ask with this comment. */
++  readonly tookRun?: number;
 +  /** ISO-8601. */
 +  readonly at?: string;
 +  /** The agent a dispatch marker started. */
@@ -607,13 +728,18 @@ index 000000000..461e13ae8
 +
 +export interface RunRecord {
 +  readonly id: number | undefined;
-+  /** `agent` takes a node's turn, `validation` runs its checks, `router` only passes a comment on. */
++  /**
++   * `agent` takes a node's turn, `validation` runs its checks. A `router` passes a comment on,
++   * and is the agent's run too when it then calls the runner: its claim names it.
++   */
 +  readonly workflow: "agent" | "validation" | "router";
 +  readonly agent?: string;
 +  readonly live: boolean;
 +  /** A queued run is coming, not two runs at once. */
 +  readonly running: boolean;
 +  readonly createdAt: string;
++  /** Finished, and not in success. */
++  readonly unsuccessful?: true;
 +}
 +
 +export interface PullRequestFacts {
@@ -689,14 +815,18 @@ index 000000000..461e13ae8
 +export function standNode(snapshot: SnapshotRead, nowMs: number): Standing {
 +  if (!snapshot.read) return { kind: "unreadable", why: snapshot.why };
 +  const node = snapshot.node;
-+  const liveRuns = node.runs.filter((run) => run.live);
++  const claimed = new Set(node.comments.flatMap((comment) => (comment.tookRun === undefined ? [] : [comment.tookRun])));
++  const runs = node.runs.map((run): RunRecord =>
++    run.workflow === "router" && run.id !== undefined && claimed.has(run.id) ? { ...run, workflow: "agent" } : run,
++  );
++  const liveRuns = runs.filter((run) => run.live);
 +  const agentRun = liveRuns.find((run) => run.workflow === "agent");
 +  const agentTurn: Turn | undefined =
 +    agentRun === undefined
 +      ? undefined
 +      : { holder: "agent", ...(agentRun.agent === undefined ? {} : { agent: agentRun.agent }), run: agentRun.id };
 +
-+  const contradiction = contradictionOf(node);
++  const contradiction = contradictionOf(node, runs);
 +  if (contradiction !== undefined) return contradiction;
 +
 +  // On a closed node only a live run is anything moving: what was asked before the close
@@ -726,7 +856,12 @@ index 000000000..461e13ae8
 +    if (!askExpired(ask.at, nowMs) || waitingOn.some((wait) => wait.on === "checks")) return settled(turn, NOTHING);
 +    // A run that started since the ask and took nothing up is not started again: a person
 +    // cancelled it, or it failed in a way a second one repeats (#1956).
-+    const ranSince = node.runs.some((run) => run.workflow === "agent" && run.createdAt >= (ask.at ?? ""));
++    // A router that failed or was cancelled may have died before its runner could claim; one
++    // that succeeded without a claim only routed a comment.
++    const ranSince = runs.some(
++      (run) =>
++        (run.workflow === "agent" || (run.workflow === "router" && run.unsuccessful)) && run.createdAt >= (ask.at ?? ""),
++    );
 +    if (!ranSince) return settled(turn, { kind: "redispatch", ask: ask.ask });
 +  }
 +
@@ -765,6 +900,8 @@ index 000000000..461e13ae8
 +  }
 +  const id = comments[index]!.id;
 +  const later = comments.slice(index + 1);
++  // A runner appends its claim to the dispatch marker itself (`claim-turn.ts`).
++  if (comments[index]!.tookAsk === id) return undefined;
 +  if (later.some((c) => c.tookAsk !== undefined || c.wrappedAsk === id || c.ended?.answers === id)) return undefined;
 +  const agent = bare ? comments[index]!.dispatchedAgent : request!.addressee;
 +  const at = later.findLast((c) => c.dispatches || c.dispatchedFor === id)?.at ?? comments[index]!.at;
@@ -834,17 +971,17 @@ index 000000000..461e13ae8
 +  return !child.open && (child.closedAt === undefined || child.closedAt >= (at ?? ""));
 +}
 +
-+function contradictionOf(node: NodeSnapshot): Standing | undefined {
++function contradictionOf(node: NodeSnapshot, runs: readonly RunRecord[]): Standing | undefined {
 +  const findings: Contradiction[] = [];
 +  /** When each finding came to be: a notice older than that was about something else. */
 +  const since: string[] = [];
-+  const running = node.runs.filter((run) => run.live && run.running && run.workflow === "agent");
++  const running = runs.filter((run) => run.live && run.running && run.workflow === "agent");
 +  if (running.length > 1) {
 +    findings.push({ kind: "two-runs", runs: running.map((run) => run.id) });
 +    since.push(running.map((run) => run.createdAt).sort().at(-1)!);
 +  }
 +  const launch = node.comments.findLast((c) => c.launched);
-+  const coming = node.runs.some((run) => run.live);
++  const coming = runs.some((run) => run.live);
 +  if (node.open && launch !== undefined && !coming && node.heldLaunch === undefined) {
 +    if (!node.children.some((child) => child.open || closedSince(child, launch.at))) {
 +      findings.push({ kind: "launched-nothing", comment: launch.id });
