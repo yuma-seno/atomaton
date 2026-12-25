@@ -9433,11 +9433,18 @@ describe("mcp/delegate.ts", () => {
    * named for a tier its model does not belong to would be the drift this catches.
    */
   test("the tier a caller is told about comes from the model, not from the name", async () => {
-    // The chosen row is read from the machinery root's models.yaml, so the shipped one is
-    // put there; this repository's own file would answer for this repository's models.
+    // The chosen row is read from the machinery root's models.yaml, so a file is put
+    // there that names a `/free` model for the plain delegates and a paid one for the
+    // `_large` ones. The shipped file is not used: it names no free model, and the tier
+    // is a property of the model, which is what this test pins.
     const root = mkdtempSync(join(tmpdir(), "atomaton-tier-"));
     mkdirSync(join(root, ".github/atomaton"), { recursive: true });
-    writeFileSync(join(root, ".github/atomaton/models.yaml"), readFileSync("src/content/models.yaml"));
+    const free = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n`;
+    const paid = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: z-ai/glm-5.3-flash, context_limit: 200000 }\n`;
+    writeFileSync(
+      join(root, ".github/atomaton/models.yaml"),
+      "agents:\n" + free("delegate") + paid("delegate_large") + free("delegate_readonly") + paid("delegate_readonly_large"),
+    );
     // The roster directory is resolved under the same root.
     mkdirSync(join(root, "src/content"), { recursive: true });
     symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
