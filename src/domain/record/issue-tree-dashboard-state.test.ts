@@ -219,6 +219,9 @@ describe("a person's comment", () => {
 
     expect(of(applyReading(state, read(T2, null)))).toEqual(comment(T3));
     expect(of(applyReading(state, read(T2, comment(T1, "older"))))).toEqual(comment(T3));
+    // The reading saw a comment posted after the kept one: keeping by the time it began would lose it.
+    const newer = comment("2026-12-23T03:30:00.000Z", "later");
+    expect(of(applyReading(state, read(T2, newer)))).toEqual(newer);
     // GitHub dates a comment to the second, so one posted within the second a reading began may be later than it.
     expect(of(applyReading(state, read("2026-12-23T03:00:00.500Z", null)))).toEqual(comment(T3));
     // Read afterwards and not there: it was deleted.

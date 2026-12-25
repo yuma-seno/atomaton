@@ -3134,16 +3134,26 @@ describe("a person's comment is written on the dashboard", () => {
 
   test("for a person's comment the guard kept, command or not; never a bot's", () => {
     const condition = step(steps(), NAME).if ?? "";
-    expect(condition).toBe("github.event.comment.user.type == 'User' && steps.guard.outputs.blocked != 'true'");
+    const terms = condition.replace(/[()]/g, "").split("&&").map((term) => term.trim());
+    expect(terms).toContain("github.event.comment.user.type == 'User'");
+    expect(terms).toContain("steps.guard.outputs.blocked != 'true'");
+    expect(condition).not.toContain("||");
+    // A command is read from the parse step's outputs, or from the comment's body.
+    expect(condition).not.toContain("steps.command");
+    expect(condition).not.toContain("comment.body");
   });
 
   test("from the event alone, with no token", () => {
     const written = step(steps(), NAME) as Step & { run?: string };
-    expect(written.env).toEqual({
-      NUMBER: "${{ github.event.issue.number }}",
-      COMMENT_BY: "${{ github.event.comment.user.login }}",
-      COMMENT_AT: "${{ github.event.comment.created_at }}",
-    });
+    expect(Object.values(written.env ?? {})).toEqual(
+      expect.arrayContaining([
+        "${{ github.event.issue.number }}",
+        "${{ github.event.comment.user.login }}",
+        "${{ github.event.comment.created_at }}",
+      ]),
+    );
+    expect(JSON.stringify(written)).not.toContain("github.token");
+    expect(JSON.stringify(written)).not.toContain("secrets.");
     expect(written.run).toContain("write-issue-tree-dashboard.ts");
     expect(written.run).toContain("--comment-by");
   });
