@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T10:31:35.839Z",
+  "generatedAt": "2026-12-25T10:32:51.245Z",
   "fullReadAt": "2026-12-25T10:11:01.540Z",
-  "runNumber": "493",
+  "runNumber": "2224",
   "truncated": [],
   "issues": [
     {
@@ -547,35 +547,6 @@
       ]
     },
     {
-      "number": 2332,
-      "title": "枝の無い子 Issue の run が detached で始まり、親の枝を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2332",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T10:31:19Z",
-      "prs": []
-    },
-    {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
@@ -601,6 +572,56 @@
       "agent": "atomaton",
       "parent": null,
       "children": [
+        {
+          "number": 2334,
+          "title": "request_close_issue の中の API 呼び出しをまとめて減らす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2334",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2055,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-25T10:32:21Z",
+          "prs": []
+        },
+        {
+          "number": 2333,
+          "title": "check_merge_readiness と merge_pr の中の API 呼び出しをまとめて減らす",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2333",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2055,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-25T10:32:10Z",
+          "prs": []
+        },
         {
           "number": 2057,
           "title": "metrics の API 呼び出しの内訳に、MCP の道具ごとの呼ばれた回数と API 回数を足す",
@@ -654,9 +675,9 @@
       ],
       "progress": {
         "done": 1,
-        "total": 1
+        "total": 3
       },
-      "updatedAt": "2026-12-25T10:30:16Z",
+      "updatedAt": "2026-12-25T10:32:24Z",
       "prs": [
         {
           "number": 2313,
@@ -680,6 +701,35 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2332,
+      "title": "枝の無い子 Issue の run が detached で始まり、親の枝を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2332",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T10:31:19Z",
+      "prs": []
     },
     {
       "number": 2330,
@@ -717,21 +767,16 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "FAILURE",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T10:21:31Z",
+          "updatedAt": "2026-12-25T10:32:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
+          "commenters": [],
           "lastHumanComment": {
             "login": "yuma-seno",
             "at": "2026-12-25T10:02:38Z"
