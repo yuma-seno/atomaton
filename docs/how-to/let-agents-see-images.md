@@ -10,7 +10,7 @@ With `vision` off (the default when the field is absent), a tool that returns a 
 
 Set it only on a model that can read images. On one that cannot, the provider returns an error and the run is lost. Check the model's input modalities with your provider before turning it on.
 
-Which shipped agents have it: `engineer`, `reviewer` and `designer` set `vision: true`; `atomaton`, `architect` and `auditor` set `false` ([agents.md](../reference/agents.md)).
+Which shipped agents have it: all six agents (`atomaton`, `engineer`, `reviewer`, `architect`, `auditor`, `designer`) set `vision: true`; the four delegates set `false` ([agents.md](../reference/agents.md)).
 
 ## Chat Completions or Responses
 

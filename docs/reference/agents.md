@@ -8,14 +8,14 @@ A person calls an agent by writing `/<name>` on a line of its own in an issue or
 
 | Agent | Role | `provider` | `model` | `vision` | `context_limit` | `skills` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `atomaton` | The agent a person reaches first: answers questions, decomposes work into sub-issues, hands implementation to `engineer`, aggregates what its children deliver. | `orcarouter` | `z-ai/glm-5.3-flash` | false | 200000 | none |
-| `engineer` | Implements one engineer-ready leaf task, validates it, and opens a pull request. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
-| `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
-| `architect` | Decides how to build something when the answer needs a second opinion; writes the decision down and builds nothing. | `orcarouter` | `anthropic/claude-sonnet-5.5` | false | 200000 | none |
-| `auditor` | Audits one area of a repository for security weaknesses on request and reports evidence-backed findings, changing nothing and opening no pull request. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | false | 200000 | none |
-| `designer` | Designs one visual deliverable (mascot, logo, icon, palette) as SVG, checks it at the sizes it must survive, and publishes it. | `orcarouter` (`api: responses`) | `deepseek/deepseek-v4.1-flash` | true | 200000 | none |
+| `atomaton` | The agent a person reaches first: answers questions, decomposes work into sub-issues, hands implementation to `engineer`, aggregates what its children deliver. | `antigravity` | `gemini-helium-high` | true | 512000 | none |
+| `engineer` | Implements one engineer-ready leaf task, validates it, and opens a pull request. | `antigravity` | `gemini-helium-high` | true | 512000 | none |
+| `reviewer` | Reviews one pull request for concrete merge-blocking defects and applies the configured merge policy. | `antigravity` | `gemini-4-carbon-high` | true | 200000 | none |
+| `architect` | Decides how to build something when the answer needs a second opinion; writes the decision down and builds nothing. | `antigravity` | `gemini-4-neon-high` | true | 512000 | none |
+| `auditor` | Audits one area of a repository for security weaknesses on request and reports evidence-backed findings, changing nothing and opening no pull request. | `antigravity` | `gemini-helium-high` | true | 512000 | none |
+| `designer` | Designs one visual deliverable (mascot, logo, icon, palette) as SVG, checks it at the sizes it must survive, and publishes it. | `antigravity` | `gemini-4-carbon-medium` | true | 200000 | none |
 
-No shipped definition has a `skills` field; skills are not set per agent (see [agent-definition.md](agent-definition.md)). Each first row also sets an `X-OrcaRouter-Session-Id` header in `extra_headers` (`atomaton-<name>`) in `models.yaml`. The second row of every entry is `claude-code`.
+No shipped definition has a `skills` field; skills are not set per agent (see [agent-definition.md](agent-definition.md)). Every entry lists four rows in this order: `antigravity` (Gemini), `claude-code`, `orcarouter`, `openrouter`. The `orcarouter` row sets an `X-OrcaRouter-Session-Id` header in `extra_headers` (`atomaton-<name>`). `architect` and `reviewer` use `anthropic/claude-sonnet-5.6` on the two routers; the other agents use `deepseek/deepseek-v4.1-flash-1214`. A run takes the first row whose provider has its secret set, so a repository without the `antigravity` secret runs on `claude-code`.
 
 ## `mcp_servers`
 
