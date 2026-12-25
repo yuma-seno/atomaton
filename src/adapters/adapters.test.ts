@@ -1,3 +1,4 @@
+import { PARENT_ISSUE_TAG } from "./github/tags.ts";
 /**
  * adapters.test.ts — direct tests for adapter functions that lost a standalone
  * CLI entry point during the "system" refactor (their logic was absorbed into
@@ -1013,7 +1014,7 @@ describe("nothingToCommit", () => {
  * merged.
  */
 describe("issue-links.ts issueLinks", () => {
-  function links(payload: unknown) {
+  function links(payload: unknown, first: FakeGhRule[] = []) {
     const { file, dir } = makeShim(`
       import { issueLinks } from "${importable(join(GITHUB_DIR, "issue-links.ts"))}";
       console.log(JSON.stringify(issueLinks("owner/repo", 826)));
@@ -1038,7 +1039,7 @@ describe("issue-links.ts issueLinks", () => {
         });
       }
       const r = runWithFakeGh(file, [], {
-        rules: [...histories, { match: ["api", "graphql"], stdout: JSON.stringify(payload) }],
+        rules: [...first, ...histories, { match: ["api", "graphql"], stdout: JSON.stringify(payload) }],
       });
       return JSON.parse(r.stdout || "{}") as {
         parent?: { number: number; state?: string };
@@ -1093,6 +1094,58 @@ describe("issue-links.ts issueLinks", () => {
     });
     expect(result.children.map((c) => c.number)).toEqual([807]);
     expect(result.pullRequests.map((p) => p.number)).toEqual([826]);
+  });
+
+  /**
+   * A pull request GitHub neither links nor cross-references is found in the repository's
+   * open list, by its tag (#2351).
+   */
+  describe("the open pull request list", () => {
+    const tagged = (number: number, parent: number) => ({
+      number,
+      title: "pr",
+      state: "OPEN",
+      merged: false,
+      body: PARENT_ISSUE_TAG.write(parent),
+    });
+    const page = (nodes: unknown[], next?: string) => ({
+      pageInfo: { hasNextPage: next !== undefined, endCursor: next ?? null },
+      nodes,
+    });
+    const issueListing = (pullRequests: unknown) => ({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            subIssues: { nodes: [] },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+          pullRequests,
+        },
+      },
+    });
+
+    test("a pull request tagged for the issue is one of its pull requests", () => {
+      const result = links(issueListing(page([tagged(900, 826), tagged(901, 5)])));
+      expect(result.pullRequests.map((p) => [p.number, p.state])).toEqual([[900, "open"]]);
+    });
+
+    test("the list is read past its first page", () => {
+      const second: FakeGhRule = {
+        match: ["graphql", "after=page-2"],
+        stdout: JSON.stringify({ data: { repository: { pullRequests: page([tagged(900, 826)]) } } }),
+      };
+      const result = links(issueListing(page([], "page-2")), [second]);
+      expect(result.pullRequests.map((p) => p.number)).toEqual([900]);
+    });
+
+    /** Half a list cannot say that nothing is open. */
+    test("a later page that cannot be read leaves the links unavailable", () => {
+      const second: FakeGhRule = { match: ["graphql", "after=page-2"], code: 1, stderr: "gh: could not reach GitHub" };
+      const result = links(issueListing(page([], "page-2")), [second]);
+      expect(result.unavailable ?? "").toContain("could not reach GitHub");
+    });
   });
 
   /** A number that names nothing is its own answer, and not an empty set of links. */
