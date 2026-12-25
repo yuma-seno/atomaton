@@ -712,7 +712,6 @@ export function mergeBaseIntoBranch(): string {
 }
 
 function mergeBaseIntoBranchOrThrow(): string {
-  const branch = resolveBranch();
   if (unfinishedMerge()) {
     mcpFail(
       "A merge is already in progress on this branch. Resolve its conflicts and call commit_and_push to close " +
@@ -725,6 +724,12 @@ function mergeBaseIntoBranchOrThrow(): string {
     mcpFail("Cannot merge the base branch into a branch with uncommitted changes. Call commit_and_push first.");
   }
 
+  // A sub-issue run may have no branch of its own yet: detached on its parent's tip, or on
+  // the base branch when the parent's branch was made after the run began. `resolveBranch`
+  // answers nothing for the first and the base branch for the second, which would merge the
+  // parent's work into the base and push it. `branchForCommit` keeps an issue branch that is
+  // already checked out, and otherwise cuts this issue's from the parent's.
+  const branch = stackedPrBase(REPO) ? branchForCommit(REPO) : resolveBranch();
   const base = baseBranchForMerge();
   if (base === branch) {
     mcpFail(`'${base}' is both the branch this run is on and its base, so there is nothing to bring in.`);
