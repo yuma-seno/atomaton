@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T09:11:47.494Z",
+  "generatedAt": "2026-12-25T09:32:14.605Z",
   "fullReadAt": "2026-12-25T09:11:47.494Z",
+  "runNumber": "4469",
   "truncated": [],
   "issues": [
     {
@@ -2724,11 +2725,13 @@
           "title": "github_public の repo 引数の pattern を RE2 で読める書き方にする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2331",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-25T09:11:35Z",
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T09:31:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
