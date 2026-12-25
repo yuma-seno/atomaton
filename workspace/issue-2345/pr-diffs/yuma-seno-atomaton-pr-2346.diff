@@ -1,5 +1,36 @@
+diff --git a/docs/concepts/issue-tree.md b/docs/concepts/issue-tree.md
+index c954acbdb5..455766efc1 100644
+--- a/docs/concepts/issue-tree.md
++++ b/docs/concepts/issue-tree.md
+@@ -43,7 +43,7 @@ A parent shows the strongest state anywhere beneath it (`needs you`, then `runni
+ 
+ Without Pages, a private repository included, open the `atomaton-dashboard` branch on GitHub, download `index.html` ("Download raw file") and open it. It shows the dashboard as of the time in its header and does not update; download it again for a newer one.
+ 
+-**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. A page served over HTTP checks `data.json` for a newer version about every 10 seconds and redraws in place (ages are counted from the time the data was written); it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
++**When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. A person's comment writes its time alone (below). About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. A page served over HTTP checks `data.json` for a newer version about every 10 seconds and redraws in place (ages are counted from the time the data was written); it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
+ 
+ It holds every issue and pull request. Each walk is bounded at 200 pages (49 issues or 37 pull requests each); past that the job warns and `data.json` names the walk in `truncated`.
+ 
+@@ -51,6 +51,8 @@ The writes at a run's start and end and at a close build on `state.json`, beside
+ 
+ The patrol's job `dashboard`, after each pass, reads everything when the last read of everything is 45 minutes old or more, so about once an hour. It puts right what the writes around one issue cannot see: a person's close or merge elsewhere in the tree, a CI result on another pull request, a re-parenting, a deleted issue. It runs with `patrol.mode: off` as well. A run's or a close's write never reads everything. On a branch with no `state.json` yet (just after this version is installed), such a write starts from nothing, so the page holds only what it read until the patrol's job runs; finding no read of everything yet, that job reads everything at once. `data.json` is built from `state.json` on every write and never read back.
+ 
++A person's comment (`user.type` `User`, with or without a command) updates that issue's or pull request's `lastHumanComment` from the `issue_comment` event, with no API call. `atomaton-manual-comment` does it, except for a comment it deleted because a run held the node. The write rebuilds all three files from `state.json`. It replaces the time only with a newer one, moves no item's read time or `fullReadAt`, sets `generatedAt` to the time of the write, and names no run (the commit is `dashboard: a comment on #N`). It writes nothing when there is no branch, `state.json` cannot be read or the node is not in it yet; the next write brings the comment. A read begun before the comment was posted keeps it; one begun afterwards that does not find it (it was deleted) removes it.
++
+ `state.json` holds every issue and pull request with the time it was read, and an issue's parent with the time that was read. Of two reads of the same item, the later one is kept, whichever lands first. A push that is refused (another write landed first) is tried again on the new branch with what was already read, up to 10 times, with a random wait between tries; nothing is read from GitHub twice. Only a read of everything removes an item, and only one read before it began. `state.json` is internal: its shape may change without notice; read `data.json`.
+ 
+ ## `data.json`: the dashboard as data
+@@ -80,7 +82,7 @@ Each issue:
+ | `labels` | array of string | The issue's labels. |
+ | `author` | person, optional | Who opened it: `{login, avatarUrl?}`. |
+ | `commenters` | array of person | Up to two recent commenters other than the author. |
+-| `lastHumanComment` | `{login, at}` \| null | The newest comment a person wrote on the issue (`user.type` `User`, so no bot and no comment Atomaton posts); `at` is when it was posted, ISO 8601. `null` when there is none. A comment alone does not write the file: it appears at the next write, at most about an hour later. |
++| `lastHumanComment` | `{login, at}` \| null | The newest comment a person wrote on the issue (`user.type` `User`, so no bot and no comment Atomaton posts); `at` is when it was posted, ISO 8601. `null` when there is none. A comment writes this as it is posted (see "When it updates"). Where it could not, the time appears at the next write that reads the thread, at most about an hour later. |
+ | `agent` | string, optional | The agent the last run on it named. It is on it now when `labels` holds `atomaton/in-progress`. |
+ | `parent` | integer \| null | The parent's number. An issue whose parent is not in the data still carries it, and is listed as a root. |
+ | `children` | array of issues | Sub-issues, nested, in the page's order. |
 diff --git a/src/domain/record/issue-tree-dashboard-state.test.ts b/src/domain/record/issue-tree-dashboard-state.test.ts
-index 31d66108f..6f496cc28 100644
+index 31d66108fa..6d06860635 100644
 --- a/src/domain/record/issue-tree-dashboard-state.test.ts
 +++ b/src/domain/record/issue-tree-dashboard-state.test.ts
 @@ -3,6 +3,7 @@ import {
@@ -10,7 +41,7 @@ index 31d66108f..6f496cc28 100644
    applyReading,
    emptyState,
    fullReadIsDue,
-@@ -188,3 +189,39 @@ describe("numbersAround", () => {
+@@ -188,3 +189,42 @@ describe("numbersAround", () => {
      expect(around[0]).toBe(1);
    });
  });
@@ -44,6 +75,9 @@ index 31d66108f..6f496cc28 100644
 +
 +    expect(of(applyReading(state, read(T2, null)))).toEqual(comment(T3));
 +    expect(of(applyReading(state, read(T2, comment(T1, "older"))))).toEqual(comment(T3));
++    // The reading saw a comment posted after the kept one: keeping by the time it began would lose it.
++    const newer = comment("2026-12-23T03:30:00.000Z", "later");
++    expect(of(applyReading(state, read(T2, newer)))).toEqual(newer);
 +    // GitHub dates a comment to the second, so one posted within the second a reading began may be later than it.
 +    expect(of(applyReading(state, read("2026-12-23T03:00:00.500Z", null)))).toEqual(comment(T3));
 +    // Read afterwards and not there: it was deleted.
@@ -51,26 +85,81 @@ index 31d66108f..6f496cc28 100644
 +  });
 +});
 diff --git a/src/domain/record/issue-tree-dashboard-state.ts b/src/domain/record/issue-tree-dashboard-state.ts
-index 31b0a36c3..65d910ffa 100644
+index 31b0a36c3b..0d49acfd81 100644
 --- a/src/domain/record/issue-tree-dashboard-state.ts
 +++ b/src/domain/record/issue-tree-dashboard-state.ts
-@@ -131,6 +131,14 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
+@@ -15,6 +15,10 @@
+  * refused re-applies the same reading to the new tip, and nothing it lands is older than what
+  * it replaces.
+  *
++ * A person's comment also lands from its event, with no reading (`applyHumanComment`). It moves
++ * no `readAt`, or the item's other facts from a reading under way would be dropped; so
++ * `applyReading` keeps the comment itself against a reading begun before it was posted.
++ *
+  * ## Only a read of everything removes anything
+  *
+  * A reading of a few items says nothing about the rest. A read of everything that reached the
+@@ -73,9 +77,17 @@ export function emptyState(repo: string): DashboardState {
+ const timeOf = (iso: string | undefined): number => (iso === undefined ? Number.NEGATIVE_INFINITY : Date.parse(iso));
+ const byNumber = (a: { number: number }, b: { number: number }): number => a.number - b.number;
+ 
+-/** A read that could not see far enough back leaves the field out, which says nothing either way. */
+-function keptHumanComment(read: { lastHumanComment?: HumanComment | null }, kept: typeof read | undefined): typeof read {
+-  const lastHumanComment = read.lastHumanComment === undefined ? kept?.lastHumanComment : read.lastHumanComment;
++type Commented = { lastHumanComment?: HumanComment | null };
++
++/**
++ * A read that could not see far enough back leaves the field out, which says nothing either way.
++ * A read begun before the kept comment was posted cannot say it is gone, unless it saw a newer
++ * one. GitHub dates a comment to the second, so the second the read began in counts as after it.
++ */
++function keptHumanComment(read: Commented, kept: Commented | undefined, readAtMs: number): Commented {
++  const posted = timeOf(kept?.lastHumanComment?.at);
++  const unseen = posted >= Math.floor(readAtMs / 1000) * 1000 && posted > timeOf(read.lastHumanComment?.at);
++  const lastHumanComment = read.lastHumanComment === undefined || unseen ? kept?.lastHumanComment : read.lastHumanComment;
+   return lastHumanComment === undefined ? {} : { lastHumanComment };
+ }
+ 
+@@ -89,7 +101,7 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
+     const { parentNumber: _ignored, ...facts } = read;
+     issues.set(read.number, {
+       ...facts,
+-      ...keptHumanComment(facts, kept),
++      ...keptHumanComment(facts, kept, at),
+       readAt: reading.readAt,
+       ...(kept?.parentNumber === undefined ? {} : { parentNumber: kept.parentNumber }),
+       ...(kept?.parentReadAt === undefined ? {} : { parentReadAt: kept.parentReadAt }),
+@@ -106,7 +118,7 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
+   for (const read of reading.prs) {
+     const kept = prs.get(read.number);
+     if (kept && timeOf(kept.readAt) > at) continue;
+-    prs.set(read.number, { ...read, ...keptHumanComment(read, kept), readAt: reading.readAt });
++    prs.set(read.number, { ...read, ...keptHumanComment(read, kept, at), readAt: reading.readAt });
+   }
+ 
+   if (reading.full) {
+@@ -131,6 +143,19 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
    };
  }
  
-+/**
-+ * `state` with a person's comment on `number`, or `undefined` when that changes nothing.
-+ * Shape only: the implementation follows its tests.
-+ */
-+export function applyHumanComment(_state: DashboardState, _number: number, _comment: HumanComment): DashboardState | undefined {
-+  return undefined;
++/** `state` with a person's comment on `number`, or `undefined` when that changes nothing. */
++export function applyHumanComment(state: DashboardState, number: number, comment: HumanComment): DashboardState | undefined {
++  let changed = false;
++  const land = <T extends Commented & { number: number }>(item: T): T => {
++    // Events can arrive out of order, so an older comment never replaces a newer one.
++    if (item.number !== number || timeOf(comment.at) <= timeOf(item.lastHumanComment?.at)) return item;
++    changed = true;
++    return { ...item, lastHumanComment: comment };
++  };
++  const next = { ...state, issues: state.issues.map(land), prs: state.prs.map(land) };
++  return changed ? next : undefined;
 +}
 +
  /** What `data.json` is built from: the state without its read times. */
  export function snapshotOf(state: DashboardState): Snapshot {
    return {
 diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
-index ff2f01605..1edf22222 100644
+index ff2f016051..1edf22222f 100644
 --- a/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
 +++ b/src/entrypoints/machinery/write-issue-tree-dashboard.test.ts
 @@ -20,6 +20,7 @@ import {
@@ -224,10 +313,36 @@ index ff2f01605..1edf22222 100644
 +  }, 120_000);
 +});
 diff --git a/src/entrypoints/machinery/write-issue-tree-dashboard.ts b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
-index abf335be5..556f926d0 100644
+index abf335be5b..191b2d6a41 100644
 --- a/src/entrypoints/machinery/write-issue-tree-dashboard.ts
 +++ b/src/entrypoints/machinery/write-issue-tree-dashboard.ts
-@@ -126,6 +126,10 @@ export interface WriteDashboardArgs {
+@@ -15,6 +15,7 @@
+  *
+  * Usage:
+  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] (--node N | --rebuild-if-stale)
++ *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] --node N --comment-by LOGIN --comment-at ISO
+  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] --stdout [--json]
+  *
+  * `--node` is the issue (or pull request) a run is on, or the issue that closed: the write
+@@ -29,6 +30,9 @@
+  * touching the branch: the page, or `data.json` with `--json`. Either reads everything,
+  * since it does not fetch the branch.
+  *
++ * `--comment-by` and `--comment-at` are a person's comment, from `workflows/atomaton-manual-comment.wac.ts`:
++ * its time is landed on what `state.json` holds, with no GitHub API call (`writeHumanComment`).
++ *
+  * ## A dashboard must never be the thing that breaks the run
+  *
+  * The same rule the metrics report keeps (see `write-metrics-report.ts`'s module
+@@ -101,6 +105,7 @@ import {
+   type Snapshot,
+ } from "../../domain/record/issue-tree-dashboard-data.ts";
+ import {
++  applyHumanComment,
+   applyReading,
+   emptyState,
+   FULL_READ_MAX_AGE_MS,
+@@ -126,6 +131,10 @@ export interface WriteDashboardArgs {
     * a reader takes for the run of the issue.
     */
    "run-number"?: string;
@@ -238,7 +353,47 @@ index abf335be5..556f926d0 100644
  }
  
  export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
-@@ -756,6 +760,20 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
+@@ -612,6 +621,7 @@ export function publishDashboard(
+   build: (published: (path: string) => string | undefined) => { files: Record<string, string>; message: string } | undefined,
+   repoDir = ".",
+   pause: (attempt: number) => void = () => Bun.sleepSync(Math.floor(Math.random() * PUSH_WAIT_MAX_MS)),
++  { createBranch = true }: { createBranch?: boolean } = {},
+ ): string | undefined {
+   const worktreeDir = mkdtempSync(`${tmpdir()}/atomaton-dashboard-wt-`);
+   const inRepo = (...args: string[]): RunResult => gitRun("-C", repoDir, ...args);
+@@ -622,6 +632,7 @@ export function publishDashboard(
+     // `--exit-code` makes 2 mean "no such branch"; anything else non-zero is a failure to
+     // ask, which must not be read as an absent branch and answered by creating one.
+     if (listed.code === 2) {
++      if (!createBranch) return undefined;
+       // The empty tree, whose SHA git pins forever: the branch starts as one root
+       // commit holding the page, and every later write fast-forwards onto it.
+       // Identity first, as `lib/atomaton-data.ts` does: a commit-tree without one
+@@ -707,6 +718,11 @@ function dataFile(data: DashboardData): string {
+   return `${JSON.stringify(data, null, 2)}\n`;
+ }
+ 
++/** The files one commit on the branch holds, all from `state`. */
++function filesOf(state: DashboardState, data: DashboardData): Record<string, string> {
++  return { [PAGE_PATH]: renderDashboardPage(LOGO_SVG, data), [DASHBOARD_DATA_PATH]: dataFile(data), [STATE_PATH]: `${JSON.stringify(state, null, 2)}\n` };
++}
++
+ /** One write of the branch. Returns why nothing was written, or `undefined` when it was (or had no need to be). */
+ export function writeDashboard(options: WriteDashboardOptions): string | undefined {
+   const { repo, runNumber, node, rebuildIfStale = false, read = ghGraphqlReadLookups, clock = Date.now } = options;
+@@ -744,10 +760,7 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
+       const message = runNumber === undefined
+         ? `dashboard: between runs (${count} issues)`
+         : `dashboard: after run ${runNumber} (${count} issues)`;
+-      return {
+-        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG, data), [DASHBOARD_DATA_PATH]: dataFile(data), [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
+-        message,
+-      };
++      return { files: filesOf(next, data), message };
+     },
+     options.repoDir,
+     options.pause,
+@@ -756,6 +769,35 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
    return why;
  }
  
@@ -251,15 +406,30 @@ index abf335be5..556f926d0 100644
 +  pause?: (attempt: number) => void;
 +}
 +
-+/** Shape only: the implementation follows its tests. */
-+export function writeHumanComment(_options: WriteHumanCommentOptions): string | undefined {
-+  return undefined;
++/**
++ * A person's comment on the branch, from its event alone. With no branch, no readable state or
++ * no such node yet, nothing is written: the next write that reads GitHub brings the comment.
++ */
++export function writeHumanComment(options: WriteHumanCommentOptions): string | undefined {
++  const { repo, node, comment, clock = Date.now } = options;
++  return publishDashboard(
++    (published) => {
++      const state = parseState(published(STATE_PATH), repo);
++      const next = state && applyHumanComment(state, node, comment);
++      if (!next) return undefined;
++      const data = renderData(snapshotOf(next), repo, undefined, clock(), next.fullReadAt);
++      return { files: filesOf(next, data), message: `dashboard: a comment on #${node}` };
++    },
++    options.repoDir,
++    options.pause,
++    { createBranch: false },
++  );
 +}
 +
  async function main(): Promise<void> {
    const { values } = parseArgs({
      args: Bun.argv.slice(2),
-@@ -763,6 +781,8 @@ async function main(): Promise<void> {
+@@ -763,6 +805,8 @@ async function main(): Promise<void> {
        repo: { type: "string" },
        "run-number": { type: "string" },
        node: { type: "string" },
@@ -268,7 +438,7 @@ index abf335be5..556f926d0 100644
        "rebuild-if-stale": { type: "boolean", default: false },
        stdout: { type: "boolean", default: false },
        json: { type: "boolean", default: false },
-@@ -782,7 +802,10 @@ async function main(): Promise<void> {
+@@ -782,7 +826,10 @@ async function main(): Promise<void> {
  
    const node = values.node === undefined || values.node === "" ? undefined : Number(values.node);
    if (node !== undefined && !(Number.isInteger(node) && node > 0)) throw new Error(`--node must be an issue number, got ${values.node}`);
@@ -280,11 +450,60 @@ index abf335be5..556f926d0 100644
    if (why) {
      // A dashboard is never the thing that breaks a run — see the module comment.
      console.log(`::warning::Issue tree dashboard not written: ${why}`);
+diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
+index 71b8598fdd..8f6f8979bb 100644
+--- a/src/workflows/atomaton-manual-comment.wac.ts
++++ b/src/workflows/atomaton-manual-comment.wac.ts
+@@ -17,6 +17,7 @@ import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree
+ import { ref as closeWithRemoveBranchRef } from "../entrypoints/machinery/close-with-remove-branch.ts";
+ import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
+ import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
++import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
+ import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
+ 
+ // Invoke agents via /agent-name slash command in issue/PR comments.
+@@ -426,6 +427,28 @@ const prValidationStep = new TypedOutputsStep({
+ `,
+ });
+ 
++/**
++ * A person's comment, on the dashboard's `lastHumanComment` (#2345).
++ *
++ * No token: the event holds everything, and the API budget is what this must not spend.
++ * Not for a comment the in-progress guard deleted. Last in this job rather than a job of its
++ * own, which would cost a runner per comment; the runner job waits for this one, so the step
++ * is bounded and cannot fail it.
++ */
++const humanCommentStep = new TypedOutputsStep({
++  name: "Write the person's comment time on the issue tree dashboard",
++  if: `${COMMENT_USER_TYPE} == 'User' && ${guardStep.rawOutputs.blocked} != 'true'`,
++  "continue-on-error": true,
++  "timeout-minutes": 2,
++  shell: "bash",
++  env: {
++    NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
++    COMMENT_BY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
++    COMMENT_AT: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.created_at),
++  },
++  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, { node: "\${NUMBER}", "comment-by": "\${COMMENT_BY}", "comment-at": "\${COMMENT_AT}" })}\n`,
++});
++
+ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
+   name: "Atomaton Manual Comment",
+   // The run's own name: the node and its kind (`formatRunTitle`, which a test holds this
+@@ -482,6 +505,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
+       dispatchStep,
+       commandErrorStep,
+       prValidationStep,
++      humanCommentStep,
+     ],
+   )
+     // A pull request's command does NOT start the runner here. It goes through
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index cfda045ef..fffb2e911 100644
+index cfda045efc..8d80909af6 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
-@@ -3123,3 +3123,36 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
+@@ -3123,3 +3123,46 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
      );
    });
  });
@@ -299,16 +518,26 @@ index cfda045ef..fffb2e911 100644
 +
 +  test("for a person's comment the guard kept, command or not; never a bot's", () => {
 +    const condition = step(steps(), NAME).if ?? "";
-+    expect(condition).toBe("github.event.comment.user.type == 'User' && steps.guard.outputs.blocked != 'true'");
++    const terms = condition.replace(/[()]/g, "").split("&&").map((term) => term.trim());
++    expect(terms).toContain("github.event.comment.user.type == 'User'");
++    expect(terms).toContain("steps.guard.outputs.blocked != 'true'");
++    expect(condition).not.toContain("||");
++    // A command is read from the parse step's outputs, or from the comment's body.
++    expect(condition).not.toContain("steps.command");
++    expect(condition).not.toContain("comment.body");
 +  });
 +
 +  test("from the event alone, with no token", () => {
 +    const written = step(steps(), NAME) as Step & { run?: string };
-+    expect(written.env).toEqual({
-+      NUMBER: "${{ github.event.issue.number }}",
-+      COMMENT_BY: "${{ github.event.comment.user.login }}",
-+      COMMENT_AT: "${{ github.event.comment.created_at }}",
-+    });
++    expect(Object.values(written.env ?? {})).toEqual(
++      expect.arrayContaining([
++        "${{ github.event.issue.number }}",
++        "${{ github.event.comment.user.login }}",
++        "${{ github.event.comment.created_at }}",
++      ]),
++    );
++    expect(JSON.stringify(written)).not.toContain("github.token");
++    expect(JSON.stringify(written)).not.toContain("secrets.");
 +    expect(written.run).toContain("write-issue-tree-dashboard.ts");
 +    expect(written.run).toContain("--comment-by");
 +  });
