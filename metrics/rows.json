@@ -131087,32 +131087,33 @@
     {
       "path": "sessions/issue-2320/atomaton.json",
       "agent": "atomaton",
-      "messages": 88,
-      "calls": 33,
+      "messages": 100,
+      "calls": 38,
       "failed": 0,
       "refused": 2,
       "skills": [
         "conventions",
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "get_issue": 2,
         "get_issue_family": 1,
-        "bash": 11,
-        "get_issue_comments": 4,
+        "bash": 12,
+        "get_issue_comments": 5,
         "list_issues": 1,
         "list_prs": 2,
         "load_skill": 2,
         "read": 2,
         "delegate_large": 1,
-        "fetch": 4,
+        "fetch": 6,
         "search_issues": 1,
         "get_pr": 1,
-        "check_merge_readiness": 1
+        "check_merge_readiness": 1,
+        "request_close_issue": 1
       },
       "acts": {
-        "other": 11
+        "other": 12
       },
       "runs": [
         {
@@ -131170,6 +131171,28 @@
             },
             "web": {
               "fetch": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-25T07:54:39Z",
+          "ended": "2026-12-25T07:54:55Z",
+          "seconds": 16,
+          "ended_because": "completed",
+          "messages": 100,
+          "compactions": 0,
+          "iterations": 4,
+          "server_calls": {
+            "github": {
+              "get_issue_comments": 1,
+              "request_close_issue": 1
+            },
+            "shell": {
+              "bash": 1
+            },
+            "web": {
+              "fetch": 2
             }
           },
           "loop_recoveries": 0
@@ -131628,29 +131651,37 @@
     {
       "path": "sessions/issue-2324/atomaton.json",
       "agent": "atomaton",
-      "messages": 39,
-      "calls": 18,
-      "failed": 0,
+      "messages": 71,
+      "calls": 31,
+      "failed": 2,
       "refused": 0,
       "skills": [
-        "conventions"
+        "conventions",
+        "japanese"
       ],
-      "reported": false,
+      "reported": true,
       "tools": {
-        "grep": 3,
+        "grep": 4,
         "read": 3,
-        "bash": 2,
+        "bash": 5,
         "search_public_issues": 1,
         "fetch": 3,
         "read_public_thread": 2,
-        "load_skill": 1,
+        "load_skill": 2,
         "edit": 1,
         "commit_and_push": 1,
-        "create_pr": 1
+        "create_pr": 1,
+        "get_pr": 2,
+        "list_workflow_runs": 1,
+        "get_check_runs": 1,
+        "list_prs": 1,
+        "get_workflow_run": 2,
+        "get_job_log": 1
       },
       "acts": {
-        "other": 1,
-        "verify": 1
+        "other": 3,
+        "verify": 1,
+        "search": 1
       },
       "runs": [
         {
@@ -131680,6 +131711,32 @@
             },
             "web": {
               "fetch": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-25T07:54:07Z",
+          "ended": "2026-12-25T07:54:36Z",
+          "seconds": 29,
+          "ended_because": "completed",
+          "messages": 71,
+          "compactions": 0,
+          "iterations": 10,
+          "server_calls": {
+            "files": {
+              "grep": 1
+            },
+            "github": {
+              "get_check_runs": 1,
+              "get_job_log": 1,
+              "get_pr": 2,
+              "get_workflow_run": 2,
+              "list_prs": 1,
+              "list_workflow_runs": 1
+            },
+            "shell": {
+              "bash": 3
             }
           },
           "loop_recoveries": 0
