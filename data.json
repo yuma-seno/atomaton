@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T16:14:32.158Z",
+  "generatedAt": "2026-12-25T16:16:22.175Z",
   "fullReadAt": "2026-12-25T16:11:01.648Z",
   "runNumber": "4501",
   "truncated": [],
@@ -38,6 +38,58 @@
       },
       "updatedAt": "2026-12-24T09:38:47Z",
       "prs": []
+    },
+    {
+      "number": 2345,
+      "title": "人のコメントを受けたら、イベントの中身だけで dashboard の最後に人がコメントした時刻を書き換える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2345",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T16:15:33Z",
+      "prs": [
+        {
+          "number": 2346,
+          "title": "人のコメントを受けたら、イベントの中身だけで dashboard の lastHumanComment を書き換える (#2345)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2346",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-25T16:16:18Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2345
+          ]
+        }
+      ]
     },
     {
       "number": 1974,
@@ -148,60 +200,6 @@
       },
       "updatedAt": "2026-12-25T14:55:11Z",
       "prs": []
-    },
-    {
-      "number": 2345,
-      "title": "人のコメントを受けたら、イベントの中身だけで dashboard の最後に人がコメントした時刻を書き換える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2345",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T14:38:29Z",
-      "prs": [
-        {
-          "number": 2346,
-          "title": "人のコメントを受けたら、イベントの中身だけで dashboard の lastHumanComment を書き換える (#2345)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2346",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-25T16:14:10Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2345
-          ]
-        }
-      ]
     },
     {
       "number": 2319,
