@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T05:01:19.289Z",
+  "generatedAt": "2026-12-25T05:04:29.771Z",
   "fullReadAt": "2026-12-25T04:12:27.544Z",
   "runNumber": "4454",
   "truncated": [],
@@ -2671,7 +2671,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T05:00:31Z",
+          "updatedAt": "2026-12-25T05:03:37Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2684,6 +2684,28 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2322,
+      "title": "CI の atomaton-tools が、環境セットアップの apt-get（fonts-noto-cjk）の途中で打ち切られた",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2322",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T05:03:12Z",
+      "prs": []
     },
     {
       "number": 2319,
