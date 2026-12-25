@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T08:38:28.649Z",
+  "generatedAt": "2026-12-25T08:49:29.854Z",
   "fullReadAt": "2026-12-25T08:13:01.776Z",
+  "runNumber": "492",
   "truncated": [],
   "issues": [
     {
@@ -2689,6 +2690,35 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2330,
+      "title": "github_public の道具の引数の決まりを、どの実行体でも読める書き方にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2330",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T08:49:10Z",
+      "prs": []
     },
     {
       "number": 2319,
