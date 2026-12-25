@@ -9433,11 +9433,18 @@ describe("mcp/delegate.ts", () => {
    * named for a tier its model does not belong to would be the drift this catches.
    */
   test("the tier a caller is told about comes from the model, not from the name", async () => {
-    // The chosen row is read from the machinery root's models.yaml, so the shipped one is
-    // put there; this repository's own file would answer for this repository's models.
+    // The chosen row is read from the machinery root's models.yaml, so a file is put
+    // there that names a `/free` model for the plain delegates and a paid one for the
+    // `_large` ones. The shipped file is not used: it names no free model, and the tier
+    // is a property of the model, which is what this test pins.
     const root = mkdtempSync(join(tmpdir(), "atomaton-tier-"));
     mkdirSync(join(root, ".github/atomaton"), { recursive: true });
-    writeFileSync(join(root, ".github/atomaton/models.yaml"), readFileSync("src/content/models.yaml"));
+    const free = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n`;
+    const paid = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: z-ai/glm-5.3-flash, context_limit: 200000 }\n`;
+    writeFileSync(
+      join(root, ".github/atomaton/models.yaml"),
+      "agents:\n" + free("delegate") + paid("delegate_large") + free("delegate_readonly") + paid("delegate_readonly_large"),
+    );
     // The roster directory is resolved under the same root.
     mkdirSync(join(root, "src/content"), { recursive: true });
     symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
@@ -9454,6 +9461,7 @@ describe("mcp/delegate.ts", () => {
     );
     expect(byName.get("delegate")).toContain("FREE");
     expect(byName.get("delegate_large")).toContain("PAID");
+    expect(byName.get("delegate_large")).toContain("reach for the free delegate first");
     // And the shared-limit consequence, which is what makes a refusal readable
     // rather than a failure: the caller is told to try it and read the answer.
     expect(byName.get("delegate")).toContain("shared with every other agent");
@@ -9478,6 +9486,47 @@ describe("mcp/delegate.ts", () => {
     );
     expect(readOnly.get("delegate_readonly")).toContain("no task fits");
     removeTemp(root);
+  });
+
+  test("paid delegates do not tell callers to try a free delegate when the roster has none", async () => {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-tier-paid-only-"));
+    mkdirSync(join(root, ".github/atomaton"), { recursive: true });
+    // Put a free model on the other roster to verify the check stays scoped to one roster.
+    const paid = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: z-ai/glm-5.3-flash, context_limit: 200000 }\n`;
+    const free = (name: string) => `  ${name}:\n    models:\n      - { provider: orcarouter, model: orcarouter/free }\n`;
+    writeFileSync(
+      join(root, ".github/atomaton/models.yaml"),
+      "agents:\n" + paid("delegate") + paid("delegate_large") + free("delegate_readonly") + paid("delegate_readonly_large"),
+    );
+    mkdirSync(join(root, "src/content"), { recursive: true });
+    symlinkSync(join(process.cwd(), ROSTER_DIR), join(root, ROSTER_DIR));
+    const rootEnv = { ATOMATON_MACHINERY_ROOT: root };
+    try {
+      const r = await sendRequest(
+        "delegate.ts",
+        { jsonrpc: "2.0", id: 8, method: "tools/list", params: {} },
+        rootEnv,
+        process.cwd(),
+        ["--roster", "delegate", "--delegates-dir", ROSTER_DIR],
+      );
+      for (const tool of r.result.tools as { name: string; description: string }[]) {
+        expect(tool.description, tool.name).toContain("This one is PAID.");
+        expect(tool.description, tool.name).not.toContain("reach for the free delegate first");
+      }
+      const ro = await sendRequest(
+        "delegate.ts",
+        { jsonrpc: "2.0", id: 9, method: "tools/list", params: {} },
+        rootEnv,
+        process.cwd(),
+        ["--roster", "delegate_readonly", "--delegates-dir", ROSTER_DIR],
+      );
+      const readOnly = new Map(
+        (ro.result.tools as { name: string; description: string }[]).map((t) => [t.name, t.description]),
+      );
+      expect(readOnly.get("delegate_readonly_large")).toContain("reach for the free delegate first");
+    } finally {
+      removeTemp(root);
+    }
   });
 
   test("refuses to start when the roster names no folders for this server", async () => {
