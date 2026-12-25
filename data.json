@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-24T23:36:49.637Z",
+  "generatedAt": "2026-12-25T00:07:37.558Z",
   "fullReadAt": "2026-12-24T23:36:49.637Z",
+  "runNumber": "4446",
   "truncated": [],
   "issues": [
     {
@@ -1273,63 +1274,6 @@
           "agent": "atomaton",
           "issues": [
             1935
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1603,
-      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T20:03:47Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T21:22:29Z",
-      "prs": [
-        {
-          "number": 2317,
-          "title": "detached で始まった子の run に、変更が無くても commit_and_push で枝ができると伝える",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2317",
-          "state": "OPEN",
-          "turnState": "needs",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/waiting-for-person"
-          ],
-          "updatedAt": "2026-12-24T22:17:41Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "atomaton",
-          "issues": [
-            1603
           ]
         }
       ]
@@ -2623,6 +2567,70 @@
           "agent": "engineer",
           "issues": [
             2123
+          ]
+        }
+      ]
+    },
+    {
+      "number": 1603,
+      "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1603",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T20:03:47Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T21:22:29Z",
+      "prs": [
+        {
+          "number": 2317,
+          "title": "detached で始まった子の run に、変更が無くても commit_and_push で枝ができると伝える",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2317",
+          "state": "OPEN",
+          "turnState": "running",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T00:07:21Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-25T00:01:13Z"
+          },
+          "issues": [
+            1603
           ]
         }
       ]
