@@ -1,1 +1,0 @@
-{ const { appendFileSync } = await import("node:fs"); appendFileSync("/tmp/atomaton-workspace/calls.log", args.map((a) => a.startsWith("query=") ? "Q[" + [...a.matchAll(/(n\d+|\w+)\s*\(number:\s*([^)]+)\)/g)].map((m) => m[1] + ":" + m[2]).join(",") + "]" : a.replace(/\s+/g, " ").slice(0, 90)).join(" ") + "\n"); }
