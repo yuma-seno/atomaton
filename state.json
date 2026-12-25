@@ -49538,7 +49538,10 @@
       "readAt": "2026-12-25T18:13:30.932Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T18:16:01Z"
+      },
       "number": 2361,
       "title": "配布する models.yaml を Antigravity 先頭・全役 vision 有効の形にする",
       "state": "OPEN",
