@@ -41,7 +41,10 @@ import { gh, ghRead } from "./gh.ts";
 import { commentOn, commentOnVerified } from "./comments.ts";
 import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
+import { readNodeSnapshot } from "./node-snapshot.ts";
+import { listLiveRuns, type LiveRunListing } from "./run-status.ts";
 import { listComments, runInFlight, shapeComment } from "./thread.ts";
+import { standNode } from "../../domain/work/node-standing.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
 import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
 import { requesterLookup } from "./notify.ts";
@@ -112,8 +115,26 @@ function runningOn(repo: string, number: number, merged: boolean): { running: bo
   }
 }
 
+type NodeRunningReader = (repo: string, number: number, merged: boolean) => { running: boolean; problem?: string };
+
+/** Whether a node is running or has an unstarted request, read through `standNode`. */
+function standingRunningOn(repo: string, number: number, listing?: LiveRunListing): { running: boolean; problem?: string } {
+  const snapshot = readNodeSnapshot(repo, number, listing);
+  const standing = standNode(snapshot, Date.now());
+  if (standing.kind === "unreadable") return { running: false, problem: standing.why };
+  if (standing.kind === "contradiction") {
+    return { running: standing.findings.some((finding) => finding.kind === "two-runs") };
+  }
+  if (standing.turn.holder === "agent") return { running: true };
+  if (snapshot.read && snapshot.node.runs.some((run) => run.live)) return { running: true };
+  if (standing.turn.holder === "machine" && standing.turn.ask !== undefined && standing.due.kind !== "deliver") {
+    return { running: true };
+  }
+  return { running: false };
+}
+
 /** One node, read through the endpoint that answers for an issue and a pull request alike. */
-function readNode(repo: string, number: number): { node?: WorkNode; problem?: string } {
+function readNode(repo: string, number: number, isRunning: NodeRunningReader = runningOn): { node?: WorkNode; problem?: string } {
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/issues/${number}`);
   if (code !== 0) {
     return { problem: `could not read #${number}: ${(stderr || stdout).trim().split("\n")[0] ?? ""}` };
@@ -143,7 +164,7 @@ function readNode(repo: string, number: number): { node?: WorkNode; problem?: st
         : issueOutcome(raw.state_reason);
 
   const merged = isPr && raw.state !== "open" && Boolean(raw.pull_request?.merged_at);
-  const { running, problem } = runningOn(repo, number, merged);
+  const { running, problem } = isRunning(repo, number, merged);
   if (problem) return { problem };
 
   return {
@@ -182,7 +203,7 @@ function readNode(repo: string, number: number): { node?: WorkNode; problem?: st
  * its PARENT's branch rather than the default one, so the auto-close never fires, and
  * the post-merge agent closes the sub-issue itself. See `adapters/github/tags.ts`.
  */
-function readChildren(repo: string, parent: number): { nodes: WorkNode[]; problems: string[] } {
+function readChildren(repo: string, parent: number, isRunning: NodeRunningReader = runningOn): { nodes: WorkNode[]; problems: string[] } {
   const nodes: WorkNode[] = [];
   const problems: string[] = [];
 
@@ -202,7 +223,7 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
     // Whether it merged is `gh`'s own word on this row, so the thread read can be told
     // the one fact that makes its promise meaningless (#449).
     const merged = !saysOpen(found.state) && found.state === "MERGED";
-    const { running, problem } = runningOn(repo, found.number, merged);
+    const { running, problem } = isRunning(repo, found.number, merged);
     if (problem) {
       problems.push(problem);
       continue;
@@ -233,7 +254,7 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
     if (already.has(child.number)) continue;
     // An issue, so nothing about it can be "merged": closing is how a run finishes,
     // and the run working a closed issue is still in flight. See `runInFlight`.
-    const { running, problem } = runningOn(repo, child.number, false);
+    const { running, problem } = isRunning(repo, child.number, false);
     if (problem) {
       problems.push(problem);
       continue;
@@ -252,7 +273,7 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
   }
   for (const linked of links.pullRequests) {
     if (already.has(linked.number)) continue;
-    const { node, problem } = readNode(repo, linked.number);
+    const { node, problem } = readNode(repo, linked.number, isRunning);
     if (!node) {
       problems.push(problem ?? `could not read #${linked.number}`);
       continue;
@@ -270,8 +291,13 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
  * `problems` is not decoration: a caller that closes a subtree has to know whether the
  * subtree it is closing is the whole one.
  */
-export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; problems: string[] } {
-  const { node, problem } = readNode(repo, root);
+export function readWorkTree(
+  repo: string,
+  root: number,
+  options?: { runningOn?: NodeRunningReader },
+): { nodes: WorkNode[]; problems: string[] } {
+  const isRunning = options?.runningOn ?? runningOn;
+  const { node, problem } = readNode(repo, root, isRunning);
   if (!node) return { nodes: [], problems: [problem ?? `could not read #${root}`] };
 
   const nodes: WorkNode[] = [node];
@@ -289,7 +315,7 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
   for (let depth = 0; depth < MAX_DEPTH && frontier.length > 0; depth += 1) {
     const next: number[] = [];
     for (const parent of frontier) {
-      const found = readChildren(repo, parent);
+      const found = readChildren(repo, parent, isRunning);
       problems.push(...found.problems);
       for (const child of found.nodes) {
         if (seen.has(child.number)) continue;
@@ -475,6 +501,8 @@ export interface SubtreeStopRequest {
    * not this question — it also counts a request no run has picked up yet.
    */
   runHoldingRoot: () => RunHolding;
+  /** Shared run listing for `requestStopAcross`'s `standNode` reads; omitted reads once. */
+  liveListing?: () => LiveRunListing;
 }
 
 /** What a subtree-wide stop did, in the words its caller reports with. */
@@ -669,7 +697,11 @@ function across(args: {
  * unexplained stop on an issue somebody is watching reads as a malfunction.
  */
 export function requestStopAcross(repo: string, root: number, request: SubtreeStopRequest): SubtreeStop {
-  const { nodes, problems } = readWorkTree(repo, root);
+  let listing: LiveRunListing | undefined;
+  const liveRuns = request.liveListing ?? (() => (listing ??= listLiveRuns(repo)));
+  const { nodes, problems } = readWorkTree(repo, root, {
+    runningOn: (r, n) => standingRunningOn(r, n, liveRuns()),
+  });
   return across({
     repo,
     root,

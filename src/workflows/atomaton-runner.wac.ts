@@ -27,6 +27,7 @@ import { ref as injectUncommittedNoticeRef } from "../entrypoints/machinery/inje
 import { ref as saveWorkspaceRef } from "../entrypoints/machinery/save-workspace.ts";
 import { ref as writeMetricsReportRef } from "../entrypoints/machinery/write-metrics-report.ts";
 import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
+import { ref as deliverPendingRef } from "../entrypoints/machinery/deliver-pending.ts";
 import { ref as mergeToolPackagesRef } from "../entrypoints/machinery/merge-tool-packages.ts";
 import { ref as checkoutIssueBranchRef } from "../entrypoints/machinery/checkout-issue-branch.ts";
 import { ref as checkoutPrBranchRef } from "../entrypoints/machinery/checkout-pr-branch.ts";
@@ -68,6 +69,7 @@ import {
   MACHINERY,
   REPOSITORIES_DIR,
   RUN_DIR,
+  RUN_DIR_EXPR,
   TOOL_CACHE,
   TOOL_CACHE_INPUT,
   TOOL_HOOKS_DIR,
@@ -969,6 +971,24 @@ echo "tool servers run as ${TOOL_USER} (credentials) and ${UNTRUSTED_USER} (shel
     })}\n`,
   }),
   dispatchNextAgentStep,
+  new TypedOutputsStep({
+    name: "Deliver pending comment",
+    // Runs whether or not the run succeeded, so a command kept during a failing run is
+    // still handed on; skipped when cancelled (Run Watch and the patrol cover that).
+    if: "!cancelled()",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+      ATOMATON_OPS_LOG: `${RUN_DIR_EXPR}/atomaton_ops.log`,
+      NUMBER: "${{ inputs.number }}",
+      TYPE: "${{ inputs.type }}",
+    },
+    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, deliverPendingRef, {
+      number: "\${NUMBER}",
+      type: "\${TYPE}",
+    })}\n`,
+  }),
   armChecksWaitStep,
   expireChecksWaitStep,
   loopLimitCommentStep,

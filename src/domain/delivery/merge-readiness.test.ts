@@ -108,6 +108,7 @@ function standingOf(s: Signals, over: Partial<ReadableStanding> = {}): ReadableS
     nodeClosed: false,
     checks: undefined,
     comments: [],
+    rawComments: [],
     readers: NO_READERS,
     request: undefined,
     // The ordinary case: an agent holds this pull request's turn. Whether the ball is a

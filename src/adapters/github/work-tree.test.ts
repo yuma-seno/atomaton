@@ -493,4 +493,35 @@ process.stdout.write(JSON.stringify(result));
     expect(result.suppressed).toEqual([]);
     expect(posts.some((p) => p.includes("unknown holding: unknown"))).toBe(true);
   });
+
+  // Acceptance criterion 2 (#2352): `!stop`'s tree walk reads the same `standNode` picture as
+  // the guard — a claim with no live run behind it is not stopped.
+  test("a claimed descendant with no live run behind it is not stopped, while a live one is", () => {
+    const claimed = JSON.stringify([
+      { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } },
+      { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { type: "Bot" } },
+    ]);
+    const stopChild = (live: boolean) => {
+      const runnerRuns = live
+        ? [{ databaseId: 7, displayTitle: "engineer on #10", status: "in_progress", createdAt: "2026-01-01T00:00:00Z", conclusion: "" }]
+        : [];
+      return stop(
+        "hubot",
+        [
+          { match: ["api", "issues/9/comments"], stdout: IDLE },
+          { match: ["api", "issues/9"], stdout: node("hubot") },
+          { match: ["api", "issues/10/comments"], stdout: claimed },
+          { match: ["api", "issues/10"], stdout: node("hubot") },
+          { match: ["run", "list", "atomaton-runner.yml"], stdout: JSON.stringify(runnerRuns) },
+          { match: ["run", "list"], stdout: "[]" },
+          NO_PRS,
+          ...under9(10),
+          subIssues(10),
+        ],
+        JSON.stringify(RECEIPT),
+        '"idle"',
+      ).result.stopped;
+    };
+    expect({ dead: stopChild(false), live: stopChild(true) }).toEqual({ dead: [], live: [10] });
+  });
 });

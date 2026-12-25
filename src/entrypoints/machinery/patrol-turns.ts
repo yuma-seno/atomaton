@@ -208,6 +208,7 @@ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { patrolLostWake } from "./lib/lost-wake.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
+import { deliverPending, mightHavePendingCommand } from "./lib/deliver-pending.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
@@ -1224,6 +1225,20 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
 
   const untaken = patrolUntakenIssue(repo, node, runs);
   if (untaken !== undefined) return untaken;
+
+  // A command written during a run that ended or died without reporting is delivered
+  // before restarting the dead run's older ask.
+  if (mightHavePendingCommand(standing.rawComments)) {
+    const delivered = deliverPending({
+      repo,
+      number,
+      type,
+      listing: runs(),
+      context: `patrol #${number}`,
+    });
+    if (delivered === "dispatched") return "redispatched";
+    if (delivered !== "none" && delivered !== "unreadable") return "refused";
+  }
 
   // Whose turn the thread says it is, decided before anything is spent on the node. A
   // node whose last word gave the ball back to a person is nobody's to start: it is not a

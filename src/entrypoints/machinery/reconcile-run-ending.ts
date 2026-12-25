@@ -190,6 +190,7 @@ import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { runUrlOf } from "./lib/run-url.ts";
 import { standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
+import { deliverPending, mightHavePendingCommand } from "./lib/deliver-pending.ts";
 
 export interface ReconcileRunEndingArgs {
   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
@@ -655,6 +656,10 @@ function main(): void {
   const runs = (): LiveRunListing => (listing ??= listLiveRuns(repo));
 
   const posted = watchEnding({ repo, number, watchRunId, titledAgent, kind, values, standing, runs });
+
+  if (mightHavePendingCommand(standing.rawComments)) {
+    deliverPending({ repo, number, listing: runs(), context: `Run Watch #${number}` });
+  }
 
   // The one exit that moves the labels, whatever the watch did above — a path that stops
   // early must not leave the dead run's `atomaton/in-progress` behind (#1769). A record

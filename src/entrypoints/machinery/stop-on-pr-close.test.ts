@@ -91,11 +91,23 @@ describe("stop-on-pr-close.ts", () => {
     },
   ]);
 
+  const LIVE_PR_RULES = [
+    {
+      match: ["run", "list", "atomaton-runner.yml"],
+      stdout: JSON.stringify([
+        { databaseId: 7, displayTitle: "reviewer on #455", status: "in_progress", createdAt: "2026-01-01T00:00:00Z", conclusion: "" },
+      ]),
+    },
+    { match: ["run", "list"], stdout: "[]" },
+    { match: ["api", "repos/owner/repo/issues/455"], stdout: JSON.stringify({ state: "closed", pull_request: {} }) },
+  ];
+
   function run(args: string[], thread: string) {
     return runWithFakeGh(scriptPath("stop-on-pr-close.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [
         { match: ["api", "comments"], code: 0, stdout: thread },
+        ...LIVE_PR_RULES,
         { match: ["issue", "comment"] },
       ],
     });
@@ -221,6 +233,7 @@ describe("stop-on-pr-close.ts", () => {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [
         { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        ...LIVE_PR_RULES,
         { match: ["issue", "comment"], code: 1, stdout: "" },
       ],
     });
@@ -256,6 +269,7 @@ describe("stop-on-pr-close.ts", () => {
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: [
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+          ...LIVE_PR_RULES,
           // The first post fails transiently; each `gh` call is a fresh fake process,
           // so the retry is separated from the failure by `attempt`.
           { match: ["--body"], code: 1, stdout: TRANSIENT, attempt: 1 },
@@ -275,6 +289,7 @@ describe("stop-on-pr-close.ts", () => {
           // wrote it — so the re-read is where the fixture changes, by attempt.
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD, attempt: 1 },
           { match: ["api", "comments"], code: 0, stdout: STOPPED_SINCE_CLAIM },
+          ...LIVE_PR_RULES,
           { match: ["--body"], code: 1, stdout: TRANSIENT },
         ],
       });
@@ -295,7 +310,7 @@ describe("stop-on-pr-close.ts", () => {
     /** The pull request's requester, read by the same chain a run's report mentions from. */
     const OF_OCTOCAT = {
       match: ["api", "issues/455"],
-      stdout: JSON.stringify({ body: "<!-- atomaton:notify=octocat -->" }),
+      stdout: JSON.stringify({ state: "closed", pull_request: {}, body: "<!-- atomaton:notify=octocat -->" }),
     };
 
     function runAs(actor: string) {
@@ -303,6 +318,13 @@ describe("stop-on-pr-close.ts", () => {
         env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_ACTOR: actor },
         rules: [
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+          {
+            match: ["run", "list", "atomaton-runner.yml"],
+            stdout: JSON.stringify([
+              { databaseId: 7, displayTitle: "reviewer on #455", status: "in_progress", createdAt: "2026-01-01T00:00:00Z", conclusion: "" },
+            ]),
+          },
+          { match: ["run", "list"], stdout: "[]" },
           OF_OCTOCAT,
           { match: ["issue", "comment"] },
         ],

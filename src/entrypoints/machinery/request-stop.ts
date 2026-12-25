@@ -716,7 +716,8 @@ function main(): void {
     // Whether a run holds the root is read by the adapter at the write, not from the
     // tree it walks: the walk read the thread seconds earlier, and the receipt's
     // sentence about a run is about now (#1051).
-    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
+    runHoldingRoot: () => runHoldingOn({ repo, number: root, listing: liveRuns() }),
+    liveListing: liveRuns,
   });
   // Fatal when the root got nothing, and it is also what decides the delete below.
   // That comment IS the request: without it the run polls, finds nothing, and keeps

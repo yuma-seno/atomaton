@@ -1114,7 +1114,7 @@ describe("a command written during a run that died without reporting", () => {
       apiComment(claim(900, RUN_ID), 901),
       { ...person(902, "/reviewer"), created_at: LATER },
     ];
-    const r = run(argv(), [...(rulesFor({ comments }) ?? []), ...nodeRules(NUMBER, comments), { match: ["workflow", "run"] }]);
+    const r = run(argv(), [...nodeRules(NUMBER, comments), ...(rulesFor({ comments }) ?? []), { match: ["workflow", "run"] }]);
     expect(r.status).toBe(0);
     const started = r.ghCalls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
     expect(started).toEqual([expect.stringMatching(/^workflow run atomaton-runner\.yml .*--field agent=reviewer .*--field ask=902( |$)/)]);

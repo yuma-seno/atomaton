@@ -625,7 +625,6 @@ describe("request-stop.ts on a request no run ever took up (#987)", () => {
     // #1339: the sentence names the agent the parked run was, read off the thread, so the
     // person is given the command that starts work again rather than told to guess it.
     expect(bodies[1]).toContain("Atomaton: stopped. Nothing is running here now. Comment `/engineer` to start it again.");
-    expect(r.ghCalls.some((call) => call[0] === "run")).toBe(false);
   });
 
   // #1339's fallback, through the flow: a park whose thread names no agent at all — no
@@ -730,8 +729,19 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
     { match: ["label"] },
   ];
 
-  function stop(comments: unknown[] = SCENE) {
+  function stop(comments: unknown[] = SCENE, options: { liveRun?: boolean } = {}) {
     const configDir = makeConfigDir({});
+    const runRules = options.liveRun === true
+      ? [
+          {
+            match: ["run", "list", "atomaton-runner.yml"],
+            stdout: JSON.stringify([
+              { databaseId: 4001, displayTitle: "engineer on #987", status: "in_progress", createdAt: minutesAgo(3), conclusion: "" },
+            ]),
+          },
+          NO_RUNS,
+        ]
+      : [NO_RUNS];
     try {
       return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
         cwd: configDir,
@@ -742,7 +752,7 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
           NODE,
           NO_PRS,
           NO_LINKS,
-          NO_RUNS,
+          ...runRules,
           ...WRITES,
         ],
       });
@@ -754,7 +764,7 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
   const moved = (r: ReturnType<typeof stop>) => [...addedLabels(r.ghCalls), ...removedLabels(r.ghCalls)];
 
   test("the stop reaches the run that holds the node, and writes no ending of its own", () => {
-    const r = stop();
+    const r = stop(SCENE, { liveRun: true });
     expect(r.status).toBe(0);
     const bodies = posted(r);
     // The receipt alone: no park-ended ending, and no stranded-ask record either — a run

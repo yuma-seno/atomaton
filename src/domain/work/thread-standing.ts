@@ -354,6 +354,8 @@ export interface ThreadStandingReads {
 export interface ThreadFacts {
   /** The comments that survive the guard's shaping, oldest first. */
   readonly comments: readonly IdentifiedComment[];
+  /** Every comment as listed before shaping, oldest first. */
+  readonly rawComments: readonly IdentifiedComment[];
   /** The vocabulary the comments are read through. */
   readonly readers: TurnReaders;
   /** Whose the ball is, from the shaping's three answers. */
@@ -513,6 +515,7 @@ function foldThread(thread: readonly IdentifiedComment[], reads: ThreadStandingR
   const word = newestWord(shaped.comments);
   return {
     comments: shaped.comments,
+    rawComments: thread,
     readers,
     holder: shaped.holder,
     ...(shaped.openClaim !== undefined ? { openClaim: shaped.openClaim } : {}),

@@ -48,13 +48,18 @@ export function restand(repo: string, number: number): Fresh<Standing> {
  * `listing` is the run listing already read, for a caller judging many nodes. The run asking
  * is left out of `runs`: it writes because it is ending, and what is due is what follows it.
  */
-export function readNodeSnapshot(repo: string, number: number, listing?: LiveRunListing): SnapshotRead {
+export function readNodeSnapshot(
+  repo: string,
+  number: number,
+  listing?: LiveRunListing,
+  prefetched?: Comment[],
+): SnapshotRead {
   try {
     const target = readTargetState(number, repo);
     if (!target.known) return { read: false, why: `#${number} could not be read: ${target.why}` };
     const runs = listing ?? listLiveRuns(repo);
     if (!runs.read) return { read: false, why: `the runs could not be listed: ${runs.why}` };
-    const listed = listComments(repo, number);
+    const listed = prefetched ?? listComments(repo, number);
     const comments = listed.map((comment) => nodeComment(repo, comment));
     const open = target.state === "open";
     const gate = gateStanding(gateEntries(listed));

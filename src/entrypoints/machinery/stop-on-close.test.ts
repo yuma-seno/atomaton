@@ -107,10 +107,21 @@ describe("stop-on-close.ts", () => {
     }
   }
 
+  const LIVE_RUN_803 = [
+    {
+      match: ["run", "list", "atomaton-runner.yml"],
+      stdout: JSON.stringify([
+        { databaseId: 7, displayTitle: "engineer on #803", status: "in_progress", createdAt: "2026-01-01T00:00:00Z", conclusion: "" },
+      ]),
+    },
+    { match: ["run", "list"], stdout: "[]" },
+  ];
+
   test("asks the run to stop, and says so where the run is looking", () => {
     const r = run(CLOSED_ARGS, [
       { match: ["api", "issues/803/comments"], stdout: RUNNING_THREAD },
       { match: ["api", "issues/803"], stdout: RUNNING_ROOT },
+      ...LIVE_RUN_803,
       { match: ["pr", "list", "parent-issue="], stdout: "[]" },
       NO_NATIVE_LINKS,
       { match: ["issue", "comment"] },
@@ -491,10 +502,21 @@ describe("stop-on-close.ts and the person who closed it", () => {
   }
 
 
+  const LIVE_RUN_803 = [
+    {
+      match: ["run", "list", "atomaton-runner.yml"],
+      stdout: JSON.stringify([
+        { databaseId: 7, displayTitle: "engineer on #803", status: "in_progress", createdAt: "2026-01-01T00:00:00Z", conclusion: "" },
+      ]),
+    },
+    { match: ["run", "list"], stdout: "[]" },
+  ];
+
   test("the closer's run will report to them, so the receipt is left off", () => {
     const r = run(CLOSER_ARGS("octocat"), [
       { match: ["api", "issues/803/comments"], stdout: RUNNING_THREAD },
       { match: ["api", "issues/803"], stdout: NODE_OF_OCTOCAT },
+      ...LIVE_RUN_803,
       NO_PRS,
       NO_LINKS,
       POST,
@@ -521,6 +543,7 @@ describe("stop-on-close.ts and the person who closed it", () => {
       { match: ["api", "issues/803/comments"], stdout: RUNNING_THREAD },
       { match: ["api", "issues/807/comments"], stdout: RUNNING_THREAD },
       { match: ["api", "issues/803"], stdout: NODE_OF_OCTOCAT },
+      ...LIVE_RUN_803,
       { match: ["pr", "list", "parent-issue="], stdout: "[]" },
       {
         match: ["api", "graphql"],
@@ -555,6 +578,7 @@ describe("stop-on-close.ts and the person who closed it", () => {
     const r = run(CLOSER_ARGS("hubot"), [
       { match: ["api", "issues/803/comments"], stdout: RUNNING_THREAD },
       { match: ["api", "issues/803"], stdout: NODE_OF_OCTOCAT },
+      ...LIVE_RUN_803,
       NO_PRS,
       NO_LINKS,
       POST,

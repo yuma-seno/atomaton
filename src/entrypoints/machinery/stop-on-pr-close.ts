@@ -63,8 +63,12 @@
  *   stop-on-pr-close.ts --number N --merged true|false
  */
 import { parseArgs } from "node:util";
+import { listComments } from "../../adapters/github/comment-list.ts";
+import { readNodeSnapshot } from "../../adapters/github/node-snapshot.ts";
+import { standNode } from "../../domain/work/node-standing.ts";
 import { STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
-import { openClaimStopState } from "../../adapters/github/thread.ts";
+import { readers, shapeComment } from "../../adapters/github/thread.ts";
+import { shapedThread } from "../../domain/work/thread.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { looksTransient } from "../../adapters/github/gh.ts";
 import { requesterLookup } from "../../adapters/github/notify.ts";
@@ -101,6 +105,34 @@ export function stopOnPrCloseBody(args: { number: number; merged: boolean; recei
   );
 }
 
+/**
+ * Whether a live agent run holds `number` and whether a stop has already been posted
+ * since the latest claim. Reads comments first so an empty, answered, or already-stopped
+ * thread skips `readTargetState` and the run listing; verifies a live run via `restand`.
+ */
+function claimStopState(repo: string, number: number): { claimed: boolean; requested: boolean } {
+  const listed = listComments(repo, number);
+  const entries = listed.map(shapeComment);
+  if (shapedThread(entries, readers).openClaim === undefined) return { claimed: false, requested: false };
+
+  let claimAt = -1;
+  let stopAt = -1;
+  entries.forEach((entry, index) => {
+    if (entry.quoted === true) return;
+    if (readers.claim(entry.body) !== undefined) claimAt = index;
+    if (STOP_TAG.hasProse(entry.body)) stopAt = index;
+  });
+  if (stopAt > claimAt) return { claimed: true, requested: true };
+
+  const standing = standNode(readNodeSnapshot(repo, number, undefined, listed), Date.now());
+  if (standing.kind === "unreadable") throw new Error(standing.why);
+  const claimed =
+    standing.kind === "contradiction"
+      ? standing.findings.some((finding) => finding.kind === "two-runs")
+      : standing.turn.holder === "agent";
+  return { claimed, requested: false };
+}
+
 function main(): void {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -124,7 +156,7 @@ function main(): void {
   // that stays quiet.
   let state: { claimed: boolean; requested: boolean };
   try {
-    state = openClaimStopState(repo, number);
+    state = claimStopState(repo, number);
   } catch (e) {
     console.error(`::error::Could not read the thread on #${number}: ${(e as Error).message}`);
     process.exit(1);
@@ -167,7 +199,7 @@ function main(): void {
   if (!posted.ok) {
     let state2;
     try {
-      state2 = openClaimStopState(repo, number);
+      state2 = claimStopState(repo, number);
     } catch (e) {
       console.error(`::error::Could not re-read the thread on #${number} after a failed stop post: ${(e as Error).message}`);
       process.exit(1);

@@ -1,36 +1,30 @@
 /**
- * run-holding.ts — whether a run holds a node, asked at the moment a receipt is written
- * (#1051).
+ * run-holding.ts — whether a live agent run holds a node, read through `standNode`
+ * (#1051, #2352).
  *
- * ## Why not the tree's `running`
- *
- * `runInFlight` answers "should a run be expected here", and it counts a request nobody
- * has picked up yet. A receipt that says "it will stop after its current step and report
- * here when it has" is speaking about a run that is watching the thread — and a run polls
- * for a stop from its own start, so one that has not started yet never sees the tag this
- * sentence promises will reach it.
- *
- * The open claim is that run: the `atomaton:took` a run writes when it starts, with no
- * ending answering it. `openClaimStopState` in `adapters/github/thread.ts` is that
- * question already asked of a thread, and it is what the pull-request close judges its
- * stop by — so a stop's sentence and a stop's own gate cannot come to different answers.
- *
- * ## Why a failed read is `unknown` and not `idle`
- *
- * "Nobody could tell" and "nothing is there" are the two answers a person acts on
- * differently, and turning the first into the second is how a receipt tells somebody no
- * run was working on a node while one was. So the failure is logged where it happens and
- * carried on as its own answer.
+ * Uses the same `standNode` snapshot as the comment guard and `!stop`, so a claim whose
+ * run is gone reads as `idle` instead of `run`. A failed read is `unknown` rather than
+ * `idle`: turning "nobody could tell" into "nothing is there" would tell a person no run
+ * was working while one was.
  */
-import { openClaimStopState } from "../../../adapters/github/thread.ts";
+import { readNodeSnapshot } from "../../../adapters/github/node-snapshot.ts";
+import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
+import { standNode } from "../../../domain/work/node-standing.ts";
 import type { RunHolding } from "../../../domain/work/work-tree.ts";
 
-/** Whether a run holds `number` now, read by this call. */
-export function runHoldingOn(source: { repo: string; number: string | number }): RunHolding {
-  try {
-    return openClaimStopState(source.repo, source.number).claimed ? "run" : "idle";
-  } catch (error) {
-    console.error(`::warning::could not read the thread on #${source.number}: ${(error as Error).message}`);
+/** Whether a live agent run holds `number` now, read by this call. */
+export function runHoldingOn(source: {
+  repo: string;
+  number: string | number;
+  listing?: LiveRunListing;
+}): RunHolding {
+  const standing = standNode(readNodeSnapshot(source.repo, Number(source.number), source.listing), Date.now());
+  if (standing.kind === "unreadable") {
+    console.error(`::warning::could not read #${source.number}: ${standing.why}`);
     return "unknown";
   }
+  if (standing.kind === "contradiction") {
+    return standing.findings.some((finding) => finding.kind === "two-runs") ? "run" : "idle";
+  }
+  return standing.turn.holder === "agent" ? "run" : "idle";
 }
