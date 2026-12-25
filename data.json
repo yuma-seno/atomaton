@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T06:37:23.908Z",
+  "generatedAt": "2026-12-25T06:38:11.170Z",
   "fullReadAt": "2026-12-25T06:17:17.084Z",
-  "runNumber": "4463",
+  "runNumber": "491",
   "truncated": [],
   "issues": [
     {
@@ -2629,6 +2629,35 @@
       ]
     },
     {
+      "number": 2324,
+      "title": "Atomaton が使う atoma を v0.12.10 に上げ、Antigravity と Codex の組込の道具を外す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2324",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T06:37:52Z",
+      "prs": []
+    },
+    {
       "number": 2320,
       "title": "main を strict（古い PR はマージ不可）にしても、リリース・取り込みを含むすべての PR が順番待ちでマージされるようにする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2320",
@@ -2691,28 +2720,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2324,
-      "title": "Atomaton が使う atoma を v0.12.10 に上げ、Antigravity と Codex の組込の道具を外す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2324",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T06:34:36Z",
-      "prs": []
     },
     {
       "number": 2319,
