@@ -1,0 +1,558 @@
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index ff5963376c..8c317ed76d 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -42,7 +42,7 @@ import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
+ import { AUTO_MERGE_TAG } from "./tags.ts";
+ import type { UpdateToken } from "./update-token.ts";
+ import type { PullRequestRefs } from "./merge-signals.ts";
+-import { mergeInputOn } from "./merge-standing.ts";
++import { mergeInputOn, type MergeInput } from "./merge-standing.ts";
+ import { dispatchCd } from "../actions/dispatch-targets.ts";
+ import {
+   autoMergeEligibility,
+@@ -116,6 +116,8 @@ export interface MergeExecution {
+   /** The project's own declarations, and the tree facts the same read produced. */
+   declared: MergeDeclaration;
+   refs: PullRequestRefs;
++  /** With `merged`: the comments the verdict read, for the hand-off not to read them again. */
++  comments?: MergeInput["comments"];
+   readiness: MergeReadiness;
+   /** With a `not-ready` refusal: the blockers as the merge queue has to judge them. */
+   queueBlockers?: readonly Blocker[];
+@@ -158,7 +160,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+   // Read at this call, once: the thread, and the pull request beside it. The judgment
+   // cannot be reached without it, and nothing here reads either half separately — which
+   // is the whole of #1149 for this path.
+-  const { standing, declared, refs } = mergeInputOn(repo, number, request.throwOnFailure);
++  const { standing, declared, refs, comments } = mergeInputOn(repo, number, request.throwOnFailure);
+   const verdict = verdictOn(standing);
+   const readiness = decideMergeReadiness(standing, declared, actor);
+   // Ahead of the verdict, which would be about a commit the caller did not ask for.
+@@ -237,7 +239,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+   // token IS a push and needs no bridge — dispatching there would deploy twice.
+   if (token === undefined) dispatchCd(refs.baseRefName);
+ 
+-  return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(branchRemains ? { branchRemains } : {}) };
++  return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(comments ? { comments } : {}), ...(branchRemains ? { branchRemains } : {}) };
+ }
+ 
+ /**
+diff --git a/src/adapters/github/merge-signals.test.ts b/src/adapters/github/merge-signals.test.ts
+index 5dd9db2e00..da5b1991e2 100644
+--- a/src/adapters/github/merge-signals.test.ts
++++ b/src/adapters/github/merge-signals.test.ts
+@@ -250,13 +250,15 @@ describe("how gatherMergeSignals reads one pull request", () => {
+     try {
+       const answer = gather(
+         [
+-          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
++          // Ahead of the pull request's own rule: these answer the first read too, which
++          // asks for the merge state along with the rest.
+           ...states,
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+           ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("mergeStateStatus")),
+         ],
+         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+       );
+-      const reads = readFileSync(log, "utf8").split("\n").filter((line) => line.includes('"mergeStateStatus"')).length;
++      const reads = readFileSync(log, "utf8").split("\n").filter((line) => line.includes('mergeStateStatus"')).length;
+       return { verdict: answer.verdict, reads };
+     } finally {
+       cleanUp();
+@@ -264,7 +266,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
+   }
+ 
+   const MERGE_STATE = ["pr", "view", "7", "mergeStateStatus"];
+-  const answering = (mergeStateStatus: string) => JSON.stringify({ mergeStateStatus });
++  const answering = (mergeStateStatus: string) => JSON.stringify({ ...PR_VIEW, mergeStateStatus });
+ 
+   test("an UNKNOWN that GitHub then computes is judged on the computed answer", () => {
+     const answer = gatherWithMergeStates([
+diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
+index 4633bfa76f..c26ce13ee7 100644
+--- a/src/adapters/github/merge-signals.ts
++++ b/src/adapters/github/merge-signals.ts
+@@ -91,6 +91,7 @@ interface PullRequestView {
+   /** Both read only for `merge.gates` conditions; nothing else consults them. */
+   title?: string;
+   labels?: { name?: string }[];
++  mergeStateStatus?: string;
+ }
+ 
+ interface CheckRunsResponse {
+@@ -479,10 +480,10 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
+  * Degrades to `false`, the direction that costs one duplicate validation rather than
+  * holding a head nothing is going to validate.
+  */
+-function readValidationInFlight(repo: string, number: number): boolean {
++function readValidationInFlight(repo: string, number: number, thread: () => Comment[]): boolean {
+   let comments: Comment[];
+   try {
+-    comments = listComments(repo, number);
++    comments = thread();
+   } catch (e) {
+     log(`WARN could not read the thread on #${number} to see whether a validation is in flight: ${e}`);
+     return false;
+@@ -522,7 +523,20 @@ export function gatherMergeSignals(
+   repo: string,
+   num: number,
+   throwOnFailure: (message: string) => never,
+-): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs; headVerdictWritten: boolean } {
++): {
++  standing: MergeStanding;
++  declared: MergeDeclaration;
++  refs: PullRequestRefs;
++  headVerdictWritten: boolean;
++  /**
++   * The pull request's comments, read once per gather however many ask. Only an answer is
++   * kept: a failed read throws and the next asker reads again.
++   */
++  thread: () => Comment[];
++} {
++  let comments: Comment[] | undefined;
++  const thread = (): Comment[] => (comments ??= listComments(repo, num));
++
+   /**
+    * The check runs' read — the one `gh` call left in this module that is not the pull
+    * request itself.
+@@ -542,15 +556,13 @@ export function gatherMergeSignals(
+     return stdout ? (JSON.parse(stdout) as T) : (null as T);
+   };
+ 
+-  const pr = readPullRequest<PullRequestView>(repo, num, [
+-    // `mergeable` is deliberately absent: `mergeStateStatus` is the verdict, and
+-    // requesting it is already what makes GitHub compute mergeability, so asking
+-    // for both only produced a field nothing read.
+-    //
+-    // `isDraft` is not that: it is an attribute of the pull request, not a second
+-    // opinion on mergeability. It is here because `mergeStateStatus` came back
++  const fields = [
++    // `isDraft` is not a second opinion on mergeability: `mergeStateStatus` came back
+     // `CLEAN` for a draft, so the verdict alone reported one as ready to merge.
+     //
++    // `mergeable` is deliberately absent: `mergeStateStatus` is the verdict, and
++    // requesting it is already what makes GitHub compute mergeability.
++    //
+     // `title` and `labels` are here for `merge.gates` only. They ride along on a
+     // call already being made, so a project that declares no gate pays nothing
+     // for the ones it could have declared.
+@@ -566,30 +578,28 @@ export function gatherMergeSignals(
+     // line it reads is one every pull request carries, so this rides along on a
+     // call already being made.
+     "body",
+-  ]);
++  ];
++  // `mergeStateStatus` rides on the same read, and is dropped from it when the read
++  // fails: it is the field GitHub is most willing to refuse (`Resource not accessible
++  // by integration`), and its refusal must not take the draft, author and governed-path
++  // checks down with it.
++  let pr = readPullRequest<PullRequestView>(repo, num, [...fields, "mergeStateStatus"]);
++  if (!pr.known) pr = readPullRequest<PullRequestView>(repo, num, fields);
+   // The one read whose failure ends the call. Naming the read is `pull-request.ts`'s
+   // now, so the message an agent sees still says which call refused it.
+   if (!pr.known) return throwOnFailure(pr.why);
+   const view = pr.value;
+ 
+-  // Asked for on its own, because it is the field GitHub is most willing to refuse and
+-  // the only one whose refusal used to take the whole tool down with it. The reviewer
+-  // got `Resource not accessible by integration` here and returned nothing at all --
+-  // no draft check, no human-author check, no governed-path check, none of which need
+-  // this field.
+-  //
+   // Missing reads as `UNKNOWN`, which `decideMergeReadiness` already treats as a
+   // blocker. So the degraded answer refuses the merge and says it could not determine
+-  // mergeability, which is the honest answer and the safe one; it does not quietly
+-  // become a yes. That is the whole difference between this read and the one above:
+-  // not whether a failure is retried — `pull-request.ts` retries both — but what it
+-  // means.
++  // mergeability; it does not quietly become a yes.
+   //
+   // `UNKNOWN` on an open pull request is GitHub still computing, usually just after the
+   // base moved; the request itself starts the computation, so it is asked again a few
+   // times. A closed one stays `UNKNOWN`, so it is not waited for.
+   const readMergeState = () => readPullRequest<{ mergeStateStatus?: string }>(repo, num, "mergeStateStatus");
+-  let mergeState = readMergeState();
++  let mergeState: ReturnType<typeof readMergeState> =
++    view.mergeStateStatus === undefined ? readMergeState() : { known: true, value: view };
+   for (const delay of MERGE_STATE_RETRY_DELAY_MS) {
+     if (view.state !== "OPEN" || !mergeState.known || mergeState.value.mergeStateStatus !== "UNKNOWN") break;
+     Bun.sleepSync(delay);
+@@ -678,7 +688,7 @@ export function gatherMergeSignals(
+       // most expensive read in this module and the hold can only speak for a head that
+       // nothing else covers: a validation's own first effect is to start the CI run that
+       // `headStarted` above reads, and until then the hold is the only sign it exists.
+-      validationInFlight: headStarted ? false : readValidationInFlight(repo, num),
++      validationInFlight: headStarted ? false : readValidationInFlight(repo, num, thread),
+       // An unreadable rule list only costs specificity here: `mergeStateStatus`
+       // is still GitHub's verdict, and `decideMergeReadiness` falls back to its
+       // generic `blocked` blocker. So this is the one caller for which "unknown"
+@@ -725,5 +735,6 @@ export function gatherMergeSignals(
+       body: view.body ?? "",
+     },
+     headVerdictWritten,
++    thread,
+   };
+ }
+diff --git a/src/adapters/github/merge-standing.ts b/src/adapters/github/merge-standing.ts
+index fcd2a4370f..8ce77d7ebf 100644
+--- a/src/adapters/github/merge-standing.ts
++++ b/src/adapters/github/merge-standing.ts
+@@ -27,7 +27,7 @@ import {
+   type ThreadStanding,
+ } from "../../domain/work/thread-standing.ts";
+ import { gatherMergeSignals, type PullRequestRefs } from "./merge-signals.ts";
+-import { readers, threadOrUnreadable } from "./thread.ts";
++import { readers, threadOrUnreadable, type Comment } from "./thread.ts";
+ 
+ /** What a merge is decided on: the node as it stands, and this project's declaration. */
+ export interface MergeInput {
+@@ -37,6 +37,8 @@ export interface MergeInput {
+   readonly declared: MergeDeclaration;
+   /** The branches and head commit the merge itself needs. */
+   readonly refs: PullRequestRefs;
++  /** The comments the standing's thread was read from; absent when that read failed. */
++  readonly comments?: readonly Comment[];
+ }
+ 
+ /**
+@@ -52,12 +54,13 @@ export function mergeInputOn(
+   number: number,
+   throwOnFailure: (message: string) => never,
+ ): MergeInput {
+-  const { standing, declared, refs } = gatherMergeSignals(repo, number, throwOnFailure);
++  const { standing, declared, refs, thread } = gatherMergeSignals(repo, number, throwOnFailure);
+   const signals: MergeStanding = standing;
++  let comments: Comment[] | undefined;
+   return {
+     standing: readThreadStanding({
+       readers,
+-      thread: () => threadOrUnreadable(repo, number),
++      thread: () => threadOrUnreadable(repo, number, () => (comments = thread())),
+       // The read above already happened, at this call. Handing it in is the point: the
+       // canonical read exists to make the read happen at the act, not to make it happen
+       // twice.
+@@ -65,5 +68,7 @@ export function mergeInputOn(
+     }),
+     declared,
+     refs,
++    // After `standing`, whose read is what fills it.
++    ...(comments === undefined ? {} : { comments }),
+   };
+ }
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index bf9c91372f..f829d6636a 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -288,8 +288,12 @@ export interface RunWatchThread {
+  * notice on a long thread. Throws when the read fails, like every other reader here:
+  * a watch deciding whether to post must not read a failed read as "no ending".
+  */
+-export function readRunWatchThread(repo: string, number: string | number): RunWatchThread {
+-  const listed = listComments(repo, number);
++export function readRunWatchThread(
++  repo: string,
++  number: string | number,
++  list: () => Comment[] = () => listComments(repo, number),
++): RunWatchThread {
++  const listed = list();
+   const entries: WatchComment[] = listed.map((comment) => ({
+     ...shapeComment(comment),
+     createdAt: comment.created_at ?? "",
+@@ -329,9 +333,10 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
+ export function threadOrUnreadable(
+   repo: string,
+   number: string | number,
++  list?: () => Comment[],
+ ): readonly WatchComment[] | undefined {
+   try {
+-    return readRunWatchThread(repo, number).entries;
++    return readRunWatchThread(repo, number, list).entries;
+   } catch (error) {
+     console.error(`::warning::could not read the thread on #${number}: ${(error as Error).message}`);
+     return undefined;
+diff --git a/src/adapters/post-merge.ts b/src/adapters/post-merge.ts
+index 71ff80d1d2..563a31df3a 100644
+--- a/src/adapters/post-merge.ts
++++ b/src/adapters/post-merge.ts
+@@ -16,7 +16,8 @@ import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention
+ import { actorOfIsBot } from "./github/actor.ts";
+ import { commentOnDetailed } from "./github/comments.ts";
+ import { gh } from "./github/gh.ts";
+-import { mergedNodeOn } from "./github/merged-node.ts";
++import { handoffBodies, mergedNodeOn, mergedNodeWord } from "./github/merged-node.ts";
++import type { Comment } from "./github/comment-list.ts";
+ import { resolveNotify } from "./github/notify.ts";
+ import { remainingIssueBranches } from "./github/remaining-branches.ts";
+ import { reportSubIssueToParent } from "./github/sub-issue-report.ts";
+@@ -48,6 +49,12 @@ export interface PostMergeRequest {
+    * the module that does it is an entrypoint, which an adapter may not import.
+    */
+   onClosed: (issue: number) => void;
++  /**
++   * The pull request's body and comments, from a caller that read them to decide the merge
++   * it has just made. The hand-off's tags are written when the pull request is opened and
++   * handed over, not in the seconds a merge takes. Absent, they are read here.
++   */
++  read?: { body: string; comments: readonly Comment[] };
+ }
+ 
+ /** What became of the parent issue. `parent_outcome` names which happened. */
+@@ -74,11 +81,13 @@ export interface PostMergeOutcome {
+ export async function handOffAfterMerge(request: PostMergeRequest): Promise<PostMergeOutcome> {
+   const { repo, number } = request;
+ 
+-  // The node that was just merged, read now — its thread, then the statement it was
+-  // opened with (#1149). Both tags are read out of the prose (#304).
+-  const word = mergedNodeOn(repo, number, (why) => {
+-    throw new Error(why);
+-  });
++  // The node that was just merged — its thread, then the statement it was opened with
++  // (#1149). Both tags are read out of the prose (#304).
++  const word = request.read
++    ? mergedNodeWord(handoffBodies(request.read.comments, request.read.body))
++    : mergedNodeOn(repo, number, (why) => {
++        throw new Error(why);
++      });
+ 
+   const parentState = word.parentIssue === undefined ? undefined : readTargetState(word.parentIssue, repo);
+   const handoff = decidePostMergeHandoff({
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index 397ad7913d..8e4fb21abd 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -95,6 +95,7 @@ export async function mergePr(args: { report?: string } = {}): Promise<string |
+     number: num,
+     ending: endingIdentity(),
+     onClosed: (issue) => resumeWaiters(REPO, issue),
++    ...(execution.comments ? { read: { body: execution.refs.body, comments: execution.comments } } : {}),
+   });
+   return JSON.stringify({ merged: true, ...handoff, ...stackedMerge });
+ }
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 9810891aa6..1e51977052 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -162,6 +162,26 @@ function nothingUnder(number: number): FakeGhRule {
+   return issueLinksGraphql(number).at(-1)!;
+ }
+ 
++/**
++ * The `gh` calls a tool call made, counted by what each one reads or writes, from a
++ * `FAKE_GH_LOG`. `pr view` costs GraphQL points and so do the `graphql` ones.
++ */
++function ghCallsIn(ghLog: string): Record<string, number> {
++  const kinds: [string, (argv: string[]) => boolean][] = [
++    ["pr view", (argv) => argv[0] === "pr" && argv[1] === "view"],
++    ["graphql", (argv) => argv.includes("graphql")],
++    ["comments", (argv) => argv.some((a) => /\/comments(\/\d+)?$/.test(a))],
++  ];
++  const counts: Record<string, number> = { total: 0, "pr view": 0, graphql: 0, comments: 0 };
++  for (const line of readFileSync(ghLog, "utf8").trim().split("\n")) {
++    const argv = JSON.parse(line) as string[];
++    counts.total! += 1;
++    const kind = kinds.find(([, is]) => is(argv));
++    if (kind) counts[kind[0]]! += 1;
++  }
++  return counts;
++}
++
+ /**
+  * Send one JSON-RPC request to a server and resolve its first response line.
+  *
+@@ -4893,6 +4913,8 @@ describe("mcp/github.ts", () => {
+      */
+     test("check_merge_readiness says a stacked merge skipped the delivery checks", async () => {
+       const configDir = makeConfigDir({});
++      const dir = mkdtempSync(join(tmpdir(), "atomaton-readiness-calls-"));
++      const ghLog = join(dir, "gh.log");
+       try {
+         const r = await call(
+           "check_merge_readiness",
+@@ -4912,6 +4934,7 @@ describe("mcp/github.ts", () => {
+                 title: "Deliver #300",
+                 labels: [],
+                 body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
++                mergeStateStatus: "CLEAN",
+               }),
+             },
+             { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+@@ -4936,7 +4959,7 @@ describe("mcp/github.ts", () => {
+             { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+             ...parentChain(300, 299),
+           ],
+-          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir },
++          { TYPE: "pr", NUMBER: "802", ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: ghLog },
+         );
+         const answer = JSON.parse(r.result.content[0].text) as {
+           ready: boolean;
+@@ -4955,8 +4978,11 @@ describe("mcp/github.ts", () => {
+         expect(answer.stacked_merge_note).toContain("#300");
+         expect(answer.stacked_merge_note).toContain("#299");
+         expect(answer.stacked_merge_note).toContain("atomaton/issue-299");
++        // One read of the pull request, the merge state included.
++        expect(ghCallsIn(ghLog)).toEqual({ total: 10, "pr view": 1, graphql: 2, comments: 1 });
+       } finally {
+         removeTemp(configDir);
++        removeTemp(dir);
+       }
+     });
+ 
+@@ -4982,6 +5008,7 @@ describe("mcp/github.ts", () => {
+         baseRefName: "atomaton/issue-299",
+         title: "Deliver #300",
+         labels: [],
++        mergeStateStatus: "CLEAN",
+         body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
+       };
+       try {
+@@ -5017,6 +5044,9 @@ describe("mcp/github.ts", () => {
+         const calls = readFileSync(log, "utf8");
+         expect(calls).not.toContain('"workflow","run"');
+         expect(calls).not.toContain("hold=validation");
++        // The thread is asked two questions here (is a validation in flight, and what the
++        // verdict stands on) and is read once.
++        expect(ghCallsIn(log)).toEqual({ total: 10, "pr view": 1, graphql: 2, comments: 1 });
+       } finally {
+         removeTemp(dir);
+         removeTemp(configDir);
+@@ -5764,7 +5794,8 @@ describe("mcp/github.ts", () => {
+                   baseRefName: "atomaton/issue-299",
+                   title: "Deliver #300",
+                   labels: [],
+-                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
++                  mergeStateStatus: "CLEAN",
++                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->\nPart of #300\n",
+                 }),
+               },
+               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+@@ -5783,12 +5814,6 @@ describe("mcp/github.ts", () => {
+               // The merge, the branch deletion, and the body read for the handoff.
+               { match: ["pr", "merge", "802"], stdout: "" },
+               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+-              {
+-                match: ["pr", "view", "802", "body"],
+-                stdout: JSON.stringify({
+-                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
+-                }),
+-              },
+               // The parent issue: open (so the re-invocation is chosen), and read
+               // again by the notify walk and by the dispatch's own target check.
+               // The marker POST is listed first because every needle of the plain
+@@ -5834,6 +5859,8 @@ describe("mcp/github.ts", () => {
+         const dispatches = ops.filter((entry) => String(entry.op).startsWith("dispatch"));
+         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
+         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
++        // The hand-off reads the merged pull request from what the gate read.
++        expect(ghCallsIn(ghLog)).toEqual({ total: 35, "pr view": 1, graphql: 13, comments: 6 });
+       } finally {
+         removeTemp(dir);
+         rmSync(configDir, { recursive: true, force: true });
+@@ -5876,7 +5903,7 @@ describe("mcp/github.ts", () => {
+                   baseRefName: "atomaton/issue-299",
+                   title: "Deliver #300",
+                   labels: [],
+-                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
++                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->\nPart of #300\n",
+                 }),
+               },
+               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+@@ -5895,12 +5922,6 @@ describe("mcp/github.ts", () => {
+               // The merge, the branch deletion, and the body read for the handoff.
+               { match: ["pr", "merge", "802"], stdout: "" },
+               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+-              {
+-                match: ["pr", "view", "802", "body"],
+-                stdout: JSON.stringify({
+-                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
+-                }),
+-              },
+               // The parent issue: open (so the re-invocation is chosen), and read
+               // again by the notify walk and by the dispatch's own target check.
+               // The marker POST is listed first because every needle of the plain
+@@ -5987,7 +6008,7 @@ describe("mcp/github.ts", () => {
+                   baseRefName: "atomaton/issue-299",
+                   title: "Deliver #300",
+                   labels: [],
+-                  body: "<!-- atomaton:parent-issue=300 -->\nPart of #300\n",
++                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->\nPart of #300\n",
+                 }),
+               },
+               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+@@ -6006,12 +6027,6 @@ describe("mcp/github.ts", () => {
+               // The merge, the branch deletion, and the body read for the handoff.
+               { match: ["pr", "merge", "802"], stdout: "" },
+               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+-              {
+-                match: ["pr", "view", "802", "body"],
+-                stdout: JSON.stringify({
+-                  body: "<!-- atomaton:parent-issue=300 -->\n<!-- atomaton:origin-agent=engineer -->",
+-                }),
+-              },
+               // The parent issue: open (so the re-invocation is chosen), and read
+               // again by the notify walk and by the dispatch's own target check.
+               // The marker POST is listed first because every needle of the plain
+@@ -6135,6 +6150,7 @@ describe("mcp/github.ts", () => {
+                   baseRefName: "atomaton/issue-300",
+                   title: "Deliver #300",
+                   labels: [],
++                  body: "<!-- atomaton:parent-issue=300 -->\n",
+                 }),
+               },
+               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+@@ -6153,7 +6169,6 @@ describe("mcp/github.ts", () => {
+               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+               // The pull request delivers #300 and tags NO origin agent: nothing
+               // re-invokes anything, so the merge closes the issue itself.
+-              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
+               // #9 waited for #300. It is already closed, so reading it is all the close does to it.
+               { match: ["api", "repos/owner/repo/issues/9"], stdout: JSON.stringify({ state: "closed" }) },
+               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "<!-- atomaton:waiting-issue=9 -->" }) },
+@@ -6234,6 +6249,7 @@ describe("mcp/github.ts", () => {
+                   baseRefName: "atomaton/issue-300",
+                   title: "Deliver #300",
+                   labels: [],
++                  body: "<!-- atomaton:parent-issue=300 -->\n",
+                 }),
+               },
+               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+@@ -6252,7 +6268,6 @@ describe("mcp/github.ts", () => {
+               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+               // The pull request delivers #300 and tags NO origin agent: nothing
+               // re-invokes anything, so the merge closes the issue itself.
+-              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
+               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+               { match: ["issue", "close", "300"], stdout: "" },
+@@ -6322,6 +6337,7 @@ describe("mcp/github.ts", () => {
+                   baseRefName: "atomaton/issue-300",
+                   title: "Deliver #300",
+                   labels: [],
++                  body: "<!-- atomaton:parent-issue=300 -->\n",
+                 }),
+               },
+               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+@@ -6340,7 +6356,6 @@ describe("mcp/github.ts", () => {
+               { match: ["git/refs/heads/atomaton/issue-300"], code: 1, stderr: "HTTP 403" },
+               // The pull request delivers #300 and tags NO origin agent: nothing
+               // re-invokes anything, so the merge closes the issue itself.
+-              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
+               { match: ["api", "repos/owner/repo/issues/300"], stdout: JSON.stringify({ state: "open", body: "" }) },
+               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+               { match: ["issue", "close", "300"], stdout: "" },
+@@ -6420,6 +6435,7 @@ describe("mcp/github.ts", () => {
+                   baseRefName: "atomaton/issue-300",
+                   title: "Deliver #300",
+                   labels: [],
++                  body: "<!-- atomaton:parent-issue=300 -->\n",
+                 }),
+               },
+               { match: ["pr", "view", "802", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "CLEAN" }) },
+@@ -6436,7 +6452,6 @@ describe("mcp/github.ts", () => {
+               { match: ["api", "issues/802/comments", "--paginate"], stdout: "[]" },
+               { match: ["pr", "merge", "802"], stdout: "" },
+               { match: ["git/refs/heads/atomaton/issue-300"], stdout: "" },
+-              { match: ["pr", "view", "802", "body"], stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=300 -->\n" }) },
+               // resolveNotify's own lookup, which asks the same URL with a `--jq`.
+               { match: ["api", "--jq"], stdout: JSON.stringify({ body: "", login: "alice", type: "User" }) },
+               // The hand-off's read: open, so the merge goes on to close #300 itself.
