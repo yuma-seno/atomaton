@@ -1,5 +1,5 @@
 diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
-index 833a5ec39..e86da9283 100644
+index 833a5ec399..e86da92836 100644
 --- a/CONTRIBUTING.md
 +++ b/CONTRIBUTING.md
 @@ -125,7 +125,10 @@ That is also the way out of a run that failed after opening its pull request.
@@ -24,7 +24,7 @@ index 833a5ec39..e86da9283 100644
  credentials that server's own `env` declares. The release workflow refuses a bot as
  `triggering_actor`, because the agent runner's token carries `actions: write` and could
 diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
-index f4d256216..ff5963376 100644
+index f4d2562166..ff5963376c 100644
 --- a/src/adapters/github/merge-execution.ts
 +++ b/src/adapters/github/merge-execution.ts
 @@ -49,6 +49,7 @@ import {
@@ -98,7 +98,7 @@ index f4d256216..ff5963376 100644
   * Deletes the branch a merged pull request came from.
   *
 diff --git a/src/adapters/github/merge-queue-thread.ts b/src/adapters/github/merge-queue-thread.ts
-index 90d49a466..96f5afdb1 100644
+index 90d49a4669..96f5afdb17 100644
 --- a/src/adapters/github/merge-queue-thread.ts
 +++ b/src/adapters/github/merge-queue-thread.ts
 @@ -4,7 +4,8 @@
@@ -154,7 +154,7 @@ index 90d49a466..96f5afdb1 100644
 +  };
 +}
 diff --git a/src/domain/delivery/auto-merge.test.ts b/src/domain/delivery/auto-merge.test.ts
-index 3562bcf0c..d3e6bd539 100644
+index 3562bcf0c5..d3e6bd5397 100644
 --- a/src/domain/delivery/auto-merge.test.ts
 +++ b/src/domain/delivery/auto-merge.test.ts
 @@ -4,6 +4,7 @@ import {
@@ -194,7 +194,7 @@ index 3562bcf0c..d3e6bd539 100644
 +  });
 +});
 diff --git a/src/domain/delivery/auto-merge.ts b/src/domain/delivery/auto-merge.ts
-index 90d450197..a5b9a97b9 100644
+index 90d4501975..a5b9a97b95 100644
 --- a/src/domain/delivery/auto-merge.ts
 +++ b/src/domain/delivery/auto-merge.ts
 @@ -10,7 +10,8 @@
@@ -250,7 +250,7 @@ index 90d450197..a5b9a97b9 100644
 +  return both.length === 0 ? undefined : `the base changed ${both.map((path) => `\`${path}\``).join(", ")}, which the update also changes`;
 +}
 diff --git a/src/domain/delivery/merge-readiness.test.ts b/src/domain/delivery/merge-readiness.test.ts
-index 65da07ed5..3216ca940 100644
+index 65da07ed52..3216ca940f 100644
 --- a/src/domain/delivery/merge-readiness.test.ts
 +++ b/src/domain/delivery/merge-readiness.test.ts
 @@ -680,6 +680,15 @@ describe("decideMergeReadiness", () => {
@@ -270,7 +270,7 @@ index 65da07ed5..3216ca940 100644
  
  /**
 diff --git a/src/domain/delivery/merge-readiness.ts b/src/domain/delivery/merge-readiness.ts
-index 37042cc43..c80e53d8a 100644
+index 37042cc436..c80e53d8ad 100644
 --- a/src/domain/delivery/merge-readiness.ts
 +++ b/src/domain/delivery/merge-readiness.ts
 @@ -594,13 +594,12 @@ export function decideMergeReadiness(
@@ -291,7 +291,7 @@ index 37042cc43..c80e53d8a 100644
        blockers.push(behindBlocker("the difference from the base could not be checked (向き先との差を確かめられなかった)"));
      } else if (signals.behindBy > 0) {
 diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
-index 9310fb1e0..a9cbd9bc2 100644
+index 9310fb1e0e..a9cbd9bc26 100644
 --- a/src/entrypoints/machinery/auto-merge.test.ts
 +++ b/src/entrypoints/machinery/auto-merge.test.ts
 @@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
@@ -408,7 +408,7 @@ index 9310fb1e0..a9cbd9bc2 100644
 +  });
  });
 diff --git a/src/entrypoints/machinery/auto-merge.ts b/src/entrypoints/machinery/auto-merge.ts
-index c247f0f9e..c2f3e80f4 100644
+index c247f0f9e1..c2f3e80f4e 100644
 --- a/src/entrypoints/machinery/auto-merge.ts
 +++ b/src/entrypoints/machinery/auto-merge.ts
 @@ -13,6 +13,9 @@
@@ -476,7 +476,7 @@ index c247f0f9e..c2f3e80f4 100644
  
 diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.test.ts b/src/entrypoints/machinery/lib/merge-queue-ports.test.ts
 new file mode 100644
-index 000000000..2652aa9fb
+index 0000000000..2652aa9fbb
 --- /dev/null
 +++ b/src/entrypoints/machinery/lib/merge-queue-ports.test.ts
 @@ -0,0 +1,146 @@
@@ -627,7 +627,7 @@ index 000000000..2652aa9fb
 +  });
 +});
 diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
-index 6ca83e335..0d787fb42 100644
+index 6ca83e3354..0d787fb424 100644
 --- a/src/entrypoints/machinery/lib/merge-queue-ports.ts
 +++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
 @@ -1,14 +1,17 @@
@@ -729,7 +729,7 @@ index 6ca83e335..0d787fb42 100644
          throwOnFailure: (message) => {
            throw new Error(message);
 diff --git a/src/entrypoints/machinery/merge-queue.test.ts b/src/entrypoints/machinery/merge-queue.test.ts
-index 8ade3d1ee..af42aa44b 100644
+index 8ade3d1ee9..af42aa44be 100644
 --- a/src/entrypoints/machinery/merge-queue.test.ts
 +++ b/src/entrypoints/machinery/merge-queue.test.ts
 @@ -6,7 +6,14 @@ import { advance, type OpenPull, type QueuePorts } from "./merge-queue.ts";
@@ -830,7 +830,7 @@ index 8ade3d1ee..af42aa44b 100644
 +  });
 +});
 diff --git a/src/entrypoints/machinery/merge-queue.ts b/src/entrypoints/machinery/merge-queue.ts
-index d49b190ea..28da04a10 100644
+index d49b190ea3..28da04a100 100644
 --- a/src/entrypoints/machinery/merge-queue.ts
 +++ b/src/entrypoints/machinery/merge-queue.ts
 @@ -39,6 +39,10 @@ export interface QueuePorts {
@@ -895,7 +895,7 @@ index d49b190ea..28da04a10 100644
    // Anything but a run known to be coming would leave it in nobody's turn once it is out of the
    // queue. A peer's dispatch is that run.
 diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
-index 8489dabbd..eefe046ff 100644
+index 8489dabbde..eefe046ff8 100644
 --- a/src/entrypoints/machinery/patrol-turns.ts
 +++ b/src/entrypoints/machinery/patrol-turns.ts
 @@ -845,7 +845,7 @@ function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStandi
@@ -909,7 +909,7 @@ index 8489dabbd..eefe046ff 100644
    return "redispatched";
 diff --git a/src/entrypoints/machinery/testing/marked-pull.ts b/src/entrypoints/machinery/testing/marked-pull.ts
 new file mode 100644
-index 000000000..c63d73cdd
+index 0000000000..c63d73cdd5
 --- /dev/null
 +++ b/src/entrypoints/machinery/testing/marked-pull.ts
 @@ -0,0 +1,37 @@
@@ -951,7 +951,7 @@ index 000000000..c63d73cdd
 +  { match: ["workflow"], stdout: "" },
 +];
 diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
-index b40a75919..f6fe96a76 100644
+index b40a75919a..f6fe96a76f 100644
 --- a/src/entrypoints/machinery/update-atomaton.ts
 +++ b/src/entrypoints/machinery/update-atomaton.ts
 @@ -105,6 +105,7 @@
@@ -978,7 +978,7 @@ index b40a75919..f6fe96a76 100644
      } else {
        merging = true;
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index 65ce8e371..fa2bdd693 100644
+index 65ce8e371c..fa2bdd6938 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
 @@ -853,6 +853,18 @@ describe("notifyCiWaiting, through the whole script", () => {
@@ -1001,7 +1001,7 @@ index 65ce8e371..fa2bdd693 100644
      const v = runValidation({
        existing: ciActionRun("completed", "success"),
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index c8e87a340..c67f2fcc5 100644
+index c8e87a3400..c67f2fcc59 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
 @@ -1745,7 +1745,8 @@ function validate(values: Record<string, string | undefined>): void {
@@ -1015,7 +1015,7 @@ index c8e87a340..c67f2fcc5 100644
        body: prBody,
        authoredByBot: bodyRead.known && actorOfIsBot(bodyRead.value.author?.is_bot) === "machinery",
 diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
-index cfa0f8f91..397ad7913 100644
+index cfa0f8f91d..397ad7913d 100644
 --- a/src/entrypoints/tools/mcp/lib/github/merge.ts
 +++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
 @@ -12,10 +12,9 @@
@@ -1045,7 +1045,7 @@ index cfa0f8f91..397ad7913 100644
    const { declared } = execution;
    const readiness = execution.readiness;
 diff --git a/src/workflows/atomaton-merge-queue.wac.ts b/src/workflows/atomaton-merge-queue.wac.ts
-index fe5d61e63..151926a0c 100644
+index fe5d61e639..151926a0cf 100644
 --- a/src/workflows/atomaton-merge-queue.wac.ts
 +++ b/src/workflows/atomaton-merge-queue.wac.ts
 @@ -9,14 +9,19 @@ import { ref as mergeQueueRef } from "../entrypoints/machinery/merge-queue.ts";
@@ -1079,7 +1079,7 @@ index fe5d61e63..151926a0c 100644
 +  permissions: { contents: "write", issues: "write", "pull-requests": "write", checks: "read", actions: "write", statuses: "write" },
  }).addJobs([advance]);
 diff --git a/tests/contract/auto-merge-job.test.ts b/tests/contract/auto-merge-job.test.ts
-index 121b1e839..4653b6fb1 100644
+index 121b1e839a..4653b6fb16 100644
 --- a/tests/contract/auto-merge-job.test.ts
 +++ b/tests/contract/auto-merge-job.test.ts
 @@ -85,9 +85,9 @@ describe("the auto-merge job", () => {
@@ -1095,7 +1095,7 @@ index 121b1e839..4653b6fb1 100644
        .filter((file) => file.endsWith(".yml"))
        .filter((file) => {
 diff --git a/tests/contract/merge-queue-job.test.ts b/tests/contract/merge-queue-job.test.ts
-index 86148567a..6fa429648 100644
+index 86148567a3..6fa4296489 100644
 --- a/tests/contract/merge-queue-job.test.ts
 +++ b/tests/contract/merge-queue-job.test.ts
 @@ -22,3 +22,10 @@ test("a dispatch names a base only, never a pull request or a head to approve",
@@ -1110,7 +1110,7 @@ index 86148567a..6fa429648 100644
 +  expect(JSON.stringify(workflow.jobs.advance)).toContain("secrets.ATOMATON_UPDATE_TOKEN");
 +});
 diff --git a/tests/contract/update-pr-final-verdict.test.ts b/tests/contract/update-pr-final-verdict.test.ts
-index 0587fef42..5e93d7e3b 100644
+index 0587fef427..5e93d7e3b5 100644
 --- a/tests/contract/update-pr-final-verdict.test.ts
 +++ b/tests/contract/update-pr-final-verdict.test.ts
 @@ -122,7 +122,7 @@ describe("the run reads the verdict from the releases, and merges only through i
