@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T06:15:45.646Z",
+  "generatedAt": "2026-12-25T06:17:19.090Z",
   "fullReadAt": "2026-12-25T05:11:06.885Z",
   "runNumber": "4462",
   "truncated": [],
@@ -49,7 +49,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-25T06:14:45Z",
+          "updatedAt": "2026-12-25T06:15:59Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2686,61 +2686,6 @@
       ]
     },
     {
-      "number": 2322,
-      "title": "CI の atomaton-tools が、環境セットアップの apt-get（fonts-noto-cjk）の途中で打ち切られた",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2322",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T06:15:26Z",
-      "prs": [
-        {
-          "number": 2323,
-          "title": "CI の環境セットアップから edge-tts と CJK フォントを外す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2323",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-25T06:12:38Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-25T06:04:04Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2322
-          ]
-        }
-      ]
-    },
-    {
       "number": 2319,
       "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
       "url": "https://github.com/yuma-seno/atomaton/issues/2319",
@@ -2896,6 +2841,59 @@
       },
       "updatedAt": "2026-12-21T03:24:26Z",
       "prs": []
+    },
+    {
+      "number": 2322,
+      "title": "CI の atomaton-tools が、環境セットアップの apt-get（fonts-noto-cjk）の途中で打ち切られた",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2322",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T06:17:17Z",
+      "prs": [
+        {
+          "number": 2323,
+          "title": "CI の環境セットアップから edge-tts と CJK フォントを外す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2323",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-25T06:12:38Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-25T06:04:04Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2322
+          ]
+        }
+      ]
     },
     {
       "number": 2307,
