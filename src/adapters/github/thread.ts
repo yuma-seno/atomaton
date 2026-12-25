@@ -291,9 +291,9 @@ export interface RunWatchThread {
 export function readRunWatchThread(
   repo: string,
   number: string | number,
-  list: () => Comment[] = () => listComments(repo, number),
+  list = listComments,
 ): RunWatchThread {
-  const listed = list();
+  const listed = list(repo, number);
   const entries: WatchComment[] = listed.map((comment) => ({
     ...shapeComment(comment),
     createdAt: comment.created_at ?? "",
@@ -333,7 +333,7 @@ export function keptCommentIds(comments: readonly Comment[]): Set<number> {
 export function threadOrUnreadable(
   repo: string,
   number: string | number,
-  list?: () => Comment[],
+  list = listComments,
 ): readonly WatchComment[] | undefined {
   try {
     return readRunWatchThread(repo, number, list).entries;

@@ -5860,7 +5860,7 @@ describe("mcp/github.ts", () => {
         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
         // The hand-off reads the merged pull request from what the gate read.
-        expect(ghCallsIn(ghLog)).toEqual({ total: 35, "pr view": 1, graphql: 13, comments: 6 });
+        expect(ghCallsIn(ghLog)).toEqual({ total: 32, "pr view": 1, graphql: 10, comments: 6 });
       } finally {
         removeTemp(dir);
         rmSync(configDir, { recursive: true, force: true });
@@ -8333,8 +8333,8 @@ describe("mcp/atomaton.ts", () => {
   });
 
   /**
-   * The converse, and the half the record's contract depends on: a parent that could
-   * not be read leaves the gate `undetermined`, the session open, and the model with
+   * The converse, and the half the record's contract depends on: a gate that could
+   * not read what it needs leaves the gate `undetermined`, the session open, and the model with
    * another turn. That comment is then not the run's ending, so nothing is recorded
    * and the footer cannot land on it while the run goes on.
    */
@@ -8356,14 +8356,10 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: join(dir, "gh.log"),
           FAKE_GH_RESPONSES: JSON.stringify([
-            // The ordering gate (#1283) reads the issue's links and finds no children;
-            // it must not be the read that fails, which is the one below.
-            ...issueLinksGraphql(5, { parent: "unread" }),
-            // The sibling read of #5's own history answers once; the read of its parent,
-            // which is the same history, then fails and the gate cannot answer.
-            { ...linkHistoryRule(5, null), attempt: 1 },
-            { ...linkHistoryRule(5, null), attempt: 2 },
-            { match: ["graphql", "n5: issueOrPullRequest(number: 5)"], code: 1, stdout: "" },
+            // #5 is under #7, and the thread of #5, where the gate reads whether an
+            // agent launched it, cannot be read.
+            ...issueLinksGraphql(5, { parent: 7 }),
+            { match: ["api", "issues/5/comments"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
@@ -11717,7 +11713,7 @@ describe("mcp/github-public.ts", () => {
   });
 
   /** A slug becomes part of a REST path, so what is not an owner/name pair is refused before it can. */
-  test.each(["microsoft", "microsoft/TypeScript/../..", "../TypeScript", "microsoft/..", "micro soft/TypeScript", "microsoft/TypeScript?x=1"])(
+  test.each(["microsoft", "microsoft/TypeScript/../..", "../TypeScript", "microsoft/.", "microsoft/..", "micro soft/TypeScript", "microsoft/TypeScript?x=1"])(
     "`%s` is not a repository to read",
     async (repo) => {
       const { dir, log } = fakeDir();
@@ -11731,6 +11727,17 @@ describe("mcp/github-public.ts", () => {
       }
     },
   );
+
+  /** Only `.` and `..` are traversals; other names that begin with a dot are real repositories. */
+  test.each(["microsoft/...", "microsoft/.github"])("`%s` is a repository to read", async (repo) => {
+    const { dir, log } = fakeDir();
+    try {
+      await call("read_public_thread", { repo, number: 1 }, envFor(dir, log, []));
+      expect(ghCalls(log)[0]).toEqual(["api", `repos/${repo}/issues/1`]);
+    } finally {
+      removeTemp(dir);
+    }
+  });
 
   /**
    * The read-only promise, asserted rather than described.

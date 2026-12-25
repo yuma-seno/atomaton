@@ -35,7 +35,10 @@
  * The cost is one comment read per open child, plus one for the parent's own thread. The
  * labels used to arrive free with the links, but a label that can be wrong is not free.
  */
+import { ghGraphqlRead } from "./gh.ts";
 import { issueLinks } from "./issue-links.ts";
+import { saysOpen } from "./outcome.ts";
+import type { IssueLinks } from "../../domain/work/issue-links.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
 import {
   listComments,
@@ -72,6 +75,19 @@ export function heldLaunchTasks(repo: string, parent: number): number[] {
  * counted as zero would dispatch it while its children are still working.
  */
 export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
+  return openSiblings(opts).remaining;
+}
+
+export interface OpenSiblings {
+  /** What `countOpenSiblings` answers: the held tasks plus `open`. */
+  remaining: number;
+  /** The open children the parent is waiting for. */
+  open: number[];
+  /** Tasks of a launch still held for CI. */
+  held: number;
+}
+
+export function openSiblings(opts: CountOpenSiblingsOptions): OpenSiblings {
   const links = issueLinks(opts.repo, opts.parent);
   if (links.unavailable) {
     throw new Error(`countOpenSiblings: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`);
@@ -80,7 +96,29 @@ export function countOpenSiblings(opts: CountOpenSiblingsOptions): number {
   // A launch still held for CI (`heldLaunchTasks`) has no dispatch marker on its tasks yet,
   // so `startedOpenChildren` does not count them -- and with every earlier child closed the count would reach zero and wake the
   // parent into concluding over work it has not handed out. Its tasks count as working.
-  return heldLaunchTasks(opts.repo, opts.parent).length + startedOpenChildren(opts.repo, links.children).length;
+  const held = heldLaunchTasks(opts.repo, opts.parent).length;
+  const open = startedOpenChildren(opts.repo, links.children);
+  return { remaining: held + open.length, open, held };
+}
+
+/**
+ * Whether GitHub still reads every one of these issues as open, in one query. It is what a
+ * wait for a lagging close asks between counts: while none has closed, the count cannot
+ * have reached zero. False when that could not be read, so the caller counts again in full.
+ */
+export function allStillOpen(repo: string, numbers: readonly number[]): boolean {
+  const [owner, name] = repo.split("/");
+  if (!owner || !name || numbers.length === 0) return false;
+  const aliases = numbers.map((n) => `s${n}: issue(number: ${n}) { state }`).join(" ");
+  try {
+    const answer = ghGraphqlRead<{ repository?: Record<string, { state?: string } | null> | null }>(
+      `query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { ${aliases} } }`,
+      { owner, name },
+    );
+    return numbers.every((n) => saysOpen(answer.repository?.[`s${n}`]?.state ?? ""));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -110,8 +148,8 @@ function startedOpenChildren(repo: string, children: readonly { number: number; 
  *
  * Throws when the children could not be read: "none" must not be the answer to that.
  */
-export function workingChildren(repo: string, parent: number): number[] {
-  const links = issueLinks(repo, parent);
+export function workingChildren(repo: string, parent: number, readLinks = issueLinks): number[] {
+  const links = readLinks(repo, parent);
   if (links.unavailable) throw new Error(`could not read the sub-issues of #${parent}: ${links.unavailable}`);
   const started = startedOpenChildren(repo, links.children);
   if (started.length === 0) return [];
@@ -156,11 +194,13 @@ function goingOnAfterMerge(repo: string, child: number): boolean {
  * Throws when the children could not be read, like the count: a parent whose children
  * nobody could look at is not a parent with none.
  */
-export function siblingsHoldingClose(opts: CountOpenSiblingsOptions): {
+export function siblingsHoldingClose(
+  opts: CountOpenSiblingsOptions,
+  links: IssueLinks = issueLinks(opts.repo, opts.parent),
+): {
   unlaunched: number[];
   startedElsewhere: number[];
 } {
-  const links = issueLinks(opts.repo, opts.parent);
   if (links.unavailable) {
     throw new Error(
       `siblingsHoldingClose: could not read the sub-issues of #${opts.parent}: ${links.unavailable}`,

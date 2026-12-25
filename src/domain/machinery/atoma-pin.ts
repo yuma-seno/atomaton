@@ -248,5 +248,17 @@
  * the core from v0.12.9 for antigravity (yuma-seno/atoma#343) and v0.12.10 for
  * codex (#345): an older binary leaves the CLI's own file, shell and sub-agent
  * tools in front of the model, outside atoma's tool management.
+ *
+ * **A failed `antigravity` turn is a failure, and a Codex session ignores the
+ * repository's `.codex/config.toml`.** Written by the core from v0.12.11
+ * (yuma-seno/atoma#351, #350): an older binary ends a run as completed, with the
+ * "⚠ agent executor error:" text as its answer, and lets the MCP servers in that
+ * file start outside atoma's bridge.
+ *
+ * **A tool `pattern` that Go's regexp (RE2) cannot read is dropped from the
+ * definition.** Written by the core from v0.12.12 (yuma-seno/atoma#353, #349):
+ * under an older binary one such pattern, a lookahead for instance, stops an
+ * `antigravity` run at zero tokens. Only what the model is told changes; the
+ * server still checks the argument on each call.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.10";
+export const ATOMA_DEFAULT_VERSION = "v0.12.12";
