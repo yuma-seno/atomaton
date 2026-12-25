@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T17:45:27.042Z",
+  "generatedAt": "2026-12-25T17:58:33.265Z",
   "fullReadAt": "2026-12-25T17:12:55.253Z",
-  "runNumber": "4515",
+  "runNumber": "4514",
   "truncated": [],
   "issues": [
     {
@@ -112,18 +112,18 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "FAILURE",
+                  "checks": "NONE",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-25T17:42:17Z",
+                  "updatedAt": "2026-12-25T17:58:03Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
-                  "agent": "reviewer",
+                  "agent": "engineer",
                   "issues": [
                     2352
                   ]
@@ -363,7 +363,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -49508,15 +49508,15 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2361,
-      "title": "配布する models.yaml を Antigravity 先頭・全役 vision 有効の形にする",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2361",
+      "number": 2358,
+      "title": "Atomaton の models.yaml を役割別の形にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2358",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
       "checks": "PENDING",
       "labels": [],
-      "updatedAt": "2026-12-25T17:38:59Z",
+      "updatedAt": "2026-12-25T17:58:06Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -49531,15 +49531,15 @@
       "issues": []
     },
     {
-      "number": 2358,
-      "title": "Atomaton の models.yaml を役割別の形にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2358",
+      "number": 2361,
+      "title": "配布する models.yaml を Antigravity 先頭・全役 vision 有効の形にする",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2361",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
       "checks": "PENDING",
       "labels": [],
-      "updatedAt": "2026-12-25T17:38:39Z",
+      "updatedAt": "2026-12-25T17:56:36Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
