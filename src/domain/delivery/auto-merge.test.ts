@@ -4,6 +4,7 @@ import {
   PROVENANCE_CONTEXT,
   PROVENANCE_CREATOR,
   type AutoMergeFacts,
+  provenanceCarries,
 } from "./auto-merge.ts";
 
 const SHA = "abc123";
@@ -55,4 +56,28 @@ describe("autoMergeEligibility", () => {
   test("an inherited property name is not a kind", () =>
     refused(release({ markerKind: "constructor" }), "`constructor`"));
   test("no marker is refused", () => refused(release({ markerKind: undefined }), "no `atomaton:auto-merge"));
+});
+
+describe("carrying the provenance status to a head the merge queue made", () => {
+  const release = { kind: "release", intoDefaultBranch: true, own: ["package.json"] };
+  const update = { kind: "update", intoDefaultBranch: true, own: ["a.ts", "b.ts"], broughtIn: ["c.ts"] };
+
+  test.each([
+    ["a release that changes package.json only", release],
+    ["an update whose paths the base did not touch", update],
+  ])("is carried for %s", (_name, head) => {
+    expect(provenanceCarries(head)).toBeUndefined();
+  });
+
+  test.each([
+    ["a release that changes another file", { ...release, own: ["package.json", "src/a.ts"] }, "package.json"],
+    ["a release that changes nothing", { ...release, own: [] }, "package.json"],
+    ["a file list that could not be read", { ...release, own: undefined }, "could not be read"],
+    ["an update whose path the base changed", { ...update, broughtIn: ["b.ts"] }, "`b.ts`"],
+    ["an update whose base changes could not be read", { ...update, broughtIn: undefined }, "could not be read"],
+    ["a base that is not the default branch", { ...release, intoDefaultBranch: false }, "default branch"],
+    ["a kind with no condition", { ...release, kind: "deploy" }, "`deploy`"],
+  ])("is not carried for %s", (_name, head, why) => {
+    expect(provenanceCarries(head)).toContain(why);
+  });
 });

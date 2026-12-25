@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 import { hermeticEnv, makeConfigDir, removeTemp } from "./testing/harness.ts";
 
@@ -52,7 +53,7 @@ const reads = (files: string[]): unknown[] => [
   { match: ["workflow"], stdout: "" },
 ];
 
-function runScript(view: unknown, files: string[], env: Record<string, string> = {}): string[] {
+function runScript(view: unknown, files: string[], env: Record<string, string> = {}, first: unknown[] = []): string[] {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-auto-merge-"));
   const configDir = makeConfigDir({});
   const log = join(dir, "gh.log");
@@ -68,6 +69,7 @@ function runScript(view: unknown, files: string[], env: Record<string, string> =
         ATOMATON_FAKE_GH: FAKE_GH_IMPL,
         FAKE_GH_LOG: log,
         FAKE_GH_RESPONSES: JSON.stringify([
+          ...first,
           { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(view) },
           { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: (view as { body: string }).body }) },
           ...reads(files),
@@ -128,6 +130,37 @@ describe("auto-merge", () => {
     const view = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
     const calls = runScript(view, [".github/workflows/x.yml", "src/a.ts"], { ATOMATON_UPDATE_TOKEN: "tok" });
     expect(merged(calls)).toBe(true);
+    expect(labelled(calls)).toBe(false);
+  });
+
+  // The queue (#2320): what only has to wait, or be brought up to date, is not a person's.
+  const another = {
+    number: 3,
+    state: "open",
+    body: null,
+    head: { sha: "c".repeat(40), ref: "other" },
+    base: { ref: "main" },
+  };
+  const ahead = queueRecordBody({ kind: "entered", head: another.head.sha, base: "main", approvedAt: 1 }, "queued");
+  const behind = [{ match: ["compare/"], stdout: "2" }];
+  const queuedBehindAnother = [
+    { match: ["pulls?state=open&base=main"], stdout: JSON.stringify([another]) },
+    {
+      match: ["api", "issues/3/comments"],
+      stdout: JSON.stringify([{ id: 1, body: ahead, user: { login: "github-actions[bot]", type: "Bot" } }]),
+    },
+  ];
+  const UPDATE_VIEW = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
+
+  test.each([
+    ["release pull request behind its base", VIEW, behind],
+    ["update pull request behind its base", UPDATE_VIEW, behind],
+    ["release pull request with another ahead of it in the queue", VIEW, queuedBehindAnother],
+  ])("a %s is queued, not handed to a person", (_name, view, first) => {
+    const calls = runScript(view, ["package.json"], { ATOMATON_UPDATE_TOKEN: "tok" }, first);
+    expect(calls.filter((c) => c.includes("atomaton-merge-queue.yml") && c.includes("base=main"))).toHaveLength(1);
+    expect(commented(calls)).toContain('"head":"abc123"');
+    expect(merged(calls)).toBe(false);
     expect(labelled(calls)).toBe(false);
   });
 });

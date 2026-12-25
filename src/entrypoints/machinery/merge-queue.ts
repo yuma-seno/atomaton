@@ -40,6 +40,10 @@ export interface QueuePorts {
   /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
   record(number: number, record: QueueRecord, note: string): void;
   /** Merges `head` and no other. */
+  /** The auto-merge kind, when the machinery may merge this head on its own; throws when that is unreadable. */
+  vouched(pull: OpenPull): string | undefined;
+  /** Carries the provenance status to the head made by merging the base in; why not, else undefined. */
+  carryProvenance(pull: OpenPull, kind: string, head: string): string | undefined;
   merge(number: number, head: string): MergeAttempt;
   afterMerge(number: number): Promise<void>;
   mergeBase(branch: string, base: string): BaseMerge;

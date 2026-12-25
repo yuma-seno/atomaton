@@ -41,6 +41,8 @@ export function githubQueuePorts(repo: string): QueuePorts {
         throw new Error(`could not record the queue mark on #${number}`);
       }
     },
+    vouched: () => undefined,
+    carryProvenance: () => "not implemented",
     merge: (number, head) => {
       const execution = executeMerge({
         repo,

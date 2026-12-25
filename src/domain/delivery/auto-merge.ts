@@ -84,3 +84,18 @@ export function autoMergeEligibility(facts: AutoMergeFacts): AutoMergeEligibilit
 
   return { ok: true, kind: kindName, token };
 }
+
+/** The head the merge queue made by merging the base into a vouched one (#2320). */
+export interface CarriedHead {
+  readonly kind: string;
+  readonly intoDefaultBranch: boolean;
+  /** The paths the pull request changes over its base; undefined when the list is unread or cut short. */
+  readonly own: readonly string[] | undefined;
+  /** The paths merging the base in changed, asked for an update only; undefined likewise. */
+  readonly broughtIn?: readonly string[] | undefined;
+}
+
+/** Why the provenance status does not follow to `head`, or undefined when it does. */
+export function provenanceCarries(head: CarriedHead): string | undefined {
+  return `not implemented for ${head.kind}`;
+}
