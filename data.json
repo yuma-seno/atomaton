@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T03:29:47.549Z",
+  "generatedAt": "2026-12-25T03:51:43.072Z",
   "fullReadAt": "2026-12-25T03:12:24.541Z",
-  "runNumber": "4450",
+  "runNumber": "4451",
   "truncated": [],
   "issues": [
     {
@@ -2665,11 +2665,13 @@
           "title": "ベースから遅れた自動マージ対象の PR を、マージキューで取り込んでマージする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2321",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-25T03:29:10Z",
+          "checks": "FAILURE",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T03:51:06Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
