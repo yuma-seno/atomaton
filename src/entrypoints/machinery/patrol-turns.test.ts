@@ -2588,14 +2588,15 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
     });
   }
 
-  const HOUR_AGO = 1;
+  /** One instant for the issue and its entry run: a run even 1ms older than the issue is not its entry. */
+  const OPENED = hoursAgo(1);
   /** An issue nobody has written on: the whole request is its body. */
   const untaken = (over: Record<string, unknown> = {}) => ({
     number: 5,
     state: "open",
     body: "/engineer\nDo the thing.",
     comments: 0,
-    created_at: hoursAgo(HOUR_AGO),
+    created_at: OPENED,
     user: { login: "alice", type: "User" },
     ...over,
   });
@@ -2645,7 +2646,7 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
       const listed = {
         match: ["run", "list", "atomaton-entry.yml"],
         stdout: JSON.stringify([
-          { databaseId: 9, displayTitle: "#5", status, conclusion, createdAt: hoursAgo(HOUR_AGO), url: "https://example.test/runs/9" },
+          { databaseId: 9, displayTitle: "#5", status, conclusion, createdAt: OPENED, url: "https://example.test/runs/9" },
         ]),
       };
       expect(dispatches(pass(untaken(), [listed]).ghCalls)).toEqual([]);
