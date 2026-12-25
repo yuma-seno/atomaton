@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2334: request_close_issue の中の API 呼び出しをまとめて減らす\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2055\n\n親: #2055（道具の中の API 呼び出しを数え、多いものをまとめる）の 2 段目です。\n\n## 直す前の回数\n`atomaton-data` のコミット `81fa6ab5`（2026-12-25 10:29 UTC）の `metrics/report.md`、`### By MCP tool, all records` の値です。\n\n| 道具 | 呼ばれた回数 | API 回数 | 1 回あたり |\n|---|---|---|---|\n| `request_close_issue` | 6 | 127 | 21.2 |\n\n内訳は、`api graphql` 81、`issues/:n` 12、`issues/:n/comments` 11、`issue comment` 7、`issue view` 6、`git/matching-refs/heads/atomaton/issue-:n` 6、`issue close` 2、ほか 2 です。\n\n## すること\n- 入口は `src/entrypoints/tools/mcp/lib/github/issues.ts` の `request_close_issue` の処理です。\n- まず `api graphql` が 1 回の呼び出しで平均 13.5 回になる理由を調べます（ページ送り、子ごとの読み、同じスレッドの読み直しなど。理由はまだ確かめていません）。\n- 重複した読みをなくし、まとめられる読みは GraphQL 1 本などにまとめます。\n\n## 守ること\n- close を断る条件（未配達の枝など）と、閉じた後に親を起こす動きは変えません。書き込みの後に読み直す必要があるものは残し、理由を書きます。\n- 別の子が `check_merge_readiness` と `merge_pr`（`pr-read.ts`、`merge.ts`）を同時に直します。共有のスレッド読みを変える場合は、既存の呼び出し側の振る舞いを保ってください。\n- `.github/atomaton-runtime/` と `.github/workflows/` は生成物です。直すのは `src/` 側です。\n\n## 受け入れ条件\n- 代表的な場面で、直す前と直した後の 1 回あたりの API 呼び出し回数（REST と GraphQL の別も）をテスト（偽の `gh`）で確かめ、PR の本文に表で書きます。\n- 既存のテストが通ります。\n\n## 閉じる条件\nこの子の PR が親の枝（`atomaton/issue-2055`）へ merge され、その head に直したコードと回数を確かめるテストがあることです。本番の数字は待ちません。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2334",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-25T10:31:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "0c979b70ea8143401f07c97effd9f9659d4f817f10f5c4937e9547af6b43e792",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
