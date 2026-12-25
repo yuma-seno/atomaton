@@ -1,18 +1,18 @@
 diff --git a/src/entrypoints/machinery/deliver-pending.test.ts b/src/entrypoints/machinery/deliver-pending.test.ts
 new file mode 100644
-index 0000000000..81fc7761b3
+index 0000000000..c091f9af11
 --- /dev/null
 +++ b/src/entrypoints/machinery/deliver-pending.test.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,53 @@
 +import { describe, expect, test } from "bun:test";
 +import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
-+import { claim, done, nodeRules, person } from "./testing/node-fixture.ts";
++import { claim, delivered, done, nodeRules, person } from "./testing/node-fixture.ts";
 +
 +/** The runner dispatches the script made on #9. */
-+function deliver(comments: object[]): string[] {
++function deliver(comments: object[], options: { liveRun?: boolean } = {}): string[] {
 +  const r = runWithFakeGh(scriptPath("deliver-pending.ts"), ["--number", "9", "--type", "issue"], {
 +    env: { GITHUB_REPOSITORY: "owner/repo" },
-+    rules: [...nodeRules(9, comments), { match: ["workflow", "run"] }],
++    rules: [...nodeRules(9, comments, options), { match: ["workflow", "run"] }],
 +  });
 +  expect(r.status).toBe(0);
 +  return r.ghCalls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
@@ -42,6 +42,20 @@ index 0000000000..81fc7761b3
 +    expect(started).toEqual([expect.stringContaining("agent=reviewer")]);
 +    expect(started[0]).toContain("ask=102");
 +  });
++
++  // Three callers reach this script (the run's last step, Run Watch, the patrol).
++  test("starts nothing once the write has been handed over", () => {
++    const ended = [person(100, "/engineer"), claim(101, 100), person(102, "/reviewer"), done(103, 100)];
++    expect({ waiting: deliver(ended).length, handedOver: deliver([...ended, delivered(104, "reviewer", 102)]).length }).toEqual({
++      waiting: 1,
++      handedOver: 0,
++    });
++  });
++
++  test("starts nothing while the run is alive", () => {
++    const thread = [person(100, "/engineer"), claim(101, 100), person(102, "/reviewer")];
++    expect({ dead: deliver(thread).length, alive: deliver(thread, { liveRun: true }).length }).toEqual({ dead: 1, alive: 0 });
++  });
 +});
 diff --git a/src/entrypoints/machinery/deliver-pending.ts b/src/entrypoints/machinery/deliver-pending.ts
 new file mode 100644
@@ -67,14 +81,17 @@ index 0000000000..b4ef0d1105
 +
 +if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-index 68a5f5885b..9625328bf9 100644
+index 68a5f5885b..679686297a 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-@@ -1,1760 +1,76 @@
+@@ -1,1760 +1,132 @@
  import { describe, expect, test } from "bun:test";
 -import { rmSync } from "node:fs";
 -import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
--import { isQuotation } from "../../adapters/github/tags.ts";
++import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
+ import { isQuotation } from "../../adapters/github/tags.ts";
 -import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
 -
 -/**
@@ -209,40 +226,61 @@ index 68a5f5885b..9625328bf9 100644
 -  if (!call) return "";
 -  return call[call.indexOf("--body") + 1] ?? "";
 -};
-+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-+import { tmpdir } from "node:os";
-+import { join } from "node:path";
 +import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
 +import { claim, dispatched, nodeRules, person, waiting } from "./testing/node-fixture.ts";
 +
 +const RECEIVED = "受け取りました。今の run が終わったら渡します";
 +
++interface Options {
++  liveRun?: boolean;
++  commands?: number;
++  body?: string;
++  state?: "open" | "closed";
++  /** `false` when the parse step did not run for this comment. */
++  parsed?: boolean;
++  readBackFails?: boolean;
++  noticeFails?: boolean;
++  unreadableThread?: boolean;
++  /** Set where the step's own success is what the test asks about, or is not pinned. */
++  anyExit?: boolean;
++}
++
 +/** The guard on comment #123 of #9. */
-+function guard(comments: object[], options: { liveRun?: boolean; commands?: number; body?: string } = {}) {
++function guard(comments: object[], options: Options = {}) {
 +  const dir = mkdtempSync(join(tmpdir(), "atomaton-guard-"));
 +  const output = join(dir, "output");
 +  const r = runWithFakeGh(
 +    scriptPath("guard-comment-during-run.ts"),
 +    [
 +      "--number", "9", "--comment-id", "123", "--commenter", "octocat",
-+      "--parsed", "true", "--state", "open", "--commands", String(options.commands ?? 1),
++      ...(options.parsed === false ? [] : ["--parsed", "true"]),
++      "--state", options.state ?? "open", "--commands", String(options.commands ?? 1),
 +    ],
 +    {
 +      env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output },
 +      rules: [
++        ...(options.unreadableThread === true ? [{ match: ["api", "issues/9"], code: 1 }] : []),
 +        ...nodeRules(9, comments, options),
-+        { match: ["api", "issues/comments/123", "--jq"], stdout: options.body ?? "/reviewer" },
++        {
++          match: ["api", "issues/comments/123", "--jq"],
++          stdout: options.body ?? "/reviewer",
++          code: options.readBackFails === true ? 1 : 0,
++        },
 +        { match: ["api", "DELETE"] },
-+        { match: ["issue", "comment"] },
++        { match: ["issue", "comment"], code: options.noticeFails === true ? 1 : 0 },
 +      ],
 +    },
 +  );
 +  const written = existsSync(output) ? readFileSync(output, "utf8") : "";
 +  rmSync(dir, { recursive: true, force: true });
-+  expect(r.status).toBe(0);
++  if (options.anyExit !== true) expect(r.status).toBe(0);
 +  return {
++    status: r.status,
 +    deleted: r.ghCalls.some((call) => call.includes("DELETE")),
-+    said: r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment").map((call) => call.join(" ")),
++    /** The bodies of the notices posted. */
++    said: r.ghCalls
++      .filter((call) => call[0] === "issue" && call[1] === "comment")
++      .map((call) => call[call.indexOf("--body") + 1] ?? ""),
 +    blocked: written.includes("blocked=true"),
 +  };
 +}
@@ -773,11 +811,8 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
-+  test("keeps a command written during a run and says it will be handed on", () => {
-+    const result = guard([...running, person(123, "/reviewer")], { liveRun: true });
-+    expect(result).toEqual({ deleted: false, said: [expect.stringContaining(RECEIVED)], blocked: true });
-   });
- 
+-  });
+-
 -  /**
 -   * The incident's own shape, without the hold tag having to be posted (#965): a node
 -   * whose run ended `awaiting-checks` with NO claim open on this thread — the run started
@@ -806,11 +841,8 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
-+  test("keeps a command written while the asked run has not started", () => {
-+    const result = guard([dispatched(100, "engineer"), person(123, "/reviewer")]);
-+    expect(result).toEqual({ deleted: false, said: [expect.stringContaining(RECEIVED)], blocked: true });
-   });
- 
+-  });
+-
 -  /**
 -   * `awaiting-checks` is a park with a different wait (#937, #965): the node is held for a
 -   * validation whose CI wait is derived from the checks it runs, so the aggregation's
@@ -862,12 +894,8 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
-+  // Nothing is delivered for a comment with no command, so no delivery is promised.
-+  test("keeps a plain comment written during a run without a promise", () => {
-+    const result = guard([...running, person(123, "a note")], { liveRun: true, commands: 0, body: "a note" });
-+    expect(result).toEqual({ deleted: false, said: [], blocked: true });
-   });
- 
+-  });
+-
 -  /**
 -   * #1265, palm PR #110. The expiry that ends an `awaiting-checks` wait used to write
 -   * `ended=done answers=0`, which answers no claim: the park's claim stayed open, so the
@@ -903,12 +931,8 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
-+  // GitHub does not guarantee that a comment just posted is in the listing.
-+  test("keeps a command the listing does not show yet while a run holds the node", () => {
-+    const result = guard(running, { liveRun: true });
-+    expect(result).toEqual({ deleted: false, said: [expect.stringContaining(RECEIVED)], blocked: true });
-   });
- 
+-  });
+-
 -  /**
 -   * The same thread and the same comment, with the ending the expiry wrote until #1265: it
 -   * answers nothing, the claim stays open, and the comment is taken down. The bug was the
@@ -938,11 +962,8 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
-+  test("lets a command on a node waiting for its children through", () => {
-+    const result = guard([...running, waiting(102, 100), person(123, "/engineer")]);
-+    expect(result).toEqual({ deleted: false, said: [], blocked: false });
-   });
- 
+-  });
+-
 -  // A failed read is not "the ball is with a person". The guard exists to keep a
 -  // comment out of a race, so an answer it could not determine must not be the one
 -  // that lets the comment through.
@@ -1212,8 +1233,11 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  test("keeps a command written during a run and says it will be handed on", () => {
++    const result = guard([...running, person(123, "/reviewer")], { liveRun: true });
++    expect(result).toMatchObject({ deleted: false, said: [expect.stringContaining(RECEIVED)], blocked: true });
+   });
+ 
 -  /**
 -   * A run status nobody could read is not a finished run. Removing a LIVE run's comments is
 -   * the harm this guard exists to prevent, so an unreadable answer keeps the old behaviour
@@ -1242,8 +1266,11 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  test("keeps a command written while the asked run has not started", () => {
++    const result = guard([dispatched(100, "engineer"), person(123, "/reviewer")]);
++    expect(result).toMatchObject({ deleted: false, said: [expect.stringContaining(RECEIVED)], blocked: true });
+   });
+ 
 -  /**
 -   * A park past its grace with NOTHING open under it is released by the verdict the
 -   * guard now asks (`lockAbandoned` is `lockVerdict(...) === "release"` — the whole
@@ -1357,8 +1384,12 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  // Nothing is delivered for a comment with no command, so no delivery is promised.
++  test("keeps a plain comment written during a run without a promise", () => {
++    const result = guard([...running, person(123, "a note")], { liveRun: true, commands: 0, body: "a note" });
++    expect(result).toMatchObject({ deleted: false, said: [], blocked: true });
+   });
+ 
 -  test("keeps deleting on a park with work still open under it", () => {
 -    const configDir = makeConfigDir({});
 -    try {
@@ -1497,8 +1528,12 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  // GitHub does not guarantee that a comment just posted is in the listing.
++  test("keeps a command the listing does not show yet while a run holds the node", () => {
++    const result = guard(running, { liveRun: true });
++    expect(result).toMatchObject({ deleted: false, said: [expect.stringContaining(RECEIVED)], blocked: true });
+   });
+ 
 -  /**
 -   * The guard holds a comment only for a request `requestOf` returns as waiting inside the
 -   * stale-ask grace, or a live claim. A queued run does not extend that: past the grace the
@@ -1556,8 +1591,11 @@ index 68a5f5885b..9625328bf9 100644
 -      expect(r.status).toBe(0);
 -      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
 -    });
--  });
--
++  test("lets a command on a node waiting for its children through", () => {
++    const result = guard([...running, waiting(102, 100), person(123, "/engineer")]);
++    expect(result).toMatchObject({ deleted: false, said: [], blocked: false });
+   });
+ 
 -  /**
 -   * A patrol restart's marker opens with the `/agent` line a person would have written and
 -   * carries the patrol's record. When no run ever took it up, it is the same dead request
@@ -1570,7 +1608,10 @@ index 68a5f5885b..9625328bf9 100644
 -    "/engineer\n<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:patrol=redispatched -->\n" +
 -    "Atomaton: nothing was going to start `engineer` from [the request above](#issuecomment-90), " +
 -    "so the patrol started it (attempt 1 of 3).";
--
++  // #217
++  const two = "/engineer\n直してほしい\n\n/reviewer";
++  const idle = [person(123, two)];
+ 
 -  test("keeps a person's comment when the patrol's restart marker has no run coming", () => {
 -    const configDir = makeConfigDir({});
 -    try {
@@ -1597,8 +1638,15 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  test("deletes a comment carrying more than one command, and keeps its text as a quotation", () => {
++    const result = guard(idle, { commands: 2, body: two });
++    expect(result).toMatchObject({ deleted: true, blocked: true });
++    expect(result.said).toEqual([expect.stringContaining("直してほしい")]);
++    expect(result.said[0]).toContain("atomaton:quotes=123");
++    // Tagged as a quotation, so the `/engineer` inside it instructs nobody (#304).
++    expect(isQuotation(result.said[0]!)).toBe(true);
+   });
+ 
 -  // The same marker once a run has claimed it (`took=` appended in place) and is still
 -  // running: the turn is the run's, so a person's comment is an interruption and goes.
 -  test("deletes a person's comment while a run holds the patrol's restart marker", () => {
@@ -1627,8 +1675,13 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  test("refuses several commands even when the words cannot be read back, and says so", () => {
++    const result = guard(idle, { commands: 2, readBackFails: true });
++    expect(result).toMatchObject({ deleted: true, blocked: true });
++    expect(result.said).toEqual([expect.stringContaining("could not be read back")]);
++    expect(result.said[0]).not.toContain("atomaton:quotes=");
+   });
+ 
 -  /**
 -   * A run listing nobody could read is not "no run is coming". Removing a live run's
 -   * comments is the harm this guard exists to prevent, so the unreadable answer keeps the
@@ -1665,8 +1718,11 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  test("a notice that could not be posted fails the step", () => {
++    const result = guard(idle, { commands: 2, body: two, noticeFails: true, anyExit: true });
++    expect(result.status).not.toBe(0);
+   });
+ 
 -  // The ceiling keeps the notice under GitHub's 65,536-character limit on a comment
 -  // body, so a very long comment cannot turn the notice itself into the thing that
 -  // fails. The cut is said.
@@ -1694,8 +1750,10 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  test("keeps a comment with one command on an idle node", () => {
++    expect(guard([person(123, "/engineer")])).toMatchObject({ deleted: false, said: [], blocked: false });
+   });
+ 
 -  /**
 -   * The notice is the only account of a comment that is already gone (#1126).
 -   *
@@ -1731,8 +1789,11 @@ index 68a5f5885b..9625328bf9 100644
 -    } finally {
 -      rmSync(configDir, { recursive: true, force: true });
 -    }
--  });
--
++  test("keeps two commands when the parse step never ran, or the node is closed", () => {
++    expect(guard(idle, { commands: 2, parsed: false }).deleted).toBe(false);
++    expect(guard(idle, { commands: 2, state: "closed" }).deleted).toBe(false);
+   });
+ 
 -  // ## The turn the notice speaks of is the one it was posted into (#1050)
 -  //
 -  // The sentence a person reads about their own comment is in the present tense, and the
@@ -1885,11 +1946,8 @@ index 68a5f5885b..9625328bf9 100644
 -        rmSync(configDir, { recursive: true, force: true });
 -      }
 -    });
-+  // #217
-+  test("deletes a comment carrying more than one command", () => {
-+    const result = guard([person(123, "/engineer\n/reviewer")], { commands: 2, body: "/engineer\n/reviewer" });
-+    expect(result).toMatchObject({ deleted: true, blocked: true });
-+    expect(result.said).toHaveLength(1);
++  test("keeps the comment when the thread cannot be read", () => {
++    expect(guard(idle, { unreadableThread: true, anyExit: true }).deleted).toBe(false);
    });
  });
 diff --git a/src/entrypoints/machinery/lib/run-holding.test.ts b/src/entrypoints/machinery/lib/run-holding.test.ts
@@ -1999,15 +2057,15 @@ index 302e17e5ca..158eccb878 100644
 +});
 diff --git a/src/entrypoints/machinery/testing/node-fixture.ts b/src/entrypoints/machinery/testing/node-fixture.ts
 new file mode 100644
-index 0000000000..4dcb5b2654
+index 0000000000..52d5f632db
 --- /dev/null
 +++ b/src/entrypoints/machinery/testing/node-fixture.ts
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,34 @@
 +/**
 + * The fake `gh` answers `standNode` is built from, for one open issue of `owner/repo`
 + * with no sub-issue and no pull request.
 + */
-+import { DISPATCH_TAG, ENDED_TAG, TOOK_TAG } from "../../../adapters/github/tags.ts";
++import { DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, TOOK_TAG } from "../../../adapters/github/tags.ts";
 +import { unlinkedIssue, type FakeGhRule } from "./harness.ts";
 +
 +const at = "2026-01-01T00:00:00Z";
@@ -2016,13 +2074,16 @@ index 0000000000..4dcb5b2654
 +const bot = (id: number, body: string) => ({ id, body, user: { type: "Bot", login: "github-actions[bot]" }, created_at: at });
 +
 +export const dispatched = (id: number, agent: string) => bot(id, DISPATCH_TAG.write(agent));
++/** The dispatch that handed the request `ask` to `agent`. */
++export const delivered = (id: number, agent: string, ask: number) =>
++  bot(id, `${DISPATCH_TAG.write(agent)}\n${DISPATCHES_TAG.write({ kind: "comment", id: ask })}`);
 +export const claim = (id: number, ask: number, run = 7) => bot(id, TOOK_TAG.write({ ask, run }));
 +export const done = (id: number, answers: number, run = 7) => bot(id, ENDED_TAG.write({ verb: "done", answers, run }));
 +export const waiting = (id: number, answers: number, run = 7) => bot(id, ENDED_TAG.write({ verb: "waiting", answers, run }));
 +
 +export function nodeRules(number: number, comments: readonly object[], options: { liveRun?: boolean } = {}): FakeGhRule[] {
 +  const live = options.liveRun === true
-+    ? [{ databaseId: 7, displayTitle: `engineer on issue #${number}`, status: "in_progress", createdAt: at, conclusion: "" }]
++    ? [{ databaseId: 7, displayTitle: `engineer on #${number}`, status: "in_progress", createdAt: at, conclusion: "" }]
 +    : [];
 +  return [
 +    { match: ["api", `issues/${number}/comments`, "--paginate"], stdout: JSON.stringify(comments) },
@@ -2034,3 +2095,15 @@ index 0000000000..4dcb5b2654
 +    { match: ["api", `repos/owner/repo/issues/${number}`], stdout: JSON.stringify({ state: "open", labels: [] }) },
 +  ];
 +}
+diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
+index 3f6cd8a7ec..cbf309b480 100644
+--- a/tests/contract/comment-read-sites.test.ts
++++ b/tests/contract/comment-read-sites.test.ts
+@@ -58,6 +58,7 @@ const NOT_A_READ: Record<string, string> = {
+     "polls `?since=`: its question is `any NEW comment since this run started`, asked every 30s, paginated -- the delta is smaller than the thread, and re-reading a long thread on every poll is a cost with no answer in it",
+   "src/entrypoints/machinery/testing/harness.ts":
+     "commentWrites names the node a recorded comment WRITE landed on, for a test's own assertions",
++  "src/entrypoints/machinery/testing/node-fixture.ts": "matches the listing call so a test's fake `gh` can answer it",
+ };
+ 
+ /** Every `.ts` under `src/`, excluding tests. */
