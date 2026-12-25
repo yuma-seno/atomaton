@@ -1,11 +1,65 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T11:47:16.151Z",
+  "generatedAt": "2026-12-25T11:51:19.360Z",
   "fullReadAt": "2026-12-25T11:10:24.274Z",
-  "runNumber": "4483",
+  "runNumber": "4482",
   "truncated": [],
   "issues": [
+    {
+      "number": 2336,
+      "title": "Atomaton が使う atoma を v0.12.12 に上げる",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2336",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T11:51:17Z",
+      "prs": [
+        {
+          "number": 2337,
+          "title": "Atomaton が使う atoma を v0.12.12 に上げる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2337",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T11:40:12Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2336
+          ]
+        }
+      ]
+    },
     {
       "number": 2330,
       "title": "github_public の道具の引数の決まりを、どの実行体でも読める書き方にする",
@@ -805,60 +859,6 @@
           "agent": "engineer",
           "issues": [
             2123
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2336,
-      "title": "Atomaton が使う atoma を v0.12.12 に上げる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2336",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T11:43:18Z",
-      "prs": [
-        {
-          "number": 2337,
-          "title": "Atomaton が使う atoma を v0.12.12 に上げる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2337",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-25T11:40:12Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2336
           ]
         }
       ]
