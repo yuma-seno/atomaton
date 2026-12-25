@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2352: 段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2350\n\n## 目的\nguard と `!stop` が `standNode` の同じ姿を読み、guard が人の書き込みを消さないようにする。\n\n## 範囲\n- `src/entrypoints/machinery/guard-comment-during-run.ts`: 人の書き込みを消さず、「受け取りました。今の run が終わったら渡します」の 1 行を返す（#1974 の architect の決定 5 章: https://github.com/yuma-seno/atomaton/issues/1974#issuecomment-7909398703 ）。`lockAbandoned` / `commentWouldBeRemoved` を使わない。\n- `due: deliver` の実行: 終わる run の最後の工程と、run が報告せずに落ちた場合の Run Watch・巡回。**消さないことと渡すことは同じ PR に入れる。**\n- `!stop`（`request-stop.ts`）と、`openClaimStopState` を使う `stop-on-pr-close.ts`、`stop-on-close.ts` の「run が動いているか」の読み。\n- 1 コメントに 2 コマンドがある場合の拒否（#217）は変えない。\n\n## 決まっていること\n- 人の指示を消してよいのは、事実で子待ちと確かめたときだけ（条件 d）。条件 6 は「消さない」なので、迷ったら消さない側にし、決定 5 章に従う。\n- `Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除は段 3。やらない。\n\n## 兄弟との分担（#2350）\n- B（close / prune の `runInFlight`）は並行して進む。`thread.ts` の `runInFlight` には触らない。\n- patrol と Run Watch の他の読みは C、dispatch 側は D、ラベルは E。ここで足すのは deliver の実行だけ。\n\n## 受け入れ条件\n1. 試験: run 中と、頼んだ run が未開始の間の人の書き込みが消えず、run の終了後に 1 回だけ渡る（複数あれば最新の 1 件を `ask` にした 1 回の dispatch）。run が報告せずに落ちた場合も渡る。\n2. 試験: 同じスレッドに対して `!stop` と guard が同じ姿を読む。\n3. 上の読み手がラベルを判断の入力にしない。\n4. run ごとの API 呼び出し回数が増えていない（#1960 の数え方で前後を PR 本文に書く）。\n5. lint と試験が通る。\n\n## 閉じる条件\nPR が `atomaton/issue-2350` にマージされ、その head で 1〜5 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2352",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-25T16:55:30Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "17715ee0a50472b1340f67e447d18b7f9c32e258c82a259716774439f9f04dbd",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
