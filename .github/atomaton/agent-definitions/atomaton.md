@@ -12,6 +12,9 @@ knows_about:
   # handed whole — the craft is not decomposable into reviewer-sized steps — and
   # what comes back is published images rather than a diff.
   - designer
+# The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+extras:
+  - media
 mcp_servers:
   - files
   - shell

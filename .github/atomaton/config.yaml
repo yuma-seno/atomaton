@@ -24,17 +24,24 @@ base_branch: ""
 environment:
   setup_commands:
     - "bun install --frozen-lockfile"
-    # edge-tts: the narration an explainer video is made of, and a Python package with
-    # no bun equivalent. Installed into the system site-packages so every OS user
-    # (both parent agents and `delegate` sub-runs) imports it cleanly without needing
-    # a custom `--target` or `PYTHONPATH` workaround. `--break-system-packages` is
-    # safe here because this runs inside an ephemeral GitHub Actions container.
-    - "sudo python3 -m pip install --quiet --upgrade --break-system-packages edge-tts"
-    # CJK fonts: the runner image ships none (measured -- `fc-list` matched 0 for
-    # CJK/Noto-JP/IPA/Takao), and an agent's shell has no sudo to add one. Without
-    # them, Japanese text renders as empty boxes while the render still exits 0, so a
-    # skill's own check cannot notice. See issue #1425.
-    - "sudo apt-get install -y fonts-noto-cjk"
+  # What only an agent's rendering needs. An agent asks with `extras: [media]` in its
+  # definition; checks and deployments name none, so a stalled download cannot
+  # cancel them (issue #2322).
+  extras:
+    media:
+      commands:
+        # edge-tts: the narration an explainer video is made of, and a Python package
+        # with no bun equivalent. Installed into the system site-packages so every OS
+        # user (both parent agents and `delegate` sub-runs) imports it cleanly without
+        # a custom `--target` or `PYTHONPATH`. `--break-system-packages` is safe in an
+        # ephemeral GitHub Actions container.
+        - "sudo python3 -m pip install --quiet --upgrade --break-system-packages edge-tts"
+        # CJK fonts: the runner image ships none (measured -- `fc-list` matched 0 for
+        # CJK/Noto-JP/IPA/Takao), and an agent's shell has no sudo to add one. Without
+        # them, Japanese text renders as empty boxes while the render still exits 0, so
+        # a skill's own check cannot notice. See issue #1425.
+        # Each attempt is cut off: this download once ran into the job's time limit.
+        - "for attempt in 1 2 3; do sudo timeout 300 apt-get install -y fonts-noto-cjk && exit 0; done; exit 1"
   # Rebuilds of the environment one piece of work may ask for. The refusal goes
   # to the agent, which carries on -- unlike the counters under `chain`.
   max_reloads: 3

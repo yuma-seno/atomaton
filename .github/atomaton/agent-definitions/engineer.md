@@ -4,6 +4,9 @@ description: Implements one engineer-ready leaf task, validates it, and opens a 
 knows_about:
   - reviewer
   - atomaton
+# The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+extras:
+  - media
 mcp_servers:
   - files
   - shell
