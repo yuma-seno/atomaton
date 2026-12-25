@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T18:16:46.485Z",
+  "generatedAt": "2026-12-25T18:18:03.309Z",
   "fullReadAt": "2026-12-25T18:13:30.923Z",
+  "runNumber": "4519",
   "truncated": [],
   "issues": [
     {
@@ -111,11 +112,11 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "NONE",
+                  "checks": "PENDING",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-25T18:12:55Z",
+                  "updatedAt": "2026-12-25T18:17:27Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -49502,38 +49503,15 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2358,
-      "title": "Atomaton の models.yaml を役割別の形にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2358",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "PENDING",
-      "labels": [],
-      "updatedAt": "2026-12-25T18:13:03Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
       "number": 2361,
       "title": "配布する models.yaml を Antigravity 先頭・全役 vision 有効の形にする",
       "url": "https://github.com/yuma-seno/atomaton/pull/2361",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-25T18:12:31Z",
+      "updatedAt": "2026-12-25T18:18:02Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -49548,6 +49526,29 @@
         "login": "yuma-seno",
         "at": "2026-12-25T18:16:01Z"
       },
+      "issues": []
+    },
+    {
+      "number": 2358,
+      "title": "Atomaton の models.yaml を役割別の形にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2358",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-25T18:15:59Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
       "issues": []
     },
     {
