@@ -1,0 +1,90 @@
+bun test v1.4.2 (744846f84)
+
+src/entrypoints/tools/lib/conclude-issue.calls.test.ts:
+#5 names no waiting issue. Nothing to do.
+closed: issue=#5 (bot-authored)
+[atomaton-notify] no requester found for #2; falling back to the repository owner @owner
+all sub-issues of #2 are complete, so the agent that was on it was to be re-invoked: dispatched atomaton-runner.yml
+All sub-tasks of the parent issue complete. The parent's agent was re-invoked.
+[gh-calls] total=33 api graphql=14 api repos/:repo/issues/:n/comments=10 api repos/:repo/issues/:n=3 issue comment=2 api repos/:repo/git/matching-refs/heads/atomaton/issue-5=1 issue close=1 issue view=1 workflow run=1
+
+issue | view | 5 | --repo | owner/repo | --json | author
+api | repos/owner/repo/git/matching-refs/heads/atomaton/issue-5
+api | graphql | -f | query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) { repository(owne | -F | owner=owner | -F | name=repo | -F | number=5 | -F | limit=50
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+issue | comment | 5 | --repo | owner/repo | --body | <!-- atomaton:llm-context=include --> <!-- atomaton:ended=done answers=0 run=0 --> Atomato
+issue | close | 5 | --repo | owner/repo
+api | repos/owner/repo/issues/5
+api | repos/owner/repo/issues/5/comments | --paginate
+issue | comment | 2 | --repo | owner/repo | --body | <!-- atomaton:llm-context=include --> <details><summary>Report</summary> **Sub-issue #5**
+api | repos/owner/repo/issues/5/comments | --paginate
+api | graphql | -f | query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) { repository(owne | -F | owner=owner | -F | name=repo | -F | number=2 | -F | limit=50
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | repos/owner/repo/issues/2/comments | --paginate
+api | repos/owner/repo/issues/2/comments | --paginate
+api | repos/owner/repo/issues/2/comments | --paginate
+api | repos/owner/repo/issues/2/comments | --paginate
+api | repos/owner/repo/issues/2/comments | --method | POST | -f | body=<!-- atomaton:dispatch=atomaton --> <!-- atomaton:dispatches=self --> <!-- atomaton:a | --jq | .id
+api | repos/owner/repo/issues/2 | --jq | {body: .body, login: .user.login, type: .user.type, is_pr: (.pull_request != null)}
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | repos/owner/repo/issues/2
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | repos/owner/repo/issues/2/comments | --paginate
+api | graphql | -f | query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) { repository(owne | -F | owner=owner | -F | name=repo | -F | number=2 | -F | limit=50
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | repos/owner/repo/issues/2/comments | --paginate
+api | graphql | -f | query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) { repository(owne | -F | owner=owner | -F | name=repo | -F | number=5 | -F | limit=50
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | repos/owner/repo/issues/2/comments | --paginate
+workflow | run | atomaton-runner.yml | --repo | owner/repo | --field | agent=atomaton | --field | number=2 | --field | type=issue | --field | notify=owner | --field | ask=77 | --field | reload_count=0 | --field | dispatched_by=
+agent sub-issue, last one rest 19 graphql 14 {"outcome":"closed","aggregation":{"kind":"dispatched"},"commentId":"4242"}
+#5 names no waiting issue. Nothing to do.
+closed: issue=#5 (bot-authored)
+1 sibling(s) of the parent issue still open. No action needed.
+[gh-calls] total=19 api graphql=9 api repos/:repo/issues/:n/comments=4 issue comment=2 api repos/:repo/git/matching-refs/heads/atomaton/issue-5=1 api repos/:repo/issues/:n=1 issue close=1 issue view=1
+
+issue | view | 5 | --repo | owner/repo | --json | author
+api | repos/owner/repo/git/matching-refs/heads/atomaton/issue-5
+api | graphql | -f | query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) { repository(owne | -F | owner=owner | -F | name=repo | -F | number=5 | -F | limit=50
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+issue | comment | 5 | --repo | owner/repo | --body | <!-- atomaton:llm-context=include --> <!-- atomaton:ended=done answers=0 run=0 --> Atomato
+issue | close | 5 | --repo | owner/repo
+api | repos/owner/repo/issues/5
+api | repos/owner/repo/issues/5/comments | --paginate
+issue | comment | 2 | --repo | owner/repo | --body | <!-- atomaton:llm-context=include --> <details><summary>Report</summary> **Sub-issue #5**
+api | repos/owner/repo/issues/5/comments | --paginate
+api | graphql | -f | query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) { repository(owne | -F | owner=owner | -F | name=repo | -F | number=2 | -F | limit=50
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | repos/owner/repo/issues/2/comments | --paginate
+api | repos/owner/repo/issues/6/comments | --paginate
+api | graphql | -f | query=query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { s6: is | -F | owner=owner | -F | name=repo
+api | graphql | -f | query=query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { s6: is | -F | owner=owner | -F | name=repo
+api | graphql | -f | query=query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { s6: is | -F | owner=owner | -F | name=repo
+agent sub-issue, sibling open rest 10 graphql 9 {"outcome":"closed","aggregation":{"kind":"waiting","remaining":1},"commentId":"4242"}
+[atomaton-notify] no requester found for #5; falling back to the repository owner @owner
+close requested: issue=#5 (opened by a person, left open for them)
+[gh-calls] total=10 api graphql=4 api repos/:repo/issues/:n=3 api repos/:repo/git/matching-refs/heads/atomaton/issue-5=1 issue comment=1 issue view=1
+
+issue | view | 5 | --repo | owner/repo | --json | author
+api | repos/owner/repo/git/matching-refs/heads/atomaton/issue-5
+api | graphql | -f | query= query($owner:String!, $name:String!, $number:Int!, $limit:Int!) { repository(owne | -F | owner=owner | -F | name=repo | -F | number=5 | -F | limit=50
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | repos/owner/repo/issues/5 | --jq | {body: .body, login: .user.login, type: .user.type, is_pr: (.pull_request != null)}
+api | repos/owner/repo/issues/2 | --jq | {body: .body, login: .user.login, type: .user.type, is_pr: (.pull_request != null)}
+api | graphql | -f | query= query($owner:String!, $name:String!, $limit:Int!, $labelLimit:Int!) { repository( | -F | owner=owner | -F | name=repo | -F | limit=50 | -F | labelLimit=20
+api | repos/owner/repo/issues/5
+issue | comment | 5 | --repo | owner/repo | --body | <!-- atomaton:llm-context=exclude --> <!-- atomaton:ended=done answers=0 run=0 --> @owner 
+person's sub-issue rest 6 graphql 4 {"outcome":"close-requested","commentId":"4242"}
+(pass) request_close_issue's GitHub calls > measure [12759.95ms]
+
+ 1 pass
+ 0 fail
+ 3 expect() calls
+Ran 1 test across 1 file. [12.77s]
