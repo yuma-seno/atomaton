@@ -9,7 +9,7 @@ import { eventOf, shapedThread, type IdentifiedComment } from "../../domain/work
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
-import { TOOK_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { TOOK_TAG, withLLMContext, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import {
@@ -178,7 +178,7 @@ function ending(id: number, verb: string, answers: number, hours: number) {
  * it is a leaf of the tree.
  */
 function linksAnswer(
-  open: { subIssues?: number[]; pullRequests?: number[]; pullRequest?: boolean } = {},
+  open: { subIssues?: number[]; pullRequests?: number[]; pullRequest?: boolean; listed?: ListedPr[] } = {},
 ): string {
   const asPr = (number: number) => ({ number, title: `#${number}`, state: "OPEN", merged: false, body: "" });
   const issue = {
@@ -196,9 +196,21 @@ function linksAnswer(
     timelineItems: { nodes: [] },
   };
   const pullRequest = { __typename: "PullRequest", closingIssuesReferences: { nodes: [] } };
+  const listed = (open.listed ?? []).map((pr) => ({ ...asPr(pr.number), body: PARENT_ISSUE_TAG.write(pr.parent) }));
   return JSON.stringify({
-    data: { repository: { issueOrPullRequest: open.pullRequest === true ? pullRequest : issue } },
+    data: {
+      repository: {
+        issueOrPullRequest: open.pullRequest === true ? pullRequest : issue,
+        pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: listed },
+      },
+    },
   });
+}
+
+/** A pull request in the repository's open list, tagged for `parent` and linked from nowhere. */
+interface ListedPr {
+  number: number;
+  parent: number;
 }
 
 /**
@@ -236,7 +248,7 @@ interface NodeFixture {
   pullRequest?: boolean;
   comments: unknown[];
   /** The work open under it. Omitted is nothing open. */
-  open?: { subIssues?: number[]; pullRequests?: number[] };
+  open?: { subIssues?: number[]; pullRequests?: number[]; listed?: ListedPr[] };
   /** The link read failed, which is not the same answer as "nothing is open". */
   unreadable?: boolean;
   /** The turn labels the node wears when the pass reads it. Omitted is none. */
@@ -641,6 +653,29 @@ describe("a waiting request that expired", () => {
     expect(r.status).toBe(0);
     expect(returnedBodies(r.ghCalls)).toEqual([]);
     expect(dispatched(r.ghCalls)).toBeUndefined();
+  });
+
+  /**
+   * GitHub links a stacked pull request to its issue neither by a closing reference nor,
+   * always, by a cross-reference, so the repository's open list is what shows it (#2351).
+   */
+  test("waits on an open pull request tagged for it, and only for it", () => {
+    const listed = [{ number: 7, parent: 5 }];
+    const r = run(
+      PASS,
+      rulesForNodes([
+        { number: 5, comments: [park(900, 3)], open: { listed } },
+        { number: 6, comments: [park(910, 3)], open: { listed } },
+      ]),
+    );
+    expect(r.status).toBe(0);
+    const escalatedOn = (number: number) =>
+      r.ghCalls.filter((call) => {
+        const line = call.join(" ");
+        return new RegExp(`(issues/${number}/comments|issue comment ${number}\\b)`).test(line) && line.includes("atomaton:patrol=escalated");
+      });
+    expect(escalatedOn(5)).toEqual([]);
+    expect(escalatedOn(6).length).toBeGreaterThan(0);
   });
 
   test("that waits on children that are open is left alone", () => {

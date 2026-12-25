@@ -4,15 +4,13 @@
  * One GraphQL request per issue covers all of it: the parent and children come
  * from GitHub's sub-issues, which `create_sub_issue` establishes through
  * `addSubIssue` and which a person gets for free by using the sub-issue control
- * in the web UI; the pull requests come from two places that have to be unioned,
+ * in the web UI; the pull requests come from three places that have to be unioned,
  * for the reason the comment at that union explains.
  *
- * The second of those two places reads `PARENT_ISSUE_TAG`, not a closing keyword.
- * That is the one relationship here that IS an Atomaton marker, and it is read
- * because GitHub offers nothing else: a sub-issue's stacked pull request gets no
- * native closing link, so the tag is what says the two belong together. A cross-
- * referenced event, filtered to the pull requests whose tag names this issue, is
- * the only way such a pull request appears at all.
+ * Two of those places read `PARENT_ISSUE_TAG`, not a closing keyword. That is the
+ * one relationship here that IS an Atomaton marker, and it is read because GitHub
+ * offers nothing else: a sub-issue's stacked pull request gets no native closing
+ * link, so the tag is what says the two belong together.
  */
 import { awaitedOpenOn } from "./awaited-issues.ts";
 import { ghGraphqlRead } from "./gh.ts";
@@ -80,6 +78,11 @@ interface GqlPr extends GqlIssue {
   body: string;
 }
 
+interface GqlPrPage {
+  pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  nodes: GqlPr[];
+}
+
 interface GqlIssueLinks {
   __typename: string;
   /** Candidates only: who is a child is decided by replaying the history (`link-history.ts`). */
@@ -91,8 +94,19 @@ interface GqlIssueLinks {
 }
 
 interface GqlResponse {
-  repository?: { issueOrPullRequest?: GqlIssueLinks | null } | null;
+  repository?: { issueOrPullRequest?: GqlIssueLinks | null; pullRequests?: GqlPrPage } | null;
 }
+
+const PR_FIELDS = "number title state merged mergedAt body";
+
+/** A page of the repository's open pull requests; 100 is the most GitHub gives at once. */
+const openPrPage = (after = "") =>
+  `pullRequests(states:OPEN, first:100${after}) { pageInfo { hasNextPage endCursor } nodes { ${PR_FIELDS} } }`;
+
+const NEXT_OPEN_PRS = `
+query($owner:String!, $name:String!, $cursor:String!) {
+  repository(owner:$owner, name:$name) { ${openPrPage(", after:$cursor")} }
+}`;
 
 /**
  * `issueOrPullRequest`, because `issue(number:)` answers only for an issue.
@@ -115,18 +129,38 @@ query($owner:String!, $name:String!, $number:Int!, $limit:Int!) {
       ... on Issue {
         subIssues(first:$limit) { nodes { number } }
         closedByPullRequestsReferences(first:$limit, includeClosedPrs:true) {
-          nodes { number title state merged mergedAt body }
+          nodes { ${PR_FIELDS} }
         }
         timelineItems(last:$limit, itemTypes:[CROSS_REFERENCED_EVENT]) {
-          nodes { ... on CrossReferencedEvent { source { ... on PullRequest { number title state merged mergedAt body } } } }
+          nodes { ... on CrossReferencedEvent { source { ... on PullRequest { ${PR_FIELDS} } } } }
         }
       }
       ... on PullRequest {
         closingIssuesReferences(first:$limit) { nodes { number title state stateReason } }
       }
     }
+    ${openPrPage()}
   }
 }`;
+
+/**
+ * Every open pull request, from the page the links query already holds.
+ *
+ * Read to the end with no page cap: a tagged pull request on an unread page would look
+ * like no open work at all. A later page that cannot be read therefore throws.
+ */
+function allOpenPrs(owner: string, name: string, first: GqlPrPage | undefined): GqlPr[] {
+  const nodes = [...(first?.nodes ?? [])];
+  let pageInfo = first?.pageInfo;
+  while (pageInfo?.hasNextPage) {
+    const page = ghGraphqlRead<GqlResponse>(NEXT_OPEN_PRS, { owner, name, cursor: pageInfo.endCursor! })
+      .repository?.pullRequests;
+    if (!page) throw new Error("a page of open pull requests came back empty");
+    nodes.push(...page.nodes);
+    pageInfo = page.pageInfo;
+  }
+  return nodes;
+}
 
 /**
  * An issue, read into the tree's vocabulary.
@@ -236,9 +270,11 @@ export function issueLinks(repo: string, number: number): IssueLinks {
   }
 
   let issue: GqlIssueLinks | null = null;
+  let openPrs: GqlPr[] = [];
   try {
-    issue = ghGraphqlRead<GqlResponse>(QUERY, { owner, name, number, limit: LINK_LIMIT })
-      .repository?.issueOrPullRequest ?? null;
+    const repository = ghGraphqlRead<GqlResponse>(QUERY, { owner, name, number, limit: LINK_LIMIT }).repository;
+    issue = repository?.issueOrPullRequest ?? null;
+    if (issue?.__typename === "Issue") openPrs = allOpenPrs(owner, name, repository?.pullRequests);
   } catch (error) {
     const why = (error as Error).message;
     console.error(`[atomaton-github] WARN could not read links for #${number}: ${why}`);
@@ -262,16 +298,12 @@ export function issueLinks(repo: string, number: number): IssueLinks {
   }
 
   // GitHub's own closing links first — where they exist they are authoritative.
-  // Then the cross-reference timeline, filtered to the pull requests whose body
-  // tag names this issue, which is the only way a sub-issue's stacked pull request
-  // appears at all: GitHub forms a closing link only for a pull request aimed at
-  // the default branch, and those are aimed at their parent's branch.
-  //
-  // This filter used to be `claimsToClose`, and it had to change with the line
-  // that fed it: `create_pr` writes `Part of #N` now, not `Closes #N` (#171), so a
-  // keyword is no longer there to match. The tag it reads instead is the same one
-  // `parse-pr-metadata.ts` and `parent-issue.ts` read, which is the point — one
-  // fact, one spelling.
+  // GitHub forms one only for a pull request aimed at the default branch, and a
+  // sub-issue's stacked one is aimed at its parent's branch, so the rest are found
+  // by `PARENT_ISSUE_TAG` in the body (`create_pr` writes `Part of #N`, not
+  // `Closes #N`, #171): in the cross-reference timeline, which also holds closed and
+  // merged ones, and in the open list, because an open one has been missing from the
+  // timeline (#2351). A search is not used for the latter: its index can lag.
   // The parent and the children are what the history replays to, not what GitHub says
   // now: a person re-parenting a tree that has started must not move it.
   let replay: Replay;
@@ -284,8 +316,7 @@ export function issueLinks(repo: string, number: number): IssueLinks {
   }
 
   const declared = (issue.closedByPullRequestsReferences?.nodes ?? []).map(asPr);
-  const referenced = (issue.timelineItems?.nodes ?? [])
-    .map((node) => node.source)
+  const tagged = [...(issue.timelineItems?.nodes ?? []).map((node) => node.source), ...openPrs]
     .filter(
       (source): source is GqlPr =>
         // Prose only: a pull request body quoting the tag in a fenced sample is not
@@ -299,7 +330,7 @@ export function issueLinks(repo: string, number: number): IssueLinks {
     kind: "issue",
     parent: replay.parentHistory ? normalise(replay.parentHistory.facts) : undefined,
     children: replay.children.map(asChild),
-    pullRequests: dedupeByNumber(declared, referenced),
+    pullRequests: dedupeByNumber(declared, tagged),
   };
 }
 
