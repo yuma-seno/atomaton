@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T05:04:29.771Z",
+  "generatedAt": "2026-12-25T05:06:29.054Z",
   "fullReadAt": "2026-12-25T04:12:27.544Z",
-  "runNumber": "4454",
+  "runNumber": "4455",
   "truncated": [],
   "issues": [
     {
@@ -2629,6 +2629,30 @@
       ]
     },
     {
+      "number": 2322,
+      "title": "CI の atomaton-tools が、環境セットアップの apt-get（fonts-noto-cjk）の途中で打ち切られた",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2322",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T05:06:16Z",
+      "prs": []
+    },
+    {
       "number": 2320,
       "title": "main を strict（古い PR はマージ不可）にしても、リリース・取り込みを含むすべての PR が順番待ちでマージされるようにする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2320",
@@ -2671,7 +2695,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T05:03:37Z",
+          "updatedAt": "2026-12-25T05:04:41Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2684,28 +2708,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2322,
-      "title": "CI の atomaton-tools が、環境セットアップの apt-get（fonts-noto-cjk）の途中で打ち切られた",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2322",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T05:03:12Z",
-      "prs": []
     },
     {
       "number": 2319,
