@@ -131,6 +131,14 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
   };
 }
 
+/**
+ * `state` with a person's comment on `number`, or `undefined` when that changes nothing.
+ * Shape only: the implementation follows its tests.
+ */
+export function applyHumanComment(_state: DashboardState, _number: number, _comment: HumanComment): DashboardState | undefined {
+  return undefined;
+}
+
 /** What `data.json` is built from: the state without its read times. */
 export function snapshotOf(state: DashboardState): Snapshot {
   return {

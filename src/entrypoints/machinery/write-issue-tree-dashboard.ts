@@ -126,6 +126,10 @@ export interface WriteDashboardArgs {
    * a reader takes for the run of the issue.
    */
   "run-number"?: string;
+  /** A person's comment on `node`: its author's login. Given with `comment-at`, nothing is read from GitHub. */
+  "comment-by"?: string;
+  /** When that comment was posted, ISO 8601. */
+  "comment-at"?: string;
 }
 
 export const ref = defineScript<WriteDashboardArgs>(import.meta.url);
@@ -756,6 +760,20 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
   return why;
 }
 
+export interface WriteHumanCommentOptions {
+  repo: string;
+  node: number;
+  comment: HumanComment;
+  repoDir?: string;
+  clock?: () => number;
+  pause?: (attempt: number) => void;
+}
+
+/** Shape only: the implementation follows its tests. */
+export function writeHumanComment(_options: WriteHumanCommentOptions): string | undefined {
+  return undefined;
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -763,6 +781,8 @@ async function main(): Promise<void> {
       repo: { type: "string" },
       "run-number": { type: "string" },
       node: { type: "string" },
+      "comment-by": { type: "string" },
+      "comment-at": { type: "string" },
       "rebuild-if-stale": { type: "boolean", default: false },
       stdout: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
@@ -782,7 +802,10 @@ async function main(): Promise<void> {
 
   const node = values.node === undefined || values.node === "" ? undefined : Number(values.node);
   if (node !== undefined && !(Number.isInteger(node) && node > 0)) throw new Error(`--node must be an issue number, got ${values.node}`);
-  const why = writeDashboard({ repo, runNumber, node, rebuildIfStale: values["rebuild-if-stale"] });
+  const { "comment-by": login, "comment-at": at } = values;
+  const why = login && at && node !== undefined
+    ? writeHumanComment({ repo, node, comment: { login, at } })
+    : writeDashboard({ repo, runNumber, node, rebuildIfStale: values["rebuild-if-stale"] });
   if (why) {
     // A dashboard is never the thing that breaks a run — see the module comment.
     console.log(`::warning::Issue tree dashboard not written: ${why}`);

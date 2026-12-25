@@ -3,6 +3,7 @@ import {
   AROUND_MAX,
   DASHBOARD_STATE_SCHEMA_VERSION,
   FULL_READ_MAX_AGE_MS,
+  applyHumanComment,
   applyReading,
   emptyState,
   fullReadIsDue,
@@ -186,5 +187,41 @@ describe("numbersAround", () => {
     const around = numbersAround(many, 1);
     expect(around).toHaveLength(AROUND_MAX);
     expect(around[0]).toBe(1);
+  });
+});
+
+describe("a person's comment", () => {
+  const seeded = applyReading(emptyState(REPO), reading(T1, { issues: [issue(1)], prs: [pr(5, [1])] }));
+  const comment = (at: string, login = "yuma-seno") => ({ login, at });
+
+  test("lands on the issue or the pull request of that number, and no read time moves", () => {
+    const onIssue = applyHumanComment(seeded, 1, comment(T2));
+    expect(onIssue?.issues[0]).toEqual(expect.objectContaining({ lastHumanComment: comment(T2), readAt: T1 }));
+    const onPr = applyHumanComment(seeded, 5, comment(T2));
+    expect(onPr?.prs[0]).toEqual(expect.objectContaining({ lastHumanComment: comment(T2), readAt: T1 }));
+  });
+
+  test("only a newer one replaces what is kept", () => {
+    const kept = applyHumanComment(seeded, 1, comment(T2));
+    expect(kept?.issues[0]!.lastHumanComment).toEqual(comment(T2));
+    expect(applyHumanComment(kept!, 1, comment(T1, "earlier"))).toBeUndefined();
+    expect(applyHumanComment(kept!, 1, comment(T3, "later"))?.issues[0]!.lastHumanComment).toEqual(comment(T3, "later"));
+  });
+
+  // The order of arrival is not the order of events: a write may have begun reading before the
+  // comment was posted and land after it.
+  test.each(["issue", "pull request"] as const)("on an %s outlasts a reading begun before it, not one begun after", (kind) => {
+    const read = (at: string, lastHumanComment: { login: string; at: string } | null) =>
+      reading(at, kind === "issue" ? { issues: [issue(1, { lastHumanComment })] } : { prs: [pr(1, [], { lastHumanComment })] });
+    const of = (state: DashboardState) => (kind === "issue" ? state.issues : state.prs)[0]!.lastHumanComment;
+    // The comment is already on the item, whose own read is older than both readings below.
+    const state = applyReading(emptyState(REPO), read(T1, comment(T3)));
+
+    expect(of(applyReading(state, read(T2, null)))).toEqual(comment(T3));
+    expect(of(applyReading(state, read(T2, comment(T1, "older"))))).toEqual(comment(T3));
+    // GitHub dates a comment to the second, so one posted within the second a reading began may be later than it.
+    expect(of(applyReading(state, read("2026-12-23T03:00:00.500Z", null)))).toEqual(comment(T3));
+    // Read afterwards and not there: it was deleted.
+    expect(of(applyReading(state, read("2026-12-23T03:00:01.000Z", null)))).toBeNull();
   });
 });

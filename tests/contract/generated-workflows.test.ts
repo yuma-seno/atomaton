@@ -3123,3 +3123,36 @@ describe("a planner older than the wave outputs is repacked by the plan step", (
     );
   });
 });
+
+/**
+ * A person's comment reaches the dashboard from its event alone (#2345): the step holds no
+ * token, so it cannot call the API, and it sits after everything a command needs.
+ */
+describe("a person's comment is written on the dashboard", () => {
+  const steps = () => stepsIn("atomaton-manual-comment.yml", "parse") as (Step & { "continue-on-error"?: unknown; "timeout-minutes"?: unknown })[];
+  const NAME = "Write the person's comment time on the issue tree dashboard";
+
+  test("for a person's comment the guard kept, command or not; never a bot's", () => {
+    const condition = step(steps(), NAME).if ?? "";
+    expect(condition).toBe("github.event.comment.user.type == 'User' && steps.guard.outputs.blocked != 'true'");
+  });
+
+  test("from the event alone, with no token", () => {
+    const written = step(steps(), NAME) as Step & { run?: string };
+    expect(written.env).toEqual({
+      NUMBER: "${{ github.event.issue.number }}",
+      COMMENT_BY: "${{ github.event.comment.user.login }}",
+      COMMENT_AT: "${{ github.event.comment.created_at }}",
+    });
+    expect(written.run).toContain("write-issue-tree-dashboard.ts");
+    expect(written.run).toContain("--comment-by");
+  });
+
+  test("after the command's work, and unable to fail or hold up the job for long", () => {
+    const all = steps();
+    expect(at(all, NAME)).toBeGreaterThan(at(all, "Hand the pull request to validation, which waits for CI"));
+    const written = step(all, NAME) as Step & { "continue-on-error"?: unknown; "timeout-minutes"?: unknown };
+    expect(written["continue-on-error"]).toBe(true);
+    expect(written["timeout-minutes"]).toBe(2);
+  });
+});
