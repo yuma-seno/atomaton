@@ -63,8 +63,7 @@ interface WirePull {
   state: string;
   body: string | null;
   head: { sha: string; ref: string };
-  base: { ref: string; repo?: { default_branch?: string } };
-  user?: { type?: string } | null;
+  base: { ref: string };
 }
 
 /** The open pull requests aimed at `base`, or undefined when they could not be listed. */
@@ -81,8 +80,8 @@ export function openPullsOf(repo: string, base: string): OpenPull[] | undefined 
       branch: p.head.ref,
       base: p.base.ref,
       body: p.body ?? "",
-      authoredByBot: p.user?.type === "Bot",
-      intoDefaultBranch: p.base.ref === p.base.repo?.default_branch,
+      authoredByBot: false,
+      intoDefaultBranch: false,
     }));
   } catch {
     return undefined;

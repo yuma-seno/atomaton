@@ -861,6 +861,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       extraRules: [...markedRules, { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" }],
     });
     expect(v.out.auto_merge).toBe("false");
+    expect(startedQueue(v.ghCalls)).toBe(true);
   });
 
   test("a person's command on an approved head is still answered by the agent", () => {
