@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T14:56:57.831Z",
+  "generatedAt": "2026-12-25T14:58:23.637Z",
   "fullReadAt": "2026-12-25T14:10:57.884Z",
-  "runNumber": "2237",
+  "runNumber": "4491",
   "truncated": [],
   "issues": [
     {
@@ -274,9 +274,10 @@
           "number": 2347,
           "title": "段 1: 組み立て関数 standNode と読み込み readNodeSnapshot を main の requestOf の上に作る（読み手は変えない）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2347",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -292,7 +293,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-25T14:55:08Z",
+          "updatedAt": "2026-12-25T14:58:10Z",
           "prs": []
         },
         {
