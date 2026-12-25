@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T17:07:18.827Z",
+  "generatedAt": "2026-12-25T17:10:41.066Z",
   "fullReadAt": "2026-12-25T16:11:01.648Z",
-  "runNumber": "4510",
+  "runNumber": "4508",
   "truncated": [],
   "issues": [
     {
@@ -76,11 +76,13 @@
           "title": "fix: count an open child pull request that GitHub does not link to its parent (#2351)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2357",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-25T16:56:48Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T17:09:42Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -140,9 +142,9 @@
           "parent": 1974,
           "children": [
             {
-              "number": 2353,
-              "title": "段 2-B: !close_with_remove_branch と prune が生きた run だけを「動いている」と読む（#2096・#2061）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2353",
+              "number": 2352,
+              "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2352",
               "state": "running",
               "subtreeState": "running",
               "labels": [
@@ -163,13 +165,34 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-25T17:06:50Z",
-              "prs": []
+              "updatedAt": "2026-12-25T17:10:15Z",
+              "prs": [
+                {
+                  "number": 2359,
+                  "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2359",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-25T17:10:12Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2352
+                  ]
+                }
+              ]
             },
             {
-              "number": 2352,
-              "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2352",
+              "number": 2353,
+              "title": "段 2-B: !close_with_remove_branch と prune が生きた run だけを「動いている」と読む（#2096・#2061）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2353",
               "state": "running",
               "subtreeState": "running",
               "labels": [
@@ -183,13 +206,14 @@
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "atomaton",
               "parent": 2350,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-25T16:59:14Z",
+              "updatedAt": "2026-12-25T17:10:12Z",
               "prs": []
             },
             {
@@ -49479,6 +49503,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2360,
+      "title": "Take Atomaton v0.45.45 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2360",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-25T17:10:28Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2358,
       "title": "Atomaton の models.yaml を役割別の形にそろえる",
