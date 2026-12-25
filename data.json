@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T15:34:22.113Z",
+  "generatedAt": "2026-12-25T15:36:18.789Z",
   "fullReadAt": "2026-12-25T15:10:07.701Z",
   "runNumber": "4495",
   "truncated": [],
@@ -96,11 +96,13 @@
               "title": "段 1: 組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない） (#2347)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2348",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-25T15:19:10Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-25T15:35:37Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -186,7 +188,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T15:33:45Z",
+          "updatedAt": "2026-12-25T15:35:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
