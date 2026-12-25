@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T11:23:36.509Z",
+  "generatedAt": "2026-12-25T11:34:05.022Z",
   "fullReadAt": "2026-12-25T11:10:24.274Z",
-  "runNumber": "4472",
+  "runNumber": "4481",
   "truncated": [],
   "issues": [
     {
@@ -637,7 +637,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -691,18 +691,17 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "FAILURE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T11:13:22Z",
+          "updatedAt": "2026-12-25T11:31:09Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "reviewer",
           "issues": [
             2332
           ]
@@ -768,7 +767,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-25T11:23:06Z",
               "author": {
@@ -814,11 +813,13 @@
               "title": "request_close_issue の中で重複している GitHub の読み取りを減らす",
               "url": "https://github.com/yuma-seno/atomaton/pull/2338",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-25T11:13:34Z",
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-25T11:33:52Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
