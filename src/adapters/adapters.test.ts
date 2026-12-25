@@ -1,4 +1,3 @@
-import { PARENT_ISSUE_TAG } from "./github/tags.ts";
 /**
  * adapters.test.ts — direct tests for adapter functions that lost a standalone
  * CLI entry point during the "system" refactor (their logic was absorbed into
@@ -27,7 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv, linkHistoryRule, makeConfigDir, runWithFakeGh, type FakeGhRule, importable } from "../entrypoints/machinery/testing/harness.ts";
-import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG } from "../adapters/github/tags.ts";
+import { LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, PARENT_ISSUE_TAG } from "../adapters/github/tags.ts";
 import { extractImageUrls, sniffMimeType } from "../adapters/github/issue-images.ts";
 import { recordBody } from "./github/launch-gate-thread.ts";
 import { looksTransient } from "../adapters/github/gh.ts";
@@ -1133,7 +1132,7 @@ describe("issue-links.ts issueLinks", () => {
 
     test("the list is read past its first page", () => {
       const second: FakeGhRule = {
-        match: ["graphql", "after=page-2"],
+        match: ["graphql", "page-2"],
         stdout: JSON.stringify({ data: { repository: { pullRequests: page([tagged(900, 826)]) } } }),
       };
       const result = links(issueListing(page([], "page-2")), [second]);
@@ -1142,7 +1141,7 @@ describe("issue-links.ts issueLinks", () => {
 
     /** Half a list cannot say that nothing is open. */
     test("a later page that cannot be read leaves the links unavailable", () => {
-      const second: FakeGhRule = { match: ["graphql", "after=page-2"], code: 1, stderr: "gh: could not reach GitHub" };
+      const second: FakeGhRule = { match: ["graphql", "page-2"], code: 1, stderr: "gh: could not reach GitHub" };
       const result = links(issueListing(page([], "page-2")), [second]);
       expect(result.unavailable ?? "").toContain("could not reach GitHub");
     });
