@@ -45,6 +45,7 @@
  * for an agent — and an ask nothing claimed is what makes the gate answer `parent-busy`
  * and take its marker back.
  */
+import type { IssueLinks } from "../../domain/work/issue-links.ts";
 import { gh } from "./gh.ts";
 import { issueLinks } from "./issue-links.ts";
 import { listComments } from "./thread.ts";
@@ -268,8 +269,12 @@ export function mergeProgressIntoReport(repo: string, parent: number, child: num
  * close it follows has already happened, and a parent that gets no report is where the
  * machinery was before this module existed.
  */
-export function reportSubIssueToParent(repo: string, child: number, report: string): boolean {
-  const links = issueLinks(repo, child);
+export function reportSubIssueToParent(
+  repo: string,
+  child: number,
+  report: string,
+  links: IssueLinks = issueLinks(repo, child),
+): boolean {
   if (links.unavailable) {
     console.error(
       `[atomaton-report] WARN could not read #${child}'s parent, so nothing was posted there: ${links.unavailable}`,

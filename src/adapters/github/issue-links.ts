@@ -302,3 +302,18 @@ export function issueLinks(repo: string, number: number): IssueLinks {
     pullRequests: dedupeByNumber(declared, referenced),
   };
 }
+
+/**
+ * An `issueLinks` that reads each issue once, for checks that run back to back with no
+ * write between them. Do not keep one across a write or a wait: it would answer with what
+ * was true before. A failed read is not kept, so the next asker tries again.
+ */
+export function issueLinksOnce(): typeof issueLinks {
+  const kept = new Map<string, IssueLinks>();
+  return (repo, number) => {
+    const key = `${repo}#${number}`;
+    const links = kept.get(key) ?? issueLinks(repo, number);
+    if (links.unavailable === undefined) kept.set(key, links);
+    return links;
+  };
+}

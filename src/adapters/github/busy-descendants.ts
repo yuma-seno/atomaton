@@ -32,7 +32,12 @@ export type Descendants =
  * check that sees it (#2073). Anything that could not be read answers `unreadable`, which
  * callers treat as "do not start".
  */
-export function busyDescendants(repo: string, root: number, ownRunId: number | undefined = askingRunId()): Descendants {
+export function busyDescendants(
+  repo: string,
+  root: number,
+  ownRunId: number | undefined = askingRunId(),
+  readLinks = issueLinks,
+): Descendants {
   try {
     let listing: LiveRunListing | undefined;
     const runs = (): LiveRunListing => (listing ??= listLiveRuns(repo));
@@ -41,7 +46,7 @@ export function busyDescendants(repo: string, root: number, ownRunId: number | u
     const queue = [{ number: root, open: true }];
     for (let at = 0; at < queue.length; at += 1) {
       const node = queue[at]!;
-      const links = issueLinks(repo, node.number);
+      const links = readLinks(repo, node.number);
       if (links.unavailable !== undefined) throw new Error(`the links of #${node.number}: ${links.unavailable}`);
       // A launch held for CI is asked for and has no run or marker yet.
       if (node.open) for (const task of heldLaunchTasks(repo, node.number)) busy.add(task);

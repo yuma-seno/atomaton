@@ -36,14 +36,16 @@
  * whichever caller gets here first win and the other a no-op.
  */
 import { gh } from "./github/gh.ts";
-import { countOpenSiblings } from "./github/sibling-check.ts";
+import { allStillOpen, openSiblings, type OpenSiblings } from "./github/sibling-check.ts";
 import { heldFromAutoWake } from "./github/awaited-issues.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
 import { resolveNotify } from "./github/notify.ts";
 import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
-import { parentIssueOf } from "./github/parent-issue.ts";
+import { parentIssueOf, type ParentIssue } from "./github/parent-issue.ts";
+import type { IssueLinks } from "../domain/work/issue-links.ts";
 import { lastReopenedAt } from "./github/reopened.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
+import { listComments } from "./github/comment-list.ts";
 import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
 import { commentOn, commentOnWithId } from "./github/comments.ts";
 import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
@@ -82,8 +84,8 @@ import { mentionPrefix } from "../domain/work/mention.ts";
  * (a person's `/agent` command, or the `atomaton:dispatch` marker) is always there,
  * so `mostRecentAgent` reads the newest of the two records.
  */
-function parentAgent(repo: string, parent: number): string {
-  return mostRecentAgentOn(repo, parent);
+function parentAgent(repo: string, parent: number, list: typeof listComments): string {
+  return mostRecentAgentOn(repo, parent, list);
 }
 
 export interface DispatchGateOptions {
@@ -320,7 +322,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
 
   // No exclusion (#2060): an open child an agent launched counts, the one that woke this
   // gate included, whatever its report or pull request says.
-  const count = () => countOpenSiblings({ repo: opts.repo, parent: opts.parent });
+  const siblings = () => openSiblings({ repo: opts.repo, parent: opts.parent });
+  const count = () => siblings().remaining;
 
   // `countOpenSiblings` throws when the sub-issue links could not be read, while every other
   // failure in this module is a return value. That exception used to escape the
@@ -330,11 +333,16 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // way of saying "could not tell".
   let remaining: number;
   try {
-    remaining = count();
+    let counted: OpenSiblings = siblings();
+    remaining = counted.remaining;
     if (opts.retry) {
       for (let attempt = 1; remaining > 0 && attempt < 4; attempt++) {
         Bun.sleepSync(2000 * attempt);
-        remaining = count();
+        // The wait is for a close GitHub has not shown yet. While every counted child
+        // still reads open there is none, and a full count would read all of it again.
+        if (counted.held === 0 && allStillOpen(opts.repo, counted.open)) continue;
+        counted = siblings();
+        remaining = counted.remaining;
       }
     }
   } catch (error) {
@@ -406,9 +414,12 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // nothing has taken the turn since" is the one answer `patrol-turns.ts` and
   // `reask-decision.ts` also act on — a second spelling of it here is how the gate would
   // come to re-invoke a node a person had already stopped.
+  // The three readers of this thread below share one read: nothing is written between them.
+  let listed: ReturnType<typeof listComments> | undefined;
+  const parentComments = () => (listed ??= listComments(opts.repo, opts.parent));
   const standing = readThreadStanding({
     readers,
-    thread: () => threadOrUnreadable(opts.repo, opts.parent),
+    thread: () => threadOrUnreadable(opts.repo, opts.parent, parentComments),
     stopRequested: (body) => STOP_TAG.hasProse(body),
   });
   if (!standing.readable) {
@@ -445,7 +456,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   }
 
   try {
-    if (heldFromAutoWake(opts.repo, opts.parent)) return { kind: "parent-held" };
+    if (heldFromAutoWake(opts.repo, opts.parent, parentComments)) return { kind: "parent-held" };
   } catch (error) {
     const why = `could not read what #${opts.parent} waits for: ${(error as Error).message}`;
     console.error(why);
@@ -487,7 +498,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   //
   // The two lines without the tag are kept apart because one outcome has to write the
   // marker WITHOUT it — see `takeBackDispatchTag` and the `parent-closed` branch below.
-  const agent = parentAgent(opts.repo, opts.parent);
+  const agent = parentAgent(opts.repo, opts.parent, parentComments);
   const markerLines = [
     AGGREGATED_TAG.write(opts.closedNum),
     `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`,
@@ -971,7 +982,7 @@ function withDispatchFailureNotice(
 export async function dispatchOrchestratorIfSubIssueReady(
   repo: string,
   subIssueNum: number,
-  options: { continuesChain?: boolean } = {},
+  options: { continuesChain?: boolean; links?: IssueLinks } = {},
 ): Promise<DispatchGateResult> {
   // `adapters/github/parent-issue.ts`, the same reader `countOpenSiblings` now agrees with.
   //
@@ -982,7 +993,12 @@ export async function dispatchOrchestratorIfSubIssueReady(
   // Two halves that had to agree about what a sibling is, agreeing by both being
   // wrong in the same way. Both halves read the link now, so the constraint is met by
   // the answer being one answer rather than by neither half looking.
-  const found = parentIssueOf(repo, subIssueNum);
+  // `links`: the sub-issue's own, when the caller already read them. A close and a comment
+  // do not move the parent edge, so it is not read twice.
+  const found: ParentIssue =
+    options.links && options.links.unavailable === undefined
+      ? { known: true, parent: options.links.parent?.number ?? 0 }
+      : parentIssueOf(repo, subIssueNum);
   // A parent that could not be READ is not an issue without one. Reported as itself,
   // because the two lead to opposite places: no parent means this issue is untracked
   // and there is nothing to do, while an unread one means a tracked sub-issue may

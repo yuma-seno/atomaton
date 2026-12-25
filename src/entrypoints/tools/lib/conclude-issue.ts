@@ -13,6 +13,7 @@ import {
   unlaunchedChildrenMessage,
 } from "../../../domain/work/close-readiness.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
+import type { IssueLinks } from "../../../domain/work/issue-links.ts";
 import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
 import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
 import { actorOfIsBot } from "../../../adapters/github/actor.ts";
@@ -159,16 +160,21 @@ export async function concludeIssue(
 
   let commentId: string | undefined;
 
+  // The issue's own links, read once for every step below: the comments and the close
+  // this function writes move neither its parent, its sub-issues nor its pull requests.
+  const links = issueLinks(repo, issue);
+
   if (!isBot) {
     // What closing this now means, decided from a state read immediately before the
     // comment is written. Reading it is the point of #1054: the request used to be
     // written over an issue that might have been closed by hand an hour earlier, and
     // the reader was asked to close something already closed.
     const { comment, ask } = conclusionComment({
-      notify: resolveNotify(repo, issue),
+      notify: resolveNotify(repo, issue, links.unavailable === undefined ? (links.parent?.number ?? 0) : undefined),
       body,
+      // Read now, not taken from `links`: it is what decides whether there is anyone to ask.
       state: readTargetState(issue, repo),
-      madeNothing: madeNothing(repo, issue),
+      madeNothing: madeNothing(links),
     });
     // The request goes above the conclusion, not after it. It is the
     // only sentence in the comment addressed to the person reading it.
@@ -212,7 +218,7 @@ export async function concludeIssue(
     // to close it if its work is not wanted, and the refusal says both.
     let held: { unlaunched: number[]; startedElsewhere: number[] };
     try {
-      held = siblingsHoldingClose({ repo, parent: issue });
+      held = siblingsHoldingClose({ repo, parent: issue }, links);
     } catch (error) {
       throw new Error(
         `Could not read the sub-issues of issue #${issue}, so this cannot tell whether one of them is ` +
@@ -252,8 +258,10 @@ export async function concludeIssue(
   // dispatches the parent or stands down with an outcome a person has to resolve.
   // The summary as written: it is the whole of this run's conclusion, and it is
   // already written for the same reader.
-  reportSubIssueToParent(repo, issue, summary);
-  const aggregation = await dispatchOrchestratorIfSubIssueReady(repo, issue);
+  // A read that failed above is tried again by each of these rather than handed on.
+  const read = links.unavailable === undefined ? links : undefined;
+  reportSubIssueToParent(repo, issue, summary, read);
+  const aggregation = await dispatchOrchestratorIfSubIssueReady(repo, issue, { links: read });
   console.error(describeGateResult(aggregation, issue));
   return { outcome: "closed", aggregation, commentId };
 }
@@ -265,8 +273,7 @@ export async function concludeIssue(
  * (the gate above has already held the close) or its pull request merged and shows here.
  * An unreadable link list is not "nothing" — asserting it would be a claim nobody checked.
  */
-function madeNothing(repo: string, issue: number): boolean {
-  const links = issueLinks(repo, issue);
+function madeNothing(links: IssueLinks): boolean {
   if (links.unavailable !== undefined) return false;
   return links.children.length === 0 && links.pullRequests.length === 0;
 }

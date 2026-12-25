@@ -32,6 +32,7 @@ import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
 import { workingChildren } from "../github/sibling-check.ts";
+import { issueLinksOnce } from "../github/issue-links.ts";
 import { startBlocker, type ChainNode, type StartBlock } from "../../domain/work/start-blocker.ts";
 import { busyDescendants, type Descendants } from "../github/busy-descendants.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
@@ -1572,6 +1573,7 @@ function refuseWhileChildrenWork(
   d: RunnerDispatch,
   chain: readonly ChainNode[],
   commandedByPerson: boolean,
+  readLinks: ReturnType<typeof issueLinksOnce>,
 ): DispatchOutcome | undefined {
   if (commandedByPerson || d.resumedByPerson === true) return undefined;
   const target = Number(d.number);
@@ -1586,7 +1588,7 @@ function refuseWhileChildrenWork(
     if (above === 0) throw new Error(`the issue #${target} delivers could not be read`);
     const repo = d.repo ?? resolveRepoSlug();
     if (repo === undefined) throw new Error("no repository is named, so the sub-issues could not be read");
-    working = workingChildren(repo, above);
+    working = workingChildren(repo, above, readLinks);
   } catch (error) {
     const why = (error as Error).message;
     if (defers(d, why)) return deferDispatch(d, why);
@@ -1645,11 +1647,13 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     return refuseClosedTarget(d, state, verdict, commandedByPerson);
   }
 
-  const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson);
+  // Both checks below ask about the same issue's links, with no write between them.
+  const readLinks = issueLinksOnce();
+  const refusedForChildren = refuseWhileChildrenWork(d, chain, commandedByPerson, readLinks);
   if (refusedForChildren !== undefined) return refusedForChildren;
   // A pull request is a leaf, so only an issue has anything under it.
   if (d.type === "issue") {
-    const under = busyDescendants(repoOf(d), target);
+    const under = busyDescendants(repoOf(d), target, undefined, readLinks);
     if (under.kind === "unreadable" && defers(d, under.why)) return deferDispatch(d, under.why);
     if (under.kind !== "idle") return refuseBusyTarget(d, under, commandedByPerson);
   }

@@ -115,13 +115,16 @@ function fetchIssueLookup(repo: string, number: number): IssueLookup {
  *
  * The walk stops either way, which is this module's stance everywhere: a dispatch is
  * never failed over a mention, and `parentIssueOf` has already logged the reason.
+ *
+ * `knownParent` is `number`'s parent issue (0 for none) from links the caller has already
+ * read, which saves reading it again.
  */
 function nativeParentOf(repo: string, issue: number): number | undefined {
   const found = parentIssueOf(repo, issue);
   return found.known && found.parent ? found.parent : undefined;
 }
 
-export function resolveNotify(repo: string, number: number): string {
+export function resolveNotify(repo: string, number: number, knownParent?: number): string {
   // The walk is `parentChain`'s, so the depth limit and the cycle guard are the same
   // ones `workspace-scope.ts` uses. It used to be written out here with its own
   // `MAX_HOPS = 10`, which had drifted from the other copy's 6.
@@ -135,7 +138,11 @@ export function resolveNotify(repo: string, number: number): string {
     // its issue is `atomaton:parent-issue`, which has no native equivalent that
     // survives — measured, and written down in `adapters/github/tags.ts`. An issue's link to its
     // parent is GitHub's own, and the tag that used to answer here is gone.
-    const parent = d.is_pr ? PARENT_ISSUE_TAG.readProse(body) : nativeParentOf(repo, current);
+    const parent = d.is_pr
+      ? PARENT_ISSUE_TAG.readProse(body)
+      : current === number && knownParent !== undefined
+        ? knownParent || undefined
+        : nativeParentOf(repo, current);
     return { data: d, parent: parent === undefined ? { known: false, why: "no parent" } : { known: true, parent } };
   };
 
