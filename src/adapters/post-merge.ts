@@ -16,7 +16,8 @@ import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention
 import { actorOfIsBot } from "./github/actor.ts";
 import { commentOnDetailed } from "./github/comments.ts";
 import { gh } from "./github/gh.ts";
-import { mergedNodeOn } from "./github/merged-node.ts";
+import { handoffBodies, mergedNodeOn, mergedNodeWord } from "./github/merged-node.ts";
+import type { Comment } from "./github/comment-list.ts";
 import { resolveNotify } from "./github/notify.ts";
 import { remainingIssueBranches } from "./github/remaining-branches.ts";
 import { reportSubIssueToParent } from "./github/sub-issue-report.ts";
@@ -48,6 +49,12 @@ export interface PostMergeRequest {
    * the module that does it is an entrypoint, which an adapter may not import.
    */
   onClosed: (issue: number) => void;
+  /**
+   * The pull request's body and comments, from a caller that read them to decide the merge
+   * it has just made. The hand-off's tags are written when the pull request is opened and
+   * handed over, not in the seconds a merge takes. Absent, they are read here.
+   */
+  read?: { body: string; comments: readonly Comment[] };
 }
 
 /** What became of the parent issue. `parent_outcome` names which happened. */
@@ -74,11 +81,13 @@ export interface PostMergeOutcome {
 export async function handOffAfterMerge(request: PostMergeRequest): Promise<PostMergeOutcome> {
   const { repo, number } = request;
 
-  // The node that was just merged, read now — its thread, then the statement it was
-  // opened with (#1149). Both tags are read out of the prose (#304).
-  const word = mergedNodeOn(repo, number, (why) => {
-    throw new Error(why);
-  });
+  // The node that was just merged — its thread, then the statement it was opened with
+  // (#1149). Both tags are read out of the prose (#304).
+  const word = request.read
+    ? mergedNodeWord(handoffBodies(request.read.comments, request.read.body))
+    : mergedNodeOn(repo, number, (why) => {
+        throw new Error(why);
+      });
 
   const parentState = word.parentIssue === undefined ? undefined : readTargetState(word.parentIssue, repo);
   const handoff = decidePostMergeHandoff({

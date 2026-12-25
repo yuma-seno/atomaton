@@ -250,13 +250,15 @@ describe("how gatherMergeSignals reads one pull request", () => {
     try {
       const answer = gather(
         [
-          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          // Ahead of the pull request's own rule: these answer the first read too, which
+          // asks for the merge state along with the rest.
           ...states,
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
           ...REST_OF_THE_READS.filter((rule) => !rule.match.includes("mergeStateStatus")),
         ],
         { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
       );
-      const reads = readFileSync(log, "utf8").split("\n").filter((line) => line.includes('"mergeStateStatus"')).length;
+      const reads = readFileSync(log, "utf8").split("\n").filter((line) => line.includes('mergeStateStatus"')).length;
       return { verdict: answer.verdict, reads };
     } finally {
       cleanUp();
@@ -264,7 +266,7 @@ describe("how gatherMergeSignals reads one pull request", () => {
   }
 
   const MERGE_STATE = ["pr", "view", "7", "mergeStateStatus"];
-  const answering = (mergeStateStatus: string) => JSON.stringify({ mergeStateStatus });
+  const answering = (mergeStateStatus: string) => JSON.stringify({ ...PR_VIEW, mergeStateStatus });
 
   test("an UNKNOWN that GitHub then computes is judged on the computed answer", () => {
     const answer = gatherWithMergeStates([

@@ -27,7 +27,7 @@ import {
   type ThreadStanding,
 } from "../../domain/work/thread-standing.ts";
 import { gatherMergeSignals, type PullRequestRefs } from "./merge-signals.ts";
-import { readers, threadOrUnreadable } from "./thread.ts";
+import { readers, threadOrUnreadable, type Comment } from "./thread.ts";
 
 /** What a merge is decided on: the node as it stands, and this project's declaration. */
 export interface MergeInput {
@@ -37,6 +37,8 @@ export interface MergeInput {
   readonly declared: MergeDeclaration;
   /** The branches and head commit the merge itself needs. */
   readonly refs: PullRequestRefs;
+  /** The comments the standing's thread was read from; absent when that read failed. */
+  readonly comments?: readonly Comment[];
 }
 
 /**
@@ -52,12 +54,13 @@ export function mergeInputOn(
   number: number,
   throwOnFailure: (message: string) => never,
 ): MergeInput {
-  const { standing, declared, refs } = gatherMergeSignals(repo, number, throwOnFailure);
+  const { standing, declared, refs, thread } = gatherMergeSignals(repo, number, throwOnFailure);
   const signals: MergeStanding = standing;
+  let comments: Comment[] | undefined;
   return {
     standing: readThreadStanding({
       readers,
-      thread: () => threadOrUnreadable(repo, number),
+      thread: () => threadOrUnreadable(repo, number, () => (comments = thread())),
       // The read above already happened, at this call. Handing it in is the point: the
       // canonical read exists to make the read happen at the act, not to make it happen
       // twice.
@@ -65,5 +68,7 @@ export function mergeInputOn(
     }),
     declared,
     refs,
+    // After `standing`, whose read is what fills it.
+    ...(comments === undefined ? {} : { comments }),
   };
 }
