@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T11:07:13.989Z",
+  "generatedAt": "2026-12-25T11:11:01.623Z",
   "fullReadAt": "2026-12-25T10:11:01.540Z",
-  "runNumber": "4478",
+  "runNumber": "4479",
   "truncated": [],
   "issues": [
     {
@@ -635,11 +635,13 @@
           "title": "Atomaton が使う atoma を v0.12.12 に上げる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2337",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-25T11:00:42Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T11:08:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -692,7 +694,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T11:06:46Z",
+          "updatedAt": "2026-12-25T11:10:43Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
