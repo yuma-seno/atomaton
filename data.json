@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T16:31:48.767Z",
+  "generatedAt": "2026-12-25T16:35:04.664Z",
   "fullReadAt": "2026-12-25T16:11:01.648Z",
-  "runNumber": "4504",
+  "runNumber": "4505",
   "truncated": [],
   "issues": [
     {
@@ -143,7 +143,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-25T16:31:09Z",
+      "updatedAt": "2026-12-25T16:34:37Z",
       "prs": []
     },
     {
@@ -49276,12 +49276,12 @@
       "number": 2349,
       "title": "release: v0.45.45",
       "url": "https://github.com/yuma-seno/atomaton/pull/2349",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-25T16:19:40Z",
+      "updatedAt": "2026-12-25T16:33:57Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
