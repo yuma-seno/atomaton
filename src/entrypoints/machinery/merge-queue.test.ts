@@ -6,7 +6,14 @@ import { advance, type OpenPull, type QueuePorts } from "./merge-queue.ts";
 const sha = (n: number) => String(n).repeat(40);
 
 /** A repository in memory: each pull request is open until `merge` succeeds on it. */
-function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answer: BaseMerge = { kind: "refused" }) {
+function fake(
+  count: number,
+  blockers: Record<number, BlockerKind[]> = {},
+  answer: BaseMerge = { kind: "refused" },
+  /** The pull requests the machinery merges on its own, and why a new head of one is not vouched for. */
+  marked: Record<number, string> = {},
+  notCarried?: string,
+) {
   const pulls = new Map<number, OpenPull>();
   const records = new Map<number, QueueRecord[]>();
   const notes: string[] = [];
@@ -15,7 +22,10 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
   /** Records that pull request `n` entered the queue with the head it has now. */
   const approve = (n: number) => write(n, { kind: "entered", head: pulls.get(n)!.head, base: "main", approvedAt: n });
   for (let n = 1; n <= count; n++) {
-    pulls.set(n, { number: n, state: "open", head: sha(n), branch: `b${n}`, base: "main", body: "" });
+    pulls.set(n, {
+      number: n, state: "open", head: sha(n), branch: `b${n}`, base: "main", body: "",
+      authoredByBot: true, intoDefaultBranch: true,
+    });
     approve(n);
   }
   const claimed = new Map<number, number>();
@@ -25,6 +35,11 @@ function fake(count: number, blockers: Record<number, BlockerKind[]> = {}, answe
     record: (n, record, note) => {
       write(n, record);
       notes.push(note);
+    },
+    vouched: (p) => marked[p.number],
+    carryProvenance: (p, kind, head) => {
+      if (notCarried === undefined) log.push(`vouch ${p.number} ${kind} ${head[0]}`);
+      return notCarried;
     },
     merge: (n) => {
       const kinds: BlockerKind[] | undefined = pulls.get(n)!.state === "open" ? blockers[n] : ["not-open"];
@@ -257,5 +272,58 @@ describe("merge queue", () => {
     };
     await expect(advance(ports, "main")).rejects.toThrow("handoff failed");
     expect(log).toEqual(["merge 1"]);
+  });
+});
+
+describe("a pull request the machinery merges, in the queue", () => {
+  const behind = (parent: string): BaseMerge => ({ kind: "merged", sha: sha(9), parents: [parent] });
+
+  test("release, update and agent pull requests are each taken up from behind and merged", async () => {
+    const { ports, log, pulls } = fake(3, {}, { kind: "refused" }, { 1: "release", 2: "update" });
+    const stale = new Set([1, 2, 3]);
+    const merge = ports.merge;
+    ports.merge = (n, head) =>
+      stale.has(n)
+        ? { kind: "not-ready", blockers: [{ kind: "behind", detail: "behind" }] as never, validationInFlight: false }
+        : merge(n, head);
+    ports.mergeBase = (branch) => {
+      const n = Number(branch.slice(1));
+      return { kind: "merged", sha: sha(n + 4), parents: [pulls.get(n)!.head] };
+    };
+    ports.validate = (n, head) => {
+      stale.delete(n);
+      pulls.set(n, { ...pulls.get(n)!, head });
+      log.push(`validate ${n}`);
+    };
+    for (let run = 0; run < 4; run++) await advance(ports, "main");
+    expect(log).toEqual([
+      "vouch 1 release 5", "validate 1", "merge 1", "after 1",
+      "vouch 2 update 6", "validate 2", "merge 2", "after 2",
+      "validate 3", "merge 3", "after 3",
+    ]);
+  });
+
+  test("the status follows the queue's own merge of the base, and no head somebody pushed", async () => {
+    const own = fake(1, { 1: ["behind"] }, behind(sha(1)), { 1: "release" });
+    await advance(own.ports, "main");
+    const pushed = fake(1, { 1: ["behind"] }, behind(sha(7)), { 1: "release" });
+    await advance(pushed.ports, "main");
+    expect([own.log, pushed.log]).toEqual([["vouch 1 release 9", "validate 1"], ["person 1"]]);
+  });
+
+  test("a new head that no longer meets the job's conditions is a person's", async () => {
+    const { ports, log, records } = fake(1, { 1: ["behind"] }, behind(sha(1)), { 1: "update" }, "the base changed a.ts");
+    await advance(ports, "main");
+    expect(log).toEqual(["person 1"]);
+    expect(records.get(1)!.at(-1)).toEqual({ kind: "left" });
+  });
+
+  test.each([
+    ["a conflict", ["behind", "conflicting"] as BlockerKind[]],
+    ["red CI", ["checks-failing"] as BlockerKind[]],
+  ])("%s is a person's, since no author can be started", async (_name, blockers) => {
+    const { ports, log } = fake(1, { 1: blockers }, { kind: "refused" }, { 1: "release" });
+    await advance(ports, "main");
+    expect(log).toEqual(["person 1"]);
   });
 });

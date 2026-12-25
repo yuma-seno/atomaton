@@ -13,6 +13,9 @@
  * power: a kind the table does not know picks the workflow token and is refused by the
  * eligibility, and a known kind whose token does not match the merge is refused too.
  *
+ * What only has to be brought up to date, or wait for CI or for the queue ahead of it, is put
+ * in the merge queue (#2320) rather than left to a person.
+ *
  * A refusal is not a failed job. The pull request carries it — `waiting-for-person` and a
  * comment with the condition — and the job ends green, so what a person reads is the pull
  * request rather than a red run. Only a pull request that could not be judged at all
@@ -22,11 +25,13 @@
  *   auto-merge.ts --repo OWNER/REPO --number N
  */
 import { parseArgs } from "node:util";
+import { dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
 import { executeMerge } from "../../adapters/github/merge-execution.ts";
+import { holdForQueue, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
-import { AUTO_MERGE_TAG } from "../../adapters/github/tags.ts";
+import { AUTO_MERGE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -50,6 +55,18 @@ function handBack(repo: string, number: number, detail: string): void {
   console.error(`[auto-merge] #${number} is left to a person: ${detail}`);
   applyTurnLabels("with-person", repo, String(number), { handoffCheck: false });
   commentOn(repo, number, `Not merged automatically: ${detail}\n\nThis pull request is left for a person to merge.`);
+}
+
+/** Records the head as waiting to be merged and starts the queue of its base. */
+function enqueue(repo: string, number: number, head: string, base: string): void {
+  const note = `Atomaton: queued to merge into \`${base}\`. The queue brings the base in and waits for CI as needed, then merges.`;
+  const record = { kind: "entered", head, base, approvedAt: Math.floor(Date.now() / 1000) } as const;
+  if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
+    handBack(repo, number, "it could not be put in the merge queue");
+    return;
+  }
+  // Not left to the patrol: it passes over a pull request whose turn is a person's.
+  if (!dispatchMergeQueue(repo, base)) handBack(repo, number, `the merge queue of \`${base}\` could not be started`);
 }
 
 function main(): void {
@@ -88,6 +105,7 @@ function main(): void {
     number,
     actor: "machinery",
     ...(token === undefined ? {} : { token }),
+    hold: holdForQueue(repo, number),
     throwOnFailure: (message) => {
       handBack(repo, number, `it could not be judged: ${message}`);
       process.exit(1);
@@ -96,6 +114,10 @@ function main(): void {
 
   if (execution.stage === "merged") {
     console.error(`[auto-merge] merged #${number} into ${execution.refs.baseRefName}`);
+    return;
+  }
+  if (execution.stage === "held") {
+    enqueue(repo, number, execution.refs.headRefOid, execution.refs.baseRefName);
     return;
   }
   handBack(repo, number, execution.detail);

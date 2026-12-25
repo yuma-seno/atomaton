@@ -12,10 +12,9 @@
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { dispatchMergeQueue } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { postTurnCommentDetailed, recordEndingComment } from "../../../../../adapters/github/ending-comment.ts";
-import { queueRecordBody, readMergeQueue } from "../../../../../adapters/github/merge-queue-thread.ts";
+import { holdForQueue, queueRecordBody } from "../../../../../adapters/github/merge-queue-thread.ts";
 import type { PullRequestRefs } from "../../../../../adapters/github/merge-signals.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
-import { mergeRoute } from "../../../../../domain/delivery/merge-queue.ts";
 import { isIssueRun, isPrRun, nodeNumber } from "../../../../../adapters/runner/run-node.ts";
 import { formatBlockers } from "../../../../../domain/delivery/merge-readiness.ts";
 import { executeMerge } from "../../../../../adapters/github/merge-execution.ts";
@@ -54,12 +53,7 @@ export async function mergePr(args: { report?: string } = {}): Promise<string | 
     number: num,
     actor: "agent",
     throwOnFailure: mcpFail,
-    hold: ({ blockers, refs, validationInFlight }) => {
-      // The queue is read only where it can change the answer.
-      const alone = mergeRoute({ blockers, validationInFlight, queue: [] });
-      if (alone !== "merge") return alone === "enqueue";
-      return mergeRoute({ blockers, validationInFlight, queue: readMergeQueue(REPO, refs.baseRefName, num) }) === "enqueue";
-    },
+    hold: holdForQueue(REPO, num),
   });
   const { declared } = execution;
   const readiness = execution.readiness;

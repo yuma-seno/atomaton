@@ -125,7 +125,10 @@ That is also the way out of a run that failed after opening its pull request.
 
 The merge gate does not look at a pull request's files, so the workflow does: it writes
 the `atomaton/auto-merge` status, which is what lets the pull request merge without a
-person, only when `package.json` is all the pull request changes.
+person, only when `package.json` is all the pull request changes. When such a pull request is
+behind its base, waits for CI, or has others ahead of it, it goes through the merge queue,
+which writes the status again on the head it makes by merging the base in, under the same
+condition.
 
 **Marking a release the template wants adopted promptly.** A release that closes
 something an adopter should not keep running — a vulnerability, a defect in a shipped
@@ -281,7 +284,7 @@ run on the workflow's own token, with the suppressed events bridged.
 `ATOMATON_UPDATE_TOKEN` is the update's.
 
 **No agent can reach it.** `ATOMATON_UPDATE_TOKEN` is named by the update workflow
-and by the validation's `auto-merge` job, and read there as a secret;
+by the validation's `auto-merge` job and by the merge queue's job, and read there as a secret;
 `atomaton-runner.yml` does not mention it, and `atoma` hands a tool server only the
 credentials that server's own `env` declares. The release workflow refuses a bot as
 `triggering_actor`, because the agent runner's token carries `actions: write` and could
