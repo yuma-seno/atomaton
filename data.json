@@ -1,11 +1,63 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T14:38:53.094Z",
+  "generatedAt": "2026-12-25T14:47:51.632Z",
   "fullReadAt": "2026-12-25T14:10:57.884Z",
-  "runNumber": "4490",
   "truncated": [],
   "issues": [
+    {
+      "number": 1974,
+      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T14:46:58Z"
+      },
+      "parent": null,
+      "children": [
+        {
+          "number": 1979,
+          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1974,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-21T11:27:18Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 1,
+        "total": 1
+      },
+      "updatedAt": "2026-12-25T14:46:58Z",
+      "prs": []
+    },
     {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
@@ -264,69 +316,6 @@
       ]
     },
     {
-      "number": 2320,
-      "title": "main を strict（古い PR はマージ不可）にしても、リリース・取り込みを含むすべての PR が順番待ちでマージされるようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2320",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-25T07:49:58Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T07:55:22Z",
-      "prs": [
-        {
-          "number": 2321,
-          "title": "ベースから遅れた自動マージ対象の PR を、マージキューで取り込んでマージする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2321",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-25T06:41:32Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-25T06:19:20Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2320
-          ]
-        }
-      ]
-    },
-    {
       "number": 2310,
       "title": "engineer の Tests first と reviewer のテストだけの PR の決まりが、新しいモジュールを作る変更で両立しない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2310",
@@ -383,59 +372,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 1974,
-      "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1974",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T17:16:01Z"
-      },
-      "parent": null,
-      "children": [
-        {
-          "number": 1979,
-          "title": "段 1: 唯一の組み立て関数 standNode と読み込み readNodeSnapshot を作る（読み手は変えない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1979",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 1974,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-21T11:27:18Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-24T17:16:01Z",
-      "prs": []
     },
     {
       "number": 2196,
@@ -839,7 +775,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-25T14:38:25Z",
           "author": {
@@ -1010,6 +946,67 @@
       },
       "updatedAt": "2026-12-21T03:24:26Z",
       "prs": []
+    },
+    {
+      "number": 2320,
+      "title": "main を strict（古い PR はマージ不可）にしても、リリース・取り込みを含むすべての PR が順番待ちでマージされるようにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2320",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T14:46:56Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T14:47:33Z",
+      "prs": [
+        {
+          "number": 2321,
+          "title": "ベースから遅れた自動マージ対象の PR を、マージキューで取り込んでマージする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2321",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-25T06:41:32Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-25T06:19:20Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2320
+          ]
+        }
+      ]
     },
     {
       "number": 2330,
