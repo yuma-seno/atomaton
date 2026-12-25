@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T14:58:23.637Z",
+  "generatedAt": "2026-12-25T14:59:00.483Z",
   "fullReadAt": "2026-12-25T14:10:57.884Z",
-  "runNumber": "4491",
+  "runNumber": "4492",
   "truncated": [],
   "issues": [
     {
@@ -363,11 +363,13 @@
           "title": "人のコメントを受けたら、イベントの中身だけで dashboard の lastHumanComment を書き換える (#2345)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2346",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2026-12-25T14:55:19Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-25T14:58:34Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
