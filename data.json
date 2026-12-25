@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T03:12:24.541Z",
+  "generatedAt": "2026-12-25T03:29:47.549Z",
   "fullReadAt": "2026-12-25T03:12:24.541Z",
+  "runNumber": "4450",
   "truncated": [],
   "issues": [
     {
@@ -2650,15 +2651,36 @@
         "login": "yuma-seno",
         "at": "2026-12-25T02:56:06Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-25T03:08:15Z",
-      "prs": []
+      "updatedAt": "2026-12-25T03:29:14Z",
+      "prs": [
+        {
+          "number": 2321,
+          "title": "ベースから遅れた自動マージ対象の PR を、マージキューで取り込んでマージする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2321",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-25T03:29:10Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2320
+          ]
+        }
+      ]
     },
     {
       "number": 2319,
