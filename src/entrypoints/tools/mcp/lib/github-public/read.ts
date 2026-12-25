@@ -38,6 +38,8 @@ export function fail(message: string): never {
   throw new Error(message);
 }
 
+const NOT_A_REPO = "must be an owner/name pair, such as microsoft/TypeScript";
+
 /**
  * `owner/name` of somebody else's repository.
  *
@@ -45,12 +47,15 @@ export function fail(message: string): never {
  * that becomes part of a REST path — `repos/<repo>/issues/<number>`. A slug carrying
  * `..` would address a different endpoint, and one carrying `?` would arrive with
  * query parameters of its own. The pattern is GitHub's own shape: an owner is letters,
- * digits and hyphens; a name adds dots and underscores. The lookahead is what keeps
- * `.` and `..` out, which are the two names a traversal is spelled with.
+ * digits and hyphens; a name adds dots and underscores. `.` and `..`, the two names a
+ * traversal is spelled with, are refused by the `refine` and not by the pattern: a
+ * lookahead there is advertised to the model's runner, and one that reads patterns as
+ * RE2 fails the whole run over it.
  */
 export const EXTERNAL_REPO_ARG = z
   .string()
-  .regex(/^[A-Za-z0-9-]+\/(?!\.\.?$)[A-Za-z0-9._-]+$/, "must be an owner/name pair, such as microsoft/TypeScript")
+  .regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/, NOT_A_REPO)
+  .refine((repo) => !/\/\.\.?$/.test(repo), NOT_A_REPO)
   .describe(
     "The repository to read, as `owner/name` — for example `microsoft/TypeScript`. " +
       "Another repository, not the one this run is working on.",
