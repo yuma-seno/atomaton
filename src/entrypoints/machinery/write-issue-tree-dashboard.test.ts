@@ -20,6 +20,7 @@ import {
   readEverything,
   repoCoordinates,
   writeDashboard,
+  writeHumanComment,
   type CommentNode,
   type GraphqlReader,
   type IssueNode,
@@ -928,6 +929,144 @@ describe("writing the branch", () => {
       expect(state.issues.map((i) => i.number)).toEqual([1, ...writers.map((i) => 100 + i)]);
       // Writer 0 read #1 last (at T1), whichever order the pushes landed in.
       expect(state.issues[0]!.title).toBe("read by 100");
+    } finally {
+      removeTemp(root);
+    }
+  }, 120_000);
+});
+
+describe("writing a person's comment from its event", () => {
+  const issues = [node({ number: 1, updatedAt: old }), node({ number: 2, updatedAt: old })];
+  const AT = "2026-12-20T00:00:00Z";
+  const BRANCH = "atomaton-dashboard";
+
+  const shown = <T,>(root: string, git: (dir: string, ...args: string[]) => string, path: string): T =>
+    JSON.parse(git(join(root, "origin.git"), "show", `${BRANCH}:${path}`)) as T;
+  const tipOf = (root: string, git: (dir: string, ...args: string[]) => string) => git(join(root, "origin.git"), "rev-parse", BRANCH);
+  const seed = (root: string, numbers: IssueNode[] = issues) => {
+    const repo = repository(numbers, [pr({ number: 5, headRefName: "atomaton/issue-2" })], {});
+    expect(writeDashboard({ repo: "owner/repo", rebuildIfStale: true, read: repo.read, repoDir: join(root, "theirs"), clock: () => Date.parse(T0), pause: quiet })).toBeUndefined();
+  };
+  const comment = (root: string, number: number, at = AT, login = "yuma-seno") =>
+    writeHumanComment({ repo: "owner/repo", node: number, comment: { login, at }, repoDir: join(root, "ours"), clock: () => Date.parse(T1), pause: quiet });
+  const onIssue = (data: DashboardData, number: number) => data.issues.find((i) => i.number === number)!.lastHumanComment;
+
+  test("the time lands in all three files, on an issue or a pull request, and no item counts as read again", () => {
+    withRepos((root, git) => {
+      seed(root);
+      const before = shown<DashboardState>(root, git, "state.json");
+
+      expect(comment(root, 1)).toBeUndefined();
+      expect(comment(root, 5)).toBeUndefined();
+
+      const data = shown<DashboardData>(root, git, "data.json");
+      expect(onIssue(data, 1)).toEqual({ login: "yuma-seno", at: AT });
+      expect(data.issues.find((i) => i.number === 2)!.prs[0]!.lastHumanComment).toEqual({ login: "yuma-seno", at: AT });
+      expect(data.generatedAt).toBe(T1);
+      const page = git(join(root, "origin.git"), "show", `${BRANCH}:index.html`);
+      expect(JSON.parse(page.match(/id="data">([\s\S]*?)<\/script>/)![1]!)).toEqual(data);
+      const after = shown<DashboardState>(root, git, "state.json");
+      expect(after.issues.map((i) => i.readAt)).toEqual(before.issues.map((i) => i.readAt));
+      expect(after.prs.map((p) => p.readAt)).toEqual(before.prs.map((p) => p.readAt));
+      expect(after.fullReadAt).toBe(before.fullReadAt);
+      // The branch holds the page and its data only: nothing on it for a push to start.
+      expect(git(join(root, "origin.git"), "ls-tree", "-r", "--name-only", BRANCH).trim().split("\n")).toEqual(["data.json", "index.html", "state.json"]);
+    });
+  }, GIT_TIMEOUT);
+
+  test("an older comment, or one on a node the state does not hold, writes nothing", () => {
+    withRepos((root, git) => {
+      seed(root);
+      expect(comment(root, 1)).toBeUndefined();
+      expect(onIssue(shown<DashboardData>(root, git, "data.json"), 1)?.at).toBe(AT);
+      const tip = tipOf(root, git);
+
+      expect(comment(root, 1, "2026-12-19T00:00:00Z", "earlier")).toBeUndefined();
+      expect(comment(root, 404)).toBeUndefined();
+      expect(tipOf(root, git)).toBe(tip);
+    });
+  }, GIT_TIMEOUT);
+
+  test("with no branch, or a state.json that cannot be read, nothing is written; the next one over a good state is", () => {
+    withRepos((root, git) => {
+      expect(comment(root, 1)).toBeUndefined();
+      expect(git(join(root, "origin.git"), "branch", "--list", BRANCH)).toBe("");
+
+      expect(publishDashboard(() => ({ files: { "state.json": "not json" }, message: "broken" }), join(root, "theirs"), quiet)).toBeUndefined();
+      const tip = tipOf(root, git);
+      expect(comment(root, 1)).toBeUndefined();
+      expect(tipOf(root, git)).toBe(tip);
+
+      seed(root);
+      expect(comment(root, 1)).toBeUndefined();
+      expect(onIssue(shown<DashboardData>(root, git, "data.json"), 1)?.at).toBe(AT);
+    });
+  }, GIT_TIMEOUT);
+
+  test("a run's write that began reading before the comment and lands after it keeps the comment", () => {
+    withRepos((root, git) => {
+      seed(root);
+      const repo = repository(issues, [], {});
+      let posted = false;
+      const read = (<T,>(query: string, variables: Record<string, string | number>): T => {
+        if (!posted) {
+          posted = true;
+          expect(comment(root, 1, "2026-12-20T00:00:00Z")).toBeUndefined();
+        }
+        return repo.read<T>(query, variables);
+      }) as GraphqlReader;
+      const began = Date.parse("2026-12-19T23:59:00Z");
+      expect(writeDashboard({ repo: "owner/repo", node: 1, read, repoDir: join(root, "theirs"), clock: () => began, pause: quiet })).toBeUndefined();
+
+      expect(onIssue(shown<DashboardData>(root, git, "data.json"), 1)).toEqual({ login: "yuma-seno", at: "2026-12-20T00:00:00Z" });
+    });
+  }, GIT_TIMEOUT);
+
+  const script = join(import.meta.dir, "write-issue-tree-dashboard.ts");
+  const args = (number: number) => ["--repo", "owner/repo", "--node", String(number), "--comment-by", "yuma-seno", "--comment-at", AT];
+
+  test("the command writes it without calling gh, so no GraphQL and no REST", () => {
+    withRepos((root, git) => {
+      seed(root);
+      const run = runWithFakeGh(script, args(1), { cwd: join(root, "ours") });
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.ghCalls).toEqual([]);
+      expect(onIssue(shown<DashboardData>(root, git, "data.json"), 1)).toEqual({ login: "yuma-seno", at: AT });
+    });
+  }, GIT_TIMEOUT);
+
+  // As many as `publishDashboard` tries: a push is refused only because another landed, so
+  // none of ten can be refused more than nine times.
+  test("ten comments posted at once all land", async () => {
+    const root = mkdtempSync(join(tmpdir(), "atomaton-ten-comments-"));
+    const env = Object.fromEntries(Object.entries(hermeticEnv()).filter(([key]) => !key.startsWith("GIT_")));
+    const git = (dir: string, ...gitArgs: string[]) => {
+      const result = Bun.spawnSync(["git", "-C", dir, ...gitArgs], { env });
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      return result.stdout.toString();
+    };
+    try {
+      git(root, "init", "--bare", "origin.git");
+      const numbers = Array.from({ length: 10 }, (_, i) => 100 + i);
+      for (const name of ["seed", ...numbers]) git(root, "clone", "origin.git", `w${name}`);
+      const seeded = Bun.spawnSync(["bun", "run", join(import.meta.dir, "testing", "dashboard-writer.ts"), join(root, "wseed"), "full", T0], { env });
+      expect(seeded.exitCode, seeded.stderr.toString()).toBe(0);
+      // The seed holds #1 alone; the ten nodes are added to it as a run would.
+      for (const number of numbers) {
+        const added = Bun.spawnSync(["bun", "run", join(import.meta.dir, "testing", "dashboard-writer.ts"), join(root, "wseed"), String(number), T1], { env });
+        expect(added.exitCode, added.stderr.toString()).toBe(0);
+      }
+
+      const runs = numbers.map((number) =>
+        Bun.spawn(["bun", "run", script, ...args(number)], { cwd: join(root, `w${number}`), env, stdout: "pipe", stderr: "pipe" }));
+      const codes = await Promise.all(runs.map((run) => run.exited));
+      const outputs = await Promise.all(runs.map((run) => new Response(run.stdout).text()));
+      expect(codes).toEqual(numbers.map(() => 0));
+      // A write that gave up exits 0 with a warning, by design: the warnings are what tell.
+      expect(outputs.join("")).toBe("");
+
+      const state = JSON.parse(git(join(root, "origin.git"), "show", `${BRANCH}:state.json`)) as DashboardState;
+      expect(numbers.map((n) => state.issues.find((i) => i.number === n)!.lastHumanComment?.at)).toEqual(numbers.map(() => AT));
     } finally {
       removeTemp(root);
     }
