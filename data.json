@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T11:36:22.883Z",
+  "generatedAt": "2026-12-25T11:43:39.664Z",
   "fullReadAt": "2026-12-25T11:10:24.274Z",
-  "runNumber": "4481",
+  "runNumber": "4482",
   "truncated": [],
   "issues": [
     {
@@ -628,20 +628,20 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-25T11:00:45Z",
+      "updatedAt": "2026-12-25T11:43:18Z",
       "prs": [
         {
           "number": 2337,
           "title": "Atomaton が使う atoma を v0.12.12 に上げる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2337",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T11:21:42Z",
+          "updatedAt": "2026-12-25T11:40:12Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -765,11 +765,13 @@
               "title": "check_merge_readiness と merge_pr が同じ内容を二度読まないようにする (#2333)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2339",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-25T11:23:06Z",
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-25T11:36:59Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -815,11 +817,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "SUCCESS",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-25T11:35:48Z",
+              "updatedAt": "2026-12-25T11:40:36Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -49176,6 +49178,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2340,
+      "title": "release: v0.45.42",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2340",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-25T11:41:38Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2329,
       "title": "Take Atomaton v0.45.41 onto this tree",
