@@ -172,6 +172,35 @@ const cases: [string, Partial<NodeSnapshot>, Standing][] = [
     { comments: [command(1, "engineer", { at: ago(120) })], runs: [run({ live: false, createdAt: ago(100) })] },
     settled({}),
   ],
+  [
+    "a claim appended to the dispatch marker itself takes the ask",
+    { comments: [c(1, { dispatches: true, dispatchedAgent: "engineer", tookAsk: 1, tookRun: 9, at: ago(120) })] },
+    settled({}),
+  ],
+  [
+    "a comment's run that claimed is the agent's run",
+    {
+      comments: [command(1, "engineer"), c(2, { tookAsk: 1, tookRun: 9 })],
+      runs: [run({ workflow: "router", agent: undefined })],
+    },
+    settled({ turn: { holder: "agent", run: 9 } }),
+  ],
+  [
+    "a comment's run cancelled before its claim is not dispatched again",
+    {
+      comments: [command(1, "engineer", { at: ago(120) })],
+      runs: [run({ workflow: "router", id: undefined, live: false, unsuccessful: true, createdAt: ago(100) })],
+    },
+    settled({}),
+  ],
+  [
+    "a comment's run that only routed does not stand for the ask",
+    {
+      comments: [command(1, "engineer", { at: ago(120) })],
+      runs: [run({ workflow: "router", id: undefined, live: false, createdAt: ago(100) })],
+    },
+    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 }, due: { kind: "redispatch", ask: 1 } }),
+  ],
   // #2096, #2061
   [
     "closed after a dispatch marker",

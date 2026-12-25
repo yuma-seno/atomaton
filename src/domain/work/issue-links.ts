@@ -65,6 +65,8 @@ export interface LinkedChild extends LinkedIssue {
 export interface LinkedPr extends LinkedIssue {
   /** ISO-8601 time it merged; absent when it did not. */
   readonly mergedAt?: string;
+  /** ISO-8601 time it was closed, merged or not; absent while it is open. */
+  readonly closedAt?: string;
 }
 
 export interface IssueLinks {

@@ -32,7 +32,7 @@ import { queueThreadOf } from "./merge-queue-thread.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { requestEntryOfBody } from "./request-thread.ts";
 import { askingRunId, listLiveRuns, VALIDATION_WORKFLOW, type LiveRunListing } from "./run-status.ts";
-import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG } from "./tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
 import { readTargetState } from "./target-state.ts";
 
 /** A `Standing` built just now. Only `restand` makes one, so a writer can ask for it by type. */
@@ -85,10 +85,7 @@ export function readNodeSnapshot(repo: string, number: number, listing?: LiveRun
     }
     const links = issueLinks(repo, number);
     if (links.unavailable !== undefined) return { read: false, why: links.unavailable };
-    const linked = [
-      ...links.children,
-      ...links.pullRequests.map((pr) => ({ ...pr, closedAt: pr.mergedAt })),
-    ].map((child): ChildNode => ({
+    const linked = [...links.children, ...links.pullRequests].map((child): ChildNode => ({
       number: child.number,
       open: child.state === "open",
       ...(child.closedAt === undefined ? {} : { closedAt: child.closedAt }),
@@ -112,10 +109,12 @@ function nodeComment(repo: string, comment: Comment): NodeComment {
     // The line `launch_sub_agent` lists its children under. An `ended=waiting` without it
     // (a question, a pull request waiting for CI) started none.
     (ENDED_TAG.readProse(body)?.verb === "waiting" && body.includes("Atomaton: Launched sub-agent(s):"));
+  const tookRun = TOOK_TAG.readProse(body)?.run;
   return {
     ...entry,
     isHuman,
     ...at,
+    ...(tookRun === undefined ? {} : { tookRun }),
     ...(agent === undefined ? {} : { dispatchedAgent: agent }),
     ...(launched ? { launched: true as const } : {}),
     ...(PATROL_TAG.readProse(body) === PATROL_ESCALATED ? { escalated: true as const } : {}),
@@ -144,6 +143,7 @@ function runsOf(listing: Extract<LiveRunListing, { read: true }>, number: number
       live: false,
       running: false,
       createdAt: run.createdAt,
+      ...(run.conclusion === "success" ? {} : { unsuccessful: true as const }),
     }));
   return [...live, ...ended];
 }

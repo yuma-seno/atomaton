@@ -13,6 +13,8 @@ import { askExpired } from "./stale-lock.ts";
 
 export interface NodeComment extends RequestEntry {
   readonly isHuman: boolean;
+  /** The run that claimed an ask with this comment. */
+  readonly tookRun?: number;
   /** ISO-8601. */
   readonly at?: string;
   /** The agent a dispatch marker started. */
@@ -33,13 +35,18 @@ export interface ChildNode {
 
 export interface RunRecord {
   readonly id: number | undefined;
-  /** `agent` takes a node's turn, `validation` runs its checks, `router` only passes a comment on. */
+  /**
+   * `agent` takes a node's turn, `validation` runs its checks. A `router` passes a comment on,
+   * and is the agent's run too when it then calls the runner: its claim names it.
+   */
   readonly workflow: "agent" | "validation" | "router";
   readonly agent?: string;
   readonly live: boolean;
   /** A queued run is coming, not two runs at once. */
   readonly running: boolean;
   readonly createdAt: string;
+  /** Finished, and not in success. */
+  readonly unsuccessful?: true;
 }
 
 export interface PullRequestFacts {
@@ -115,14 +122,18 @@ const NOTHING = { kind: "nothing" } as const;
 export function standNode(snapshot: SnapshotRead, nowMs: number): Standing {
   if (!snapshot.read) return { kind: "unreadable", why: snapshot.why };
   const node = snapshot.node;
-  const liveRuns = node.runs.filter((run) => run.live);
+  const claimed = new Set(node.comments.flatMap((comment) => (comment.tookRun === undefined ? [] : [comment.tookRun])));
+  const runs = node.runs.map((run): RunRecord =>
+    run.workflow === "router" && run.id !== undefined && claimed.has(run.id) ? { ...run, workflow: "agent" } : run,
+  );
+  const liveRuns = runs.filter((run) => run.live);
   const agentRun = liveRuns.find((run) => run.workflow === "agent");
   const agentTurn: Turn | undefined =
     agentRun === undefined
       ? undefined
       : { holder: "agent", ...(agentRun.agent === undefined ? {} : { agent: agentRun.agent }), run: agentRun.id };
 
-  const contradiction = contradictionOf(node);
+  const contradiction = contradictionOf(node, runs);
   if (contradiction !== undefined) return contradiction;
 
   // On a closed node only a live run is anything moving: what was asked before the close
@@ -152,7 +163,12 @@ export function standNode(snapshot: SnapshotRead, nowMs: number): Standing {
     if (!askExpired(ask.at, nowMs) || waitingOn.some((wait) => wait.on === "checks")) return settled(turn, NOTHING);
     // A run that started since the ask and took nothing up is not started again: a person
     // cancelled it, or it failed in a way a second one repeats (#1956).
-    const ranSince = node.runs.some((run) => run.workflow === "agent" && run.createdAt >= (ask.at ?? ""));
+    // A router that failed or was cancelled may have died before its runner could claim; one
+    // that succeeded without a claim only routed a comment.
+    const ranSince = runs.some(
+      (run) =>
+        (run.workflow === "agent" || (run.workflow === "router" && run.unsuccessful)) && run.createdAt >= (ask.at ?? ""),
+    );
     if (!ranSince) return settled(turn, { kind: "redispatch", ask: ask.ask });
   }
 
@@ -191,6 +207,8 @@ function underwayAsk(comments: readonly NodeComment[], request: Request | undefi
   }
   const id = comments[index]!.id;
   const later = comments.slice(index + 1);
+  // A runner appends its claim to the dispatch marker itself (`claim-turn.ts`).
+  if (comments[index]!.tookAsk === id) return undefined;
   if (later.some((c) => c.tookAsk !== undefined || c.wrappedAsk === id || c.ended?.answers === id)) return undefined;
   const agent = bare ? comments[index]!.dispatchedAgent : request!.addressee;
   const at = later.findLast((c) => c.dispatches || c.dispatchedFor === id)?.at ?? comments[index]!.at;
@@ -260,17 +278,17 @@ function closedSince(child: ChildNode, at: string | undefined): boolean {
   return !child.open && (child.closedAt === undefined || child.closedAt >= (at ?? ""));
 }
 
-function contradictionOf(node: NodeSnapshot): Standing | undefined {
+function contradictionOf(node: NodeSnapshot, runs: readonly RunRecord[]): Standing | undefined {
   const findings: Contradiction[] = [];
   /** When each finding came to be: a notice older than that was about something else. */
   const since: string[] = [];
-  const running = node.runs.filter((run) => run.live && run.running && run.workflow === "agent");
+  const running = runs.filter((run) => run.live && run.running && run.workflow === "agent");
   if (running.length > 1) {
     findings.push({ kind: "two-runs", runs: running.map((run) => run.id) });
     since.push(running.map((run) => run.createdAt).sort().at(-1)!);
   }
   const launch = node.comments.findLast((c) => c.launched);
-  const coming = node.runs.some((run) => run.live);
+  const coming = runs.some((run) => run.live);
   if (node.open && launch !== undefined && !coming && node.heldLaunch === undefined) {
     if (!node.children.some((child) => child.open || closedSince(child, launch.at))) {
       findings.push({ kind: "launched-nothing", comment: launch.id });

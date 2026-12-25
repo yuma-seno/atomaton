@@ -74,6 +74,50 @@ describe("readNodeSnapshot through restand", () => {
     expect(calls).toHaveLength(8);
   });
 
+  test("a comment's run is the agent's once its claim names it", () => {
+    const { standing } = restandWith([
+      state({ state: "open" }),
+      thread(comment(1, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:took=1 run=5 -->")),
+      runList("atomaton-manual-comment.yml", [
+        { databaseId: 5, displayTitle: "#7 [manual-comment]", status: "in_progress", createdAt: "2026-01-01T00:00:00Z" },
+      ]),
+    ]);
+    expect(standing.turn).toEqual({ holder: "agent", run: 5 });
+  });
+
+  test("a pull request closed unmerged before the wait does not wake it", () => {
+    const abandoned = {
+      number: 6,
+      title: "#6",
+      state: "CLOSED",
+      merged: false,
+      mergedAt: null,
+      closedAt: "2025-01-01T00:00:00Z",
+      body: "<!-- atomaton:parent-issue=7 -->",
+    };
+    const { standing } = restandWith([
+      state({ state: "open" }),
+      thread(comment(1, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=3 -->")),
+      {
+        match: ["graphql", "closedByPullRequestsReferences"],
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              issueOrPullRequest: {
+                __typename: "Issue",
+                subIssues: { nodes: [] },
+                closedByPullRequestsReferences: { nodes: [abandoned] },
+                timelineItems: { nodes: [] },
+              },
+            },
+          },
+        }),
+      },
+    ]);
+    expect(standing.turn).toEqual({ holder: "person" });
+    expect(standing.due).toEqual({ kind: "nothing" });
+  });
+
   test("a closed issue reads nothing under it", () => {
     const { standing, calls } = restandWith([state({ state: "closed", state_reason: "completed" }), thread()]);
     expect(standing.turn).toEqual({ holder: "person" });
