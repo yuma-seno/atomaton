@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T16:57:20.701Z",
+  "generatedAt": "2026-12-25T16:59:29.721Z",
   "fullReadAt": "2026-12-25T16:11:01.648Z",
-  "runNumber": "4506",
+  "runNumber": "4509",
   "truncated": [],
   "issues": [
     {
@@ -78,7 +78,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-25T16:56:48Z",
           "author": {
@@ -143,9 +143,10 @@
               "number": 2353,
               "title": "段 2-B: !close_with_remove_branch と prune が生きた run だけを「動いている」と読む（#2096・#2061）",
               "url": "https://github.com/yuma-seno/atomaton/issues/2353",
-              "state": "open",
-              "subtreeState": "open",
+              "state": "running",
+              "subtreeState": "running",
               "labels": [
+                "atomaton/in-progress",
                 "atomaton/sub-issue",
                 "atomaton/launched"
               ],
@@ -161,16 +162,17 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-25T16:56:11Z",
+              "updatedAt": "2026-12-25T16:59:17Z",
               "prs": []
             },
             {
               "number": 2352,
               "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2352",
-              "state": "open",
-              "subtreeState": "open",
+              "state": "running",
+              "subtreeState": "running",
               "labels": [
+                "atomaton/in-progress",
                 "atomaton/sub-issue",
                 "atomaton/launched"
               ],
@@ -186,7 +188,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-25T16:56:02Z",
+              "updatedAt": "2026-12-25T16:59:14Z",
               "prs": []
             },
             {
