@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T05:11:06.885Z",
+  "generatedAt": "2026-12-25T05:19:40.495Z",
   "fullReadAt": "2026-12-25T05:11:06.885Z",
+  "runNumber": "4455",
   "truncated": [],
   "issues": [
     {
@@ -2642,14 +2643,36 @@
       },
       "commenters": [],
       "lastHumanComment": null,
+      "agent": "atomaton",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-25T05:06:16Z",
-      "prs": []
+      "updatedAt": "2026-12-25T05:19:12Z",
+      "prs": [
+        {
+          "number": 2323,
+          "title": "CI の環境セットアップから edge-tts と CJK フォントを外す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2323",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-25T05:19:08Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2322
+          ]
+        }
+      ]
     },
     {
       "number": 2320,
@@ -2694,7 +2717,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T05:08:13Z",
+          "updatedAt": "2026-12-25T05:18:17Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
