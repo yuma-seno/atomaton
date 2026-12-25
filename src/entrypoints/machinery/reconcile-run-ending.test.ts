@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
 import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+import { nodeRules, person } from "./testing/node-fixture.ts";
 
 /**
  * The run watch's reconciliation, asked of the script the workflow actually runs,
@@ -1103,5 +1104,19 @@ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fau
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeUndefined();
     expect(r.stderr).toContain("left its ending");
+  });
+});
+
+describe("a command written during a run that died without reporting", () => {
+  test("Run Watch dispatches the agent it names, asked by that command", () => {
+    const comments = [
+      { ...person(900, "/engineer"), created_at: PLACED_AT },
+      apiComment(claim(900, RUN_ID), 901),
+      { ...person(902, "/reviewer"), created_at: LATER },
+    ];
+    const r = run(argv(), [...(rulesFor({ comments }) ?? []), ...nodeRules(NUMBER, comments), { match: ["workflow", "run"] }]);
+    expect(r.status).toBe(0);
+    const started = r.ghCalls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
+    expect(started).toEqual([expect.stringMatching(/^workflow run atomaton-runner\.yml .*--field agent=reviewer .*--field ask=902( |$)/)]);
   });
 });

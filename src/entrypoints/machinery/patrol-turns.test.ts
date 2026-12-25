@@ -30,6 +30,7 @@ import {
   type FakeGhRule,
 } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+import { nodeRules, person } from "./testing/node-fixture.ts";
 
 const REPO = "acme/repo";
 
@@ -2652,4 +2653,26 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
       expect(dispatches(pass(untaken(), [listed]).ghCalls)).toEqual([]);
     });
   }
+});
+
+describe("a command written during a run that died without reporting", () => {
+  test("the patrol dispatches the agent it names, asked by that command", () => {
+    const thread = [
+      markerVisible(),
+      { ...person(900, "/engineer"), created_at: hoursAgo(0.2) },
+      { ...comment(901, "<!-- atomaton:took=900 run=7 -->", 0.15), user: { type: "Bot" } },
+      { ...person(902, "/reviewer"), created_at: hoursAgo(0.05) },
+    ];
+    const deadRun: FakeGhRule = {
+      match: ["run", "list", "atomaton-runner.yml"],
+      stdout: JSON.stringify([
+        { databaseId: 7, displayTitle: "engineer on #5", status: "completed", conclusion: "failure", createdAt: hoursAgo(0.15), url: "https://example.test/runs/7" },
+      ]),
+    };
+    const r = run(PASS, rules(thread, [deadRun, ...nodeRules(5, thread)]));
+    expect(r.status).toBe(0);
+    expect(dispatches(r.ghCalls)).toEqual([
+      expect.stringMatching(/^workflow run atomaton-runner\.yml .*--field agent=reviewer .*--field ask=902( |$)/),
+    ]);
+  });
 });
