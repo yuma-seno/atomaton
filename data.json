@@ -1,11 +1,76 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T06:38:11.170Z",
+  "generatedAt": "2026-12-25T06:39:32.221Z",
   "fullReadAt": "2026-12-25T06:17:17.084Z",
-  "runNumber": "491",
+  "runNumber": "4463",
   "truncated": [],
   "issues": [
+    {
+      "number": 2320,
+      "title": "main を strict（古い PR はマージ不可）にしても、リリース・取り込みを含むすべての PR が順番待ちでマージされるようにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2320",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T02:56:06Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T03:29:14Z",
+      "prs": [
+        {
+          "number": 2321,
+          "title": "ベースから遅れた自動マージ対象の PR を、マージキューで取り込んでマージする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2321",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-25T06:39:28Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-25T06:19:20Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2320
+          ]
+        }
+      ]
+    },
     {
       "number": 1603,
       "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
@@ -2656,70 +2721,6 @@
       },
       "updatedAt": "2026-12-25T06:37:52Z",
       "prs": []
-    },
-    {
-      "number": 2320,
-      "title": "main を strict（古い PR はマージ不可）にしても、リリース・取り込みを含むすべての PR が順番待ちでマージされるようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2320",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-25T02:56:06Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T03:29:14Z",
-      "prs": [
-        {
-          "number": 2321,
-          "title": "ベースから遅れた自動マージ対象の PR を、マージキューで取り込んでマージする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2321",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-25T06:36:59Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-25T06:19:20Z"
-          },
-          "issues": [
-            2320
-          ]
-        }
-      ]
     },
     {
       "number": 2319,
