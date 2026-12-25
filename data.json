@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T14:10:57.884Z",
+  "generatedAt": "2026-12-25T14:14:52.103Z",
   "fullReadAt": "2026-12-25T14:10:57.884Z",
   "truncated": [],
   "issues": [
@@ -258,61 +258,6 @@
           "agent": "reviewer",
           "issues": [
             2332
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2330,
-      "title": "github_public の道具の引数の決まりを、どの実行体でも読める書き方にする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2330",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T11:05:22Z",
-      "prs": [
-        {
-          "number": 2331,
-          "title": "github_public の repo 引数の pattern を RE2 で読める書き方にする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2331",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-25T11:00:50Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-25T10:02:38Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2330
           ]
         }
       ]
@@ -858,6 +803,28 @@
       ]
     },
     {
+      "number": 2345,
+      "title": "人のコメントを受けたら、イベントの中身だけで dashboard の最後に人がコメントした時刻を書き換える",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2345",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T14:12:55Z",
+      "prs": []
+    },
+    {
       "number": 2319,
       "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
       "url": "https://github.com/yuma-seno/atomaton/issues/2319",
@@ -1013,6 +980,62 @@
       },
       "updatedAt": "2026-12-21T03:24:26Z",
       "prs": []
+    },
+    {
+      "number": 2330,
+      "title": "github_public の道具の引数の決まりを、どの実行体でも読める書き方にする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2330",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T14:13:59Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T14:14:38Z",
+      "prs": [
+        {
+          "number": 2331,
+          "title": "github_public の repo 引数の pattern を RE2 で読める書き方にする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2331",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-25T11:00:50Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-25T10:02:38Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2330
+          ]
+        }
+      ]
     },
     {
       "number": 2336,
