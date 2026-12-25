@@ -1,11 +1,60 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T05:59:32.273Z",
+  "generatedAt": "2026-12-25T06:01:00.400Z",
   "fullReadAt": "2026-12-25T05:11:06.885Z",
-  "runNumber": "4459",
+  "runNumber": "4458",
   "truncated": [],
   "issues": [
+    {
+      "number": 2322,
+      "title": "CI の atomaton-tools が、環境セットアップの apt-get（fonts-noto-cjk）の途中で打ち切られた",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2322",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T05:19:12Z",
+      "prs": [
+        {
+          "number": 2323,
+          "title": "CI の環境セットアップから edge-tts と CJK フォントを外す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2323",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-25T06:00:57Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "atomaton",
+          "issues": [
+            2322
+          ]
+        }
+      ]
+    },
     {
       "number": 1603,
       "title": "親ブランチが main より遅れているとき、子（#1483）が親に main を取り込めない",
@@ -2624,55 +2673,6 @@
           "agent": "engineer",
           "issues": [
             2123
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2322,
-      "title": "CI の atomaton-tools が、環境セットアップの apt-get（fonts-noto-cjk）の途中で打ち切られた",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2322",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T05:19:12Z",
-      "prs": [
-        {
-          "number": 2323,
-          "title": "CI の環境セットアップから edge-tts と CJK フォントを外す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2323",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-25T05:46:51Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2322
           ]
         }
       ]
