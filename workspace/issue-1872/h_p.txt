@@ -1,1 +1,0 @@
-type ImmediateReason = "stalled" | "refused" | "startup-failure" | "contradictory" | "ci-running";

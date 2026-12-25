@@ -1,4 +1,0 @@
-  // A named agent is started by this ending and nowhere else, whatever the head's checks
-  // say: it reads them itself (#1872). Holding the hand-off for a verdict made a second
-  // starter, and CI had often concluded before the ending was written.
-  if (next) return { ended: "handed-off", next, ...(stillComing ? { continues: true as const } : {}) };
