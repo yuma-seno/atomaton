@@ -1674,7 +1674,7 @@ describe("mcp/github.ts", () => {
       );
 
       expect(response.result.isError).toBe(true);
-      expect(response.result.content[0].text).toContain("no branch to push yet: commit_and_push creates one");
+      expect(response.result.content[0].text).toContain("no branch to push yet. Call commit_and_push first");
     } finally {
       removeTemp(root);
     }
@@ -2638,6 +2638,46 @@ describe("mcp/github.ts", () => {
       git(work, "fetch", "origin", "refs/heads/atomaton/issue-1:refs/remotes/origin/atomaton/issue-1");
       expect(git(work, "show", "origin/atomaton/issue-1:parent-only.ts")).toBe("the parent's work");
       expect(git(work, "show", "origin/atomaton/issue-1:touched.ts")).toBe("the run's work");
+    } finally {
+      removeTemp(root);
+      removeTemp(dir);
+    }
+  }, 60_000);
+
+  /**
+   * #1603. A child that only has to take its parent's later work in has nothing to
+   * commit, and `merge_base_into_branch` needs a branch: the no-change call makes it.
+   */
+  test("a stacked run with nothing to commit gets its branch, then takes the parent's later work in", async () => {
+    const { root, seed, work } = makeStackedRunFixture();
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-stacked-env-"));
+    try {
+      // A stacked start: detached on the parent's tip.
+      git(work, "fetch", "origin", "refs/heads/atomaton/issue-149:refs/remotes/origin/atomaton/issue-149");
+      git(work, "checkout", "--detach", "refs/remotes/origin/atomaton/issue-149");
+      const env = stackedRunEnv(dir);
+      env.FAKE_GH_RESPONSES = JSON.stringify([
+        {
+          match: ["matching-refs/heads/atomaton/issue-149"],
+          stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-149" }]),
+        },
+        ...JSON.parse(env.FAKE_GH_RESPONSES!),
+      ]);
+      const call = (id: number, name: string, args: object) =>
+        sendRequest("github.ts", { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, env, work);
+
+      const started = await call(60, "commit_and_push", { message: "start the branch" });
+      expect(JSON.parse(started.result.content[0].text)).toMatchObject({ committed: false, pushed: true });
+
+      git(seed, "checkout", "atomaton/issue-149");
+      writeFileSync(join(seed, "sibling.ts"), "a sibling's work\n");
+      git(seed, "add", ".");
+      git(seed, "commit", "-m", "a sibling lands");
+      git(seed, "push", "origin", "atomaton/issue-149");
+
+      const merged = await call(61, "merge_base_into_branch", {});
+      expect(JSON.parse(merged.result.content[0].text)).toMatchObject({ status: "merged", branch: "atomaton/issue-1" });
+      expect(readFileSync(join(work, "sibling.ts"), "utf8")).toBe("a sibling's work\n");
     } finally {
       removeTemp(root);
       removeTemp(dir);
