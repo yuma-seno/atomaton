@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T14:52:22.428Z",
+  "generatedAt": "2026-12-25T14:52:33.175Z",
   "fullReadAt": "2026-12-25T14:10:57.884Z",
   "truncated": [],
   "issues": [
@@ -26,7 +26,7 @@
       ],
       "lastHumanComment": {
         "login": "yuma-seno",
-        "at": "2026-12-25T10:26:20Z"
+        "at": "2026-12-25T14:52:31Z"
       },
       "agent": "atomaton",
       "parent": null,
@@ -185,7 +185,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-25T13:09:52Z",
+      "updatedAt": "2026-12-25T14:52:31Z",
       "prs": [
         {
           "number": 2313,
@@ -206,58 +206,6 @@
           "agent": "reviewer",
           "issues": [
             2055
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2332,
-      "title": "枝の無い子 Issue の run が detached で始まり、親の枝を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2332",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T12:41:34Z",
-      "prs": [
-        {
-          "number": 2335,
-          "title": "枝の無い子の run でも merge_base_into_branch で親の枝を取り込めるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2335",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-25T12:38:16Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2332
           ]
         }
       ]
@@ -562,6 +510,117 @@
       "prs": []
     },
     {
+      "number": 2310,
+      "title": "engineer の Tests first と reviewer のテストだけの PR の決まりが、新しいモジュールを作る変更で両立しない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2310",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T14:51:39Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T14:52:32Z",
+      "prs": [
+        {
+          "number": 2311,
+          "title": "テストだけの段階に、新しいコードの空の形を含める",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2311",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-24T19:54:50Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-24T19:07:52Z"
+          },
+          "agent": "reviewer",
+          "issues": [
+            2310
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2332,
+      "title": "枝の無い子 Issue の run が detached で始まり、親の枝を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2332",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T14:52:29Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T14:52:29Z",
+      "prs": [
+        {
+          "number": 2335,
+          "title": "枝の無い子の run でも merge_base_into_branch で親の枝を取り込めるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2335",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-25T12:38:16Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2332
+          ]
+        }
+      ]
+    },
+    {
       "number": 2056,
       "title": "run が異常で終わったら、作業ツリーを退避用の枝に残し、次の run で展開する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2056",
@@ -666,64 +725,6 @@
           "agent": "reviewer",
           "issues": [
             2195
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2310,
-      "title": "engineer の Tests first と reviewer のテストだけの PR の決まりが、新しいモジュールを作る変更で両立しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2310",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-25T14:51:39Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T14:51:40Z",
-      "prs": [
-        {
-          "number": 2311,
-          "title": "テストだけの段階に、新しいコードの空の形を含める",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2311",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-24T19:54:50Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-24T19:07:52Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            2310
           ]
         }
       ]
