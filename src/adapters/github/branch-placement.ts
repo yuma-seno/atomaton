@@ -604,8 +604,7 @@ export function branchForCommit(repo: string): string {
 
 /**
  * The branch a sub-issue's work merges into as things stand, or undefined for the base
- * branch. Read-only: `merge_base_into_branch` asks this, and taking a base in must not
- * create a branch.
+ * branch. Read-only.
  *
  * Undefined for a root issue (the integration pull request, carrying every child's work,
  * is one), for a parent whose work has reached the base branch, and for a parent branch
