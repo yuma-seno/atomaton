@@ -243,5 +243,10 @@
  * compaction crosses the budget again, even though the prompt had come down in
  * between, and it resumes a claude-code session that still shows the model the tool
  * definitions it was created with.
+ *
+ * **`antigravity` and `codex` see atoma's tools instead of their own.** Written by
+ * the core from v0.12.9 for antigravity (yuma-seno/atoma#343) and v0.12.10 for
+ * codex (#345): an older binary leaves the CLI's own file, shell and sub-agent
+ * tools in front of the model, outside atoma's tool management.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.8";
+export const ATOMA_DEFAULT_VERSION = "v0.12.10";
