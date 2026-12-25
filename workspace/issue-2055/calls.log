@@ -1,0 +1,28 @@
+pr view 802 --repo owner/repo --json isDraft,author,state,headRefOid,headRefName,baseRefName,title,labels,body
+pr view 802 --repo owner/repo --json mergeStateStatus
+api repos/owner/repo/commits/abc123/check-runs?filter=all&per_page=100
+api repos/owner/repo/actions/workflows/atomaton-check.yml/runs?per_page=100
+api repos/owner/repo/actions/runs?head_sha=abc123
+api repos/owner/repo/rules/branches/atomaton/issue-300
+api repos/owner/repo/compare/atomaton/issue-300...abc123 --jq .behind_by
+api repos/owner/repo/pulls/802/files?per_page=100 --paginate --jq .[] | [.status, .filename, (.previous_filename // "")] | @json
+api repos/owner/repo/issues/802/comments --paginate
+api repos/owner/repo/pulls?state=open&base=atomaton%2Fissue-300&per_page=100 --paginate
+pr merge 802 --repo owner/repo --merge --match-head-commit abc123
+api -X DELETE repos/owner/repo/git/refs/heads/atomaton/issue-300
+pr view 802 --repo owner/repo --json body
+api repos/owner/repo/issues/802/comments --paginate
+api repos/owner/repo/issues/300
+api repos/owner/repo/git/matching-refs/heads/atomaton/issue-300
+issue view 300 --repo owner/repo --json author
+issue close 300 --repo owner/repo
+api repos/owner/repo/issues/300
+api repos/owner/repo/issues/300/comments --paginate
+api repos/owner/repo/issues/9
+api graphql -f Q[issueOrPullRequest:$number] -F owner=owner -F name=repo -F number=300 -F limit=50
+api graphql -f Q[issueOrPullRequest:300] -F owner=owner -F name=repo -F limit=50 -F labelLimit=20
+api graphql -f Q[issueOrPullRequest:250] -F owner=owner -F name=repo -F limit=50 -F labelLimit=20
+issue comment 250 --repo owner/repo --body <!-- atomaton:llm-context=include --> <details><summary>Report</summary> **Sub-issue #300*
+api graphql -f Q[issueOrPullRequest:300] -F owner=owner -F name=repo -F limit=50 -F labelLimit=20
+api graphql -f Q[issueOrPullRequest:250] -F owner=owner -F name=repo -F limit=50 -F labelLimit=20
+api repos/owner/repo/issues/300/comments --paginate

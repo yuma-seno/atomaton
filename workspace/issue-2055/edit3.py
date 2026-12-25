@@ -1,33 +1,45 @@
-def sub(p, old, new, count=1):
-    s=open(p).read()
-    assert s.count(old)==count, (p, old, s.count(old))
-    open(p,'w').write(s.replace(old,new))
-p='src/adapters/github/thread.ts'
-sub(p,'export function readRunWatchThread(repo: string, number: string | number): RunWatchThread {\n  const listed = listComments(repo, number);','''export function readRunWatchThread(\n  repo: string,\n  number: string | number,\n  list = listComments,\n): RunWatchThread {\n  const listed = list(repo, number);''')
-sub(p,'''  number: string | number,
-): readonly WatchComment[] | undefined {
-  try {
-    return readRunWatchThread(repo, number).entries;''','''  number: string | number,
-  list = listComments,
-): readonly WatchComment[] | undefined {
-  try {
-    return readRunWatchThread(repo, number, list).entries;''')
-p='src/adapters/github/awaited-issues.ts'
-sub(p,'function readWaits(repo: string, number: number):','function readWaits(repo: string, number: number, list = listComments):')
-sub(p,'of listComments(repo, number)) {','of list(repo, number)) {')
-sub(p,'export function heldFromAutoWake(repo: string, number: number): boolean {\n  const { awaited, unfixed } = readWaits(repo, number);','export function heldFromAutoWake(repo: string, number: number, list = listComments): boolean {\n  const { awaited, unfixed } = readWaits(repo, number, list);')
-p='src/adapters/github/agent-on-issue.ts'
-sub(p,'export function mostRecentAgentOn(repo: string, number: number): string {','export function mostRecentAgentOn(repo: string, number: number, list = listComments): string {')
-sub(p,'return mostRecentAgent(listComments(repo, number),','return mostRecentAgent(list(repo, number),')
-p='src/adapters/aggregation.ts'
-sub(p,'''  const standing = readThreadStanding({
-    readers,
-    thread: () => threadOrUnreadable(opts.repo, opts.parent),''','''  // The three readers of this thread below share one read: nothing is written between them.
-  let listed: ReturnType<typeof listComments> | undefined;
-  const parentComments = () => (listed ??= listComments(opts.repo, opts.parent));
-  const standing = readThreadStanding({
-    readers,
-    thread: () => threadOrUnreadable(opts.repo, opts.parent, parentComments),''')
-sub(p,'heldFromAutoWake(opts.repo, opts.parent)','heldFromAutoWake(opts.repo, opts.parent, parentComments)')
-s=open(p).read()
-print([l for l in s.split('\n') if 'parentAgent(' in l or 'mostRecentAgentOn' in l or 'listComments' in l or 'comment-list' in l or 'thread.ts' in l])
+import pathlib
+def sub(p, a, b, n=1):
+    f = pathlib.Path(p); s = f.read_text()
+    assert s.count(a) == n, (p, a, s.count(a))
+    f.write_text(s.replace(a, b))
+E = "src/adapters/github/merge-execution.ts"
+sub(E, "  refs: PullRequestRefs;\n  readiness: MergeReadiness;\n", "  refs: PullRequestRefs;\n  /** With `merged`: the comments the verdict read, for the hand-off not to read them again. */\n  comments?: MergeInput[\"comments\"];\n  readiness: MergeReadiness;\n")
+sub(E, "  const { standing, declared, refs } = mergeInputOn(repo, number, request.throwOnFailure);", "  const { standing, declared, refs, comments } = mergeInputOn(repo, number, request.throwOnFailure);")
+sub(E, 'stage: "merged", detail: "", ...(branchRemains ? { branchRemains } : {}) };', 'stage: "merged", detail: "", ...(comments ? { comments } : {}), ...(branchRemains ? { branchRemains } : {}) };')
+s = pathlib.Path(E).read_text()
+import re
+m = re.search(r'import \{([^}]*)\} from "\./merge-standing\.ts";', s)
+names = [x.strip() for x in m.group(1).split(",") if x.strip()]
+if not any(n.endswith("MergeInput") for n in names):
+    s = s[:m.start()] + 'import { ' + ", ".join(names + ["type MergeInput"]) + ' } from "./merge-standing.ts";' + s[m.end():]
+    pathlib.Path(E).write_text(s)
+
+P = "src/adapters/post-merge.ts"
+sub(P, "  onClosed: (issue: number) => void;\n}\n", """  onClosed: (issue: number) => void;
+  /**
+   * The pull request's body and comments, from a caller that read them to decide the merge
+   * it has just made. The hand-off's tags are written when the pull request is opened and
+   * handed over, not in the seconds a merge takes. Absent, they are read here.
+   */
+  read?: { body: string; comments: readonly Comment[] };
+}
+""")
+sub(P, "  // The node that was just merged, read now — its thread, then the statement it was\n  // opened with (#1149). Both tags are read out of the prose (#304).\n  const word = mergedNodeOn(repo, number, (why) => {\n    throw new Error(why);\n  });",
+"""  // The node that was just merged — its thread, then the statement it was opened with
+  // (#1149). Both tags are read out of the prose (#304).
+  const word = request.read
+    ? mergedNodeWord(handoffBodies(request.read.comments, request.read.body))
+    : mergedNodeOn(repo, number, (why) => {
+        throw new Error(why);
+      });""")
+s = pathlib.Path(P).read_text()
+s = re.sub(r'import \{[^}]*mergedNodeOn[^}]*\} from "\./github/merged-node\.ts";', 'import { handoffBodies, mergedNodeOn, mergedNodeWord } from "./github/merged-node.ts";\nimport type { Comment } from "./github/comment-list.ts";', s)
+pathlib.Path(P).write_text(s)
+
+G = "src/entrypoints/tools/mcp/lib/github/merge.ts"
+sub(G, "    ending: endingIdentity(),\n    onClosed: (issue) => resumeWaiters(REPO, issue),\n  });\n  return JSON.stringify({ merged: true", """    ending: endingIdentity(),
+    onClosed: (issue) => resumeWaiters(REPO, issue),
+    ...(execution.comments ? { read: { body: execution.refs.body, comments: execution.comments } } : {}),
+  });
+  return JSON.stringify({ merged: true""")
