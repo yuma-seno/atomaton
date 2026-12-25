@@ -1,1 +1,0 @@
-{"runId":"51788744681","attempt":"1","workflow":"Atomaton PR Closed","job":"reinvoke-origin-agent","at":"2026-12-25T12:59:10.617Z","counts":{"pr view":1,"api repos/:repo/issues/:n/comments":7,"api repos/:repo/issues/:n":3,"api graphql":10,"api repos/:repo/collaborators/yuma-seno/permission":1,"workflow run":1},"notModified":2}
