@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T18:18:03.309Z",
+  "generatedAt": "2026-12-25T18:18:25.556Z",
   "fullReadAt": "2026-12-25T18:13:30.923Z",
-  "runNumber": "4519",
+  "runNumber": "4520",
   "truncated": [],
   "issues": [
     {
@@ -49507,11 +49507,13 @@
       "title": "配布する models.yaml を Antigravity 先頭・全役 vision 有効の形にする",
       "url": "https://github.com/yuma-seno/atomaton/pull/2361",
       "state": "OPEN",
-      "turnState": "open",
+      "turnState": "running",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-25T18:18:02Z",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-25T18:18:09Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
