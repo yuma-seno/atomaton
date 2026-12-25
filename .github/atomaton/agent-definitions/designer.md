@@ -3,6 +3,9 @@ name: designer
 description: Designs one visual deliverable — a mascot, a logo, an icon, a palette — builds it as SVG, renders it at the sizes it must survive, looks at what it made, and publishes the finished work.
 knows_about:
   - atomaton
+# The fonts and edge-tts this agent renders pictures and video with (`environment.extras`).
+extras:
+  - media
 mcp_servers:
   - files
   - shell
