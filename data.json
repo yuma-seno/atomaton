@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T10:33:51.088Z",
+  "generatedAt": "2026-12-25T10:35:00.056Z",
   "fullReadAt": "2026-12-25T10:11:01.540Z",
-  "runNumber": "4471",
+  "runNumber": "493",
   "truncated": [],
   "issues": [
     {
@@ -547,6 +547,36 @@
       ]
     },
     {
+      "number": 2332,
+      "title": "枝の無い子 Issue の run が detached で始まり、親の枝を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2332",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T10:34:31Z",
+      "prs": []
+    },
+    {
       "number": 2055,
       "title": "エージェントの道具の中の API 呼び出しを数え、多いものをまとめる（#1958 の子）",
       "url": "https://github.com/yuma-seno/atomaton/issues/2055",
@@ -703,35 +733,6 @@
       ]
     },
     {
-      "number": 2332,
-      "title": "枝の無い子 Issue の run が detached で始まり、親の枝を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2332",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T10:31:19Z",
-      "prs": []
-    },
-    {
       "number": 2330,
       "title": "github_public の道具の引数の決まりを、どの実行体でも読める書き方にする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2330",
@@ -771,7 +772,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T10:33:18Z",
+          "updatedAt": "2026-12-25T10:33:58Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
