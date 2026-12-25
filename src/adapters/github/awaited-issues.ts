@@ -14,11 +14,11 @@ import { readTargetState } from "./target-state.ts";
  * What the thread records about waiting: the issues awaited, whether a run has claimed the
  * node since it parked, and a handover no run has taken up.
  */
-function readWaits(repo: string, number: number): { awaited: Set<number>; claimed: boolean; unfixed: boolean } {
+function readWaits(repo: string, number: number, list = listComments): { awaited: Set<number>; claimed: boolean; unfixed: boolean } {
   const awaited = new Set<number>();
   let claimed = false;
   let unfixed = false;
-  for (const { body = "", user } of listComments(repo, number)) {
+  for (const { body = "", user } of list(repo, number)) {
     // A tag is a record only where the machinery wrote it, so no person can park a node.
     if (actorOfUserType(user?.type) === "person" || isQuotation(body)) continue;
     if (TOOK_TAG.readProse(body) !== undefined) {
@@ -74,7 +74,7 @@ export function parkedAwaiting(repo: string, number: number, issue: number): boo
  * environment issue, or one closed unfixed and no run has taken the node since. A person's
  * command is not asked this. Throws as `awaitedOpenOn` does.
  */
-export function heldFromAutoWake(repo: string, number: number): boolean {
-  const { awaited, unfixed } = readWaits(repo, number);
+export function heldFromAutoWake(repo: string, number: number, list = listComments): boolean {
+  const { awaited, unfixed } = readWaits(repo, number, list);
   return unfixed || stillOpen(repo, awaited).length > 0;
 }

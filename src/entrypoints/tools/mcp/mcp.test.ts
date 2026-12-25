@@ -8428,8 +8428,8 @@ describe("mcp/atomaton.ts", () => {
   });
 
   /**
-   * The converse, and the half the record's contract depends on: a parent that could
-   * not be read leaves the gate `undetermined`, the session open, and the model with
+   * The converse, and the half the record's contract depends on: a gate that could
+   * not read what it needs leaves the gate `undetermined`, the session open, and the model with
    * another turn. That comment is then not the run's ending, so nothing is recorded
    * and the footer cannot land on it while the run goes on.
    */
@@ -8451,14 +8451,10 @@ describe("mcp/atomaton.ts", () => {
           ATOMATON_RUN_DIR: dir,
           FAKE_GH_LOG: join(dir, "gh.log"),
           FAKE_GH_RESPONSES: JSON.stringify([
-            // The ordering gate (#1283) reads the issue's links and finds no children;
-            // it must not be the read that fails, which is the one below.
-            ...issueLinksGraphql(5, { parent: "unread" }),
-            // The sibling read of #5's own history answers once; the read of its parent,
-            // which is the same history, then fails and the gate cannot answer.
-            { ...linkHistoryRule(5, null), attempt: 1 },
-            { ...linkHistoryRule(5, null), attempt: 2 },
-            { match: ["graphql", "n5: issueOrPullRequest(number: 5)"], code: 1, stdout: "" },
+            // #5 is under #7, and the thread of #5, where the gate reads whether an
+            // agent launched it, cannot be read.
+            ...issueLinksGraphql(5, { parent: 7 }),
+            { match: ["api", "issues/5/comments"], code: 1, stderr: "gh: Not Found (HTTP 404)" },
             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
             { match: ["matching-refs"], stdout: "[]" },
             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
