@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T18:21:39.820Z",
+  "generatedAt": "2026-12-25T18:32:38.847Z",
   "fullReadAt": "2026-12-25T18:13:30.923Z",
-  "runNumber": "4519",
+  "runNumber": "4521",
   "truncated": [],
   "issues": [
     {
@@ -112,11 +112,11 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "FAILURE",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-25T18:20:59Z",
+                  "updatedAt": "2026-12-25T18:32:13Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -49503,6 +49503,29 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2358,
+      "title": "Atomaton の models.yaml を役割別の形にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2358",
+      "state": "MERGED",
+      "turnState": "done",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-25T18:29:58Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
       "number": 2361,
       "title": "配布する models.yaml を Antigravity 先頭・全役 vision 有効の形にする",
       "url": "https://github.com/yuma-seno/atomaton/pull/2361",
@@ -49529,29 +49552,6 @@
         "at": "2026-12-25T18:16:01Z"
       },
       "agent": "reviewer",
-      "issues": []
-    },
-    {
-      "number": 2358,
-      "title": "Atomaton の models.yaml を役割別の形にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2358",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "PENDING",
-      "labels": [],
-      "updatedAt": "2026-12-25T18:15:59Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
       "issues": []
     },
     {
