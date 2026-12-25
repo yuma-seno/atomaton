@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T00:23:27.716Z",
+  "generatedAt": "2026-12-25T00:30:24.391Z",
   "fullReadAt": "2026-12-25T00:23:27.716Z",
+  "runNumber": "4448",
   "truncated": [],
   "issues": [
     {
@@ -48742,11 +48743,13 @@
       "title": "reviewer: main より遅れているだけの PR は、merge_pr でマージの待ち行列に入れる",
       "url": "https://github.com/yuma-seno/atomaton/pull/2318",
       "state": "OPEN",
-      "turnState": "open",
+      "turnState": "running",
       "draft": false,
-      "checks": "PENDING",
-      "labels": [],
-      "updatedAt": "2026-12-25T00:09:47Z",
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-25T00:30:02Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
