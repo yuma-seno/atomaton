@@ -152,9 +152,9 @@ export function mostRecentAgent(comments: readonly Comment[], canWrite: CanWrite
  * there, and a read that did not split them used to throw here and answer `""` — which
  * `/resume` reads as "nobody to start", silently skipping the node.
  */
-export function mostRecentAgentOn(repo: string, number: number): string {
+export function mostRecentAgentOn(repo: string, number: number, list = listComments): string {
   try {
-    return mostRecentAgent(listComments(repo, number), (login) => authorCanWrite(repo, login));
+    return mostRecentAgent(list(repo, number), (login) => authorCanWrite(repo, login));
   } catch {
     return "";
   }
