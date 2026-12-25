@@ -15,6 +15,10 @@
  * refused re-applies the same reading to the new tip, and nothing it lands is older than what
  * it replaces.
  *
+ * A person's comment also lands from its event, with no reading (`applyHumanComment`). It moves
+ * no `readAt`, or the item's other facts from a reading under way would be dropped; so
+ * `applyReading` keeps the comment itself against a reading begun before it was posted.
+ *
  * ## Only a read of everything removes anything
  *
  * A reading of a few items says nothing about the rest. A read of everything that reached the
@@ -73,9 +77,17 @@ export function emptyState(repo: string): DashboardState {
 const timeOf = (iso: string | undefined): number => (iso === undefined ? Number.NEGATIVE_INFINITY : Date.parse(iso));
 const byNumber = (a: { number: number }, b: { number: number }): number => a.number - b.number;
 
-/** A read that could not see far enough back leaves the field out, which says nothing either way. */
-function keptHumanComment(read: { lastHumanComment?: HumanComment | null }, kept: typeof read | undefined): typeof read {
-  const lastHumanComment = read.lastHumanComment === undefined ? kept?.lastHumanComment : read.lastHumanComment;
+type Commented = { lastHumanComment?: HumanComment | null };
+
+/**
+ * A read that could not see far enough back leaves the field out, which says nothing either way.
+ * A read begun before the kept comment was posted cannot say it is gone, unless it saw a newer
+ * one. GitHub dates a comment to the second, so the second the read began in counts as after it.
+ */
+function keptHumanComment(read: Commented, kept: Commented | undefined, readAtMs: number): Commented {
+  const posted = timeOf(kept?.lastHumanComment?.at);
+  const unseen = posted >= Math.floor(readAtMs / 1000) * 1000 && posted > timeOf(read.lastHumanComment?.at);
+  const lastHumanComment = read.lastHumanComment === undefined || unseen ? kept?.lastHumanComment : read.lastHumanComment;
   return lastHumanComment === undefined ? {} : { lastHumanComment };
 }
 
@@ -89,7 +101,7 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
     const { parentNumber: _ignored, ...facts } = read;
     issues.set(read.number, {
       ...facts,
-      ...keptHumanComment(facts, kept),
+      ...keptHumanComment(facts, kept, at),
       readAt: reading.readAt,
       ...(kept?.parentNumber === undefined ? {} : { parentNumber: kept.parentNumber }),
       ...(kept?.parentReadAt === undefined ? {} : { parentReadAt: kept.parentReadAt }),
@@ -106,7 +118,7 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
   for (const read of reading.prs) {
     const kept = prs.get(read.number);
     if (kept && timeOf(kept.readAt) > at) continue;
-    prs.set(read.number, { ...read, ...keptHumanComment(read, kept), readAt: reading.readAt });
+    prs.set(read.number, { ...read, ...keptHumanComment(read, kept, at), readAt: reading.readAt });
   }
 
   if (reading.full) {
@@ -131,12 +143,17 @@ export function applyReading(state: DashboardState, reading: Reading): Dashboard
   };
 }
 
-/**
- * `state` with a person's comment on `number`, or `undefined` when that changes nothing.
- * Shape only: the implementation follows its tests.
- */
-export function applyHumanComment(_state: DashboardState, _number: number, _comment: HumanComment): DashboardState | undefined {
-  return undefined;
+/** `state` with a person's comment on `number`, or `undefined` when that changes nothing. */
+export function applyHumanComment(state: DashboardState, number: number, comment: HumanComment): DashboardState | undefined {
+  let changed = false;
+  const land = <T extends Commented & { number: number }>(item: T): T => {
+    // Events can arrive out of order, so an older comment never replaces a newer one.
+    if (item.number !== number || timeOf(comment.at) <= timeOf(item.lastHumanComment?.at)) return item;
+    changed = true;
+    return { ...item, lastHumanComment: comment };
+  };
+  const next = { ...state, issues: state.issues.map(land), prs: state.prs.map(land) };
+  return changed ? next : undefined;
 }
 
 /** What `data.json` is built from: the state without its read times. */

@@ -17,6 +17,7 @@ import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree
 import { ref as closeWithRemoveBranchRef } from "../entrypoints/machinery/close-with-remove-branch.ts";
 import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
 import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
+import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 import { DISPATCH_TAG, LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
 
 // Invoke agents via /agent-name slash command in issue/PR comments.
@@ -426,6 +427,28 @@ const prValidationStep = new TypedOutputsStep({
 `,
 });
 
+/**
+ * A person's comment, on the dashboard's `lastHumanComment` (#2345).
+ *
+ * No token: the event holds everything, and the API budget is what this must not spend.
+ * Not for a comment the in-progress guard deleted. Last in this job rather than a job of its
+ * own, which would cost a runner per comment; the runner job waits for this one, so the step
+ * is bounded and cannot fail it.
+ */
+const humanCommentStep = new TypedOutputsStep({
+  name: "Write the person's comment time on the issue tree dashboard",
+  if: `${COMMENT_USER_TYPE} == 'User' && ${guardStep.rawOutputs.blocked} != 'true'`,
+  "continue-on-error": true,
+  "timeout-minutes": 2,
+  shell: "bash",
+  env: {
+    NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+    COMMENT_BY: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.user.login),
+    COMMENT_AT: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.created_at),
+  },
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, writeIssueTreeDashboardRef, { node: "\${NUMBER}", "comment-by": "\${COMMENT_BY}", "comment-at": "\${COMMENT_AT}" })}\n`,
+});
+
 export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
   name: "Atomaton Manual Comment",
   // The run's own name: the node and its kind (`formatRunTitle`, which a test holds this
@@ -482,6 +505,7 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
       dispatchStep,
       commandErrorStep,
       prValidationStep,
+      humanCommentStep,
     ],
   )
     // A pull request's command does NOT start the runner here. It goes through

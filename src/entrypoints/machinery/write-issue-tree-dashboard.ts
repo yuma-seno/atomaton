@@ -15,6 +15,7 @@
  *
  * Usage:
  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] (--node N | --rebuild-if-stale)
+ *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] --node N --comment-by LOGIN --comment-at ISO
  *   write-issue-tree-dashboard.ts [--repo OWNER/REPO] [--run-number N] --stdout [--json]
  *
  * `--node` is the issue (or pull request) a run is on, or the issue that closed: the write
@@ -28,6 +29,9 @@
  * `--stdout` prints instead of pushing, which is how to look at the page without
  * touching the branch: the page, or `data.json` with `--json`. Either reads everything,
  * since it does not fetch the branch.
+ *
+ * `--comment-by` and `--comment-at` are a person's comment, from `workflows/atomaton-manual-comment.wac.ts`:
+ * its time is landed on what `state.json` holds, with no GitHub API call (`writeHumanComment`).
  *
  * ## A dashboard must never be the thing that breaks the run
  *
@@ -101,6 +105,7 @@ import {
   type Snapshot,
 } from "../../domain/record/issue-tree-dashboard-data.ts";
 import {
+  applyHumanComment,
   applyReading,
   emptyState,
   FULL_READ_MAX_AGE_MS,
@@ -616,6 +621,7 @@ export function publishDashboard(
   build: (published: (path: string) => string | undefined) => { files: Record<string, string>; message: string } | undefined,
   repoDir = ".",
   pause: (attempt: number) => void = () => Bun.sleepSync(Math.floor(Math.random() * PUSH_WAIT_MAX_MS)),
+  { createBranch = true }: { createBranch?: boolean } = {},
 ): string | undefined {
   const worktreeDir = mkdtempSync(`${tmpdir()}/atomaton-dashboard-wt-`);
   const inRepo = (...args: string[]): RunResult => gitRun("-C", repoDir, ...args);
@@ -626,6 +632,7 @@ export function publishDashboard(
     // `--exit-code` makes 2 mean "no such branch"; anything else non-zero is a failure to
     // ask, which must not be read as an absent branch and answered by creating one.
     if (listed.code === 2) {
+      if (!createBranch) return undefined;
       // The empty tree, whose SHA git pins forever: the branch starts as one root
       // commit holding the page, and every later write fast-forwards onto it.
       // Identity first, as `lib/atomaton-data.ts` does: a commit-tree without one
@@ -711,6 +718,11 @@ function dataFile(data: DashboardData): string {
   return `${JSON.stringify(data, null, 2)}\n`;
 }
 
+/** The files one commit on the branch holds, all from `state`. */
+function filesOf(state: DashboardState, data: DashboardData): Record<string, string> {
+  return { [PAGE_PATH]: renderDashboardPage(LOGO_SVG, data), [DASHBOARD_DATA_PATH]: dataFile(data), [STATE_PATH]: `${JSON.stringify(state, null, 2)}\n` };
+}
+
 /** One write of the branch. Returns why nothing was written, or `undefined` when it was (or had no need to be). */
 export function writeDashboard(options: WriteDashboardOptions): string | undefined {
   const { repo, runNumber, node, rebuildIfStale = false, read = ghGraphqlReadLookups, clock = Date.now } = options;
@@ -748,10 +760,7 @@ export function writeDashboard(options: WriteDashboardOptions): string | undefin
       const message = runNumber === undefined
         ? `dashboard: between runs (${count} issues)`
         : `dashboard: after run ${runNumber} (${count} issues)`;
-      return {
-        files: { [PAGE_PATH]: renderDashboardPage(LOGO_SVG, data), [DASHBOARD_DATA_PATH]: dataFile(data), [STATE_PATH]: `${JSON.stringify(next, null, 2)}\n` },
-        message,
-      };
+      return { files: filesOf(next, data), message };
     },
     options.repoDir,
     options.pause,
@@ -769,9 +778,24 @@ export interface WriteHumanCommentOptions {
   pause?: (attempt: number) => void;
 }
 
-/** Shape only: the implementation follows its tests. */
-export function writeHumanComment(_options: WriteHumanCommentOptions): string | undefined {
-  return undefined;
+/**
+ * A person's comment on the branch, from its event alone. With no branch, no readable state or
+ * no such node yet, nothing is written: the next write that reads GitHub brings the comment.
+ */
+export function writeHumanComment(options: WriteHumanCommentOptions): string | undefined {
+  const { repo, node, comment, clock = Date.now } = options;
+  return publishDashboard(
+    (published) => {
+      const state = parseState(published(STATE_PATH), repo);
+      const next = state && applyHumanComment(state, node, comment);
+      if (!next) return undefined;
+      const data = renderData(snapshotOf(next), repo, undefined, clock(), next.fullReadAt);
+      return { files: filesOf(next, data), message: `dashboard: a comment on #${node}` };
+    },
+    options.repoDir,
+    options.pause,
+    { createBranch: false },
+  );
 }
 
 async function main(): Promise<void> {
