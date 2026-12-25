@@ -91,6 +91,7 @@ interface PullRequestView {
   /** Both read only for `merge.gates` conditions; nothing else consults them. */
   title?: string;
   labels?: { name?: string }[];
+  mergeStateStatus?: string;
 }
 
 interface CheckRunsResponse {
@@ -479,10 +480,10 @@ export function stackedMergeOf(repo: string, body: string, baseRefName: string):
  * Degrades to `false`, the direction that costs one duplicate validation rather than
  * holding a head nothing is going to validate.
  */
-function readValidationInFlight(repo: string, number: number): boolean {
+function readValidationInFlight(repo: string, number: number, thread: () => Comment[]): boolean {
   let comments: Comment[];
   try {
-    comments = listComments(repo, number);
+    comments = thread();
   } catch (e) {
     log(`WARN could not read the thread on #${number} to see whether a validation is in flight: ${e}`);
     return false;
@@ -522,7 +523,20 @@ export function gatherMergeSignals(
   repo: string,
   num: number,
   throwOnFailure: (message: string) => never,
-): { standing: MergeStanding; declared: MergeDeclaration; refs: PullRequestRefs; headVerdictWritten: boolean } {
+): {
+  standing: MergeStanding;
+  declared: MergeDeclaration;
+  refs: PullRequestRefs;
+  headVerdictWritten: boolean;
+  /**
+   * The pull request's comments, read once per gather however many ask. Only an answer is
+   * kept: a failed read throws and the next asker reads again.
+   */
+  thread: () => Comment[];
+} {
+  let comments: Comment[] | undefined;
+  const thread = (): Comment[] => (comments ??= listComments(repo, num));
+
   /**
    * The check runs' read — the one `gh` call left in this module that is not the pull
    * request itself.
@@ -542,14 +556,12 @@ export function gatherMergeSignals(
     return stdout ? (JSON.parse(stdout) as T) : (null as T);
   };
 
-  const pr = readPullRequest<PullRequestView>(repo, num, [
-    // `mergeable` is deliberately absent: `mergeStateStatus` is the verdict, and
-    // requesting it is already what makes GitHub compute mergeability, so asking
-    // for both only produced a field nothing read.
-    //
-    // `isDraft` is not that: it is an attribute of the pull request, not a second
-    // opinion on mergeability. It is here because `mergeStateStatus` came back
+  const fields = [
+    // `isDraft` is not a second opinion on mergeability: `mergeStateStatus` came back
     // `CLEAN` for a draft, so the verdict alone reported one as ready to merge.
+    //
+    // `mergeable` is deliberately absent: `mergeStateStatus` is the verdict, and
+    // requesting it is already what makes GitHub compute mergeability.
     //
     // `title` and `labels` are here for `merge.gates` only. They ride along on a
     // call already being made, so a project that declares no gate pays nothing
@@ -566,30 +578,28 @@ export function gatherMergeSignals(
     // line it reads is one every pull request carries, so this rides along on a
     // call already being made.
     "body",
-  ]);
+  ];
+  // `mergeStateStatus` rides on the same read, and is dropped from it when the read
+  // fails: it is the field GitHub is most willing to refuse (`Resource not accessible
+  // by integration`), and its refusal must not take the draft, author and governed-path
+  // checks down with it.
+  let pr = readPullRequest<PullRequestView>(repo, num, [...fields, "mergeStateStatus"]);
+  if (!pr.known) pr = readPullRequest<PullRequestView>(repo, num, fields);
   // The one read whose failure ends the call. Naming the read is `pull-request.ts`'s
   // now, so the message an agent sees still says which call refused it.
   if (!pr.known) return throwOnFailure(pr.why);
   const view = pr.value;
 
-  // Asked for on its own, because it is the field GitHub is most willing to refuse and
-  // the only one whose refusal used to take the whole tool down with it. The reviewer
-  // got `Resource not accessible by integration` here and returned nothing at all --
-  // no draft check, no human-author check, no governed-path check, none of which need
-  // this field.
-  //
   // Missing reads as `UNKNOWN`, which `decideMergeReadiness` already treats as a
   // blocker. So the degraded answer refuses the merge and says it could not determine
-  // mergeability, which is the honest answer and the safe one; it does not quietly
-  // become a yes. That is the whole difference between this read and the one above:
-  // not whether a failure is retried — `pull-request.ts` retries both — but what it
-  // means.
+  // mergeability; it does not quietly become a yes.
   //
   // `UNKNOWN` on an open pull request is GitHub still computing, usually just after the
   // base moved; the request itself starts the computation, so it is asked again a few
   // times. A closed one stays `UNKNOWN`, so it is not waited for.
   const readMergeState = () => readPullRequest<{ mergeStateStatus?: string }>(repo, num, "mergeStateStatus");
-  let mergeState = readMergeState();
+  let mergeState: ReturnType<typeof readMergeState> =
+    view.mergeStateStatus === undefined ? readMergeState() : { known: true, value: view };
   for (const delay of MERGE_STATE_RETRY_DELAY_MS) {
     if (view.state !== "OPEN" || !mergeState.known || mergeState.value.mergeStateStatus !== "UNKNOWN") break;
     Bun.sleepSync(delay);
@@ -678,7 +688,7 @@ export function gatherMergeSignals(
       // most expensive read in this module and the hold can only speak for a head that
       // nothing else covers: a validation's own first effect is to start the CI run that
       // `headStarted` above reads, and until then the hold is the only sign it exists.
-      validationInFlight: headStarted ? false : readValidationInFlight(repo, num),
+      validationInFlight: headStarted ? false : readValidationInFlight(repo, num, thread),
       // An unreadable rule list only costs specificity here: `mergeStateStatus`
       // is still GitHub's verdict, and `decideMergeReadiness` falls back to its
       // generic `blocked` blocker. So this is the one caller for which "unknown"
@@ -725,5 +735,6 @@ export function gatherMergeSignals(
       body: view.body ?? "",
     },
     headVerdictWritten,
+    thread,
   };
 }

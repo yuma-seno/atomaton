@@ -42,7 +42,7 @@ import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
 import { AUTO_MERGE_TAG } from "./tags.ts";
 import type { UpdateToken } from "./update-token.ts";
 import type { PullRequestRefs } from "./merge-signals.ts";
-import { mergeInputOn } from "./merge-standing.ts";
+import { mergeInputOn, type MergeInput } from "./merge-standing.ts";
 import { dispatchCd } from "../actions/dispatch-targets.ts";
 import {
   autoMergeEligibility,
@@ -116,6 +116,8 @@ export interface MergeExecution {
   /** The project's own declarations, and the tree facts the same read produced. */
   declared: MergeDeclaration;
   refs: PullRequestRefs;
+  /** With `merged`: the comments the verdict read, for the hand-off not to read them again. */
+  comments?: MergeInput["comments"];
   readiness: MergeReadiness;
   /** With a `not-ready` refusal: the blockers as the merge queue has to judge them. */
   queueBlockers?: readonly Blocker[];
@@ -158,7 +160,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // Read at this call, once: the thread, and the pull request beside it. The judgment
   // cannot be reached without it, and nothing here reads either half separately — which
   // is the whole of #1149 for this path.
-  const { standing, declared, refs } = mergeInputOn(repo, number, request.throwOnFailure);
+  const { standing, declared, refs, comments } = mergeInputOn(repo, number, request.throwOnFailure);
   const verdict = verdictOn(standing);
   const readiness = decideMergeReadiness(standing, declared, actor);
   // Ahead of the verdict, which would be about a commit the caller did not ask for.
@@ -237,7 +239,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // token IS a push and needs no bridge — dispatching there would deploy twice.
   if (token === undefined) dispatchCd(refs.baseRefName);
 
-  return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(branchRemains ? { branchRemains } : {}) };
+  return { standing, declared, refs, readiness, stage: "merged", detail: "", ...(comments ? { comments } : {}), ...(branchRemains ? { branchRemains } : {}) };
 }
 
 /**
