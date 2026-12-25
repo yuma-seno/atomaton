@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T16:52:55.450Z",
+  "generatedAt": "2026-12-25T16:56:39.039Z",
   "fullReadAt": "2026-12-25T16:11:01.648Z",
-  "runNumber": "4506",
+  "runNumber": "4507",
   "truncated": [],
   "issues": [
     {
@@ -69,8 +69,29 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-25T16:52:26Z",
-      "prs": []
+      "updatedAt": "2026-12-25T16:56:34Z",
+      "prs": [
+        {
+          "number": 2357,
+          "title": "fix: count an open child pull request that GitHub does not link to its parent (#2351)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2357",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-25T16:56:33Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2351
+          ]
+        }
+      ]
     },
     {
       "number": 1974,
@@ -115,13 +136,137 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "atomaton",
           "parent": 1974,
-          "children": [],
+          "children": [
+            {
+              "number": 2353,
+              "title": "段 2-B: !close_with_remove_branch と prune が生きた run だけを「動いている」と読む（#2096・#2061）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2353",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-25T16:56:11Z",
+              "prs": []
+            },
+            {
+              "number": 2352,
+              "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2352",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-25T16:56:02Z",
+              "prs": []
+            },
+            {
+              "number": 2356,
+              "title": "段 2-E: ラベルは結果を写すだけにし、どの処理もラベルを読まない（ダッシュボードを含む）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2356",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-25T16:55:46Z",
+              "prs": []
+            },
+            {
+              "number": 2355,
+              "title": "段 2-D: dispatch 側の読みを standNode に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2355",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-25T16:55:43Z",
+              "prs": []
+            },
+            {
+              "number": 2354,
+              "title": "段 2-C: patrol・Run Watch・通知・終わりの判定を standNode に移し、run 名の読み解きを 1 か所にする",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2354",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-25T16:55:39Z",
+              "prs": []
+            }
+          ],
           "progress": {
             "done": 0,
-            "total": 0
+            "total": 5
           },
-          "updatedAt": "2026-12-25T16:52:14Z",
+          "updatedAt": "2026-12-25T16:56:15Z",
           "prs": []
         },
         {
