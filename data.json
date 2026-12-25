@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T16:48:47.231Z",
+  "generatedAt": "2026-12-25T16:52:35.072Z",
   "fullReadAt": "2026-12-25T16:11:01.648Z",
-  "runNumber": "2240",
+  "runNumber": "4507",
   "truncated": [],
   "issues": [
     {
@@ -69,7 +69,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-25T16:48:20Z",
+      "updatedAt": "2026-12-25T16:52:26Z",
       "prs": []
     },
     {
@@ -102,10 +102,12 @@
           "number": 2350,
           "title": "段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2350",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -119,7 +121,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-25T16:36:20Z",
+          "updatedAt": "2026-12-25T16:52:14Z",
           "prs": []
         },
         {
@@ -200,7 +202,7 @@
         "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-25T16:36:36Z",
+      "updatedAt": "2026-12-25T16:49:11Z",
       "prs": []
     },
     {
