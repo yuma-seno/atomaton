@@ -81,10 +81,10 @@ index 0000000000..b4ef0d1105
 +
 +if (import.meta.main) main();
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-index 68a5f5885b..679686297a 100644
+index 68a5f5885b..feb215e323 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-@@ -1,1760 +1,132 @@
+@@ -1,1760 +1,133 @@
  import { describe, expect, test } from "bun:test";
 -import { rmSync } from "node:fs";
 -import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
@@ -233,6 +233,7 @@ index 68a5f5885b..679686297a 100644
 +
 +interface Options {
 +  liveRun?: boolean;
++  openChild?: number;
 +  commands?: number;
 +  body?: string;
 +  state?: "open" | "closed";
@@ -1592,7 +1593,7 @@ index 68a5f5885b..679686297a 100644
 -      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
 -    });
 +  test("lets a command on a node waiting for its children through", () => {
-+    const result = guard([...running, waiting(102, 100), person(123, "/engineer")]);
++    const result = guard([...running, waiting(102, 100), person(123, "/engineer")], { openChild: 10 });
 +    expect(result).toMatchObject({ deleted: false, said: [], blocked: false });
    });
  
@@ -2055,18 +2056,52 @@ index 302e17e5ca..158eccb878 100644
 +    expect(started).toEqual([expect.stringMatching(/^workflow run atomaton-runner\.yml .*--field agent=reviewer .*--field ask=902( |$)/)]);
 +  });
 +});
+diff --git a/src/entrypoints/machinery/stop-on-pr-close.test.ts b/src/entrypoints/machinery/stop-on-pr-close.test.ts
+index b109e6bc2d..6393b68dbf 100644
+--- a/src/entrypoints/machinery/stop-on-pr-close.test.ts
++++ b/src/entrypoints/machinery/stop-on-pr-close.test.ts
+@@ -144,6 +144,29 @@ describe("stop-on-pr-close.ts", () => {
+   });
+ 
+   describe("a pull request nobody is holding", () => {
++    test("a claim is stopped only while a live run stands behind it", () => {
++      const at = "2026-01-01T00:00:00Z";
++      const stopsAsked = (live: boolean): number => {
++        const runs = live
++          ? [{ databaseId: 7, displayTitle: "reviewer on #455", status: "in_progress", createdAt: at, conclusion: "" }]
++          : [];
++        const r = runWithFakeGh(scriptPath("stop-on-pr-close.ts"), MERGED_ARGS, {
++          env: { GITHUB_REPOSITORY: "owner/repo" },
++          rules: [
++            { match: ["api", "comments", "--paginate"], stdout: CLAIMED_THREAD },
++            { match: ["run", "list", "atomaton-runner.yml"], stdout: JSON.stringify(runs) },
++            { match: ["run", "list"], stdout: "[]" },
++            { match: ["actions/runs/7"], stdout: live ? "in_progress" : "completed" },
++            { match: ["api", "repos/owner/repo/issues/455"], stdout: JSON.stringify({ state: "closed", pull_request: {} }) },
++            { match: ["issue", "comment"] },
++          ],
++        });
++        expect(r.status).toBe(0);
++        return r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "comment").length;
++      };
++      expect({ dead: stopsAsked(false), live: stopsAsked(true) }).toEqual({ dead: 0, live: 1 });
++    });
++
+     test("the run already reported: nothing to stop", () => {
+       const r = run(MERGED_ARGS, ANSWERED_THREAD);
+       expect(r.status).toBe(0);
 diff --git a/src/entrypoints/machinery/testing/node-fixture.ts b/src/entrypoints/machinery/testing/node-fixture.ts
 new file mode 100644
-index 0000000000..52d5f632db
+index 0000000000..6a0e20ebd2
 --- /dev/null
 +++ b/src/entrypoints/machinery/testing/node-fixture.ts
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,53 @@
 +/**
 + * The fake `gh` answers `standNode` is built from, for one open issue of `owner/repo`
-+ * with no sub-issue and no pull request.
++ * with no pull request, and no sub-issue unless `openChild` names one.
 + */
 +import { DISPATCH_TAG, DISPATCHES_TAG, ENDED_TAG, TOOK_TAG } from "../../../adapters/github/tags.ts";
-+import { unlinkedIssue, type FakeGhRule } from "./harness.ts";
++import { linkHistoryRule, unlinkedIssue, type FakeGhRule } from "./harness.ts";
 +
 +const at = "2026-01-01T00:00:00Z";
 +
@@ -2081,7 +2116,26 @@ index 0000000000..52d5f632db
 +export const done = (id: number, answers: number, run = 7) => bot(id, ENDED_TAG.write({ verb: "done", answers, run }));
 +export const waiting = (id: number, answers: number, run = 7) => bot(id, ENDED_TAG.write({ verb: "waiting", answers, run }));
 +
-+export function nodeRules(number: number, comments: readonly object[], options: { liveRun?: boolean } = {}): FakeGhRule[] {
++/** `number` with the one open sub-issue `child`. */
++function parentOf(number: number, child: number): FakeGhRule[] {
++  const issueOrPullRequest = {
++    __typename: "Issue",
++    subIssues: { nodes: [{ number: child }] },
++    closedByPullRequestsReferences: { nodes: [] },
++    timelineItems: { nodes: [] },
++  };
++  return [
++    { match: ["graphql", "subIssues", `number=${number}`], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest } } }) },
++    linkHistoryRule(number, null),
++    linkHistoryRule(child, number),
++  ];
++}
++
++export function nodeRules(
++  number: number,
++  comments: readonly object[],
++  options: { liveRun?: boolean; openChild?: number } = {},
++): FakeGhRule[] {
 +  const live = options.liveRun === true
 +    ? [{ databaseId: 7, displayTitle: `engineer on #${number}`, status: "in_progress", createdAt: at, conclusion: "" }]
 +    : [];
@@ -2091,10 +2145,32 @@ index 0000000000..52d5f632db
 +    { match: ["run", "list"], stdout: "[]" },
 +    { match: ["actions/runs/7"], stdout: options.liveRun === true ? "in_progress" : "completed" },
 +    { match: ["collaborators/octocat/permission"], stdout: "write" },
-+    ...unlinkedIssue(number),
++    ...(options.openChild === undefined ? unlinkedIssue(number) : parentOf(number, options.openChild)),
 +    { match: ["api", `repos/owner/repo/issues/${number}`], stdout: JSON.stringify({ state: "open", labels: [] }) },
 +  ];
 +}
+diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
+index b5efc24569..c8d443d018 100644
+--- a/src/workflows/atomaton-runner.test.ts
++++ b/src/workflows/atomaton-runner.test.ts
+@@ -420,3 +420,17 @@ describe("starting the next agent", () => {
+     }
+   });
+ });
++
++describe("the end of a run", () => {
++  // A write that waited out this run is handed over by it (#2352). After the hand-off,
++  // so the run it starts is on the thread before anything else is decided.
++  test("delivers what is waiting, after the hand-off and whether or not the run succeeded", () => {
++    const steps = runnerSteps() as (GeneratedStep & { if?: string })[];
++    const calling = (script: string) => steps.findIndex((step) => step.run?.includes(script) === true);
++    const handOff = calling("dispatch-agent");
++    const deliver = calling("deliver-pending");
++    expect(handOff).toBeGreaterThanOrEqual(0);
++    expect(deliver).toBeGreaterThan(handOff);
++    expect(steps[deliver]?.if).toMatch(/always\(\)|!cancelled\(\)/);
++  });
++});
 diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
 index 3f6cd8a7ec..cbf309b480 100644
 --- a/tests/contract/comment-read-sites.test.ts
