@@ -853,6 +853,18 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(v.ghCalls.some((c) => c.some((arg) => arg.includes("The validation of this commit is over")))).toBe(false);
   }, 30_000);
 
+  test("a queued head that is marked for auto-merge is the queue's, not the auto-merge job's", () => {
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: false,
+      agents: ["reviewer"],
+      thread: queuedThread,
+      extraRules: [...markedRules, { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" }],
+    });
+    expect(v.out.auto_merge).toBe("false");
+    expect(startedQueue(v.ghCalls)).toBe(true);
+  });
+
   test("a person's command on an approved head is still answered by the agent", () => {
     const v = runValidation({
       existing: ciActionRun("completed", "success"),

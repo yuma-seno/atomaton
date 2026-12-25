@@ -1745,7 +1745,8 @@ function validate(values: Record<string, string | undefined>): void {
   // merge not made is one a person can still make, while a person's `/<agent>` comment taken
   // down below for a merge that never comes is lost.
   let autoMerge = false;
-  if (contextsPassed(outcome.verdict)) {
+  // A queued head is merged by the queue, so the job must not race it.
+  if (contextsPassed(outcome.verdict) && !queued) {
     const eligibility = autoMergeEligibilityOn(repo, {
       body: prBody,
       authoredByBot: bodyRead.known && actorOfIsBot(bodyRead.value.author?.is_bot) === "machinery",

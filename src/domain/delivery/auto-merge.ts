@@ -10,7 +10,8 @@
  * would let an agent bump `package.json` and merge its own release. The proof that cannot
  * be forged is a commit status written by the release or update job: agents hold no
  * `statuses: write`, a person can only write one under their own login, and a push changes
- * the head SHA, which drops it.
+ * the head SHA, which drops it. The one head it follows to is the merge queue's own merge of
+ * the base into a vouched head (`provenanceCarries`).
  *
  * `autoMergeEligibility` is the one answer to "is this pull request merged by the
  * machinery", asked by the validation and by the merge itself.
@@ -44,7 +45,7 @@ export interface AutoMergeFacts {
 }
 
 /**
- * No kind carries a file check: the job that writes the provenance status has judged the
+ * The eligibility asks no file check: whoever writes the provenance status has judged the
  * files of the head it vouches for, and a push drops the status.
  */
 export const AUTO_MERGE_KINDS: Readonly<Record<string, AutoMergeToken>> = {
@@ -83,4 +84,33 @@ export function autoMergeEligibility(facts: AutoMergeFacts): AutoMergeEligibilit
   }
 
   return { ok: true, kind: kindName, token };
+}
+
+/** The head the merge queue made by merging the base into a vouched one (#2320). */
+export interface CarriedHead {
+  readonly kind: string;
+  readonly intoDefaultBranch: boolean;
+  /** The paths the pull request changes over its base; undefined when the list is unread or cut short. */
+  readonly own: readonly string[] | undefined;
+  /** The paths merging the base in changed, asked for an update only; undefined likewise. */
+  readonly broughtIn?: readonly string[] | undefined;
+}
+
+/** Why the provenance status does not follow to `head`, or undefined when it does. */
+export function provenanceCarries(head: CarriedHead): string | undefined {
+  const { kind, own, broughtIn } = head;
+  if (!Object.hasOwn(AUTO_MERGE_KINDS, kind)) return `no condition is known for the kind \`${kind}\``;
+  if (!head.intoDefaultBranch) return "its base is not the default branch";
+  const unread = "the changed files could not be read in full";
+  if (own === undefined) return unread;
+  if (kind === "release") {
+    return own.length > 0 && own.every((path) => path === "package.json")
+      ? undefined
+      : "a release changes `package.json` and nothing else";
+  }
+  // An update's `checks` verdict is read off the two releases alone, so merging the base in
+  // cannot change it. What the base can change is a file the update overwrote.
+  if (broughtIn === undefined) return unread;
+  const both = broughtIn.filter((path) => own.includes(path));
+  return both.length === 0 ? undefined : `the base changed ${both.map((path) => `\`${path}\``).join(", ")}, which the update also changes`;
 }

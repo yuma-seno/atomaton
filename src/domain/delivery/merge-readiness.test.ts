@@ -680,6 +680,15 @@ describe("decideMergeReadiness", () => {
     );
     expect(kinds).toEqual(["draft", "conflicting", "checks-stale"]);
   });
+
+  test.each([
+    ["behind its base", 2],
+    ["whose compare could not be read", undefined],
+  ])("the machinery's merge is stopped on a branch %s", (_name, behindBy) => {
+    const caseSignals = signals({ authoredByAgent: false, behindBy });
+    const result = decideMergeReadiness(standingOf(caseSignals), declarationOf(caseSignals), "machinery");
+    expect(result.blockers.map((b) => b.kind)).toEqual(["behind"]);
+  });
 });
 
 /**

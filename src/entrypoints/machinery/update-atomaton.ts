@@ -105,6 +105,7 @@
 import { parseArgs } from "node:util";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { writeProvenance } from "../../adapters/github/merge-execution.ts";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
@@ -1086,12 +1087,8 @@ function main(): void {
   } else {
     const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
     const sha = head.known ? head.value.headRefOid ?? "" : "";
-    const wrote = sha === "" ? null : gh(
-      "api", "-X", "POST", `repos/${repo}/statuses/${sha}`,
-      "-f", "state=success", "-f", `context=${PROVENANCE_CONTEXT}`,
-      "-f", "description=Opened by the update workflow",
-    );
-    if (wrote === null || wrote.code !== 0) {
+    const wrote = sha !== "" && writeProvenance(repo, sha, "Opened by the update workflow");
+    if (!wrote) {
       log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
     } else {
       merging = true;
