@@ -1357,7 +1357,13 @@ function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
 /** What `startRun` has to say: whether a run was started, and when not, why and how often. */
 type StartRun =
   | { readonly started: true }
-  | { readonly started: false; readonly cause: string; readonly attempts: number };
+  | {
+      readonly started: false;
+      readonly cause: string;
+      readonly attempts: number;
+      /** An answer to one of the attempts was lost, so a run may be on its way. */
+      readonly maybeStarted: boolean;
+    };
 
 /**
  * Start the runner workflow, retrying the refusals a second call can clear.
@@ -1386,16 +1392,20 @@ type StartRun =
  */
 function startRun(d: RunnerDispatch, args: string[]): StartRun {
   const log = d.log ?? ((message: string) => console.error(message));
+  // Every attempt, not the last: a timeout followed by a rate limit has still lost an answer.
+  let maybeStarted = false;
   const result = dispatchWorkflowRetrying(d.context, runnerWorkflow(), args, {
     ...(d.log !== undefined ? { log: d.log } : {}),
-    onRefused: ({ attempt, rejection }) =>
+    onRefused: ({ attempt, rejection, error }) => {
+      maybeStarted ||= dispatchOutcomeUnknown(error);
       logOp("dispatch-attempt", {
         target: d.type,
         agent: d.agent,
         number: Number(d.number),
         attempt,
         rejection,
-      }),
+      });
+    },
   });
   if (result.started) return result;
   d.onStartFailed?.(result.cause);
@@ -1403,7 +1413,7 @@ function startRun(d: RunnerDispatch, args: string[]): StartRun {
     `${d.context}: GitHub rejected the dispatch of ${d.agent} on #${d.number} ` +
       `(${result.rejection === "permanent" ? "permanently" : `still, after ${result.attempts} attempts`}), so nothing was started`,
   );
-  return { started: false, cause: result.cause, attempts: result.attempts };
+  return { started: false, cause: result.cause, attempts: result.attempts, maybeStarted };
 }
 
 /**
@@ -1685,9 +1695,17 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     "--field", `dispatched_by=${d.dispatchedBy ?? ""}`,
   ];
   const start = startRun(d, args);
-  // The marker stays: it is the ask the patrol re-dispatches, and nothing is settled.
   if (!start.started) {
-    return defers(d, start.cause) ? deferDispatch(d, start.cause) : refuseRejectedDispatch(d, markerId, start);
+    if (!defers(d, start.cause)) return refuseRejectedDispatch(d, markerId, start);
+    // Nothing is settled, and the marker stays as the ask the patrol re-dispatches. A
+    // restart's marker is taken back instead: the ask it restarts is still on the thread,
+    // and left there it would be counted as an attempt that started nothing. Not when a run
+    // may have started: it claims the marker, and only the marker says the restarted ask was
+    // served. A refused delete leaves it counted.
+    if (d.restart !== undefined && markerId !== undefined && !start.maybeStarted) {
+      gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+    }
+    return deferDispatch(d, start.cause);
   }
   // The default classification compares the target with this run's own node
   // (`run-node.ts`): onto it moves the turn on, under it starts work and leaves this

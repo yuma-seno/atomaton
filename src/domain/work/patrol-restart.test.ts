@@ -41,8 +41,13 @@ describe("restartDecision", () => {
   });
 
   test("six hours without progress goes to a person", () => {
-    expect(restartDecision({ ...quiet, askAgeMs: PATROL_STALL_MS - 1 }).action).toBe("restart");
-    expect(restartDecision({ ...quiet, askAgeMs: PATROL_STALL_MS })).toEqual({ action: "person", why: "stalled" });
+    const tried = { ...quiet, attempts: 1 };
+    expect(restartDecision({ ...tried, askAgeMs: PATROL_STALL_MS - 1 }).action).toBe("restart");
+    expect(restartDecision({ ...tried, askAgeMs: PATROL_STALL_MS })).toEqual({ action: "person", why: "stalled" });
+  });
+
+  test("an old request no restart was ever tried for is tried before a person is told", () => {
+    expect(restartDecision({ ...quiet, askAgeMs: PATROL_STALL_MS * 2 })).toEqual({ action: "restart", overdue: true });
   });
 
   test("a runner that failed to start goes to a person at once", () => {

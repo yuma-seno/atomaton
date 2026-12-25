@@ -1084,9 +1084,14 @@ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fau
     expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
   });
 
-  test("a request that hung for the stall limit goes to a person even with no restart spent", () => {
+  test("past the stall limit with no restart spent, the patrol still tries once, so nothing is written", () => {
     const stalled = PATROL_STALL_MS / 3_600_000 + 1;
-    const r = watch([marker(stalled), took(stalled - 0.1), transient(stalled - 0.2)], stalled - 0.1);
+    silentAndWaiting(watch([marker(stalled), took(stalled - 0.1), transient(stalled - 0.2)], stalled - 0.1));
+  });
+
+  test("past the stall limit with a restart spent, it goes to a person", () => {
+    const stalled = PATROL_STALL_MS / 3_600_000 + 1;
+    const r = watch([marker(stalled), took(stalled - 0.1), redispatched(903, stalled - 0.15), transient(stalled - 0.2)], stalled - 0.1);
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toContain(`atomaton:ended=done answers=${DISPATCH} run=${RUN_ID}`);
     expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);

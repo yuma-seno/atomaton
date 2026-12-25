@@ -101,9 +101,6 @@ function main(): void {
     throw new Error(`could not read issue ${number} to find the command in it: ${read.why}`);
   }
 
-  const body = proseOnly(read.body);
-  const lines = proseLines(body);
-
   /** The one place agent + number + type + notify are written from. */
   const emit = (agent: string): void => {
     const author = readIssueAuthor(number, repo);
@@ -116,6 +113,14 @@ function main(): void {
     }
     writeStepOutput({ agent, number, type: "issue", notify: sender });
   };
+
+  const agent = agentNamedInBody(read.body);
+  if (agent !== undefined) emit(agent);
+}
+
+/** The agent an issue body calls, or undefined. The patrol reads an untaken issue with it too. */
+export function agentNamedInBody(text: string): string | undefined {
+  const lines = proseLines(proseOnly(text));
 
   // The opening line keeps the strict reading it always had: a slash there that
   // is not a bare name is the typo / instructions-on-the-line case, worth a
@@ -138,8 +143,7 @@ function main(): void {
           `(for example '/engineer'), with any instructions on the lines after it.`,
       );
     } else if (agent) {
-      emit(agent);
-      return;
+      return agent;
     }
     // A first line that is merely "/" writes nothing and falls through.
   }
@@ -151,11 +155,9 @@ function main(): void {
   // warned opening line: the warning is about that line, not a veto on the body.
   for (const line of lines.slice(1)) {
     const agent = bareCommand(line);
-    if (agent !== undefined) {
-      emit(agent);
-      return;
-    }
+    if (agent !== undefined) return agent;
   }
+  return undefined;
 }
 
 if (import.meta.main) main();

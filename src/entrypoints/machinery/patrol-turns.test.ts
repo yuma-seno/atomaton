@@ -841,11 +841,6 @@ describe("patrol-turns.ts", () => {
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
-  /**
-   * #1600: a rate limit is the same answer for the patrol's own re-dispatch. The attempt
-   * counts, and what GitHub printed goes into the record, because the person told at the
-   * limit has nothing else to read it from.
-   */
   const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
 
   test("a re-dispatch refused by a rate limit is not counted and leaves no record", () => {
@@ -858,8 +853,33 @@ describe("patrol-turns.ts", () => {
     );
     expect(r.status).toBe(0);
     expect(posted(r.ghCalls)).toEqual([]);
-    expect(r.stdout).toContain("not counted");
+    expect(r.stdout).toContain("left for the next pass");
   });
+
+  test("the marker of a restart refused by a rate limit is taken back, so it is never counted", () => {
+    const r = run(
+      PASS,
+      rules([markerVisible(), marker(900, "reviewer", 3)], [{ match: ["workflow", "run", "--field"], code: 1, stdout: RATE_LIMITED }]),
+    );
+    // The start was reached: the marker had been posted and seen on the thread (id 1001).
+    expect(r.stdout).toContain("left for the next pass");
+    expect(r.ghCalls.some((call) => call.join(" ").includes("atomaton:patrol=redispatched"))).toBe(true);
+    expect(r.ghCalls).toContainEqual(["api", "--method", "DELETE", "repos/acme/repo/issues/comments/1001"]);
+  });
+
+  // The run may be on its way, and it claims the marker: only the marker says the restarted
+  // request was served.
+  const lost = { match: ["workflow", "run", "--field"], code: 1, stdout: "HTTP 502: Bad Gateway" };
+  for (const [what, answers] of [
+    ["every answer was lost", [lost]],
+    ["an answer was lost before a rate limit", [{ ...lost, attempt: 1 }, { ...lost, stdout: RATE_LIMITED }]],
+  ] as const) {
+    test(`the marker of a restart stays when ${what}`, () => {
+      const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3)], [...answers]));
+      expect(r.stdout).toContain("left for the next pass");
+      expect(r.ghCalls.filter((call) => call.includes("DELETE") && call.join(" ").includes("issues/comments"))).toEqual([]);
+    }, 30_000);
+  }
 
   test("a restart refused for now leaves the node waiting for the retry, and no person is asked", () => {
     const r = run(
@@ -895,10 +915,10 @@ describe("patrol-turns.ts", () => {
   const escalationOf = (r: ReturnType<typeof run>) =>
     posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
 
-  test("a request hanging for over six hours goes to a person instead of another try", () => {
-    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 7)]));
+  test("a request hanging for over six hours goes to a person when its one restart is refused", () => {
+    const refused = { match: ["workflow", "run", "--field"], code: 1, stdout: "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)" };
+    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 7)], [refused]));
     expect(r.status).toBe(0);
-    expect(dispatched(r.ghCalls)).toBeUndefined();
     expect(escalationOf(r)).toContain("6 hours");
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
@@ -1249,8 +1269,10 @@ describe("patrol-turns.ts", () => {
     expect(waiting.stdout).toContain("1 open item(s) under this node");
     expect(waiting.ghCalls.some((call) => call.join(" ").includes("atomaton/waiting-for-person"))).toBe(false);
 
-    // The control: with that issue closed, the same thread is the pass's to act on again.
-    const over = run(PASS, [env("closed"), ...rules(comments)]);
+    // The control: with that issue closed, the same thread is the pass's to act on again. The
+    // request is past the stall limit, so it gets its one restart, refused here.
+    const refused = { match: ["workflow", "run", "--field"], code: 1, stdout: "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)" };
+    const over = run(PASS, [env("closed"), ...rules([markerVisible(), ...comments], [refused])]);
     expect(over.stdout).not.toContain("open item(s) under this node");
     expect(over.stdout).toContain("1 escalated");
   });
@@ -2040,6 +2062,14 @@ describe("a low API quota defers the pass", () => {
     expect(r.stdout).not.toContain("skipped");
   });
 
+  test("an exhausted GraphQL bucket defers too, from the same one read", () => {
+    const bucket = (remaining: number) => ({ limit: 5000, used: 5000 - remaining, remaining, reset: 1_800_000_000 });
+    const answer = { match: ["api", "rate_limit"], stdout: JSON.stringify({ resources: { core: bucket(4000), graphql: bucket(0) } }) };
+    const r = run(PASS, [answer, ...rules([markerVisible(), marker(900, "reviewer", 3)])], config());
+    expect(r.ghCalls).toEqual([["api", "rate_limit"]]);
+    expect(r.stdout).toContain("graphql.remaining=0 is below api_quota.defer_below=200");
+  });
+
   test("the threshold is the project's to set", () => {
     expect(run(PASS, [quota(500), ...rules([])], config(1000)).ghCalls).toEqual([["api", "rate_limit"]]);
     expect(run(PASS, [quota(150), ...rules([])], config(100)).ghCalls.length).toBeGreaterThan(1);
@@ -2170,12 +2200,30 @@ describe("a run that failed on a temporary provider fault and left its ask unans
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
   });
 
-  test("goes to a person after the stall limit", () => {
+  /** A request past the stall limit, and whatever the patrol recorded of it. */
+  const pastStall = (records: unknown[], extra: FakeGhRule[] = []) => {
     const stalled = PATROL_STALL_MS / 3_600_000 + 1;
-    const thread = [markerVisible(), marker(900, "reviewer", stalled), took(901, 900, stalled - 0.1), transient(902, stalled - 0.2)];
-    const r = run(PASS, rules(thread, [failedRun("failure", stalled - 0.1)]));
-    expect(dispatched(r.ghCalls)).toBeUndefined();
-    expect(escalationOf(r)).toContain("6 hours");
+    const thread = [markerVisible(), marker(900, "reviewer", stalled), took(901, 900, stalled - 0.1), transient(902, stalled - 0.2), ...records];
+    return run(PASS, rules(thread, [...extra, failedRun("failure", stalled - 0.1)]));
+  };
+
+  test("a request past the stall limit that was never restarted is restarted once", () => {
+    const r = pastStall([]);
+    expect(dispatches(r.ghCalls), r.stderr).toHaveLength(1);
+    expect(escalationOf(r)).toBeUndefined();
+  });
+
+  test("when that one restart is refused for a reason that can pass, a person is told", () => {
+    const refused = { match: ["workflow", "run", "--field"], code: 1, stdout: "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)" };
+    const r = pastStall([], [refused]);
+    expect(escalationOf(r), r.stderr).toContain("@alice");
+    expect(escalationOf(r)).toContain("API rate limit exceeded");
+  });
+
+  test("past the stall limit, a request already restarted goes to a person without another", () => {
+    const r = pastStall([record(903, "redispatched", 6.5)]);
+    expect(dispatches(r.ghCalls)).toEqual([]);
+    expect(escalationOf(r), r.stderr).toContain("@alice");
   });
 
   test("a run that was cancelled is left alone", () => {
@@ -2261,7 +2309,7 @@ describe("a person's request whose run died before taking it", () => {
     ending(882, "waiting", 880, 12.8),
     comment(900, "/reviewer", commandHours),
   ];
-  const afterCommand = (commandHours: number) => {
+  const afterCommand = (commandHours: number, extra: FakeGhRule[] = []) => {
     const claimRunOver = { match: ["api", "actions/runs/42"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
     const reviewerFailed = {
       match: ["run", "list"],
@@ -2269,7 +2317,7 @@ describe("a person's request whose run died before taking it", () => {
         { databaseId: 8, displayTitle: "reviewer on #5", status: "completed", conclusion: "failure", createdAt: hoursAgo(commandHours - 0.1), url: "https://example.test/runs/8" },
       ]),
     };
-    return run(PASS, rules(afterWaitingEngineer(commandHours), [claimRunOver, reviewerFailed]));
+    return run(PASS, rules(afterWaitingEngineer(commandHours), [...extra, claimRunOver, reviewerFailed]));
   };
 
   test("a command within the stall limit, after a request that ended waiting, is re-dispatched", () => {
@@ -2281,13 +2329,12 @@ describe("a person's request whose run died before taking it", () => {
   });
 
   test("a command past the stall limit, after a request that ended waiting, is the one the notice names", () => {
-    const r = afterCommand(PATROL_STALL_MS / 3_600_000 + 1);
-    expect(dispatches(r.ghCalls)).toEqual([]);
+    const refused = { match: ["workflow", "run", "--field"], code: 1, stdout: "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)" };
+    const r = afterCommand(PATROL_STALL_MS / 3_600_000 + 1, [refused]);
     const notice = escalationOf(r);
     expect(notice).toContain("`reviewer` has been needed");
     expect(notice).toContain("[this comment](#issuecomment-900)");
-    expect(notice).toContain("logs of the patrol's runs");
-    expect(notice).not.toContain("GitHub gave no reason");
+    expect(notice).toContain("API rate limit exceeded");
     expect(notice).not.toContain("engineer");
   });
 
@@ -2517,4 +2564,91 @@ describe("a hand-back to a person after a request for an agent shows the person'
     expect(dispatches(r.ghCalls)).toEqual([]);
     expect({ added: addedLabels(r.ghCalls), removed: removedLabels(r.ghCalls) }).toEqual(expected);
   }, 60_000);
+});
+
+describe("a request the quota left with no dispatch mark (#2301)", () => {
+  const LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
+
+  /** The claim the run that handed off took its ask with. */
+  const claimed = { id: 901, body: "<!-- atomaton:claim ask=900 run=42 -->", user: { type: "Bot" }, created_at: hoursAgo(2.9) };
+
+  /** A run's closing comment as the hand-off writes it, with the call spelled `line`. */
+  const handoff = (line: string) => ({
+    id: 902,
+    body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=900 run=42 -->\n<!-- atomaton:next=reviewer -->\n\nDone.\n\n${line}`,
+    user: { type: "Bot" },
+    created_at: hoursAgo(2),
+  });
+
+  for (const line of ["/reviewer", "- /reviewer", "`/reviewer`", "**/reviewer**"]) {
+    test(`a hand-off written \`${line}\` is started by the patrol`, () => {
+      const r = run(PASS, rules([markerVisible(), marker(900, "engineer", 3), claimed, handoff(line)]));
+      expect(dispatches(r.ghCalls), r.stderr).toHaveLength(1);
+      expect(dispatches(r.ghCalls)[0]).toContain("agent=reviewer");
+    });
+  }
+
+  const HOUR_AGO = 1;
+  /** An issue nobody has written on: the whole request is its body. */
+  const untaken = (over: Record<string, unknown> = {}) => ({
+    number: 5,
+    state: "open",
+    body: "/engineer\nDo the thing.",
+    comments: 0,
+    created_at: hoursAgo(HOUR_AGO),
+    user: { login: "alice", type: "User" },
+    ...over,
+  });
+  const pass = (node: Record<string, unknown>, extra: FakeGhRule[] = []) =>
+    run(PASS, rules([markerVisible()], [{ match: ["api", "issues?state=open"], stdout: JSON.stringify([node]) }, ...extra]));
+
+  test("the entry that could not read a new issue leaves nothing on it", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const r = runWithFakeGh(scriptPath("resolve-entry-agent.ts"), [], {
+        cwd: configDir,
+        env: { NUMBER: "5", GITHUB_REPOSITORY: REPO, SENDER: "alice" },
+        rules: [{ match: ["api"], code: 1, stderr: LIMITED }],
+      });
+      expect(r.status).not.toBe(0);
+      expect(r.ghCalls.filter((call) => call.includes("POST"))).toEqual([]);
+    } finally {
+      removeTemp(configDir);
+    }
+  });
+
+  test("the patrol starts the agent the body of an untaken issue names", () => {
+    const r = pass(untaken());
+    expect(dispatches(r.ghCalls), r.stderr).toHaveLength(1);
+    expect(dispatches(r.ghCalls)[0]).toContain("agent=engineer");
+  });
+
+  const left: [string, Record<string, unknown>][] = [
+    ["written by a bot, whose dispatch is its creator's", { user: { login: "github-actions[bot]", type: "Bot" } }],
+    ["written by somebody who cannot write", { user: { login: "mallory", type: "User" } }],
+    ["naming no agent", { body: "It is broken." }],
+    ["still inside the entry's start-up time", { created_at: hoursAgo(0.05) }],
+    ["older than the stall limit", { created_at: hoursAgo(PATROL_STALL_MS / 3_600_000 + 1) }],
+    ["somebody has written on", { comments: 1 }],
+  ];
+  for (const [what, over] of left) {
+    test(`an issue ${what} is not started from its body`, () => {
+      expect(dispatches(pass(untaken(over)).ghCalls)).toEqual([]);
+    });
+  }
+
+  for (const [what, status, conclusion] of [
+    ["still going", "in_progress", ""],
+    ["cancelled", "completed", "cancelled"],
+  ] as const) {
+    test(`an issue whose entry run is ${what} is not started from its body`, () => {
+      const listed = {
+        match: ["run", "list", "atomaton-entry.yml"],
+        stdout: JSON.stringify([
+          { databaseId: 9, displayTitle: "#5", status, conclusion, createdAt: hoursAgo(HOUR_AGO), url: "https://example.test/runs/9" },
+        ]),
+      };
+      expect(dispatches(pass(untaken(), [listed]).ghCalls)).toEqual([]);
+    });
+  }
 });
