@@ -65,7 +65,7 @@ None of these can be done by a workflow, so nothing checks them for you. Details
 
 ### 3. Set one credential
 
-Add one repository secret under **Settings > Secrets and variables > Actions > New repository secret**. Pick the row that matches what you pay for; the shipped agents use OrcaRouter.
+Add one repository secret under **Settings > Secrets and variables > Actions > New repository secret**. The shipped `.github/atomaton/models.yaml` lists providers in this order: `antigravity` → `claude-code` → `orcarouter` → `openrouter`. A run uses the first row whose secret is set, so any one of those works as shipped (OrcaRouter is the simplest API-key option).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/docs/provider-choice-dark.svg">
@@ -74,12 +74,12 @@ Add one repository secret under **Settings > Secrets and variables > Actions > N
 
 | Provider | Secret | You pay with | How to get it |
 | --- | --- | --- | --- |
-| `orcarouter` (the default) | `ORCAROUTER_API_KEY` | An API key | [Get a key from OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) |
-| `claude-code` | `CLAUDE_CODE_OAUTH_TOKEN` | A Claude subscription | [`claude setup-token`](docs/setup/providers.md#claude-code) |
-| `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | A Google subscription | [`agy login`](docs/setup/providers.md#antigravity) |
+| `antigravity` (1st in `models.yaml`) | `ANTIGRAVITY_OAUTH_TOKEN_FILE` | A Google subscription | [`agy login`](docs/setup/providers.md#antigravity) |
+| `claude-code` (2nd) | `CLAUDE_CODE_OAUTH_TOKEN` | A Claude subscription | [`claude setup-token`](docs/setup/providers.md#claude-code) |
+| `orcarouter` (3rd; recommended API key) | `ORCAROUTER_API_KEY` | An API key | [Get a key from OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) |
 | `codex` | `CODEX_API_KEY` | An OpenAI API key; a `codex login` subscription cannot be used | [Codex](docs/setup/providers.md#codex) |
 
-Choosing a provider other than the default means changing `.github/atomaton/models.yaml` too: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
+For `codex`, or to change the order or models, edit `.github/atomaton/models.yaml`: [Providers and credentials](docs/setup/providers.md), [Change the model or provider](docs/how-to/change-model-or-provider.md).
 
 ### 4. Open your first issue
 

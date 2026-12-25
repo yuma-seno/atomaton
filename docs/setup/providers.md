@@ -9,17 +9,19 @@ one page that lists credentials; other pages link here.
 </picture>
 
 Set **one** credential. Add it under **Settings > Secrets and variables > Actions > New
-repository secret**, under the exact name below. The shipped configuration reads
-`ORCAROUTER_API_KEY`; every other provider's secret is optional and only matters if you
-choose that provider.
+repository secret**, under the exact name below. The shipped `.github/atomaton/models.yaml`
+lists providers in priority order: `antigravity` → `claude-code` → `orcarouter` →
+`openrouter`. A run uses the first row whose secret is set, so setting any one of those
+secrets works as shipped. For an API key without a subscription, OrcaRouter is the
+simplest option.
 
 ## The four choices
 
 | Provider | Secret | Where it comes from | Subscription login? |
 | --- | --- | --- | --- |
-| `orcarouter` (the default) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
-| `claude-code` | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, run on a machine signed in to your Claude subscription | **Yes** |
-| `antigravity` | `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` | The files an `agy login` writes (see below) | **Yes** |
+| `antigravity` (1st in `models.yaml`) | `ANTIGRAVITY_OAUTH_TOKEN_FILE`, and optionally `ANTIGRAVITY_OAUTH_TOKEN_SESSION_FILE` | The files an `agy login` writes (see below) | **Yes** |
+| `claude-code` (2nd) | `CLAUDE_CODE_OAUTH_TOKEN` | `claude setup-token`, run on a machine signed in to your Claude subscription | **Yes** |
+| `orcarouter` (3rd; recommended API key) | `ORCAROUTER_API_KEY` | An API key from your [OrcaRouter](https://www.orcarouter.ai/ref/ref_7f3361ad7f7613cd8cf1) account | No — an API key |
 | `codex` | `CODEX_API_KEY` | An OpenAI API key | **No** — `codex login` cannot be carried in |
 
 `claude-code`, `antigravity` and `codex` run a program instead of calling a host. The

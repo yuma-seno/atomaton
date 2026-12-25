@@ -795,19 +795,25 @@ function delegateDescription(def: ResolvedDelegate, shared: string): string {
  * caller can check against its own tool list, so the fallback is named by that
  * property. On a 402 the sub-run never reaches a model and returns nothing, so
  * there is no report to read: the caller is pointed at the paid delegates
- * outright (#459).
+ * outright (#459). When no delegate in this roster is free, the paid text does not
+ * send callers looking for a free one that is not in their tool list.
  */
-function tierText(row: ModelRow): string {
-  return isFree(row)
-    ? " This one is FREE, and its request limit is shared with every other agent using that tier " +
-        "— so the way to find out whether a task fits is to try it. A refusal before you get an " +
-        "answer means the task was too large for the tier, not that the task was wrong: ask for " +
-        "less, or do the work here instead. When the shared allowance itself is used up, the " +
-        "refusal says so (a 402 that names the exhausted free allowance) and no task fits: send " +
-        "the task to one of the paid delegates in your tool list instead, or do the work here."
-    : " This one is PAID, so reach for the free delegate first and come here when it has said the " +
+function tierText(row: ModelRow, hasFreeInRoster: boolean): string {
+  if (isFree(row)) {
+    return (
+      " This one is FREE, and its request limit is shared with every other agent using that tier " +
+      "— so the way to find out whether a task fits is to try it. A refusal before you get an " +
+      "answer means the task was too large for the tier, not that the task was wrong: ask for " +
+      "less, or do the work here instead. When the shared allowance itself is used up, the " +
+      "refusal says so (a 402 that names the exhausted free allowance) and no task fits: send " +
+      "the task to one of the paid delegates in your tool list instead, or do the work here."
+    );
+  }
+  return hasFreeInRoster
+    ? " This one is PAID, so reach for the free delegate first and come here when it has said the " +
         "task is too large or its allowance is used up — or when the task is obviously big enough " +
-        "that the refusal is certain.";
+        "that the refusal is certain."
+    : " This one is PAID.";
 }
 
 /**
@@ -843,11 +849,17 @@ function listedRow(name: string): ModelRow {
   }
 }
 
+const listedRows = new Map(DEFAULTS.map((def) => [def.name, listedRow(def.name)]));
+const hasFreeInRoster = [...listedRows.values()].some(isFree);
+
 /** One definition as the MCP tool a model calls. */
 function definitionTool(def: ResolvedDelegate): BuiltMcpTool {
   return defineMcpTool({
     name: def.name,
-    description: delegateDescription(def, distinguishingText(def.role) + tierText(listedRow(def.name))),
+    description: delegateDescription(
+      def,
+      distinguishingText(def.role) + tierText(listedRows.get(def.name)!, hasFreeInRoster),
+    ),
     schema: DELEGATE_RUN_SCHEMA,
     handler: (args) => handleDelegateRun(def, args),
   });
