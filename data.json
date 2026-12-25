@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T14:52:58.290Z",
+  "generatedAt": "2026-12-25T14:53:49.853Z",
   "fullReadAt": "2026-12-25T14:10:57.884Z",
   "truncated": [],
   "issues": [
@@ -510,6 +510,58 @@
       "prs": []
     },
     {
+      "number": 2332,
+      "title": "枝の無い子 Issue の run が detached で始まり、親の枝を取り込めない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2332",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-25T14:52:29Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-25T14:53:28Z",
+      "prs": [
+        {
+          "number": 2335,
+          "title": "枝の無い子の run でも merge_base_into_branch で親の枝を取り込めるようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2335",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-25T14:53:32Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2332
+          ]
+        }
+      ]
+    },
+    {
       "number": 2123,
       "title": "plan-checks が Bun のキャッシュ復元の遅れで 5 分の上限に当たり、CI が赤になる",
       "url": "https://github.com/yuma-seno/atomaton/issues/2123",
@@ -783,61 +835,6 @@
           "agent": "reviewer",
           "issues": [
             2310
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2332,
-      "title": "枝の無い子 Issue の run が detached で始まり、親の枝を取り込めない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2332",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-25T14:52:29Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-25T14:52:29Z",
-      "prs": [
-        {
-          "number": 2335,
-          "title": "枝の無い子の run でも merge_base_into_branch で親の枝を取り込めるようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2335",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-25T12:38:16Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2332
           ]
         }
       ]
