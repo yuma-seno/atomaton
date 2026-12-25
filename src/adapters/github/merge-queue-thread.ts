@@ -4,7 +4,8 @@
  * `domain/delivery/merge-queue.ts`'s.
  */
 import { PROVENANCE_CREATOR } from "../../domain/delivery/auto-merge.ts";
-import { approvalOn, mergeQueue, type Approval, type QueueEntry, type QueueRecord } from "../../domain/delivery/merge-queue.ts";
+import { approvalOn, mergeQueue, mergeRoute, type Approval, type QueueEntry, type QueueRecord } from "../../domain/delivery/merge-queue.ts";
+import type { MergeRequest } from "./merge-execution.ts";
 import { ghRead, splitConcatenatedJson } from "./gh.ts";
 import { QUEUE_TAG, TOOK_TAG } from "./tags.ts";
 import { listComments, shapeComment, type Comment } from "./thread.ts";
@@ -63,7 +64,8 @@ interface WirePull {
   state: string;
   body: string | null;
   head: { sha: string; ref: string };
-  base: { ref: string };
+  base: { ref: string; repo?: { default_branch?: string } };
+  user?: { type?: string } | null;
 }
 
 /** The open pull requests aimed at `base`, or undefined when they could not be listed. */
@@ -80,8 +82,8 @@ export function openPullsOf(repo: string, base: string): OpenPull[] | undefined 
       branch: p.head.ref,
       base: p.base.ref,
       body: p.body ?? "",
-      authoredByBot: false,
-      intoDefaultBranch: false,
+      authoredByBot: p.user?.type === "Bot",
+      intoDefaultBranch: p.base.ref === p.base.repo?.default_branch,
     }));
   } catch {
     return undefined;
@@ -105,4 +107,14 @@ export function readMergeQueue(repo: string, base: string, except: number): Queu
 export function queuedApproval(repo: string, number: number, base: string, head: string): Approval | undefined {
   const thread = readQueueThread(repo, number);
   return thread && approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt });
+}
+
+/** `executeMerge`'s `hold`: true when the queue is to take the pull request rather than this call. */
+export function holdForQueue(repo: string, number: number): NonNullable<MergeRequest["hold"]> {
+  return ({ blockers, refs, validationInFlight }) => {
+    // The queue is read only where it can change the answer.
+    const alone = mergeRoute({ blockers, validationInFlight, queue: [] });
+    if (alone !== "merge") return alone === "enqueue";
+    return mergeRoute({ blockers, validationInFlight, queue: readMergeQueue(repo, refs.baseRefName, number) }) === "enqueue";
+  };
 }

@@ -122,7 +122,7 @@ describe("the run reads the verdict from the releases, and merges only through i
   test("the status write and the validation dispatch come after the verdict, so nothing is vouched for around it", () => {
     const decided = source.indexOf("updateMergeVerdict(");
     expect(decided, "the run no longer asks `updateMergeVerdict`, so its vouching is unguarded").toBeGreaterThan(-1);
-    const status = source.indexOf("PROVENANCE_CONTEXT}`", decided);
+    const status = source.indexOf("writeProvenance(repo, sha", decided);
     expect(status, "the status is not written after the verdict").toBeGreaterThan(decided);
     expect(source.indexOf("dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head", decided)).toBeGreaterThan(decided);
   });

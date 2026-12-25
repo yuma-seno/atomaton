@@ -845,7 +845,7 @@ function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStandi
   if (commit.code || !validationHoldStale(pushedAt, Date.now())) return "skipped";
   returnToAuthor(
     githubQueuePorts(repo),
-    { number, state: "open", head, branch, base, body, authoredByBot: true, intoDefaultBranch: false },
+    { number, body },
     "its head or base changed after it was queued",
   );
   return "redispatched";

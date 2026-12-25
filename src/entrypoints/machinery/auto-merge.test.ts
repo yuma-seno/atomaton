@@ -131,7 +131,7 @@ describe("auto-merge", () => {
   ])("a %s is queued, not handed to a person", (_name, view, first) => {
     const calls = runScript(view, ["package.json"], { ATOMATON_UPDATE_TOKEN: "tok" }, first);
     expect(calls.filter((c) => c.includes("atomaton-merge-queue.yml") && c.includes("base=main"))).toHaveLength(1);
-    expect(commented(calls)).toContain('"head":"abc123"');
+    expect(commented(calls)).toContain("head=abc123 base=main");
     expect(merged(calls)).toBe(false);
     expect(labelled(calls)).toBe(false);
   });

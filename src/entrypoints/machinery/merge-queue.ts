@@ -39,18 +39,18 @@ export interface QueuePorts {
   thread(number: number): QueueThread | undefined;
   /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
   record(number: number, record: QueueRecord, note: string): void;
-  /** Merges `head` and no other. */
   /** The auto-merge kind, when the machinery may merge this head on its own; throws when that is unreadable. */
   vouched(pull: OpenPull): string | undefined;
   /** Carries the provenance status to the head made by merging the base in; why not, else undefined. */
   carryProvenance(pull: OpenPull, kind: string, head: string): string | undefined;
+  /** Merges `head` and no other. */
   merge(number: number, head: string): MergeAttempt;
   afterMerge(number: number): Promise<void>;
   mergeBase(branch: string, base: string): BaseMerge;
   /** Leaves the validation hold, then dispatches validation. Throws when either fails. */
   validate(number: number, head: string, branch: string): void;
   /** Asks the agent that opened it to take the pull request up again. */
-  startAuthor(pull: OpenPull, why: string): DispatchOutcome | "no-author";
+  startAuthor(pull: Pick<OpenPull, "number" | "body">, why: string): DispatchOutcome | "no-author";
   handToPerson(number: number, why: string): void;
 }
 
@@ -90,8 +90,10 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
   // Merged or closed since the queue was read, by an overlapping run or a person.
   if (attempt.blockers.some((b) => b.kind === "not-open")) return true;
   const why = attempt.blockers.map((b) => b.kind).join(", ");
-  const sendBack = (reason: string): true => returnToAuthor(ports, pull, reason);
   const toPerson = (reason: string): true => leaveToPerson(ports, pull.number, reason);
+  // A pull request the machinery merges has no author to start.
+  const sendBack = (reason: string): true =>
+    ports.vouched(pull) === undefined ? returnToAuthor(ports, pull, reason) : toPerson(reason);
   switch (headAction(attempt.blockers, attempt.validationInFlight)) {
     case "wait":
       return false;
@@ -100,6 +102,8 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
     case "hand-to-person":
       return toPerson(why);
     case "update": {
+      // Asked of the head being left behind: the new one carries no status yet.
+      const kind = ports.vouched(pull);
       const next = afterBaseMerge(approval, pull.head, ports.mergeBase(pull.branch, pull.base));
       switch (next.kind) {
         case "return-to-author":
@@ -110,6 +114,10 @@ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Prom
           // Commits `merge_pr` was not called on: the new head is not queued.
           return toPerson("the branch moved while its base was being merged in");
         case "carry": {
+          const notCarried = kind === undefined ? undefined : ports.carryProvenance(pull, kind, next.approval.head);
+          if (notCarried !== undefined) {
+            return toPerson(`${notCarried}; start "Atomaton Validate PR" on the new head before merging`);
+          }
           ports.record(pull.number, { kind: "entered", ...next.approval }, "Atomaton: the base branch was merged in; still queued.");
           ports.validate(pull.number, next.approval.head, pull.branch);
           return false;
@@ -123,7 +131,7 @@ const leave = (ports: QueuePorts, number: number, reason: string): void =>
   ports.record(number, { kind: "left" }, `Atomaton: this pull request left the merge queue (${reason}).`);
 
 /** The turn is given first: if that fails, the record still stands and the pull request is still the queue's. */
-export function returnToAuthor(ports: QueuePorts, pull: OpenPull, reason: string): true {
+export function returnToAuthor(ports: QueuePorts, pull: Pick<OpenPull, "number" | "body">, reason: string): true {
   const started = ports.startAuthor(pull, reason);
   // Anything but a run known to be coming would leave it in nobody's turn once it is out of the
   // queue. A peer's dispatch is that run.

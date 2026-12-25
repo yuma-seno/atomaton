@@ -856,6 +856,7 @@ describe("notifyCiWaiting, through the whole script", () => {
   test("a queued head that is marked for auto-merge is the queue's, not the auto-merge job's", () => {
     const v = runValidation({
       existing: ciActionRun("completed", "success"),
+      asked: false,
       agents: ["reviewer"],
       thread: queuedThread,
       extraRules: [...markedRules, { match: ["workflow", "run", "atomaton-merge-queue.yml"], stdout: "" }],

@@ -594,13 +594,12 @@ export function decideMergeReadiness(
 
   // The same fact as the `behind` verdict, read from the commits themselves for the bases
   // that verdict cannot cover: a repository with no rulesets, and a stacked pull request's
-  // work branch. Guarded on the verdict so a ruleset repository reports it once. Only an
-  // agent's merge is asked: the machinery's own pull requests (the update, the release)
-  // have no run that could bring the base in, and would be refused for good.
+  // work branch. Guarded on the verdict so a ruleset repository reports it once. Asked of
+  // every actor: the merge queue brings the base in for those that cannot (#2320).
   //
   // A distance that could not be read blocks too: for a stacked pull request this compare is
   // the only guard, and a guard that lets the merge through when it cannot answer is no guard.
-  if (actor === "agent" && signals.verdict !== "behind") {
+  if (signals.verdict !== "behind") {
     if (signals.behindBy === undefined) {
       blockers.push(behindBlocker("the difference from the base could not be checked (向き先との差を確かめられなかった)"));
     } else if (signals.behindBy > 0) {

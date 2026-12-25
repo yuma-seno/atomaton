@@ -1,14 +1,17 @@
 /** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
 import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
 import { commentOn } from "../../../adapters/github/comments.ts";
-import { gh } from "../../../adapters/github/gh.ts";
+import { gh, ghRead } from "../../../adapters/github/gh.ts";
 import { openPullsOf, queueRecordBody, readQueueThread } from "../../../adapters/github/merge-queue-thread.ts";
-import { executeMerge } from "../../../adapters/github/merge-execution.ts";
+import { executeMerge, readProvenance, writeProvenance } from "../../../adapters/github/merge-execution.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
-import { HOLD_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+import { AUTO_MERGE_TAG, HOLD_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { turnCommentBody } from "../../../adapters/github/turn-comment.ts";
+import { updateTokenFromEnv, type UpdateToken } from "../../../adapters/github/update-token.ts";
 import { handOffAfterMerge } from "../../../adapters/post-merge.ts";
 import { agentResolver } from "../../../adapters/runner/agent-definitions.ts";
+import { autoMergeEligibility, provenanceCarries } from "../../../domain/delivery/auto-merge.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
 import { mentionPrefix } from "../../../domain/work/mention.ts";
 import { endingIdentity } from "../../tools/lib/turn-identity.ts";
@@ -17,6 +20,40 @@ import { resumeWaiters } from "../resume-waiting-issue.ts";
 import { applyTurnLabels } from "./turn-labels.ts";
 
 const OPENED_BY = /_Opened by \[?`([^`\n]+)`/;
+
+/** GitHub's compare lists this many files at most, so a list this long may be cut short. */
+const COMPARE_FILES_MAX = 300;
+
+/** The paths `from...to` changed, both names of a rename; undefined when not read in full. */
+function changedBetween(repo: string, from: string, to: string): string[] | undefined {
+  const read = ghRead(
+    "api",
+    `repos/${repo}/compare/${from}...${to}`,
+    "--jq",
+    "{count: (.files | length), paths: [.files[] | .filename, .previous_filename // empty]}",
+  );
+  if (read.code) return undefined;
+  try {
+    const { count, paths } = JSON.parse(read.stdout) as { count: number; paths: string[] };
+    return count < COMPARE_FILES_MAX ? paths : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The eligibility the machinery's own status gives `head`, or undefined when it gives none.
+ * Throws on statuses that could not be read: taken for "none", a release would be merged as
+ * an agent's and lose the status on the next base merge.
+ */
+function vouchedHead(repo: string, body: string, authoredByBot: boolean, head: string) {
+  const markerKind = AUTO_MERGE_TAG.readProse(body);
+  if (markerKind === undefined) return undefined;
+  const statuses = readProvenance(repo, head);
+  if (statuses === undefined) throw new Error(`could not read the statuses on ${head}`);
+  const eligibility = autoMergeEligibility({ markerKind, authoredByBot, headSha: head, statuses });
+  return eligibility.ok ? eligibility : undefined;
+}
 
 export function githubQueuePorts(repo: string): QueuePorts {
   const handToPerson = (number: number, why: string): void => {
@@ -41,13 +78,34 @@ export function githubQueuePorts(repo: string): QueuePorts {
         throw new Error(`could not record the queue mark on #${number}`);
       }
     },
-    vouched: () => undefined,
-    carryProvenance: () => "not implemented",
+    vouched: (pull) => vouchedHead(repo, pull.body, pull.authoredByBot, pull.head)?.kind,
+    carryProvenance: (pull, kind, head) => {
+      const why = provenanceCarries({
+        kind,
+        intoDefaultBranch: pull.intoDefaultBranch,
+        own: changedBetween(repo, pull.base, head),
+        ...(kind === "update" ? { broughtIn: changedBetween(repo, pull.head, head) } : {}),
+      });
+      if (why !== undefined) return why;
+      return writeProvenance(repo, head, "Carried by the merge queue") ? undefined : "the auto-merge status could not be written";
+    },
     merge: (number, head) => {
+      const read = readPullRequest<{ body?: string }>(repo, number, "body");
+      if (!read.known) throw new Error(`could not read #${number}: ${read.why}`);
+      // Whether a bot opened it is `executeMerge`'s to ask again, off what it reads itself.
+      const vouched = vouchedHead(repo, read.value.body ?? "", true, head);
+      let token: UpdateToken | undefined;
+      if (vouched?.token === "update") {
+        token = updateTokenFromEnv() ?? undefined;
+        if (token === undefined) {
+          return { kind: "refused", detail: "an update merges with `ATOMATON_UPDATE_TOKEN`, and this repository has not set it" };
+        }
+      }
       const execution = executeMerge({
         repo,
         number,
-        actor: "agent",
+        actor: vouched === undefined ? "agent" : "machinery",
+        ...(token === undefined ? {} : { token }),
         expectedHead: head,
         throwOnFailure: (message) => {
           throw new Error(message);

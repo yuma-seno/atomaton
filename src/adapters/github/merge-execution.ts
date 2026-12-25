@@ -49,6 +49,7 @@ import {
   type AutoMergeEligibility,
   type AutoMergeFacts,
   type AutoMergeToken,
+  PROVENANCE_CONTEXT,
 } from "../../domain/delivery/auto-merge.ts";
 import {
   decideMergeReadiness,
@@ -175,16 +176,8 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   if (red !== undefined && !queueBlockers.some((b) => b.kind === "checks-failing")) {
     queueBlockers.push({ kind: "checks-failing", detail: `required check "${red}" is failing on the head` });
   }
-  if (request.hold?.({ blockers: queueBlockers, refs, validationInFlight })) {
-    log(`holding #${number} for the merge queue`);
-    return { standing, declared, refs, readiness, stage: "held", detail: formatBlockers(readiness.blockers) };
-  }
-  if (!readiness.ready) {
-    log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
-    return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
-  }
-
-  if (actor === "machinery") {
+  // Ahead of `hold`, so that what the machinery may not merge is not queued either.
+  if (actor === "machinery" && (readiness.ready || request.hold !== undefined)) {
     const permission = machineryMayMerge(
       verdict,
       refs,
@@ -195,6 +188,15 @@ export function executeMerge(request: MergeRequest): MergeExecution {
       log(`refusing #${number} for the machinery: ${permission.detail}`);
       return { standing, declared, refs, readiness, stage: "refused", detail: permission.detail };
     }
+  }
+
+  if (request.hold?.({ blockers: queueBlockers, refs, validationInFlight })) {
+    log(`holding #${number} for the merge queue`);
+    return { standing, declared, refs, readiness, stage: "held", detail: formatBlockers(readiness.blockers) };
+  }
+  if (!readiness.ready) {
+    log(`refusing #${number} (as ${actor}): ${readiness.blockers.map((b) => b.kind).join(", ")}`);
+    return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
   }
 
   // A merge commit, so the commit that is released is the commit that was reviewed.
@@ -305,7 +307,7 @@ export function autoMergeEligibilityOn(
  * does not say who wrote a status, and that is what the eligibility asks. `sha` must be the
  * head itself, since the list does not name the commit it answers for.
  */
-function readProvenance(repo: string, sha: string): AutoMergeFacts["statuses"] {
+export function readProvenance(repo: string, sha: string): AutoMergeFacts["statuses"] {
   const read = ghRead("api", `repos/${repo}/commits/${sha}/statuses?per_page=100`, "--paginate");
   if (read.code) {
     log(`WARN could not read the statuses on ${sha}: ${read.stderr || read.stdout}`);
@@ -326,6 +328,17 @@ function readProvenance(repo: string, sha: string): AutoMergeFacts["statuses"] {
     log("WARN the statuses were not JSON");
     return undefined;
   }
+}
+
+/** Writes the provenance status on `sha`; false when it was not written. Needs `statuses: write`. */
+export function writeProvenance(repo: string, sha: string, description: string): boolean {
+  const { code, stderr, stdout } = gh(
+    "api", "-X", "POST", `repos/${repo}/statuses/${sha}`,
+    "-f", "state=success", "-f", `context=${PROVENANCE_CONTEXT}`,
+    "-f", `description=${description}`,
+  );
+  if (code) log(`WARN could not write the ${PROVENANCE_CONTEXT} status on ${sha}: ${stderr || stdout}`);
+  return code === 0;
 }
 
 /**
