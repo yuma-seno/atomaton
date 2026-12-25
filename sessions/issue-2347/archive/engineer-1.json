@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2347: 段 1: 組み立て関数 standNode と読み込み readNodeSnapshot を main の requestOf の上に作る（読み手は変えない）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1974\n\n**Sub-issue of:** #1974\n\n## 目的\n「誰の番か・何を待つか」を、スレッドと run の一覧から 1 つの純粋な関数が毎回組み立てる土台を作る。この段では **読み手も書き手も付け替えない**。\n\n#1872 は main に入ったので、main を土台にする。`requestOf`（`src/domain/work/request.ts`）は部品として使い、置き換えない。取り下げた #1979 の本文は古いので使わない。\n\n## スコープ\n- `src/domain/work/node-standing.ts`: 純粋関数 `standNode(snapshot): Standing`。\n- `src/adapters/github/node-snapshot.ts`: `readNodeSnapshot`。コメント、開閉、PR か否か、子 Issue、結ばれた PR、PR の head と必須 check をまとめて読む。run の一覧は repo 単位で 1 回読み、使い回せる形にする。run 名の読み解き（`parseRunTitle`、#1839／#1967）はこの中で解き、`RunRecord` は番号を解いた値にする。\n- `restand(repo, number): Fresh<Standing>`（使うのは段 3）。\n- 型の目安:\n  ```ts\n  type Standing =\n    | { kind: \"unreadable\"; why: string }\n    | { kind: \"contradiction\"; findings: Contradiction[]; notified: boolean }\n    | { kind: \"settled\"; turn: Turn; waitingOn: Wait[]; pending: PendingRequest[]; due: Due };\n  type Turn = { holder: \"person\" } | { holder: \"agent\"; agent; run } | { holder: \"machine\"; agent?; ask? };\n  type Wait = { on: \"children\"; open: number[] } | { on: \"checks\"; sha; pending: string[] } | { on: \"base\"; ... };\n  type Due  = { kind: \"nothing\" } | { kind: \"deliver\"; request } | { kind: \"resume\"; agent } | { kind: \"notify\"; finding } | { kind: \"redispatch\"; ask };\n  ```\n  形を変えるときは、理由を PR 本文に書く。\n- 今の `readThreadStanding`、`threadStandingOn`、`turn-standing.ts` にある事実の畳み方は再利用してよい。同じ判断を 2 通り書かない。\n\n## 規則（持ち主の受け入れ条件 a〜e を含む）\n- a. 開いている子（Issue か PR）がある間、親は子待ち。作成時刻の条件は付けない。\n- b. PR が動いているかは、PR のスレッドの記録で決める（#2069 の件）。\n- c. `ended=waiting` の印では決めない。子がある → 子待ち。子が無く CI が回っている → 機械の番。どちらでもない → 人の番。\n- e. ラベルは入力にしない（人が付けたラベルも含む。以前の決定より新しい指示）。\n- base の衝突による保留は、子待ちではなく base 側を待つ形にする。\n- 閉じた Issue と閉じた PR では、閉じる前の依頼を「動いている」と読まない。動いていると言えるのは、生きた run があるときだけ。\n- 動いている run の間や、依頼済みで未開始の間に来た人の書き込みは `pending`。宛先の決め方は `requestOf` と同じものを使う。\n- 食い違いは `contradiction` にし、park や returned に読み替えない。①子を起動して終わった記録があるのに、開いた子も PR も、その後に閉じた子も PR も無い ②1 つのノードに動いている run が 2 本。通知済みなら `notified: true` を返し、`due: notify` を繰り返さない。\n\n## 受け入れ条件\n1. `standNode` は I/O なしで、表の形の単体試験がある。\n2. 試験に次の並びを入れる:\n   - #1946、#1959、#1872/#1910、#2067、#2227: 子なしの `ended=waiting` のあと、人の返事や `/reviewer` が待ちに吸われない。\n   - int-agent-platform #35/#45: base の保留が、衝突の解消後に解ける。`!stop` と guard が同じ姿を読める。\n   - atomaton #1956: run が始まっている依頼に `redispatch` を出さない。\n   - #2096（最後が `dispatch=` の印のまま閉じた Issue）と #2061（最後が `/engineer` のまま閉じた PR）: 動いている扱いにしない（`runInFlight` の件）。\n   - 子が全部閉じたら `due: resume`。run 中と未開始の間の書き込みは `pending`。食い違い 2 種と通知済み。\n3. ラベルが入力に含まれない。\n4. 1 回の組み立ての API 呼び出し回数は固定（コメントのページ送りを除く）。回数を PR 本文に書く。\n5. 既存の読み手の挙動は変えない。既存の試験が通り、run ごとの API 回数が増えない（#1960 の数え方）。\n\n## 閉じる条件\nこの段の PR が `atomaton/issue-1974` にマージされ、その head で上の 1〜5 が満たされ CI が緑であること。\n\n## 進め方\n前の #1872 では engineer が報告前に文脈の上限で 2 回止まった。型と純粋関数と試験、次に読み込み、の順に小さく区切り、区切りごとに commit and push する。\n\n## 後の段（この段では作らない）\n- 段 2（読み手）: guard、`!stop`、`!close_with_remove_branch` と prune の `runInFlight`、patrol、Run Watch、ラベル、dispatch を `standNode` に移す。人の書き込みは消さず（d を含む）、run の終了時に渡す。reviewer が自分を呼び直したあとの札（`patrol-turns.test.ts:2533` 付近の表）もここで直す。\n- 段 3（書き手）: 外に書く道具に `Fresh` を要求する。起動の場所を 1 つにする（いまは ending 後の起動と Validate PR の 2 か所。依頼の記録を 1 本に束ねる直しを含む）。終わりの印は起きたことだけにして、`legacyTarget` を消す。\n\n段 3 の注意: `turnHeader`（`src/adapters/github/turn-comment.ts`）は `to=` を書かないので、`legacyTarget` は今の子待ちでも使われている。消す前に書き手を直す必要がある。\n\n## 未解決（段 1 の範囲外）\n#1974 の追加条件にある「W6/L5 の本来の直し」は、何を指すかがコードにも読めた範囲のスレッドにも見つからない。推測で実装しない。持ち主に確認する。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2347",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-25T14:54:56Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "368c565ab1f673fe58bfdcd15c1d30549c3442bc5578e3bab6a9408ba0734f20",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
