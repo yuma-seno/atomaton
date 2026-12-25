@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T00:07:37.558Z",
+  "generatedAt": "2026-12-25T00:10:55.078Z",
   "fullReadAt": "2026-12-24T23:36:49.637Z",
   "runNumber": "4446",
   "truncated": [],
@@ -2614,7 +2614,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-25T00:07:21Z",
+          "updatedAt": "2026-12-25T00:10:23Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -2629,6 +2629,7 @@
             "login": "yuma-seno",
             "at": "2026-12-25T00:01:13Z"
           },
+          "agent": "reviewer",
           "issues": [
             1603
           ]
@@ -48742,6 +48743,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2318,
+      "title": "reviewer: main より遅れているだけの PR は、merge_pr でマージの待ち行列に入れる",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2318",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "NONE",
+      "labels": [],
+      "updatedAt": "2026-12-25T00:09:47Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2316,
       "title": "Take Atomaton v0.45.39 onto this tree",
