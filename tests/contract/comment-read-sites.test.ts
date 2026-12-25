@@ -58,6 +58,7 @@ const NOT_A_READ: Record<string, string> = {
     "polls `?since=`: its question is `any NEW comment since this run started`, asked every 30s, paginated -- the delta is smaller than the thread, and re-reading a long thread on every poll is a cost with no answer in it",
   "src/entrypoints/machinery/testing/harness.ts":
     "commentWrites names the node a recorded comment WRITE landed on, for a test's own assertions",
+  "src/entrypoints/machinery/testing/node-fixture.ts": "matches the listing call so a test's fake `gh` can answer it",
 };
 
 /** Every `.ts` under `src/`, excluding tests. */
