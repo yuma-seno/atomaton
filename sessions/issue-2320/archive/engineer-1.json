@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2320: main を strict（古い PR はマージ不可）にしても、リリース・取り込みを含むすべての PR が順番待ちでマージされるようにする\n**Labels:** atomaton/in-progress\n\n## 目的\n\n本番の main のルールを `strict: true`（古い PR はマージ不可）にしても、リリース PR・取り込み PR を含むすべての PR が止まらずにマージされるようにする。そのうえで `strict: true` を入れる。\n\n## 背景\n\n- 雛形は #1851（#1846、12/20）で `strict: true` にしたが、本番のルール（24074504）は `strict: false` のまま。\n- 12/24、#2271 が main より 9 コミット遅れたまま、Atomaton の外でマージされた。\n- 今 `strict: true` にすると、machinery の PR（リリース・取り込み）の自動マージが止まる。merge-readiness.ts:598-603 の `actor === \"agent\"` の分岐で、machinery の PR は遅れの判定を外れているため。\n\n## 持ち主の判断（12/25）\n\n先に Atomaton を直し、そのあとで `strict: true` を入れる。\n\n## 受け入れ条件\n\n- 遅れの判定は 1 か所にする。誰がマージしても、どの枝に向けても、遅れていれば順番待ち（`merge_pr` の列）で取り込んでからマージする。誰が出した PR かで分ける分岐（`actor === \"agent\"`）は消す。\n- 親の枝に向けた子の PR の遅れの判定（compare。ルールは既定の枝にしか効かない）は残す。\n- 自動マージの意思（`atomaton/auto-merge`）が、順番待ちが main を取り込んで head が変わっても消えないこと。いま消えるなら、その理由を調べ、意思を head ではなく PR（か列の項目）に持たせる。\n- 雛形のルールを本番に当てる手順が無いことを確かめ、誰が・何で当てるかを決める。\n- 直したあと、本番のルールを `strict: true` にする。ルールの変更は持ち主の承認が要るので、変更の案を出して止まる。\n\n## 確かめ方\n\n- リリース PR・取り込み PR・エージェントの PR・人の PR のそれぞれで、main より遅れた状態から、順番待ちで取り込まれてマージされることをテストで示す。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2320",
+        "author": "yuma-seno",
+        "created_at": "2026-12-25T02:56:01Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n持ち主の判断（12/25）に沿って、本文の受け入れ条件で進めてください。API 削減（#1958）の作業を妨げない順でお願いします。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8054006859,
+        "author": "yuma-seno",
+        "created_at": "2026-12-25T02:56:06Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "リリース・取り込み・エージェントの PR を順番待ちに通す実装を、engineer に渡します。**1 つだけ、持ち主の判断が必要です。人が開いた PR を Atomaton にマージさせますか。**\n\n今は、人が開いた PR を Atomaton はマージしません。順番待ちにも入れないことは、#2190 で決めています。そのため、受け入れ条件の「人の PR も順番待ちでマージされる」は、遅れの判定を直すだけでは満たせません。\n\n- **A（おすすめ）:** 今のままにします。人の PR は、本人が GitHub の「Update branch」を押してマージします。`governed_paths` などで人がマージする PR も同じです。\n- **B:** 人がコメントで指示すると順番待ちに入る仕組みを、新しく足します。\n\n返事がなければ A で進め、この条件から人の PR を外す案を最後に出します。今回の実装は、どちらを選んでも変わりません。\n\n本番の `strict: true` は、この修正がリリースされ、この リポジトリの `.github/` に取り込まれた後にします。先に入れると、今動いているワークフローは、遅れたリリース PR・取り込み PR を人に渡します。ルールを当てるのは持ち主です。自動で当てる手順はなく、`CONTRIBUTING.md:69-75` の `gh api` を管理者が実行する形だけがあります。\n\n<details><summary>本番のルールを変えるときの注意</summary>\n\n公開 API で読んだ本番のルール 24074504 は `strict_required_status_checks_policy: false` でした。本番には `require_extra_approval_for_unattributed_changes: true` がありますが、`.github/atomaton/rulesets/main.json` にはありません。ファイルをそのまま PUT すると、この値が変わる可能性があります。変更の案は、`strict` だけを変える形で出します。\n\n</details>\n\n/engineer\nリリース PR・取り込み PR も、main より遅れていれば順番待ちで取り込んでからマージされるようにして、PR を出してください。\n\n<details><summary>範囲・決めたこと・受け入れ条件</summary>\n\n**今の動き（コードを読んで確かめたもので、試験は実行していません）**\n- `src/domain/delivery/merge-readiness.ts:603` の compare による遅れの判定は、`actor === \"agent\"` のときだけです。\n- `src/entrypoints/machinery/auto-merge.ts` は順番待ちの記録を書かず、断られた PR を人に渡します。\n- 順番待ち（`lib/merge-queue-ports.ts:45-49`）は、常に `actor: \"agent\"` でマージします。\n- `atomaton/auto-merge` の status は head の SHA に付きます。順番待ちが main を取り込むと、新しい head には付きません。`atomaton-merge-queue.wac.ts:45` の権限は `statuses: read` です。\n\n**やること**\n1. 遅れの判定を全員に適用し、actor の条件を消します。compare が読めないときの扱いも同じにします。親の枝に向けた子の PR の compare は残します。他の `actor === \"agent\"` の関門（policy、governed_paths など）は変えません。\n2. machinery の自動マージは、遅れ・CI 待ち・列に先客がある場合、人に渡さず順番待ちに入れます。\n3. 順番待ちは、その PR を machinery としてマージします。取り込み PR は、今と同じく `ATOMATON_UPDATE_TOKEN` を使います。\n4. 自動マージの意思は、新しい head に引き継ぎます。根拠は commit status のままにします。順番待ちの job が、自分の `POST /merges` で作った head（第 1 親が、有効な status を持つ承認済みの head）にだけ、status を書き直します。\n   - 新しい head でも、元の job と同じ条件を満たすことを確かめます。リリースは差分が `package.json` だけ、取り込みは `updateMergeVerdict` の条件です。満たさなければ人に渡します。\n   - 意思をスレッドのコメントに持たせる案は採りません。偽造できないことを調べ尽くせていないためです。status は、エージェントに書く権限がありません。\n5. machinery の PR が衝突した場合は、起こせる作者がいないので人に渡します。\n\n**受け入れ条件**\n- リリース PR・取り込み PR・エージェントの PR のそれぞれで、遅れた状態から取り込まれてマージされることを、テストで示します。\n- エージェントや人の push でできた head には、status が引き継がれないことをテストで示します。\n- 人が開いた PR は、今回は列に入れません。持ち主への質問（上の A / B）の返事があれば、それに従います。\n- API 削減（#1958）の後なので、増える API 呼び出しの数を PR の本文に書きます。\n\n**範囲外**\n- 本番のルールの変更とリリースはしません。\n- この Issue は閉じないでください。PR がマージされたら `/atomaton` に戻してください。リリースの取り込みと、ルール変更の案が残ります。\n\n</details>\n\n---\n_Tokens: 490851 total (479589 prompt + 11262 completion, 385226 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51713033849) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8054172400,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-25T03:04:03Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "5ef3635d7ebbeb9c391e359a89aa24f6bb39952ee42e4d58f8ae7a966510387c",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
