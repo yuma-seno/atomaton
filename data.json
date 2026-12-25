@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-25T13:02:31.552Z",
+  "generatedAt": "2026-12-25T13:05:01.033Z",
   "fullReadAt": "2026-12-25T12:15:28.074Z",
   "runNumber": "4488",
   "truncated": [],
@@ -728,17 +728,15 @@
         "login": "yuma-seno",
         "at": "2026-12-25T10:26:20Z"
       },
-      "agent": "atomaton",
       "parent": null,
       "children": [
         {
           "number": 2333,
           "title": "check_merge_readiness と merge_pr の中の API 呼び出しをまとめて減らす",
           "url": "https://github.com/yuma-seno/atomaton/issues/2333",
-          "state": "running",
-          "subtreeState": "running",
+          "state": "done",
+          "subtreeState": "done",
           "labels": [
-            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -755,7 +753,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-25T13:02:10Z",
+          "updatedAt": "2026-12-25T13:04:59Z",
           "prs": [
             {
               "number": 2339,
@@ -883,10 +881,10 @@
         }
       ],
       "progress": {
-        "done": 2,
+        "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-25T12:59:41Z",
+      "updatedAt": "2026-12-25T13:04:18Z",
       "prs": [
         {
           "number": 2313,
@@ -49181,7 +49179,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "SUCCESS",
+      "checks": "PENDING",
       "labels": [],
       "updatedAt": "2026-12-25T13:01:52Z",
       "author": {
