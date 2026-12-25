@@ -93369,26 +93369,33 @@
     {
       "path": "sessions/issue-1974/atomaton.json",
       "agent": "atomaton",
-      "messages": 50,
-      "calls": 17,
-      "failed": 1,
-      "refused": 1,
-      "skills": [],
-      "reported": true,
+      "messages": 114,
+      "calls": 44,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": false,
       "tools": {
-        "create_sub_issue": 1,
-        "launch_sub_agent": 1,
-        "get_issue": 8,
-        "bash": 1,
-        "get_issue_comments": 1,
-        "get_branch": 1,
+        "create_sub_issue": 2,
+        "launch_sub_agent": 2,
+        "get_issue": 10,
+        "bash": 6,
+        "get_issue_comments": 11,
+        "get_branch": 2,
         "list_prs": 1,
-        "fetch": 1,
+        "fetch": 2,
         "close_sub_issue": 1,
-        "glob": 1
+        "glob": 1,
+        "load_skill": 1,
+        "delegate_large": 1,
+        "delegate": 2,
+        "search_issues": 1,
+        "get_pr": 1
       },
       "acts": {
-        "other": 1
+        "other": 6
       },
       "runs": [
         {
@@ -93472,6 +93479,41 @@
           "compactions": 0,
           "iterations": 1,
           "server_calls": {},
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-25T14:51:20Z",
+          "ended": "2026-12-25T14:55:09Z",
+          "seconds": 229,
+          "ended_because": "completed",
+          "messages": 114,
+          "compactions": 0,
+          "iterations": 19,
+          "server_calls": {
+            "atomaton": {
+              "launch_sub_agent": 1
+            },
+            "delegate": {
+              "delegate": 2,
+              "delegate_large": 1
+            },
+            "github": {
+              "create_sub_issue": 1,
+              "get_branch": 1,
+              "get_issue": 2,
+              "get_issue_comments": 10,
+              "get_pr": 1
+            },
+            "search": {
+              "search_issues": 1
+            },
+            "shell": {
+              "bash": 5
+            },
+            "web": {
+              "fetch": 1
+            }
+          },
           "loop_recoveries": 0
         }
       ]
