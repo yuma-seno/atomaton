@@ -47,13 +47,13 @@ import {
   readThreadRequest,
   type MarkerCheck,
 } from "../../adapters/github/thread.ts";
-import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+import { rememberingRuns, restand, type LiveRun } from "../../adapters/github/node-snapshot.ts";
+import { askingRunId } from "../../adapters/github/run-status.ts";
 import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
 import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
 import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
 import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { RequestClaim } from "../../domain/work/thread.ts";
 import { handoverRecordBody } from "../github/handover-record.ts";
 import { closeAsk, type Closing } from "../github/removed-comment.ts";
@@ -851,11 +851,18 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
  * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see
  * `refuseOutstandingRequest`.
  */
-function takeDownDeadCommand(d: RunnerDispatch, ask: StandingAsk): void {
+/** Whether one of `runs` other than the asking run is not over. */
+function othersLive(repo: string): LiveRun {
+  const live = rememberingRuns(repo, "finished");
+  const own = askingRunId();
+  return (runs) => live(runs.filter((run) => run !== own));
+}
+
+function takeDownDeadCommand(d: RunnerDispatch, ask: number): void {
   closeAsk({
     ...(d.repo === undefined ? {} : { repo: d.repo }),
     number: d.number,
-    askId: ask.ask,
+    askId: ask,
     closing: {
       kind: "never-run",
       reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
@@ -1048,42 +1055,48 @@ function refuseOutstandingRequest(
 
   // Only a request `requestOf` still returns as waiting holds a dispatch. The peer tie
   // above is decided first: a peer's marker is a race to settle, not a request to wait on.
-  if (!check.outstanding) return undefined;
+  const { outstanding } = check;
+  if (outstanding === undefined) return undefined;
 
-  // The outstanding ask may be one nothing is coming for — see this function's doc.
+  // The outstanding ask may be one nothing is coming for — see this function's doc. The
+  // marker is left out of the read, or it would be judged as the run that is coming (#986).
   //
-  let read: { standing: StandingAsk | undefined; verdict: LockVerdict };
-  try {
-    read = standingAskVerdict(repoPath, d.number, runLivenessOn(repoPath, Number(d.number)), markerId);
-  } catch (e) {
-    removeMarker();
-    log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${e}`);
-    return "refused-outstanding";
-  }
-  if (read.verdict === "release" && read.standing !== undefined) {
-    // The one released ask that is not dead: a person's command asking for the agent this
-    // dispatch is about to start (#1207). The patrol re-dispatches the agent of a stranded
-    // command, so the run starting here IS the run that command waits for — and a
-    // take-down would tell its author it will never be run, seconds before it is.
-    //
-    // Nothing is written in its place. `newestRequest` no longer returns the command —
-    // the marker above is the newer request — but that is the ORDERING read, not the
-    // general one: `latestRequest` still sees the command until something records having
-    // served it. The caller dispatching FOR that command therefore passes its id as
-    // `fulfils` (#1299), which writes `atomaton:dispatches=<ask>` on the marker.
-    if (read.standing.human && read.standing.agent === d.agent) {
+  // A validation's hold is not asked about: its run is created before the hold that records
+  // it, and `standNode` looks only for runs created since the request.
+  if (!check.held) {
+    const standing = restand(repoPath, Number(d.number), {
+      without: Number(markerId),
+      // A claim of the run that is dispatching does not hold the node against itself.
+      liveRun: othersLive(repoPath),
+    });
+    if (standing.kind === "unreadable") {
+      removeMarker();
+      log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${standing.why}`);
+      return "refused-outstanding";
+    }
+    if (standing.turn.holder === "person") {
+      // The one dead ask that is not taken down: a person's command asking for the agent
+      // this dispatch is about to start (#1207). The patrol re-dispatches the agent of a
+      // stranded command, so the run starting here IS the run that command waits for — and
+      // a take-down would tell its author it will never be run, seconds before it is.
+      //
+      // Nothing is written in its place: the marker above is the newer request. The caller
+      // dispatching FOR that command passes its id as `fulfils` (#1299), which writes
+      // `atomaton:dispatches=<ask>` on the marker.
+      if (outstanding.human && outstanding.agent === d.agent) {
+        log(
+          `${d.context}: the request #${outstanding.ask} standing on #${d.number} asks for ${d.agent}, ` +
+            `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,
+        );
+        return undefined;
+      }
+      takeDownDeadCommand(d, outstanding.ask);
       log(
-        `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
-          `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,
+        `${d.context}: the request #${outstanding.ask} standing on #${d.number} has no run coming for it, ` +
+          `so it does not hold the node and ${d.agent} was started`,
       );
       return undefined;
     }
-    takeDownDeadCommand(d, read.standing);
-    log(
-      `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +
-        `so it does not hold the node and ${d.agent} was started`,
-    );
-    return undefined;
   }
 
   removeMarker();

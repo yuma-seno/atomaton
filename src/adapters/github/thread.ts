@@ -822,8 +822,15 @@ export interface MarkerCheck {
    * write that happened before it is very likely visible too.
    */
   markerVisible: boolean;
-  /** Whether a request for an agent was outstanding BEFORE that marker. */
-  outstanding: boolean;
+  /** The request for an agent outstanding BEFORE that marker, other than the one being served. */
+  outstanding?: {
+    readonly ask: number;
+    readonly agent: string;
+    /** Whether a person's command carries it. */
+    readonly human: boolean;
+  };
+  /** Whether a validation's hold is the newest turn event before that marker (#965). */
+  held: boolean;
   /**
    * How this dispatch's marker stands against a PEER's — another caller's marker for
    * the same event, written within seconds of this one (#1196).
@@ -901,16 +908,17 @@ export function checkDispatchMarker(
     .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...shapeComment(comment) }));
 
   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
+  const shaped = shapedThread(entries, readers);
+  const waiting = entries.find((entry) => entry.id === shaped.waitingAsk && entry.id !== servedAsk);
+  const newestEvent = newestEventEntry(shaped.comments, readers);
   return {
     markerVisible,
-    outstanding: waitingOther(shapedThread(entries, readers).waitingAsk, servedAsk),
+    ...(waiting === undefined
+      ? {}
+      : { outstanding: { ask: waiting.id, agent: readers.requestedAgent(waiting.body), human: waiting.isHuman } }),
+    held: newestEvent !== undefined && readers.isMachineryHold(newestEvent.body),
     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
   };
-}
-
-/** Whether a request other than the one being served is waiting. */
-function waitingOther(waiting: number | undefined, served: number | undefined): boolean {
-  return waiting !== undefined && waiting !== served;
 }
 
 /** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */

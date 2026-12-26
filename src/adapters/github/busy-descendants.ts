@@ -7,11 +7,13 @@
  * Not `countOpenSiblings`: that counts work the parent still waits for, and a stopped child
  * is one of those while nothing runs on it. Here such a child holds nothing back.
  */
+import { standNode } from "../../domain/work/node-standing.ts";
+import { requestOf } from "../../domain/work/request.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import { askFreshness } from "../../domain/work/stale-lock.ts";
+import type { IssueLinks } from "../../domain/work/issue-links.ts";
 import { issueLinks } from "./issue-links.ts";
-import { standingAskOn } from "./node-lock.ts";
-import { askingRunId, listLiveRuns, liveRunForNode, liveValidationRun, readRunStatus, type LiveRunListing } from "./run-status.ts";
+import { readNodeSnapshot, rememberingRuns, type LiveRun, type SnapshotOptions } from "./node-snapshot.ts";
+import { askingRunId, listLiveRuns, liveRunForNode, liveValidationRun, type LiveRunListing } from "./run-status.ts";
 import { heldLaunchTasks } from "./sibling-check.ts";
 import { reportedChildren } from "./sub-issue-report.ts";
 import { STOP_TAG } from "./tags.ts";
@@ -44,16 +46,26 @@ export function busyDescendants(
     const busy = new Set<number>();
     const seen = new Set<number>([root]);
     const queue = [{ number: root, open: true }];
+    // A node's links are read once, by whichever of the walk and `standNode` asks first.
+    const known = new Map<number, IssueLinks>();
+    const linksOf = (number: number): IssueLinks => {
+      const links = known.get(number) ?? readLinks(repo, number);
+      known.set(number, links);
+      return links;
+    };
+    const remembered = rememberingRuns(repo, "finished");
+    // The asking run's own claim is not work under anybody.
+    const liveRun: LiveRun = (claimed) => remembered(claimed.filter((run) => run !== ownRunId));
     for (let at = 0; at < queue.length; at += 1) {
       const node = queue[at]!;
-      const links = readLinks(repo, node.number);
+      const links = linksOf(node.number);
       if (links.unavailable !== undefined) throw new Error(`the links of #${node.number}: ${links.unavailable}`);
       // A launch held for CI is asked for and has no run or marker yet.
       if (node.open) for (const task of heldLaunchTasks(repo, node.number)) busy.add(task);
       for (const pr of links.pullRequests) {
         if (pr.state !== "open" || seen.has(pr.number)) continue;
         seen.add(pr.number);
-        if (working(repo, pr.number, ownRunId, runs)) busy.add(pr.number);
+        if (working(repo, pr.number, ownRunId, runs, { liveRun })) busy.add(pr.number);
       }
       const reported = links.children.some((child) => child.state === "open")
         ? reportedChildren(repo, node.number)
@@ -64,7 +76,7 @@ export function busyDescendants(
         // Closed children are walked too: a grandchild can outlive the close above it.
         queue.push({ number: child.number, open: child.state === "open" });
         if (child.state !== "open" || reported.has(child.number)) continue;
-        if (working(repo, child.number, ownRunId, runs)) busy.add(child.number);
+        if (working(repo, child.number, ownRunId, runs, { liveRun, links: linksOf(child.number) })) busy.add(child.number);
       }
     }
     return busy.size === 0 ? { kind: "idle" } : { kind: "busy", numbers: [...busy].sort((a, b) => a - b) };
@@ -74,37 +86,51 @@ export function busyDescendants(
 }
 
 /** Whether a run is running or asked for on one node. Throws when that cannot be read. */
-function working(repo: string, number: number, ownRunId: number | undefined, runs: () => LiveRunListing): boolean {
-  const standing = readThreadStanding({
+function working(
+  repo: string,
+  number: number,
+  ownRunId: number | undefined,
+  runs: () => LiveRunListing,
+  options: SnapshotOptions,
+): boolean {
+  const read = readNodeSnapshot(repo, number, options);
+  const judged = standNode(read, Date.now());
+  if (!read.read || judged.kind === "unreadable") {
+    throw new Error(`#${number}: ${judged.kind === "unreadable" ? judged.why : "it could not be read"}`);
+  }
+  const { turn } = judged;
+  if (turn.holder === "machine" && turn.on === "run") return true;
+  // A wait on its own children asks for no agent: the walk judges those children itself,
+  // and the aggregation gate calls a node whose pull request merged finished.
+  const request = requestOf(read.node.comments);
+  if (request?.to === "subtree" && request.state === "waiting") return false;
+
+  // The two facts `standNode` does not see, asked of the same read of the thread.
+  const thread = readThreadStanding({
     readers,
-    thread: () => threadOrUnreadable(repo, number),
+    thread: () => threadOrUnreadable(repo, number, () => read.found.thread),
     stopRequested: (body) => STOP_TAG.hasProse(body),
   });
-  if (!standing.readable) throw new Error(`the thread of #${number} could not be read`);
+  if (!thread.readable) throw new Error(`the thread of #${number} could not be read`);
 
-  // A claimed turn is judged by its run, stop or no stop: a stopped run finishes its step.
-  const claim = standing.openClaim;
-  if (claim !== undefined && claim.run !== ownRunId) {
-    const status = readRunStatus(repo, claim.run);
-    if (!status.read) throw new Error(`run ${claim.run} of #${number}: ${status.why}`);
-    if (!status.finished) return true;
+  // A run that started from the node's body has nothing on the thread until it claims, and
+  // `standNode` judges only what the thread asks for, so it would answer a person (#2073).
+  if (thread.newestTurnEvent === undefined) {
+    const presence = liveRunForNode(repo, number, ownRunId, runs());
+    if (!presence.read) throw new Error(`the runs of #${number}: ${presence.why}`);
+    if (presence.live) return true;
   }
 
-  const presence = liveRunForNode(repo, number, ownRunId, runs());
-  if (!presence.read) throw new Error(`the runs of #${number}: ${presence.why}`);
-  // A run that started from the node's body has nothing on the thread until it claims.
-  if (presence.live && standing.newestTurnEvent === undefined) return true;
-
-  // A validation decides which agent runs next, so it is an agent asked for.
-  if (standing.machineryHold !== undefined && standing.machineryHold === standing.newestTurnEvent?.id) {
+  // A validation decides which agent runs next, so it is an agent asked for. Its run is
+  // created before the hold that records it, and `standNode` looks only for runs created
+  // since the request, so it would miss a validation that outlives the ask grace.
+  if (thread.machineryHold !== undefined && thread.machineryHold === thread.newestTurnEvent?.id) {
     const validation = liveValidationRun(repo, number, ownRunId);
     if (!validation.read) throw new Error(`the validation of #${number}: ${validation.why}`);
     return validation.live;
   }
 
-  const ask = standingAskOn(repo, number, presence);
-  if (ask === undefined || ask.claimed || ask.answered || ask.settled) return false;
-  if (presence.live) return true;
-  // With no run behind it, a request made before a stop is one the stop withdrew.
-  return standing.standingStop === undefined && askFreshness(ask, Date.now()) === "fresh";
+  // A run that is going finishes its step, stop or no stop; without one, a request made
+  // before a stop is one the stop withdrew.
+  return turn.holder === "machine" && thread.standingStop === undefined;
 }
