@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:48:33.672Z",
+  "generatedAt": "2026-12-26T15:49:03.942Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4603",
+  "runNumber": "4599",
   "truncated": [],
   "issues": [
     {
@@ -464,7 +464,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -712,6 +712,32 @@
           "parent": 1974,
           "children": [
             {
+              "number": 2398,
+              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
+              "state": "running",
+              "subtreeState": "running",
+              "labels": [
+                "atomaton/in-progress",
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T15:48:52Z",
+              "prs": []
+            },
+            {
               "number": 2397,
               "title": "段 2 子 4: 終了処理・Run Watch・通知を standNode の番に移し、run 名の読み解きを 1 か所にする",
               "url": "https://github.com/yuma-seno/atomaton/issues/2397",
@@ -761,31 +787,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-26T15:47:52Z",
-              "prs": []
-            },
-            {
-              "number": 2398,
-              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
-              "state": "open",
-              "subtreeState": "open",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "parent": 2350,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-26T15:45:13Z",
               "prs": []
             },
             {
