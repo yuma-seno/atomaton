@@ -97,3 +97,13 @@ Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLO
 **Reading it from a run.** The `get_issue_family` tool returns the parent, siblings and children of the run's own issue, with their pull requests, from this file. It fetches the branch with git and makes no API call. `generatedAt` is the last write, which re-read only part of the tree; an item may be as old as `fullReadAt`, and the tool prints both. `get_issue` and `get_pr` read an item live.
 
 **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.
+
+## atomaton hub: several repositories at once
+
+[atomaton hub](https://github.com/yuma-seno/atomaton-hub) is a separate dashboard that shows the issues and pull requests of your Atomaton repositories together. It also has a CLI for AI agents:
+
+```sh
+npx -y --allow-git=root github:yuma-seno/atomaton-hub <command>
+```
+
+It lists open issues and pull requests (`list`), reads one issue tree and its last report (`tree`), and posts an agent command such as `/engineer` on an issue or pull request (`send`). It works through `gh`, so log in with your own account first (`gh auth login`). No tag is given, so you get the newest version; npm 12 stops with `EALLOWGIT` without `--allow-git=root`. Output formats and other ways to install it are in the [hub README](https://github.com/yuma-seno/atomaton-hub#readme) (Japanese).

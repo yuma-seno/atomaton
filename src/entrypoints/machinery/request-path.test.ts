@@ -202,7 +202,7 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
   try {
     // The producer's own answers: nothing to report about the deliverable, definitions or update.
     const files = Object.fromEntries(
-      ["deliverable-report", "deliverable-cannot-check", "definitions-report", "update-overwrite-problems", "update-exempt"].map((name) => [name, join(dir, name)]),
+      ["deliverable-report", "deliverable-cannot-check", "definitions-report", "update-overwrite-problems", "update-exempt", "update-unfetched"].map((name) => [name, join(dir, name)]),
     );
     for (const file of Object.values(files)) writeFileSync(file, "");
     const defDir = join(dir, "agent-definitions");
@@ -218,7 +218,7 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
         "--repo", REPO, "--number", PR, "--branch", "atomaton/issue-7", "--def-dir", defDir,
         "--deliverable-report", files["deliverable-report"]!, "--cannot-check", files["deliverable-cannot-check"]!,
         "--head-tree", headTree, "--definitions-report", files["definitions-report"]!,
-        "--update-report", files["update-overwrite-problems"]!, "--update-exempt", files["update-exempt"]!,
+        "--update-report", files["update-overwrite-problems"]!, "--update-exempt", files["update-exempt"]!, "--update-unfetched", files["update-unfetched"]!,
         "--asked-by-person", "true", "--timeout-seconds", "1",
         // CI's last job names its run; a red run nobody names is run again instead of judged.
         "--ci-run", "4242",
