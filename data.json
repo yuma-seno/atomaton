@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:06:35.426Z",
+  "generatedAt": "2026-12-26T14:07:36.954Z",
   "fullReadAt": "2026-12-26T13:10:18.105Z",
-  "runNumber": "4565",
+  "runNumber": "2271",
   "truncated": [],
   "issues": [
     {
@@ -37,6 +37,38 @@
         "total": 0
       },
       "updatedAt": "2026-12-24T09:38:47Z",
+      "prs": []
+    },
+    {
+      "number": 2319,
+      "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2319",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T14:03:18Z"
+      },
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T14:07:17Z",
       "prs": []
     },
     {
@@ -744,31 +776,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-26T06:16:03Z",
-      "prs": []
-    },
-    {
-      "number": 2319,
-      "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2319",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T14:03:18Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T14:03:18Z",
       "prs": []
     },
     {
