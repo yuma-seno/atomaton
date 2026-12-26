@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:24:44.423Z",
+  "generatedAt": "2026-12-26T15:24:54.042Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "2274",
+  "runNumber": "4589",
   "truncated": [],
   "issues": [
     {
@@ -37,6 +37,38 @@
         "total": 0
       },
       "updatedAt": "2026-12-24T09:38:47Z",
+      "prs": []
+    },
+    {
+      "number": 2262,
+      "title": "悪意のある PR への守りの方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T15:20:11Z"
+      },
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T15:24:50Z",
       "prs": []
     },
     {
@@ -1030,36 +1062,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-26T15:21:56Z",
-      "prs": []
-    },
-    {
-      "number": 2262,
-      "title": "悪意のある PR への守りの方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:20:11Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:20:11Z",
       "prs": []
     },
     {
