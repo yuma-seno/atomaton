@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:14:51.873Z",
+  "generatedAt": "2026-12-26T14:15:37.371Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
-  "runNumber": "4570",
+  "runNumber": "4568",
   "truncated": [],
   "issues": [
     {
@@ -99,6 +99,54 @@
       "parent": null,
       "children": [
         {
+          "number": 2384,
+          "title": "エージェントの run に、版を固定した Noto フォントを入れる段を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2384",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2381,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T14:15:13Z",
+          "prs": [
+            {
+              "number": 2386,
+              "title": "エージェントの run に、版を固定した Noto フォントを入れる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2386",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-26T14:15:09Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2384
+              ]
+            }
+          ]
+        },
+        {
           "number": 2385,
           "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
           "url": "https://github.com/yuma-seno/atomaton/issues/2385",
@@ -122,32 +170,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-26T14:12:01Z",
-          "prs": []
-        },
-        {
-          "number": 2384,
-          "title": "エージェントの run に、版を固定した Noto フォントを入れる段を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2384",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2381,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T14:11:32Z",
           "prs": []
         }
       ],
