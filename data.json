@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:48:05.589Z",
+  "generatedAt": "2026-12-26T15:48:33.672Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4602",
+  "runNumber": "4603",
   "truncated": [],
   "issues": [
     {
@@ -222,14 +222,14 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T15:45:31Z",
+              "updatedAt": "2026-12-26T15:48:25Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "engineer",
+              "agent": "reviewer",
               "issues": [
                 2384
               ]
@@ -712,6 +712,32 @@
           "parent": 1974,
           "children": [
             {
+              "number": 2397,
+              "title": "段 2 子 4: 終了処理・Run Watch・通知を standNode の番に移し、run 名の読み解きを 1 か所にする",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2397",
+              "state": "running",
+              "subtreeState": "running",
+              "labels": [
+                "atomaton/in-progress",
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T15:48:12Z",
+              "prs": []
+            },
+            {
               "number": 2396,
               "title": "段 2 子 3: 巡回（patrol-turns）を standNode の番に移す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2396",
@@ -735,31 +761,6 @@
                 "total": 0
               },
               "updatedAt": "2026-12-26T15:47:52Z",
-              "prs": []
-            },
-            {
-              "number": 2397,
-              "title": "段 2 子 4: 終了処理・Run Watch・通知を standNode の番に移し、run 名の読み解きを 1 か所にする",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2397",
-              "state": "open",
-              "subtreeState": "open",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "parent": 2350,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-26T15:48:02Z",
               "prs": []
             },
             {
