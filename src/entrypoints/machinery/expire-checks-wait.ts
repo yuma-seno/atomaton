@@ -182,7 +182,7 @@ import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
 import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordStandingOn } from "./lib/thread-standing.ts";
 
 /** What the wait was for, and why it will never finish. */
 export type ExpiryReason = "not-armed" | "no-conclusion";
@@ -670,7 +670,7 @@ function main(): void {
   // rule 3: a `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
   // machinery-side stands behind whatever CI wrote) — and the node's run liveness, which
   // the thread cannot carry (#1270).
-  const standing = threadStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
+  const standing = recordStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
 
   // The run the validation was waiting on, read HERE rather than carried from the verdict:
   // the verdict's read is seconds old by now, and this write is the one that says what the

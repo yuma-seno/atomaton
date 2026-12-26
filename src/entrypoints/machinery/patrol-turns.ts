@@ -904,12 +904,6 @@ function headCommitTime(repo: string, sha: string): number | undefined {
 }
 
 /**
- * An issue held for a validation's checks. Checks belong to a pull request, so the hold on an
- * issue is a mis-parked turn, and a hold on a node with open children is never released by the
- * park's own clock. Past a validation's start-up window with no run for the node, a person is
- * told, with the notice a spent re-dispatch budget gets.
- */
-/**
  * Whether a validation hold still waits for its verdict: no run has claimed the node and no
  * later record gave the turn back. Not read from `standNode`, whose answer for a thread that
  * holds nothing but a hold is a person's turn: CI is restarted for such a pull request too.
@@ -927,6 +921,12 @@ function holdInForce({ found, thread }: Patrolled): boolean {
   return holdOutstanding(thread) && !validationHoldStale(heldAt, Date.now());
 }
 
+/**
+ * An issue held for a validation's checks. Checks belong to a pull request, so the hold on an
+ * issue is a mis-parked turn, and a hold on a node with open children is never released by the
+ * park's own clock. Past a validation's start-up window with no run for the node, a person is
+ * told, with the notice a spent re-dispatch budget gets.
+ */
 function patrolStrandedIssueHold(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict | undefined {
   const number = node.number;
   const standing = patrolled.thread;
