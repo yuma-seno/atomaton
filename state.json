@@ -22449,7 +22449,10 @@
       "parentReadAt": "2026-12-26T21:10:14.414Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T21:22:10Z"
+      },
       "number": 2396,
       "title": "段 2 子 3: 巡回（patrol-turns）を standNode の番に移す",
       "labels": [
