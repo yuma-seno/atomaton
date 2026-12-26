@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T06:41:16.561Z",
+  "generatedAt": "2026-12-26T06:44:03.195Z",
   "fullReadAt": "2026-12-26T06:15:57.458Z",
   "runNumber": "4536",
   "truncated": [],
@@ -52,19 +52,19 @@
             "login": "yuma-seno",
             "at": "2026-12-26T06:19:06Z"
           },
-          "agent": "architect",
+          "agent": "atomaton",
           "parent": 1974,
           "children": [
             {
               "number": 2352,
               "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2352",
-              "state": "needs",
+              "state": "running",
               "subtreeState": "needs",
               "labels": [
+                "atomaton/in-progress",
                 "atomaton/sub-issue",
-                "atomaton/launched",
-                "atomaton/waiting-for-person"
+                "atomaton/launched"
               ],
               "author": {
                 "login": "github-actions",
@@ -78,7 +78,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T06:17:57Z",
+              "updatedAt": "2026-12-26T06:41:30Z",
               "prs": [
                 {
                   "number": 2359,
@@ -136,9 +136,9 @@
               "prs": []
             },
             {
-              "number": 2356,
-              "title": "段 2-E: ラベルは結果を写すだけにし、どの処理もラベルを読まない（ダッシュボードを含む）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2356",
+              "number": 2369,
+              "title": "段 2-B2: standRun を作り、pending / deliver を消して、close と prune を移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2369",
               "state": "open",
               "subtreeState": "open",
               "labels": [
@@ -156,15 +156,39 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-25T16:55:46Z",
+              "updatedAt": "2026-12-26T06:42:52Z",
+              "prs": []
+            },
+            {
+              "number": 2356,
+              "title": "段 2-E: ラベルは結果を写すだけにし、どの処理もラベルを読まない（ダッシュボードを含む）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2356",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T06:43:09Z",
               "prs": []
             },
             {
               "number": 2355,
               "title": "段 2-D: dispatch 側の読みを standNode に移す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2355",
-              "state": "open",
-              "subtreeState": "open",
+              "state": "done",
+              "subtreeState": "done",
               "labels": [
                 "atomaton/sub-issue"
               ],
@@ -180,15 +204,15 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-25T16:55:43Z",
+              "updatedAt": "2026-12-26T06:43:03Z",
               "prs": []
             },
             {
               "number": 2354,
               "title": "段 2-C: patrol・Run Watch・通知・終わりの判定を standNode に移し、run 名の読み解きを 1 か所にする",
               "url": "https://github.com/yuma-seno/atomaton/issues/2354",
-              "state": "open",
-              "subtreeState": "open",
+              "state": "done",
+              "subtreeState": "done",
               "labels": [
                 "atomaton/sub-issue"
               ],
@@ -204,15 +228,15 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-25T16:55:39Z",
+              "updatedAt": "2026-12-26T06:42:58Z",
               "prs": []
             }
           ],
           "progress": {
-            "done": 0,
-            "total": 5
+            "done": 3,
+            "total": 6
           },
-          "updatedAt": "2026-12-26T06:40:30Z",
+          "updatedAt": "2026-12-26T06:43:31Z",
           "prs": []
         },
         {
