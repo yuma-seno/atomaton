@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T21:58:53.938Z",
+  "generatedAt": "2026-12-26T22:03:22.835Z",
   "fullReadAt": "2026-12-26T21:10:14.414Z",
-  "runNumber": "4693",
+  "runNumber": "4697",
   "truncated": [],
   "issues": [
     {
@@ -361,11 +361,13 @@
           "title": "一時的な provider の失敗を session の記録で判定し、patrol が再開する（#1915）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2429",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-26T21:42:07Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T22:03:08Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -670,11 +672,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T21:58:17Z",
+              "updatedAt": "2026-12-26T22:02:52Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
