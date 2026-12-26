@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T11:43:27.687Z",
+  "generatedAt": "2026-12-26T11:46:48.736Z",
   "fullReadAt": "2026-12-26T11:09:26.073Z",
   "runNumber": "2263",
   "truncated": [],
@@ -90,8 +90,33 @@
             "login": "yuma-seno",
             "at": "2026-12-26T11:38:42Z"
           },
+          "agent": "atomaton",
           "parent": 1974,
           "children": [
+            {
+              "number": 2372,
+              "title": "段 2 子 2: !stop・close・prune・PR を閉じたときの停止を standNode の番に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2372",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T11:44:50Z",
+              "prs": []
+            },
             {
               "number": 2370,
               "title": "段 2 子 1: standNode の答えを機械・子・人の 3 つの番にし、guard を移す",
@@ -335,9 +360,9 @@
           ],
           "progress": {
             "done": 7,
-            "total": 7
+            "total": 8
           },
-          "updatedAt": "2026-12-26T11:43:05Z",
+          "updatedAt": "2026-12-26T11:46:13Z",
           "prs": []
         },
         {
