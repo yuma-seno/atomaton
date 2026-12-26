@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T04:11:58.827Z",
-  "fullReadAt": "2026-12-26T04:11:58.827Z",
+  "generatedAt": "2026-12-26T05:10:30.103Z",
+  "fullReadAt": "2026-12-26T05:10:30.103Z",
   "truncated": [],
   "issues": [
     {
@@ -49538,15 +49538,56 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2367,
-      "title": "release: v0.45.47",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2367",
+      "number": 2366,
+      "title": "context_limit を全行 200000 にそろえる",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2366",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-26T05:04:15Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
+      "number": 2368,
+      "title": "Take Atomaton v0.45.47 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2368",
+      "state": "MERGED",
+      "turnState": "done",
+      "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-26T04:12:27Z",
+      "updatedAt": "2026-12-26T04:54:30Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
+      "number": 2367,
+      "title": "release: v0.45.47",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2367",
+      "state": "MERGED",
+      "turnState": "done",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T04:30:12Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -49565,29 +49606,6 @@
       "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-26T04:11:38Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 2366,
-      "title": "context_limit を全行 200000 にそろえる",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2366",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "PENDING",
-      "labels": [],
-      "updatedAt": "2026-12-26T03:56:38Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
