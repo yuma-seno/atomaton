@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T12:33:44.360Z",
+  "generatedAt": "2026-12-26T12:36:28.494Z",
   "fullReadAt": "2026-12-26T12:13:28.671Z",
-  "runNumber": "4550",
+  "runNumber": "4549",
   "truncated": [],
   "issues": [
     {
@@ -88,8 +88,29 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T12:33:28Z",
-          "prs": []
+          "updatedAt": "2026-12-26T12:36:21Z",
+          "prs": [
+            {
+              "number": 2379,
+              "title": "更新 PR でない PR の validate job は浅い checkout にする",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2379",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-26T12:36:20Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2376
+              ]
+            }
+          ]
         },
         {
           "number": 2375,
@@ -108,14 +129,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2374,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T12:32:37Z",
-          "prs": []
+          "updatedAt": "2026-12-26T12:35:55Z",
+          "prs": [
+            {
+              "number": 2378,
+              "title": "Atoma CLI を actions/cache から入れる（当たれば取得しない） (#2375)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2378",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-26T12:35:51Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2375
+              ]
+            }
+          ]
         },
         {
           "number": 2377,
