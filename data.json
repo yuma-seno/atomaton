@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T18:31:07.698Z",
+  "generatedAt": "2026-12-26T18:31:46.610Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4659",
+  "runNumber": "4654",
   "truncated": [],
   "issues": [
     {
@@ -469,11 +469,13 @@
           "title": "ダッシュボードの data.json から、閉じて 14 日を超えて動きのないツリーを外す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2420",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "FAILURE",
-          "labels": [],
-          "updatedAt": "2026-12-26T18:28:19Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T18:31:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -696,14 +698,14 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T18:31:02Z",
+          "updatedAt": "2026-12-26T18:31:16Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "reviewer",
+          "agent": "engineer",
           "issues": [
             2410
           ]
