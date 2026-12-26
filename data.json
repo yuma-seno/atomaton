@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:59:17.451Z",
+  "generatedAt": "2026-12-26T16:00:13.674Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4607",
+  "runNumber": "4602",
   "truncated": [],
   "issues": [
     {
@@ -734,6 +734,54 @@
           "parent": 1974,
           "children": [
             {
+              "number": 2396,
+              "title": "段 2 子 3: 巡回（patrol-turns）を standNode の番に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2396",
+              "state": "running",
+              "subtreeState": "running",
+              "labels": [
+                "atomaton/in-progress",
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T15:59:44Z",
+              "prs": [
+                {
+                  "number": 2405,
+                  "title": "巡回（patrol-turns）を standNode の番に移す (#2396)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2405",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T15:59:41Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2396
+                  ]
+                }
+              ]
+            },
+            {
               "number": 2398,
               "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2398",
@@ -807,32 +855,6 @@
                   ]
                 }
               ]
-            },
-            {
-              "number": 2396,
-              "title": "段 2 子 3: 巡回（patrol-turns）を standNode の番に移す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2396",
-              "state": "running",
-              "subtreeState": "running",
-              "labels": [
-                "atomaton/in-progress",
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "parent": 2350,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-26T15:47:52Z",
-              "prs": []
             },
             {
               "number": 2372,
