@@ -1,0 +1,308 @@
+diff --git a/src/adapters/github/node-snapshot.test.ts b/src/adapters/github/node-snapshot.test.ts
+index 4fcb98f181..3852046e29 100644
+--- a/src/adapters/github/node-snapshot.test.ts
++++ b/src/adapters/github/node-snapshot.test.ts
+@@ -29,7 +29,7 @@ const HOLD = `<!-- atomaton:hold=validation head=${HEAD} next=reviewer -->\nAtom
+ const CLAIM = "<!-- atomaton:took=1 run=7 -->";
+ 
+ /** `restand` on #7 in a subprocess, with what it asked GitHub. */
+-function restandWith(rules: FakeGhRule[], options: { before?: number } = {}) {
++function restandWith(rules: FakeGhRule[], options: { before?: number; endingRun?: number } = {}, asking = 500) {
+   const dir = mkdtempSync(join(tmpdir(), "atomaton-restand-"));
+   const shim = join(dir, "restand.ts");
+   writeFileSync(
+@@ -38,7 +38,7 @@ function restandWith(rules: FakeGhRule[], options: { before?: number } = {}) {
+ console.log(JSON.stringify(restand("owner/repo", 7, ${JSON.stringify(options)})));\n`,
+   );
+   try {
+-    const run = runWithFakeGh(shim, [], { env: { GITHUB_RUN_ID: "500" }, rules });
++    const run = runWithFakeGh(shim, [], { env: { GITHUB_RUN_ID: String(asking) }, rules });
+     expect(run.status).toBe(0);
+     return { standing: JSON.parse(run.stdout), calls: run.ghCalls.map((argv) => argv.join(" ")) };
+   } finally {
+@@ -165,3 +165,52 @@ describe("restand", () => {
+     expect(standing).toEqual(settled({ holder: "person" }));
+   });
+ });
++
++/** A run's own ending is handled from inside it, while GitHub still lists it as running. */
++describe("restand for a run that is ending", () => {
++  const ownRun = {
++    id: 7,
++    path: ".github/workflows/atomaton-runner.yml",
++    display_title: "engineer on #7",
++    status: "in_progress",
++    created_at: ago(0),
++  };
++
++  test("the claim of the ending run holds nothing", () => {
++    const { standing, calls } = restandWith(
++      [nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]), runStatus(7, "in_progress")],
++      { endingRun: 7 },
++      7,
++    );
++    expect(standing).toEqual(settled({ holder: "person" }));
++    expect(calls).toHaveLength(1);
++  });
++
++  test("a request the ending run never claimed is a person's", () => {
++    const { standing, calls } = restandWith(
++      [nodeThreadRule(7, [person(1, "/engineer", 10)]), canWrite, runsSince(ownRun)],
++      { endingRun: 7 },
++      7,
++    );
++    expect(standing).toEqual(settled({ holder: "person" }));
++    expect(calls).toHaveLength(3);
++  });
++
++  test("a run that ends within the grace for an unlisted run does not wait for itself", () => {
++    const { standing } = restandWith(
++      [nodeThreadRule(7, [person(1, "/engineer", 0)]), canWrite, runsSince(ownRun)],
++      { endingRun: 7 },
++      7,
++    );
++    expect(standing).toEqual(settled({ holder: "person" }));
++  });
++
++  test("a request written as the ending run finishes still waits for its own run", () => {
++    const { standing } = restandWith(
++      [nodeThreadRule(7, [person(1, "/engineer", 0)]), canWrite, runsSince({ ...ownRun, id: 8, status: "completed" })],
++      { endingRun: 7 },
++      7,
++    );
++    expect(standing).toEqual(settled({ holder: "machine", on: "start" }));
++  });
++});
+diff --git a/src/adapters/github/node-snapshot.ts b/src/adapters/github/node-snapshot.ts
+index e4a1583659..680882b030 100644
+--- a/src/adapters/github/node-snapshot.ts
++++ b/src/adapters/github/node-snapshot.ts
+@@ -55,6 +55,8 @@ export interface SnapshotOptions {
+   readonly liveRun?: LiveRun;
+   /** GitHub's links of this node, when the caller has already read them. */
+   readonly links?: IssueLinks;
++  /** The run whose ending is being handled. It counts as a run that is over, not as one that is coming. */
++  readonly endingRun?: number;
+ }
+ 
+ /** A node as the one query gives it. */
+@@ -256,7 +258,8 @@ export function standFound(repo: string, found: NodeRead | { why: string }, opti
+ }
+ 
+ function snapshotOf(repo: string, found: NodeRead, options: SnapshotOptions = {}): NodeSnapshot {
+-  const { before, without, links } = options;
++  const { before, without, links, endingRun } = options;
++  const live = options.liveRun ?? ((runs: readonly number[]) => liveRun(repo, runs));
+   const { number, isPullRequest } = found;
+   const listed = found.thread.filter(
+     (comment) => comment.id !== without && (before === undefined || comment.id < before),
+@@ -268,8 +271,12 @@ function snapshotOf(repo: string, found: NodeRead, options: SnapshotOptions = {}
+     comments: listed.map(nodeComment),
+     ...(gate === undefined || gate.done !== undefined ? {} : { heldLaunch: { sha: gate.record.sha } }),
+     ...(isPullRequest && found.open && isQueued(listed, found) ? { queued: true as const } : {}),
+-    liveRun: options.liveRun ?? ((runs) => liveRun(repo, runs)),
+-    runsSince: (at) => runsSince(repo, number, at),
++    ...(endingRun === undefined ? {} : { endingRun }),
++    liveRun: (runs) => {
++      const others = runs.filter((run) => run !== endingRun);
++      return others.length === 0 ? undefined : live(others);
++    },
++    runsSince: (at) => runsSince(repo, number, at, endingRun),
+     children: () => children(repo, number, isPullRequest, listed, links),
+     canWrite: (login) => authorCanWrite(repo, login),
+   };
+@@ -375,16 +382,16 @@ const WORKFLOWS: Readonly<Record<string, RunRecord["workflow"]>> = {
+  * writes because it is ending, and what follows it is what is asked about. So is a queued run
+  * GitHub gave no job, which never starts and cannot be cancelled.
+  */
+-function runsSince(repo: string, number: number, at: string): RunRecord[] {
++function runsSince(repo: string, number: number, at: string, endingRun: number | undefined): RunRecord[] {
+   const since = encodeURIComponent(`>=${at}`);
+   const pages = readJson<{ workflow_runs: WireRun[] }>(`repos/${repo}/actions/runs?created=${since}&per_page=100`, "--paginate");
+   const asking = askingRunId();
+   return pages.flatMap((page) => page.workflow_runs).flatMap((run): RunRecord[] => {
+     const workflow = WORKFLOWS[(run.path ?? "").split("/").at(-1)!.split("@")[0]!];
+-    if (workflow === undefined || run.id === asking || parseRunTitle(run.display_title)?.number !== number) return [];
++    if (workflow === undefined || (run.id === asking && run.id !== endingRun) || parseRunTitle(run.display_title)?.number !== number) return [];
+     const status = run.status ?? "";
+     const createdAt = run.created_at ?? "";
+-    const live = !runFinished(status);
++    const live = run.id !== endingRun && !runFinished(status);
+     if (status === "queued" && judgeRun({ status, conclusion: "", createdAt }, () => runHasJobs(repo, run.id)).kind === "dead") {
+       return [];
+     }
+diff --git a/src/domain/work/node-standing.ts b/src/domain/work/node-standing.ts
+index 147e06abd9..54da2d934f 100644
+--- a/src/domain/work/node-standing.ts
++++ b/src/domain/work/node-standing.ts
+@@ -64,6 +64,8 @@ export interface NodeSnapshot {
+   /** The pull request stands in the merge queue. */
+   readonly queued?: true;
+   /** One of these runs that is not over, if any. */
++  /** The run whose ending is being handled, listed by `runsSince` as one that is over. */
++  readonly endingRun?: number;
+   readonly liveRun: (runs: readonly number[]) => number | undefined;
+   /** This node's runs created at or after `at`. */
+   readonly runsSince: (at: string) => readonly RunRecord[];
+@@ -198,9 +200,14 @@ function judgeAsk(node: NodeSnapshot, ask: Ask, nowMs: number): Judged {
+   // A pull request's request goes through CI, until the start mark.
+   const waiting = machine(node.isPullRequest && !ask.marked ? "checks" : "start");
+   // A run for a request this young may not be listed yet.
+-  if (ask.at === undefined || nowMs - Date.parse(ask.at) < ASK_UNSEEN_GRACE_SECONDS * 1000) return waiting;
++  if (ask.at === undefined) return waiting;
++  const young = nowMs - Date.parse(ask.at) < ASK_UNSEEN_GRACE_SECONDS * 1000;
++  if (young && node.endingRun === undefined) return waiting;
+ 
+   const runs = node.runsSince(ask.at);
++  // An ending run made since the request is the run that was for it, so none is on its way.
++  // An older one says nothing about a request written while it was finishing.
++  if (young && !runs.some((run) => run.id === node.endingRun && run.workflow === "agent")) return waiting;
+   const live = runs.filter((run) => run.live);
+   if (live.length > 0) return live.some((run) => run.workflow === "agent") ? machine("start") : waiting;
+   // A run that ended without taking the request up is not started again: a person cancelled
+diff --git a/src/entrypoints/machinery/lib/validation-failure.ts b/src/entrypoints/machinery/lib/validation-failure.ts
+index 3d5ef4f444..77f8b58da5 100644
+--- a/src/entrypoints/machinery/lib/validation-failure.ts
++++ b/src/entrypoints/machinery/lib/validation-failure.ts
+@@ -6,16 +6,17 @@
+  */
+ import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+ import { resolveNotify } from "../../../adapters/github/notify.ts";
++import { readNodeSnapshot, type NodeRead } from "../../../adapters/github/node-snapshot.ts";
+ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+-import { VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+-import { readers } from "../../../adapters/github/thread.ts";
++import { STOP_TAG, VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
++import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
+ import { turnHeader } from "../../../adapters/github/turn-comment.ts";
+ import { validationRefusalLines } from "../../../adapters/github/validation-refusal.ts";
+ import { mentionPrefix } from "../../../domain/work/mention.ts";
++import { standNode } from "../../../domain/work/node-standing.ts";
+ import { newestEventEntry } from "../../../domain/work/thread.ts";
+-import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
++import { readThreadStanding, type ReadableStanding } from "../../../domain/work/thread-standing.ts";
+ import { projectTurnLabels } from "../../../domain/work/turn-labels.ts";
+-import { threadStandingOn } from "./thread-standing.ts";
+ import { applyTurnLabels } from "./turn-labels.ts";
+ 
+ export interface ValidationFailure {
+@@ -40,14 +41,21 @@ export function handedBackOnFailure(standing: ReadableStanding, head: string): b
+ /** Whether the report landed on the pull request. */
+ export function reportValidationFailure(failure: ValidationFailure): boolean {
+   const { repo, number, ask, why, cause } = failure;
+-  const head = readHead(repo, number);
+-  const standing = threadStandingOn({ repo, number, runLiveness: true });
+-  // The turn is ended only where nothing else holds it: an unreadable thread or run listing,
+-  // a closed pull request and a live run each leave it, and the reason is still written.
+-  const node = standing.readable ? standing.runLiveness?.node : undefined;
+-  const handsBack = standing.readable && !standing.nodeClosed && node?.read === true && !node.live;
++  const read = readNodeSnapshot(repo, Number(number));
++  // Asked of REST when the one GraphQL read failed: a refusal that names no head releases no
++  // hold, and the patrol would start the same validation again.
++  const head = read.read ? read.found.head : readHead(repo, number);
++  const standing = standNode(read, Date.now());
++  // Waiting on CI is not the machinery's to keep here: this run was the CI being waited on.
++  // An unreadable node, a closed pull request and a machine turn each leave it, and the
++  // reason is still written.
++  const handsBack =
++    read.read &&
++    read.found.open &&
++    standing.kind === "settled" &&
++    !(standing.turn.holder === "machine" && standing.turn.on !== "checks");
+   // A parked turn keeps its claim open until something answers that very ask.
+-  const answers = (standing.readable ? standing.openClaim?.ask : undefined) ?? (Number(ask) || undefined);
++  const answers = (read.read ? openAsk(repo, number, read.found.thread) : undefined) ?? (Number(ask) || undefined);
+   const run = process.env.GITHUB_RUN_ID ?? "";
+ 
+   const lines = [
+@@ -75,10 +83,20 @@ export function reportValidationFailure(failure: ValidationFailure): boolean {
+   }
+   // No hand-off check (#632): it would start a validation for the check this run never
+   // wrote, which fails the same way and starts the next.
+-  if (handsBack) applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
++  if (handsBack) applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, number, { handoffCheck: false });
+   return true;
+ }
+ 
++/** The ask of the claim still open on this thread, read from the comments already in hand. */
++function openAsk(repo: string, number: string, comments: NodeRead["thread"]): number | undefined {
++  const standing = readThreadStanding({
++    readers,
++    thread: () => threadOrUnreadable(repo, number, () => comments),
++    stopRequested: (body) => STOP_TAG.hasProse(body),
++  });
++  return standing.readable ? standing.openClaim?.ask : undefined;
++}
++
+ function readHead(repo: string, number: string): string {
+   const read = readPullRequest<{ headRefOid?: string }>(repo, Number(number), ["headRefOid"]);
+   return read.known ? (read.value.headRefOid ?? "") : "";
+diff --git a/src/entrypoints/machinery/report-validation-failure.test.ts b/src/entrypoints/machinery/report-validation-failure.test.ts
+index d3267f9a4f..906d053cf6 100644
+--- a/src/entrypoints/machinery/report-validation-failure.test.ts
++++ b/src/entrypoints/machinery/report-validation-failure.test.ts
+@@ -1,18 +1,16 @@
+ import { describe, expect, test } from "bun:test";
+-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+ 
+ describe("report-validation-failure.ts, the validation job's step for a failure nothing reported (#2195)", () => {
+   test("says so on the pull request and hands the turn to a person", () => {
+     const result = runWithFakeGh(scriptPath("report-validation-failure.ts"), ["--repo", "o/r", "--number", "7"], {
+       rules: [
+-        { match: ["pr", "view", "7"], stdout: JSON.stringify({ headRefOid: "abc1234def5678" }) },
+-        { match: ["repos/o/r/issues/7/comments"], stdout: "[]" },
++        nodeThreadRule(7, [], { pullRequest: { head: "abc1234def5678", base: "main" } }),
+         {
+           match: ["repos/o/r/issues/7"],
+           notMatch: ["comments", "/labels"],
+           stdout: JSON.stringify({ state: "open", body: "", labels: [], user: { login: "o", type: "User" } }),
+         },
+-        { match: ["run", "list"], stdout: "[]" },
+         { match: ["repos/o/r/issues/7/labels"], stdout: "[]" },
+         { match: ["issue", "comment"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" },
+       ],
+@@ -25,3 +23,22 @@ describe("report-validation-failure.ts, the validation job's step for a failure
+     expect(body).toContain("atomaton:validation-refused=abc1234def5678");
+   });
+ });
++
++describe("report-validation-failure.ts, on a node the machinery still holds", () => {
++  test("leaves the turn with a run that holds a claim", () => {
++    const claim = { id: 1, body: "<!-- atomaton:took=1 run=9 -->", user: { type: "Bot" } };
++    const result = runWithFakeGh(scriptPath("report-validation-failure.ts"), ["--repo", "o/r", "--number", "7"], {
++      rules: [
++        nodeThreadRule(7, [claim], { pullRequest: { head: "abc1234def5678", base: "main" } }),
++        { match: ["repos/o/r/actions/runs/9"], stdout: JSON.stringify({ status: "in_progress", conclusion: null }) },
++        { match: ["issue", "comment"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" },
++      ],
++    });
++
++    expect(result.status).toBe(0);
++    const comment = result.ghCalls.find((call) => call[0] === "issue" && call[1] === "comment") ?? [];
++    const body = comment[comment.indexOf("--body") + 1];
++    expect(body).toContain("The turn is left where it is.");
++    expect(body).not.toContain("atomaton:ended=");
++  });
++});
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index 1299c53d16..bebf424b7f 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -14,6 +14,8 @@ import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HE
+ import {
+   hermeticEnv,
+   makeConfigDir,
++  nodeThreadRule,
++  type NodeThreadComment,
+   parseGithubOutput,
+   removeTemp,
+   runWithFakeGh,
+@@ -546,6 +548,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+       // a conclusion overrides this rule ahead of it.
+       { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
+       { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
++      nodeThreadRule(7, thread as NodeThreadComment[], { pullRequest: { head: HEAD, base: "main" } }),
+       { match: ["repos/o/r/issues/7"], stdout: "just a body" },
+       // Two projections of one pull request, so two rules: the commit and base branch
+       // this validation works against, and the body the origin agent is read out of.
