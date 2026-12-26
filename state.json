@@ -17175,7 +17175,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -17820,7 +17820,7 @@
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2026-12-26T17:05:28Z",
+      "updatedAt": "2026-12-26T17:20:10Z",
       "state": "OPEN",
       "author": {
         "login": "yuma-seno",
@@ -17832,8 +17832,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -18488,7 +18487,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -21458,7 +21457,7 @@
         }
       ],
       "agent": "architect",
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -21600,7 +21599,7 @@
         }
       ],
       "agent": "architect",
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -21748,7 +21747,7 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -21991,9 +21990,9 @@
       },
       "commenters": [],
       "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 1974
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 1974,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": {
@@ -22042,9 +22041,9 @@
           "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
         }
       ],
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22062,9 +22061,9 @@
       },
       "commenters": [],
       "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22080,9 +22079,9 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22098,9 +22097,9 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22116,9 +22115,9 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22155,9 +22154,9 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": {
@@ -22182,9 +22181,9 @@
         }
       ],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": {
@@ -22204,9 +22203,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": {
@@ -22230,7 +22229,7 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -22249,9 +22248,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2374
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2374,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22269,9 +22268,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2374
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2374,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22289,9 +22288,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2374
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2374,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": {
@@ -22316,7 +22315,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -22342,7 +22341,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -22361,9 +22360,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2380
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2380,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22381,9 +22380,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2380
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2380,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22401,9 +22400,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2381
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2381,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22421,9 +22420,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2381
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2381,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22437,7 +22436,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -22457,9 +22456,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22478,9 +22477,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22499,9 +22498,9 @@
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 2350
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 2350,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22515,7 +22514,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -22527,17 +22526,17 @@
         "atomaton/sub-issue",
         "atomaton/launched"
       ],
-      "updatedAt": "2026-12-26T17:08:36Z",
-      "state": "OPEN",
+      "updatedAt": "2026-12-26T17:20:21Z",
+      "state": "CLOSED",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
       "agent": "engineer",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 1915
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 1915,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": {
@@ -22563,9 +22562,9 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z",
-      "parentNumber": 1915
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentNumber": 1915,
+      "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
       "lastHumanComment": null,
@@ -22579,7 +22578,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     },
     {
@@ -22592,7 +22591,7 @@
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2026-12-26T17:13:24Z",
+      "updatedAt": "2026-12-26T17:20:18Z",
       "state": "OPEN",
       "author": {
         "login": "yuma-seno",
@@ -22604,9 +22603,8 @@
           "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
         }
       ],
-      "agent": "atomaton",
-      "readAt": "2026-12-26T17:13:42.901Z",
-      "parentReadAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z",
+      "parentReadAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -22620,7 +22618,7 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "readAt": "2026-12-26T17:13:42.901Z",
+      "readAt": "2026-12-26T17:20:41.070Z",
       "parentReadAt": "2026-12-26T17:13:42.901Z"
     }
   ],
@@ -49966,7 +49964,7 @@
       "issues": [
         2345
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -49986,7 +49984,7 @@
       "issues": [
         2347
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50003,7 +50001,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50022,7 +50020,7 @@
       "issues": [
         2351
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50044,7 +50042,7 @@
         }
       ],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": {
@@ -50072,7 +50070,7 @@
       "issues": [
         2352
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50089,7 +50087,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": {
@@ -50115,7 +50113,7 @@
       ],
       "agent": "reviewer",
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50132,7 +50130,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50149,7 +50147,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50171,7 +50169,7 @@
         }
       ],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50193,7 +50191,7 @@
         }
       ],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50210,7 +50208,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50227,7 +50225,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50247,7 +50245,7 @@
       "issues": [
         2370
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50267,7 +50265,7 @@
       "issues": [
         2372
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50287,7 +50285,7 @@
       "issues": [
         2375
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50306,7 +50304,7 @@
       "issues": [
         2376
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50326,7 +50324,7 @@
       "issues": [
         2384
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": {
@@ -50352,7 +50350,7 @@
       ],
       "agent": "reviewer",
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50372,7 +50370,7 @@
       "issues": [
         2385
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50389,7 +50387,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50409,7 +50407,7 @@
       "issues": [
         2382
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50429,7 +50427,7 @@
       "issues": [
         2377
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50449,7 +50447,7 @@
       "issues": [
         2383
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50468,7 +50466,7 @@
       "issues": [
         2319
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50485,7 +50483,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50502,7 +50500,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50522,7 +50520,7 @@
       "issues": [
         2401
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50530,7 +50528,7 @@
       "title": "終了処理・Run Watch・通知の番の判断を standNode に移す (#2397)",
       "state": "OPEN",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -50544,7 +50542,7 @@
       "issues": [
         2397
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50552,11 +50550,11 @@
       "title": "巡回（patrol-turns）を standNode の番に移す (#2396)",
       "state": "OPEN",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "FAILURE",
       "labels": [
         "atomaton/in-progress"
       ],
-      "updatedAt": "2026-12-26T17:10:49Z",
+      "updatedAt": "2026-12-26T17:19:10Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50566,7 +50564,7 @@
       "issues": [
         2396
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50588,7 +50586,7 @@
       "issues": [
         2398
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50596,7 +50594,7 @@
       "title": "PR の CI を短くする：テストを 8 ジョブに分け、テスト内の固定待ちを消す (#2380)",
       "state": "OPEN",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [
         "atomaton/waiting-for-person"
       ],
@@ -50610,7 +50608,7 @@
       "issues": [
         2380
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50618,7 +50616,7 @@
       "title": "主要な言語のフォントをエージェントの run に用意し、描けない文字を検知する",
       "state": "OPEN",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -50631,7 +50629,7 @@
       "issues": [
         2381
       ],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     },
     {
       "lastHumanComment": null,
@@ -50648,7 +50646,7 @@
       },
       "commenters": [],
       "issues": [],
-      "readAt": "2026-12-26T17:13:42.901Z"
+      "readAt": "2026-12-26T17:20:41.070Z"
     }
   ]
 }
