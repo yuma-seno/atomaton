@@ -382,6 +382,8 @@ function runsSince(repo: string, number: number, at: string): RunRecord[] {
   return pages.flatMap((page) => page.workflow_runs).flatMap((run): RunRecord[] => {
     const workflow = WORKFLOWS[(run.path ?? "").split("/").at(-1)!.split("@")[0]!];
     if (workflow === undefined || run.id === asking || parseRunTitle(run.display_title)?.number !== number) return [];
+    // A skipped run never ran a job, so it neither takes a request up nor fails one.
+    if (run.conclusion === "skipped") return [];
     const status = run.status ?? "";
     const createdAt = run.created_at ?? "";
     const live = !runFinished(status);

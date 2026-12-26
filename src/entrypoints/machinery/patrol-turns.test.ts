@@ -2531,15 +2531,15 @@ describe("a hand-back to a person after a request for an agent shows the person'
   const toPerson = { added: ["atomaton/waiting-for-person"], removed: ["atomaton/in-progress"] };
   const person = "atomaton/waiting-for-person";
   const running = "atomaton/in-progress";
-  // A person's label is never taken off. A running one stays where the hand-back answers no
-  // ask after the reviewer's call to itself -- the same as main, left to #1974.
+  // A person's label is never taken off. A running one moves to the person after any
+  // hand-back: the label says what `standNode` says.
   const rows: [keyof typeof endings, keyof typeof handBacks, string, typeof stays][] = [
     ["the reviewer calls itself back", "the checks wait ran out, the claim answered", person, stays],
     ["the reviewer calls itself back", "the checks wait ran out, the claim answered", running, toPerson],
     ["the reviewer calls itself back", "the checks wait ran out, no claim", person, stays],
-    ["the reviewer calls itself back", "the checks wait ran out, no claim", running, stays],
+    ["the reviewer calls itself back", "the checks wait ran out, no claim", running, toPerson],
     ["the reviewer calls itself back", "the validation failed, answering no ask", person, stays],
-    ["the reviewer calls itself back", "the validation failed, answering no ask", running, stays],
+    ["the reviewer calls itself back", "the validation failed, answering no ask", running, toPerson],
     ["the engineer hands to the reviewer", "the checks wait ran out, the claim answered", person, stays],
     ["the engineer hands to the reviewer", "the checks wait ran out, the claim answered", running, toPerson],
     ["the engineer hands to the reviewer", "the checks wait ran out, no claim", person, stays],

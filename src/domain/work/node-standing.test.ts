@@ -167,6 +167,15 @@ const cases: [string, Facts, Turn, Due?][] = [
     { kind: "redispatch", ask: 1 },
   ],
 
+  [
+    "a hand-back to a person written after a request leaves nothing to dispatch (#1872)",
+    {
+      isPullRequest: true,
+      comments: [hold(1, "reviewer", { at: ago(120) }), c(2, { ended: { verb: "done", answers: 0 }, at: ago(90) })],
+    },
+    person,
+  ],
+
   // machine, on checks
   [
     "a pull request's request waits for CI until the start mark (#2227)",

@@ -124,7 +124,10 @@ function stateAfter(entry: RequestEntry, ask: number, answered: number): Request
   if (entry.wrappedAsk === ask) return "returned";
   // A release written over a parked wait names the claim the parking run still holds, which
   // is the ask the waiting ending answered, not the ending itself.
-  if (entry.ended?.verb === "done" && (entry.ended.answers === ask || (answered > 0 && entry.ended.answers === answered))) {
+  // `answers=0` names no ask: the machinery hands the node back with no claim to point at,
+  // and a request left waiting under that notice would be started again.
+  const released = entry.ended?.answers;
+  if (entry.ended?.verb === "done" && (released === 0 || released === ask || (answered > 0 && released === answered))) {
     return "returned";
   }
   if (entry.ended?.answers === ask) {
