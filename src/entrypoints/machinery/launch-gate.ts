@@ -82,7 +82,7 @@ export interface GateDeps {
   readonly childProblem: (issue: number) => string | undefined;
   /** Whether a machinery dispatch marker newer than `since` is on the child. */
   readonly dispatchedSince: (issue: number, since: string | undefined) => boolean;
-  /** Starts one child. Throws with the reason when it cannot. */
+  /** Starts one child, unless a launch's run is already on it. Throws with the reason when it cannot. */
   readonly launch: (task: { issue: number; agent: string }, by: string) => "already-started" | void;
   readonly post: (body: string) => void;
   /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */
@@ -187,8 +187,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
       continue;
     }
     try {
-      deps.launch(task, record.by);
-      launched.push(task.issue);
+      (deps.launch(task, record.by) === "already-started" ? skipped : launched).push(task.issue);
     } catch (error) {
       failed.push(`#${task.issue}/${task.agent}: ${(error as Error).message}`);
     }
@@ -259,7 +258,7 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps 
       if (refusal) throw new Error(refusal);
       const addressee = acceptedAddressee(resolution);
       if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${task.agent}`);
-      dispatchSubAgent(task.issue, addressee, notify(), by);
+      if (dispatchSubAgent(task.issue, addressee, notify(), by).alreadyStarted) return "already-started";
     },
     post: (body) => {
       if (!commentOn(repo, parent, body)) throw new Error(`could not write the settled record on #${parent}`);

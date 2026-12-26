@@ -8042,6 +8042,18 @@ describe("mcp/atomaton.ts", () => {
       expect(refused.text).toContain("already working");
     });
 
+    test("the claim of a run that is over does not hold the launch", async () => {
+      const relaunched = await launch({ thread: [marker, took], claimRun: "completed" });
+      expect(relaunched.started).toBe(true);
+      expect(relaunched.result.isError).toBe(false);
+    });
+
+    test("a launch's marker no run ever took does not hold the launch for ever", async () => {
+      const old = { ...marker, created_at: "2026-01-01T00:00:00Z" };
+      const relaunched = await launch({ thread: [old] });
+      expect(relaunched.started).toBe(true);
+    });
+
     test("nothing is started when whether a run is working cannot be read", async () => {
       const refused = await launch({ thread: [marker, took], runs: null });
       expect(refused.started).toBe(false);

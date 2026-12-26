@@ -3,14 +3,21 @@ import { addresseeName, type Addressee } from "../../../domain/work/addressee.ts
 import { isAgentName } from "../../../domain/work/agent-name.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
+import { readChildRun } from "./child-run.ts";
 
 export interface DispatchSubAgentResult {
   issue: number;
   agent: string;
+  /** A launch's run is already on the sub-issue, so nothing was started. A success to the caller. */
+  alreadyStarted: boolean;
 }
 
 /**
  * Dispatches the runner workflow on a sub-issue, and tags it as "launched".
+ *
+ * A sub-issue with a run already working on it gets no second one, whoever started it.
+ * When a launch asked for that run, the answer is `alreadyStarted` and not an error: a
+ * caller whose first call timed out after the dispatch calls again with the same tasks.
  *
  * `dispatchedBy` is the agent starting this run -- the one waiting on its result.
  * It defaults to the current run's own agent (`process.env.AGENT`), which is the
@@ -51,6 +58,23 @@ export function dispatchSubAgent(
   const name = addresseeName(agent);
   if (!isAgentName(name)) {
     throw new Error(`agent must be a valid lowercase agent name, got: ${name}`);
+  }
+
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  const before = readChildRun(repo, issue);
+  if (!before.read) {
+    // A dispatch cannot be taken back, so an unanswered question starts nothing.
+    throw new Error(
+      `${name} was not started on #${issue}: whether a run is already working on it could not be read (${before.why}). ` +
+        "Try the launch again after a while.",
+    );
+  }
+  if (before.running) {
+    if (before.launched) return { issue, agent: name, alreadyStarted: true };
+    throw new Error(
+      `${name} was not started on #${issue}: a run that no launch started is already working on it. ` +
+        "Wait for that run to end.",
+    );
   }
 
   // Throws rather than returning quietly: `launch_sub_agent` reports each task's
@@ -115,5 +139,5 @@ export function dispatchSubAgent(
     console.error(`Warning: failed to add '${launchedLabel}' label to #${issue}`);
   }
 
-  return { issue, agent: name };
+  return { issue, agent: name, alreadyStarted: false };
 }
