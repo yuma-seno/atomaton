@@ -59,7 +59,13 @@ export const ASSET_NAME = "atomaton-delivery.zip";
  * The seam a test passes in place of the network. It lives here because the download it
  * stands in for does.
  */
-export type ReleaseLookup = (tag: string) => ReleaseFiles | { why: string };
+export type ReleaseLookup = (tag: string) => ReleaseFiles | ReleaseFailure;
+
+/** `unfetched` marks a download that did not finish: nothing is known about the release. */
+export type ReleaseFailure = { why: string; unfetched?: boolean };
+
+/** `gh`'s answers that say the release or its asset is not there, so asking again changes nothing. */
+const NO_SUCH_ASSET = /release not found|no assets match|HTTP 404/i;
 
 /** The manifest plus every file the release ships, as contents. */
 export interface ReleaseFiles {
@@ -89,18 +95,19 @@ export interface ReleaseFiles {
  * before the publish and holds that copy against the tag and against the archive it
  * travels in.
  */
-export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: string } {
+export function releaseFiles(tag: string): { files: ReleaseFiles } | ReleaseFailure {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-release-"));
   try {
     const downloaded = ghRead(
       "release", "download", tag, "-R", UPSTREAM_REPOSITORY, "-p", ASSET_NAME, "-D", dir,
     );
     if (downloaded.code !== 0) {
-      return { why: `could not download ${tag}'s ${ASSET_NAME}: ${downloaded.stderr.trim() || `gh exited ${downloaded.code}`}` };
+      const said = downloaded.stderr.trim() || `gh exited ${downloaded.code}`;
+      return { why: `could not download ${tag}'s ${ASSET_NAME}: ${said}`, unfetched: !NO_SUCH_ASSET.test(said) };
     }
     const asset = join(dir, ASSET_NAME);
     if (!existsSync(asset)) {
-      return { why: `${tag}'s download reported success but left no ${ASSET_NAME}` };
+      return { why: `${tag}'s download reported success but left no ${ASSET_NAME}`, unfetched: true };
     }
 
     const read = zipEntries(asset);
