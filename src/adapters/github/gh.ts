@@ -31,6 +31,7 @@ import { GH_CALLS_FILE_ENV, ghCallLine, limitReadings } from "../../domain/recor
 import { appendGhCallLine, currentTool } from "./gh-call-file.ts";
 import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
 import type { UpdateToken } from "./update-token.ts";
+import { pause } from "../runner/pause.ts";
 
 export interface RunResult {
   code: number;
@@ -383,7 +384,7 @@ function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult
     console.error(
       `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
     );
-    Bun.sleepSync(delay);
+    pause(delay);
     result = attempt();
   }
   return result;
@@ -819,6 +820,6 @@ export function dispatchWorkflowRetrying(
       return { started: false, cause: call.error, attempts: attempt, rejection };
     }
     log(`${context}: the dispatch was refused transiently (attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`);
-    Bun.sleepSync(delay);
+    pause(delay);
   }
 }

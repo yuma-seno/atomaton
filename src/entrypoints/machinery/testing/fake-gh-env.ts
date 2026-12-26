@@ -40,6 +40,7 @@
 import { chmodSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PAUSE_CAP_VAR } from "../../../adapters/runner/pause.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -50,12 +51,14 @@ export const FAKE_GH_IMPL = join(HERE, "bin", "gh");
  * The environment that points a child process — and everything it spawns — at the fake.
  *
  * `binDir` is the caller's own temp directory, used for `gh`'s config so the real CLI
- * has nothing of the developer's to read even if it is somehow reached.
+ * has nothing of the developer's to read even if it is somehow reached. `pauseCapMs` is the
+ * cap on the child's retry pauses; `""` leaves them at their production length.
  */
 export function fakeGhEnv(
   binDir: string,
   rules: unknown,
   logPath: string,
+  pauseCapMs = "1",
 ): Record<string, string> {
   return {
     // Named, not resolved. See `ghCommand` in `adapters/github/gh.ts`: PATH cannot carry this on
@@ -69,5 +72,10 @@ export function fakeGhEnv(
     GH_TOKEN: "fake-gh-must-be-used",
     GITHUB_TOKEN: "fake-gh-must-be-used",
     GH_CONFIG_DIR: binDir,
+    // Not about `gh`: a process talking to a fake has nothing to wait out, so its retries
+    // keep their count and stop costing their production seconds. Here rather than in
+    // `runWithFakeGh` alone, because tests that spawn their own script or MCP server come
+    // through this function and not through that one.
+    [PAUSE_CAP_VAR]: pauseCapMs,
   };
 }

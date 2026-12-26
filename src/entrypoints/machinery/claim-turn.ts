@@ -132,6 +132,7 @@ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
+import { pauseAsync } from "../../adapters/runner/pause.ts";
 
 export interface ClaimTurnArgs {
   number: string | number;
@@ -523,7 +524,7 @@ async function main(): Promise<void> {
       if (delay === undefined) {
         throw new Error(`the minted marker on #${number} never became visible, so the race check cannot be trusted`);
       }
-      await Bun.sleep(delay);
+      await pauseAsync(delay);
     }
   }
 
@@ -609,7 +610,7 @@ async function main(): Promise<void> {
       }
       const delay = READ_DELAYS_MS[attempt];
       if (delay === undefined) break;
-      await Bun.sleep(delay);
+      await pauseAsync(delay);
     }
     if (held === undefined) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
     if (!held) {
@@ -656,7 +657,7 @@ async function main(): Promise<void> {
     }
     const delay = READ_DELAYS_MS[attempt];
     if (delay === undefined) break;
-    await Bun.sleep(delay);
+    await pauseAsync(delay);
   }
   if (!visible) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
 
