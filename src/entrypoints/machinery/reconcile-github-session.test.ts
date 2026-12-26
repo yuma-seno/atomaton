@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergeGithubContext, reconcileGithubSession } from "./reconcile-github-session.ts";
 import type { Session } from "../../domain/work/session.ts";
-import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { parseGithubOutput, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 describe("reconcile-github-session.ts", () => {
   test("persists stable GitHub context before history and appends only new events", () => {
@@ -406,6 +406,27 @@ describe("the events file's completeness decides what the session records as del
       removeTemp(dir);
     }
   }
+
+  test("publishes how many run records the session held before this run", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-reconcile-"));
+    try {
+      const eventsFile = join(dir, "events.json");
+      const sessionFile = join(dir, "session.json");
+      const outputs = join(dir, "outputs");
+      writeFileSync(eventsFile, JSON.stringify(events));
+      writeFileSync(sessionFile, JSON.stringify({ ...session, atoma_runs: [{ ended_because: "completed" }, { ended_because: "failed" }] }));
+      writeFileSync(outputs, "");
+      const r = runWithFakeGh(
+        scriptPath("reconcile-github-session.ts"),
+        ["--events", eventsFile, "--agent-name", "engineer", "--session", sessionFile, "--out", join(dir, "out.json")],
+        { env: { GITHUB_OUTPUT: outputs } },
+      );
+      expect(r.status, r.stderr).toBe(0);
+      expect(parseGithubOutput(readFileSync(outputs, "utf8")).runs_before).toBe("2");
+    } finally {
+      removeTemp(dir);
+    }
+  });
 
   test("a read that did not complete leaves the comment alone", () => {
     for (const flag of ["false", undefined]) {

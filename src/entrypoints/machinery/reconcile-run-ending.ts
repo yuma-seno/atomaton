@@ -165,7 +165,7 @@ import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
-import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
+import { endingWalkReaders, leftForPatrolBy, readers } from "../../adapters/github/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
 import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
@@ -537,14 +537,15 @@ function watchEnding(args: {
     return false;
   }
 
-  // A run that ended `failure` after it claimed is what the patrol restarts (the dispatch
-  // hold reads its ask as stale), so while that is what the patrol would do nothing is written
-  // here: no notice, no mention, and the labels follow the projection. Anything else — the
-  // budget spent, a person's decision, a run that did not end `failure` — is told as before.
-  if ((values.conclusion ?? "").trim() === "failure") {
+  // A run that claimed and then either left its ask to the patrol or ended `failure` is what
+  // the patrol restarts (the dispatch hold reads its ask as stale), so while that is what the
+  // patrol would do nothing is written here: no notice, no mention, and the labels follow the
+  // projection. Anything else — the budget spent, a person's decision, any other run — is
+  // told as before.
+  if (leftForPatrolBy(standing.comments, watchRunId) || (values.conclusion ?? "").trim() === "failure") {
     const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, runs);
     if (facts !== undefined && restartDecision(facts).action === "restart") {
-      console.error(`reconcile-run-ending: run ${watchRunId} failed after claiming on #${number}; the patrol restarts it, so no notice`);
+      console.error(`reconcile-run-ending: run ${watchRunId} left #${number} unanswered after claiming it; the patrol restarts it, so no notice`);
       return false;
     }
   }

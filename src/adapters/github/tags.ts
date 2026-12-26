@@ -297,6 +297,19 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number; head?: strin
 );
 
 /**
+ * The result comment of a run that leaves its unanswered ask for the patrol to resume: which
+ * ask, and which run claimed it. Deliberately not an `ENDED_TAG` verb: an ending answers
+ * the ask, and an answered ask is never restarted.
+ */
+export const LEFT_FOR_PATROL_TAG = makeCompoundTag<{ answers: number; run: number }>(
+  "left-for-patrol answers",
+  String.raw`(\d+) run=(\d+)`,
+  (match) => ({ answers: Number(match[1]), run: Number(match[2]) }),
+  ({ answers, run }) => `${answers} run=${run}`,
+  () => "atomaton:left-for-patrol",
+);
+
+/**
  * A pull request entering or leaving the merge queue (#2190). Read only off the first line of
  * the machinery's own comment (`merge-queue-thread.ts`): no text an agent writes can be there.
  */
