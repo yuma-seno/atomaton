@@ -189,7 +189,7 @@ import {
 import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { runUrlOf } from "./lib/run-url.ts";
-import { standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
+import { standingBeside, recordStandingOn } from "./lib/thread-standing.ts";
 
 export interface ReconcileRunEndingArgs {
   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
@@ -641,7 +641,7 @@ function main(): void {
   // whatever a second read finds later (#1067: no decision on the path's own snapshot). A
   // failed read is the one thing this script refuses to guess past — "no ending" drawn
   // from an unreadable thread would post a notice beside a run that may have reported fine.
-  const standing = threadStandingOn({ repo, number });
+  const standing = recordStandingOn(repo, number);
   if (!standing.readable) {
     console.error(
       `::error::reconcile-run-ending: could not read the thread on #${number}; the thread decides whether this run owes an ending, so the watch cannot`,

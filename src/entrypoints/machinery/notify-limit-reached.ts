@@ -72,7 +72,7 @@
  * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop|context_limit] [--ask ID] [--run-id ID] [--ending-comment-id ID]
  */
 import { parseArgs } from "node:util";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -144,7 +144,7 @@ async function main(): Promise<void> {
     const endingId = Number(values["ending-comment-id"] ?? 0) || 0;
     const runId = Number(values["run-id"] ?? 0) || 0;
     const verdict = handbackStands({
-      standing: threadStandingOn({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
+      standing: recordStandingOn(process.env.GITHUB_REPOSITORY ?? "", values.number),
       // Not read: a limit ending is a `spent`/`looped` one, and the runner arms no wait
       // behind it for a verdict flow to own.
       checksScope: "none",

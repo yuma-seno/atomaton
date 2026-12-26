@@ -63,9 +63,9 @@ export interface NodeSnapshot {
   readonly heldLaunch?: { readonly sha: string };
   /** The pull request stands in the merge queue. */
   readonly queued?: true;
-  /** One of these runs that is not over, if any. */
   /** The run whose ending is being handled, listed by `runsSince` as one that is over. */
   readonly endingRun?: number;
+  /** One of these runs that is not over, if any. */
   readonly liveRun: (runs: readonly number[]) => number | undefined;
   /** This node's runs created at or after `at`. */
   readonly runsSince: (at: string) => readonly RunRecord[];

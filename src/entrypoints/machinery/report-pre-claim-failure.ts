@@ -95,7 +95,7 @@ import { restartDecision } from "../../domain/work/patrol-restart.ts";
 import { askStanding } from "../../domain/work/thread.ts";
 import { standingComments } from "../../domain/work/thread-standing.ts";
 import { restartFactsForAsk } from "./patrol-turns.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordStandingOn } from "./lib/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface ReportPreClaimFailureArgs {
@@ -144,7 +144,7 @@ function main(): void {
   // record's own judgment answer from that one reading. A failed read is the one thing this
   // script refuses to guess past: "no run took this ask" drawn from an unreadable thread
   // would post a settlement beside a run that may be holding it.
-  const standing = threadStandingOn({ repo, number });
+  const standing = recordStandingOn(repo, number);
   if (!standing.readable) {
     console.error(
       `::error::could not read #${number}'s thread, so its handover was not settled and nothing was posted. Re-running this step retries the read.`,

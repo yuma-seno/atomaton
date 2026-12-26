@@ -102,12 +102,15 @@ export interface RunWithFakeGhResult {
  * earlier (the stop's) cannot pass on a call that came before the judgment's own read or
  * after the handover's own write.
  */
+const readsThread = (call: readonly string[]): boolean =>
+  call.join(" ").includes("query NodeThread") || (call.includes("--paginate") && call.join(" ").includes("/comments"));
+
 export function threadReadPrecedes(
   ghCalls: readonly (readonly string[])[],
   write: (call: readonly string[]) => boolean,
 ): boolean {
   const lastRead = ghCalls.reduce(
-    (last, call, index) => (call.includes("--paginate") && call.join(" ").includes("/comments") ? index : last),
+    (last, call, index) => (readsThread(call) ? index : last),
     -1,
   );
   const lastWrite = ghCalls.reduce((last, call, index) => (write(call) ? index : last), -1);
@@ -214,6 +217,8 @@ export function runWithFakeGh(
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line) as string[]);
+    if (process.env.CALL_LOG)
+      require("node:fs").appendFileSync(process.env.CALL_LOG, `${scriptAbsPath.split("/").at(-1)}\t${ghCalls.length}\t${JSON.stringify(args)}\t${ghCalls.map((c) => c.join(" ").replace(/\s+/g, " ").slice(0, 70)).join(" | ")}\n`);
     return { status: r.status, stdout: r.stdout, stderr: r.stderr, ghCalls };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -543,6 +548,27 @@ export interface NodeThreadComment {
   body: string;
   created_at?: string;
   user?: { login?: string; type?: string };
+}
+
+/**
+ * `rules` with the one-query read of `#number` in front, made from what they already answer:
+ * the thread from the comment list, closed from a state rule saying so. A list that answers
+ * with an error stays unanswered, so the thread reads as unreadable both ways.
+ */
+export function withNodeThread(number: number, rules: readonly FakeGhRule[]): FakeGhRule[] {
+  const list = rules.find(
+    (rule) => !rule.match.includes("--jq") && rule.match.some((part) => part.endsWith(`issues/${number}/comments`)),
+  );
+  if (list?.code || list?.stdout === undefined) return [...rules];
+  let comments: unknown;
+  try {
+    comments = JSON.parse(list.stdout);
+  } catch {
+    return [...rules];
+  }
+  if (!Array.isArray(comments)) return [...rules];
+  const closed = rules.some((rule) => /"state": ?"closed"/.test(rule.stdout ?? "") && rule.match.some((part) => part.endsWith(`issues/${number}`)));
+  return [nodeThreadRule(number, comments as NodeThreadComment[], { closed }), ...rules];
 }
 
 /**

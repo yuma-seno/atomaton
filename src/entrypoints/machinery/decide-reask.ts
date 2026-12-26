@@ -66,7 +66,7 @@ import { readCalleesFile } from "./lib/callees.ts";
 import { requireFlags } from "./lib/flags.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordStandingOn } from "./lib/thread-standing.ts";
 
 export interface DecideReaskArgs {
   "run-dir": string;
@@ -128,7 +128,7 @@ function main(): void {
     exitCode,
     run: values.run!,
   });
-  const standing = threadStandingOn({ repo: values.repo!, number: values.node! });
+  const standing = recordStandingOn(values.repo!, values.node!);
 
   let reask = decideReask({ standing, record });
 

@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule, threadReadPrecedes, withNodeThread } from "./testing/harness.ts";
 import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_REQUEST_NOTICE, STOP_TAG } from "../../adapters/github/tags.ts";
 import { unstoppedRunBody } from "./patrol-turns.ts";
 import { recoveryLines } from "../../domain/work/comment-command.ts";
@@ -18,6 +18,10 @@ import { recoveryLines } from "../../domain/work/comment-command.ts";
  * is why the failure path is tested as an exit: a comment that did not write must turn
  * the step red, because the job's log is the only place left to say so.
  */
+/** `runWithFakeGh`, with the one-query read of #9 answered from the same rules. */
+const runOnThread = (script: string, args: string[], opts: Parameters<typeof runWithFakeGh>[2] = {}) =>
+  runWithFakeGh(script, args, { ...opts, rules: withNodeThread(9, opts.rules ?? []) });
+
 describe("report-cancelled-run.ts", () => {
   const args = ["--number", "9", "--agent", "engineer", "--ask", "55", "--run-id", "4359", "--cancelled", "true"];
   const notCancelled = args.slice(0, -2);
@@ -51,7 +55,7 @@ describe("report-cancelled-run.ts", () => {
   };
   const outputOf = (file: string) => readFileSync(file, { encoding: "utf8", flag: "a+" });
   const bodyOf = (r: { ghCalls: string[][] }) => {
-    const call = r.ghCalls.find((c) => c.includes("-f")) ?? [];
+    const call = r.ghCalls.find((c) => c.includes("--method")) ?? [];
     return (call[call.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
   };
 
@@ -59,7 +63,7 @@ describe("report-cancelled-run.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
     try {
     const githubOutput = join(dir, "github-output.txt");
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
       rules: [standingThread, endingPost(), openNode],
     });
@@ -94,7 +98,7 @@ describe("report-cancelled-run.ts", () => {
   test("closes the claim on a thread holding a `!stop` receipt and the patrol's notice of its cancel", () => {
     const bot = (id: number, body: string) => ({ id, body, created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } });
     const [command] = JSON.parse(standingThread.stdout) as unknown[];
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [
         {
@@ -115,7 +119,7 @@ describe("report-cancelled-run.ts", () => {
   });
 
   test("turns red when the comment does not land — the log is the only record left", () => {
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [standingThread, endingPost(1), openNode],
     });
@@ -136,7 +140,7 @@ describe("report-cancelled-run.ts", () => {
    * would anchor the label move on a comment nobody wrote here.
    */
   test("turns red when the ending does not read back as written", () => {
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [
         standingThread,
@@ -160,7 +164,7 @@ describe("report-cancelled-run.ts", () => {
    */
   test("a newer claim on the ask stands the closing down, and nothing posts", () => {
     const githubOutput = outputFile();
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
       rules: [
         {
@@ -190,7 +194,7 @@ describe("report-cancelled-run.ts", () => {
    */
   test("a newer dispatch on the thread stands the closing down", () => {
     const githubOutput = outputFile();
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
       rules: [
         {
@@ -217,7 +221,7 @@ describe("report-cancelled-run.ts", () => {
   /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
   test("a node that closed stands the closing down", () => {
     const githubOutput = outputFile();
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
       rules: [standingThread, endingPost(), { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"closed"}' }],
     });
@@ -241,7 +245,7 @@ describe("report-cancelled-run.ts", () => {
       const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
       try {
         const githubOutput = join(dir, "github-output.txt");
-        const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), argv, {
+        const r = runOnThread(scriptPath("report-cancelled-run.ts"), argv, {
           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
           rules: [{ ...standingThread, code: 1 }, endingPost(), openNode],
         });
@@ -261,7 +265,7 @@ describe("report-cancelled-run.ts", () => {
    * from the step for the claimless shape (#636).
    */
   test("a run that claimed no ask posts the record without reading the thread", () => {
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), ["--number", "9", "--agent", "engineer", "--cancelled", "true"], {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), ["--number", "9", "--agent", "engineer", "--cancelled", "true"], {
       rules: [endingPost()],
     });
     expect(r.status).toBe(0);
@@ -281,7 +285,7 @@ describe("report-cancelled-run.ts", () => {
    * run, with a log link that is never empty.
    */
   test("a run that ended without cancelling and left no ending posts the missing-ending notice with its run URL", () => {
-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), notCancelled, {
+    const r = runOnThread(scriptPath("report-cancelled-run.ts"), notCancelled, {
       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: "https://github.example" },
       rules: [standingThread, endingPost(), openNode],
     });
@@ -305,7 +309,7 @@ describe("report-cancelled-run.ts", () => {
       ]),
     };
     try {
-      const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), notCancelled, {
+      const r = runOnThread(scriptPath("report-cancelled-run.ts"), notCancelled, {
         env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
         rules: [answered, endingPost(), openNode],
       });

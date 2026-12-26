@@ -33,6 +33,7 @@
  */
 import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
+import { readNodeSnapshot } from "../../../adapters/github/node-snapshot.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
 import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
 import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
@@ -108,9 +109,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
   const number = String(source.number);
   const sessions = source.sessions;
   return readThreadStanding({
-    readers,
-    thread: () => threadOrUnreadable(source.repo, number),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
+    ...threadReads(source.repo, () => threadOrUnreadable(source.repo, number)),
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
     ...besideReads(source),
@@ -118,9 +117,41 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
     ...(source.mergeSignals === true
       ? { mergeSignals: () => mergeStandingOn(source.repo, Number(number)) }
       : {}),
-    request: (facts: ThreadFacts) =>
-      requestOf(facts.comments.map((c) => ({ id: c.id, ...requestFieldsOf(c.body, { isHuman: c.isHuman, login: c.authorLogin }, source.repo) }))),
   });
+}
+
+/**
+ * The thread and whether the node is closed, both from the one query `standNode`'s snapshot
+ * is read by. For a path that asks only whether the thread moved past what it is about to
+ * write. That is not whose turn it is: a pull request in the merge queue is the machinery's
+ * turn, and a run stopped on it still has its own claim to close.
+ */
+export function recordStandingOn(
+  repo: string,
+  number: string | number,
+  /** `false` for a path that writes on a closed node too (`ThreadStandingSource.nodeClosed`). */
+  options: { readonly nodeClosed?: boolean } = {},
+): ThreadStanding {
+  const read = readNodeSnapshot(repo, Number(number));
+  const thread = () =>
+    threadOrUnreadable(repo, number, () => {
+      if (!read.read) throw new Error(read.why);
+      return read.found.thread;
+    });
+  return readThreadStanding({
+    ...threadReads(repo, thread),
+    ...(options.nodeClosed === false ? {} : { nodeClosed: () => read.read && !read.found.open }),
+  });
+}
+
+function threadReads(repo: string, thread: ThreadStandingReads["thread"]) {
+  return {
+    readers,
+    thread,
+    stopRequested: (body: string) => STOP_TAG.hasProse(body),
+    request: (facts: ThreadFacts) =>
+      requestOf(facts.comments.map((c) => ({ id: c.id, ...requestFieldsOf(c.body, { isHuman: c.isHuman, login: c.authorLogin }, repo) }))),
+  };
 }
 
 /**

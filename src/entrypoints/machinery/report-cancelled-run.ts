@@ -71,7 +71,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { postCommentVerified } from "./lib/posted-comment.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { endingWalkReaders } from "../../adapters/github/thread.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
@@ -133,7 +133,7 @@ async function main(): Promise<void> {
   const runId = Number(values["run-id"] ?? 0) || 0;
   const repo = process.env.GITHUB_REPOSITORY ?? "";
   if (askId > 0) {
-    const standing = threadStandingOn({ repo, number: values.number });
+    const standing = recordStandingOn(repo, values.number);
     if (!standing.readable) {
       // Nothing is written (see "The judgment before the ending posts"), and the run is
       // marked for the job's last step to turn red, so the run watch reads it later.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
-import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes, withNodeThread, nodeThreadRule } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 
 /**
@@ -151,7 +151,7 @@ function rulesFor(
 function run(args: string[], rules: ReturnType<typeof rulesFor>): ReturnType<typeof runWithFakeGh> {
   const dir = configDir();
   try {
-    return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), args, { rules, env: { GITHUB_REPOSITORY: REPO }, cwd: dir });
+    return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), args, { rules: withNodeThread(NUMBER, rules ?? []), env: { GITHUB_REPOSITORY: REPO }, cwd: dir });
   } finally {
     removeTemp(dir);
   }
@@ -372,7 +372,7 @@ describe("reconcile-run-ending.ts", () => {
     // Read → judge → write (#1066): ONE canonical read, and the notice after it (#1067 —
     // the gates and the judgment answer from the same reading, so no word can land between
     // them). A second read would be the path's own snapshot back by another door.
-    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("query NodeThread"));
     expect(threadReads).toHaveLength(1);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     const body = postedNotice(r);
@@ -393,7 +393,7 @@ describe("reconcile-run-ending.ts", () => {
     const r = run(argv(), rulesFor({ comments }));
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeDefined();
-    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("query NodeThread"));
     expect(threadReads).toHaveLength(1);
   });
 
@@ -548,7 +548,8 @@ describe("reconcile-run-ending.ts", () => {
       apiComment(claim()),
       apiComment(ending("done", ASK, RUN_ID)),
     ]);
-    const r = run(argv(), rulesFor({ commentsStdout: stdout }));
+    const pages = [apiComment("early remark"), apiComment("later remark"), apiComment(claim()), apiComment(ending("done", ASK, RUN_ID))];
+    const r = run(argv(), [nodeThreadRule(NUMBER, pages as unknown as Parameters<typeof nodeThreadRule>[1]), ...rulesFor({ commentsStdout: stdout })]);
     expect(r.status).toBe(0);
     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
   });
@@ -642,11 +643,11 @@ describe("reconcile-run-ending.ts", () => {
     const COMMENT_RUN = { "display-title": `#${NUMBER} [manual-comment]`, conclusion: "success" };
     const joined = (r: ReturnType<typeof run>) => r.ghCalls.map((call) => call.join(" "));
     const threadReads = (r: ReturnType<typeof run>) =>
-      joined(r).filter((call) => call.includes(`issues/${NUMBER}/comments`) && call.includes("--paginate"));
+      joined(r).filter((call) => call.includes("query NodeThread") || (call.includes(`issues/${NUMBER}/comments`) && call.includes("--paginate")));
     const nodeReads = (r: ReturnType<typeof run>) =>
       joined(r).filter((call) => call.includes(`repos/${REPO}/issues/${NUMBER}`) && !call.includes("/comments") && !call.includes("/labels"));
     const runListings = (r: ReturnType<typeof run>) => r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
-    const linkReads = (r: ReturnType<typeof run>) => joined(r).filter((call) => call.includes("graphql"));
+    const linkReads = (r: ReturnType<typeof run>) => joined(r).filter((call) => call.includes("graphql") && !call.includes("query NodeThread"));
     const labelWrites = (r: ReturnType<typeof run>) =>
       joined(r).filter((call) => call.includes("--method POST") || call.includes("--method DELETE") || call.startsWith("label "));
 
@@ -657,8 +658,8 @@ describe("reconcile-run-ending.ts", () => {
       expect(runListings(r)).toEqual([]);
       expect(linkReads(r)).toEqual([]);
       expect(labelWrites(r)).toEqual([]);
-      // The closure the judgment reads and the state the label step reads at its write.
-      expect(nodeReads(r)).toHaveLength(2);
+      // The closure comes with the thread; this is the state the label step reads at its write.
+      expect(nodeReads(r)).toHaveLength(1);
     });
 
     test("a node handed back to a person: the children are read for the hand-back, the runs are not", () => {
@@ -669,7 +670,7 @@ describe("reconcile-run-ending.ts", () => {
       expect(runListings(r)).toEqual([]);
       expect(linkReads(r)).not.toEqual([]);
       expect(labelWrites(r)).toEqual([]);
-      expect(nodeReads(r)).toHaveLength(2);
+      expect(nodeReads(r)).toHaveLength(1);
     });
 
     test("a node wearing the wrong label is still moved, and the move read back", () => {
