@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:05:53.859Z",
+  "generatedAt": "2026-12-26T14:06:19.309Z",
   "fullReadAt": "2026-12-26T13:10:18.105Z",
-  "runNumber": "4566",
+  "runNumber": "4567",
   "truncated": [],
   "issues": [
     {
@@ -37,6 +37,39 @@
         "total": 0
       },
       "updatedAt": "2026-12-24T09:38:47Z",
+      "prs": []
+    },
+    {
+      "number": 2381,
+      "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2381",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T13:51:42Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T14:06:12Z",
       "prs": []
     },
     {
@@ -123,39 +156,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-26T14:02:33Z",
-      "prs": []
-    },
-    {
-      "number": 2381,
-      "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2381",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T13:51:42Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T14:02:17Z",
       "prs": []
     },
     {
