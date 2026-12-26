@@ -190,6 +190,18 @@ describe("the second stage of an update pull request's validation", () => {
   });
 
   /**
+   * The verdict job needs the history only for a tree the manifests alone do not answer,
+   * and the first-stage script fetches it there. A full clone here costs every ordinary
+   * pull request minutes on a slow runner.
+   */
+  test("the verdict job checks the pull request's tree out shallow", () => {
+    const head = (job("validate").steps ?? []).find((step) => step.with?.path === "pr-head");
+    expect(head, "the pull request's tree is checked out").toBeDefined();
+    // Absent is the action's default, one commit.
+    expect(head?.with?.["fetch-depth"] ?? 1).toBe(1);
+  });
+
+  /**
    * The default branch's checkout is what the runner is run from, in every job that runs a
    * machinery script. A job whose only checkout is the pull request's, under `pr-head/`, has
    * no script at all and fails with "module not found" before the verifier is ever asked.

@@ -484,6 +484,83 @@ describe("which paths are compared", () => {
   });
 });
 
+/** What `actions/checkout` leaves at its default depth: `dir`'s head branch, one commit deep. */
+function shallowCheckoutOf(dir: string): string {
+  const shallow = temp("update-overwrite-shallow-");
+  const head = gitIn(dir, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+  gitIn(shallow, ["clone", "-q", "--depth=1", "--branch", head, `file://${dir}`, "."]);
+  return shallow;
+}
+
+function isShallow(dir: string): boolean {
+  return gitIn(dir, ["rev-parse", "--is-shallow-repository"]).trim() === "true";
+}
+
+/**
+ * The validate job checks the tree out one commit deep. Where the two manifests alone do
+ * not answer, the history is brought in before anything reads it.
+ */
+describe("a shallow checkout of the pull request's tree", () => {
+  /**
+   * One test for both sides: history is fetched only where the answer needs it. The
+   * follow-up issue reads the overwrite commit and its parent out of the same clone.
+   */
+  test("gets its history for an update, and not for a pull request naming the base's release", () => {
+    const ordinary = branch({ version: BASE });
+    const ordinaryRoot = shallowCheckoutOf(ordinary.root);
+    expect(verifyOf({ root: ordinaryRoot, base: ordinary.base })).toEqual({ kind: "ordinary", version: BASE });
+    expect(isShallow(ordinaryRoot)).toBe(true);
+
+    const update = branch({ followUp: { "notes.md": "follow the release\n" } });
+    const root = shallowCheckoutOf(update.root);
+    const verdict = verifyOf({ root, base: update.base }, { release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }) });
+
+    expect(verdict.kind).toBe("exempted");
+    expect(gitIn(root, ["log", "-1", "--format=%s", "--", ".github/atomaton-release.json"]).trim()).toBe(
+      "overwrite the delivery tree",
+    );
+  });
+
+  test("of an ordinary branch behind the newest release is still answered ordinary", () => {
+    const at = branchCutBeforeTheNewestRelease();
+    const root = shallowCheckoutOf(at.root);
+
+    const run = runWithFakeGh(
+      join(import.meta.dir, "verify-update-overwrite.ts"),
+      [
+        "--root", root,
+        "--base", at.advanced,
+        "--repo", "yuma-seno/atomaton",
+        "--number", "1420",
+        "--report", join(temp("update-overwrite-report-"), "problems.txt"),
+        "--exempt", join(temp("update-overwrite-exempt-"), "exempt.txt"),
+      ],
+      {
+        cwd: at.advanced,
+        rules: [
+          { match: ["pr", "view"], stdout: JSON.stringify({ baseRefOid: at.cut }) },
+          { match: ["compare"], stdout: `${at.cut}\n` },
+        ],
+      },
+    );
+
+    expect(run.stderr).toContain(`ordinary pull request at ${BASE}`);
+    expect(run.status).toBe(0);
+  });
+
+  test("whose history cannot be fetched is refused for that, not as a downgrade", () => {
+    const at = branchCutBeforeTheNewestRelease();
+    const root = shallowCheckoutOf(at.root);
+    gitIn(root, ["remote", "set-url", "origin", `file://${join(root, "gone")}`]);
+
+    const verdict = verifyOf({ root, base: at.advanced }, { baseVersion: UPDATE, cutFrom: () => ({ version: BASE }) });
+
+    expect(verdict.kind).toBe("refused");
+    expect(reportsFor(verdict).problems.join("\n")).toContain("fetch the pull request's history");
+    expect(reportsFor(verdict).problems.join("\n")).not.toContain("downgrade");
+  });
+});
+
 /**
  * A branch cut before the newest release, and the default branch that took the release
  * since.
