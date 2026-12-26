@@ -130,7 +130,8 @@ function working(
     return validation.live;
   }
 
-  // A run that is going finishes its step, stop or no stop; without one, a request made
-  // before a stop is one the stop withdrew.
+  // A claimed run that is going has answered above, stop or no stop: it finishes its step.
+  // Past a stop nothing else counts. The request was withdrawn, and a run that is live but
+  // has not claimed yet is stopped by `startBlocker` as soon as it claims.
   return turn.holder === "machine" && thread.standingStop === undefined;
 }

@@ -833,6 +833,13 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
   return stdout.trim();
 }
 
+/** Whether one of `runs` other than the asking run is not over. */
+function othersLive(repo: string): LiveRun {
+  const live = rememberingRuns(repo, "finished");
+  const own = askingRunId();
+  return (runs) => live(runs.filter((run) => run !== own));
+}
+
 /**
  * Take a person's command nothing is coming for off the thread (#986).
  *
@@ -851,13 +858,6 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
  * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see
  * `refuseOutstandingRequest`.
  */
-/** Whether one of `runs` other than the asking run is not over. */
-function othersLive(repo: string): LiveRun {
-  const live = rememberingRuns(repo, "finished");
-  const own = askingRunId();
-  return (runs) => live(runs.filter((run) => run !== own));
-}
-
 function takeDownDeadCommand(d: RunnerDispatch, ask: number): void {
   closeAsk({
     ...(d.repo === undefined ? {} : { repo: d.repo }),
