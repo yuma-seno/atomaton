@@ -367,6 +367,22 @@ describe("the work tree of a run that does not finish", () => {
 });
 
 /**
+ * Whether the patrol resumes a failed run is decided from the session alone, so the count
+ * taken before the run and the kind read after it have to reach the two scripts.
+ */
+describe("the kind of a failed run", () => {
+  const run = (script: string): string => runnerSteps().find((step) => step.run?.includes(script))?.run ?? "";
+
+  test("is read against the records the session held before the run", () => {
+    expect(run("read-run-ending.ts")).toContain('--runs-before "${{ steps.context.outputs.runs_before }}"');
+  });
+
+  test("reaches the result comment", () => {
+    expect(run("post-result-comment.ts")).toContain('--failure-kind "${{ steps.finish.outputs.failure_kind }}"');
+  });
+});
+
+/**
  * A run's start moves nothing above its own node: nothing sits between naming the branch
  * and checking it out, and the claim waits on nothing but the run having a turn.
  */

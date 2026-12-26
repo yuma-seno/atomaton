@@ -910,7 +910,7 @@ describe("reconcile-run-ending.ts", () => {
  * same run past the patrol's budget, or after a person's word, is the person's: the notice
  * is posted as before and the label is `waiting-for-person` alone.
  */
-describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
+describe("reconcile-run-ending.ts: a claimed run whose runner vanished, ending failure", () => {
   const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
   const DISPATCH = 900;
   const marker = {
@@ -998,8 +998,8 @@ describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
 });
 
 /**
- * #1893: a run that failed on a temporary provider fault leaves a comment with no ending tag
- * and no mention, so its ask stays unanswered and the patrol resumes it. The watch has to
+ * #1893: a run that failed on a temporary provider fault concludes `success` and leaves a
+ * `left-for-patrol` record instead of an ending, so its ask stays unanswered and the patrol resumes it. The watch has to
  * stay silent for as long as the patrol will, and speak once the patrol will not.
  */
 describe("reconcile-run-ending.ts: a run that failed on a temporary provider fault", () => {
@@ -1010,7 +1010,7 @@ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fau
     bot(DISPATCH, "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.", hours);
   const took = (hours: number) => bot(901, `<!-- atomaton:took=${DISPATCH} run=${RUN_ID} -->`, hours);
   const transient = (hours: number) =>
-    bot(902, "Atomaton: `engineer` failed on a temporary provider error. The patrol resumes it.", hours);
+    bot(902, `<!-- atomaton:left-for-patrol answers=${DISPATCH} run=${RUN_ID} -->\n\nAtomaton: \`engineer\` failed on a temporary provider error.`, hours);
   const redispatched = (id: number, hours: number) =>
     bot(id, "<!-- atomaton:patrol=redispatched -->\n\nAtomaton: the patrol did something. <!-- atomaton:llm-context=exclude -->", hours);
   const links = JSON.stringify({
@@ -1033,7 +1033,7 @@ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fau
       chain: { labels: { in_progress: "atomaton/in-progress", waiting_for_person: "atomaton/waiting-for-person", waiting_for_retry: "atomaton/waiting-for-retry" } },
     });
     try {
-      return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), argv({ conclusion: "failure" }), {
+      return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), argv({ conclusion: "success" }), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: REPO },
         rules: [
@@ -1044,13 +1044,13 @@ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fau
                 databaseId: RUN_ID,
                 displayTitle: `${AGENT} on #${NUMBER}`,
                 status: "completed",
-                conclusion: "failure",
+                conclusion: "success",
                 createdAt: hoursAgo(startedHoursAgo),
                 url: RUN_URL,
               },
             ]),
           },
-          { match: ["actions/runs/" + RUN_ID], stdout: JSON.stringify({ status: "completed", conclusion: "failure" }) },
+          { match: ["actions/runs/" + RUN_ID], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) },
           { match: ["api", "graphql"], stdout: links },
           ...(rulesFor({ comments, wearing: ["atomaton/in-progress"] }) ?? []),
         ],
