@@ -19,6 +19,7 @@ import {
   MACHINERY,
   RUN_DIR,
   RUN_DIR_EXPR,
+  SHELL_BUN_CACHE_INPUT,
   STOP_FILE,
   TOOLS_DIR_PATH,
   TOOL_CACHE,
@@ -104,6 +105,8 @@ export const atomatonRunEnv = {
   // the constants that hold it, so only the wrapper launch can drift, and the
   // carry preflight in the step below is what answers for that.
   ATOMATON_UNTRUSTED_USER: UNTRUSTED_USER,
+  // The wrapper's `BUN_INSTALL_CACHE_DIR` for that user; see `SHELL_CACHE`.
+  ATOMATON_UNTRUSTED_BUN_CACHE: SHELL_BUN_CACHE_INPUT,
   // Structured JSON-lines log every MCP tool mutation/dispatch decision
   // is written to (see adapters/runner/ops-log.ts) -- the per-run audit trail the
   // post steps read the merge, the readiness answer and the changes out of.
@@ -170,7 +173,7 @@ export AGENT
 # Exported because the invocation below passes each one explicitly to \`env\`, and a
 # step's \`env:\` block is present in the shell's environment already -- this makes
 # the dependency visible rather than implicit.
-export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY ATOMATON_ASK_ID ATOMATON_UNTRUSTED_USER
+export GITHUB_RUN_ID NUMBER NOTIFY TYPE ATOMATON_OPS_LOG ATOMATON_DISPATCHED_BY ATOMATON_ASK_ID ATOMATON_UNTRUSTED_USER ATOMATON_UNTRUSTED_BUN_CACHE
 
 # The tools file is written now, from the config, rather than shipped. See
 # \`scripts/write-tools-file.ts\` for what shipping a generated file cost.
