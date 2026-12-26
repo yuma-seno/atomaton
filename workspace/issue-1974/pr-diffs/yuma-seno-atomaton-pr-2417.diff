@@ -1,0 +1,1463 @@
+diff --git a/src/domain/work/node-standing.ts b/src/domain/work/node-standing.ts
+index 54da2d934f..9308276288 100644
+--- a/src/domain/work/node-standing.ts
++++ b/src/domain/work/node-standing.ts
+@@ -63,9 +63,9 @@ export interface NodeSnapshot {
+   readonly heldLaunch?: { readonly sha: string };
+   /** The pull request stands in the merge queue. */
+   readonly queued?: true;
+-  /** One of these runs that is not over, if any. */
+   /** The run whose ending is being handled, listed by `runsSince` as one that is over. */
+   readonly endingRun?: number;
++  /** One of these runs that is not over, if any. */
+   readonly liveRun: (runs: readonly number[]) => number | undefined;
+   /** This node's runs created at or after `at`. */
+   readonly runsSince: (at: string) => readonly RunRecord[];
+diff --git a/src/entrypoints/machinery/decide-reask.ts b/src/entrypoints/machinery/decide-reask.ts
+index 8496582458..2b9cb8bd44 100644
+--- a/src/entrypoints/machinery/decide-reask.ts
++++ b/src/entrypoints/machinery/decide-reask.ts
+@@ -66,7 +66,7 @@ import { readCalleesFile } from "./lib/callees.ts";
+ import { requireFlags } from "./lib/flags.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { recordStandingOn } from "./lib/thread-standing.ts";
+ 
+ export interface DecideReaskArgs {
+   "run-dir": string;
+@@ -128,7 +128,7 @@ function main(): void {
+     exitCode,
+     run: values.run!,
+   });
+-  const standing = threadStandingOn({ repo: values.repo!, number: values.node! });
++  const standing = recordStandingOn({ repo: values.repo!, number: values.node! });
+ 
+   let reask = decideReask({ standing, record });
+ 
+diff --git a/src/entrypoints/machinery/decide-turn-ending.test.ts b/src/entrypoints/machinery/decide-turn-ending.test.ts
+index fd27236577..1382a5e112 100644
+--- a/src/entrypoints/machinery/decide-turn-ending.test.ts
++++ b/src/entrypoints/machinery/decide-turn-ending.test.ts
+@@ -16,7 +16,13 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { linkHistoryRule, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { linkHistoryRule, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, withNodeThread } from "./testing/harness.ts";
++
++/** `runWithFakeGh`, with the one-query read of the node answered from the same rules. */
++const runOnThread = (script: string, args: string[], opts: NonNullable<Parameters<typeof runWithFakeGh>[2]> = {}) => {
++  const number = Number(args[args.indexOf("--number") + 1]);
++  return runWithFakeGh(script, args, { ...opts, rules: withNodeThread(number, opts.rules ?? []) });
++};
+ 
+ const RUN_ID = "42";
+ const NODE = "5";
+@@ -32,7 +38,7 @@ function run(args: string[], rules: FakeGhRule[] = [], type = "issue"): Result {
+   const outputFile = join(dir, "out");
+   writeFileSync(outputFile, "");
+   try {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("decide-turn-ending.ts"),
+       ["--number", NODE, "--type", type, "--run-id", RUN_ID, ...args],
+       // cwd stays the repository: the roster `atomaton:next` is resolved against is the
+@@ -375,7 +381,7 @@ describe("a hand-off over a red check, from the result comment to the dispatch",
+       const output = join(dir, "out");
+       writeFileSync(answer, "/engineer\nBring the base in and push.");
+       writeFileSync(output, "");
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         ["--number", NODE, "--type", "pr", "--agent", "reviewer", "--ask", "810", "--run-id", RUN_ID,
+           "--reported", "true", "--run-url", "http://example.com/run/1", "--output", answer],
+@@ -400,7 +406,7 @@ describe("a hand-off over a red check, from the result comment to the dispatch",
+     expect(decided.out.ended, decided.stderr).toBe("handed-off");
+     expect(decided.out.dispatch_to).toBe("engineer");
+ 
+-    const closing = runWithFakeGh(
++    const closing = runOnThread(
+       scriptPath("report-cancelled-run.ts"),
+       ["--number", NODE, "--agent", "reviewer", "--ask", "810", "--run-id", RUN_ID],
+       { env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [after, ...head, post] },
+diff --git a/src/entrypoints/machinery/decide-turn-ending.ts b/src/entrypoints/machinery/decide-turn-ending.ts
+index b553bb2071..b9db8e3b78 100644
+--- a/src/entrypoints/machinery/decide-turn-ending.ts
++++ b/src/entrypoints/machinery/decide-turn-ending.ts
+@@ -73,7 +73,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+ import { isTrue } from "./lib/flags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { recordStandingOn } from "./lib/thread-standing.ts";
+ 
+ export interface DecideTurnEndingArgs {
+   outcome: string;
+@@ -152,7 +152,7 @@ function main(): void {
+   // anything else. A node whose number was not passed cannot be judged, and the read is
+   // then the empty thread — which decides nothing, and leaves the labels to
+   // what the thread already says (the projection, not this step).
+-  const standing = threadStandingOn({
++  const standing = recordStandingOn({
+     repo: process.env.GITHUB_REPOSITORY ?? "",
+     number: values.number ?? "",
+     runLiveness: true,
+diff --git a/src/entrypoints/machinery/expire-checks-wait.test.ts b/src/entrypoints/machinery/expire-checks-wait.test.ts
+index 0cd8c6039a..b27edc74a4 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.test.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.test.ts
+@@ -19,12 +19,18 @@
+  */
+ import { describe, expect, test } from "bun:test";
+ import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite, type WaitClaim } from "./expire-checks-wait.ts";
+-import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
++import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule, withNodeThread } from "./testing/harness.ts";
+ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+ import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+ import { endingLeftBy, turnClaimedBy } from "../../domain/work/run-report.ts";
+ 
++/** `runWithFakeGh`, with the one-query read of the node answered from the same rules. */
++const runOnThread = (script: string, args: string[], opts: NonNullable<Parameters<typeof runWithFakeGh>[2]> = {}) => {
++  const number = Number(args[args.indexOf("--number") + 1]);
++  return runWithFakeGh(script, args, { ...opts, rules: withNodeThread(number, opts.rules ?? []) });
++};
++
+ /**
+  * The claim state of a notice written where no thread was read (#1265). The writer
+  * requires it, so a test that has no thread says so rather than letting a default stand
+@@ -317,7 +323,7 @@ describe("expire-checks-wait.ts", () => {
+   const removed = (r: { ghCalls: string[][] }) => removedLabels(r.ghCalls);
+ 
+   test("hands the node to a person: the two labels move together", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: standingRules(thread([WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -326,7 +332,7 @@ describe("expire-checks-wait.ts", () => {
+   });
+ 
+   test("posts the notice, in words a person can act on", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+       rules: standingRules(thread([WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -347,7 +353,7 @@ describe("expire-checks-wait.ts", () => {
+    * names, so the fold every reader makes puts the ball back with a person.
+    */
+   test("answers the parked claim, so the thread reads the turn as a person's", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+       rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -370,7 +376,7 @@ describe("expire-checks-wait.ts", () => {
+    * direction, that the expiry's own ending reads as no run's report at all.
+    */
+   test("answers only a wait whose run already reported, and names no run itself", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+       rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -395,7 +401,7 @@ describe("expire-checks-wait.ts", () => {
+    * a hand-back the thread does not show (#1122: a label named from nothing).
+    */
+   test("an ask-less not-armed expiry answers no claim it cannot name, and says so", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
+       rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -419,7 +425,7 @@ describe("expire-checks-wait.ts", () => {
+    * on this fixture's failing check never happening.
+    */
+   test("does not run the hand-off check over the check its own verdict wrote as failing", () => {
+-    const expiring = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const expiring = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: standingRules(thread([WAIT_ENDING])),
+     });
+     expect(expiring.ghCalls.some((call) => call.includes("workflow") && call.some((arg) => arg.includes("atomaton-validate-pr")))).toBe(false);
+@@ -432,7 +438,7 @@ describe("expire-checks-wait.ts", () => {
+    * because what the notice may say depends on the run's state at the WRITE.
+    */
+   test("reads the run it was told about, and reports what that read said", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("expire-checks-wait.ts"),
+       [...RUN, "--why", "no-conclusion", "--ask", "900", "--ci-run", "4242"],
+       {
+@@ -452,7 +458,7 @@ describe("expire-checks-wait.ts", () => {
+   });
+ 
+   test("refuses an unknown reason rather than guessing one", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "later"], { rules: [OPEN_PR] });
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "later"], { rules: [OPEN_PR] });
+     expect(r.status).toBe(2);
+     expect(r.ghCalls).toEqual([]);
+   });
+@@ -464,7 +470,7 @@ describe("expire-checks-wait.ts", () => {
+    * that would stamp `waiting-for-person` under a run about to claim.
+    */
+   test("a newer dispatch stands the expiry down", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: standingRules(thread([WAIT_ENDING, NEWER_DISPATCH])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -479,7 +485,7 @@ describe("expire-checks-wait.ts", () => {
+    * wait that is not the one holding the node.
+    */
+   test("a newer turn's own wait stands the expiry down", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: standingRules(thread([WAIT_ENDING, NEWER_WAITING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -499,7 +505,7 @@ describe("expire-checks-wait.ts", () => {
+       id: 902,
+       body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=800 run=77 -->\nAtomaton: claimed this turn.",
+     };
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: standingRules(thread([WAIT_ENDING, liveClaim])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -515,7 +521,7 @@ describe("expire-checks-wait.ts", () => {
+    * their answer.
+    */
+   test("required checks already green stand the expiry down", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: [thread([WAIT_ENDING]), PR_VIEW, BRANCH_RULES, checkRuns("success"), OPEN_PR],
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -530,7 +536,7 @@ describe("expire-checks-wait.ts", () => {
+    * and the hand-back proceeds over it.
+    */
+   test("the failing mirror its own verdict wrote does not stand the expiry down", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: standingRules(thread([WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -549,7 +555,7 @@ describe("expire-checks-wait.ts", () => {
+       match: ["api", "/issues/7"],
+       stdout: '{"state":"closed","labels":[{"name":"atomaton/in-progress"}]}',
+     };
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: [thread([WAIT_ENDING]), CLOSED_PR_VIEW, ...LABEL_WRITES, closedIssue],
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -564,7 +570,7 @@ describe("expire-checks-wait.ts", () => {
+    * thread having moved — and the hand-back stands, the way it always did.
+    */
+   test("an ask the listing does not show yet leaves the hand-back standing", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+       rules: standingRules(thread([])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -578,7 +584,7 @@ describe("expire-checks-wait.ts", () => {
+    * rather than guessing.
+    */
+   test("an ask-less no-conclusion expiry stands down", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion"], {
+       rules: standingRules(thread([WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -592,7 +598,7 @@ describe("expire-checks-wait.ts", () => {
+    * stands the way it did before #961.
+    */
+   test("an ask-less not-armed expiry hands back as before", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
+       rules: standingRules(thread([WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -602,7 +608,7 @@ describe("expire-checks-wait.ts", () => {
+     // would sit in front of the head, which is the one position this script can observe
+     // (it makes one thread read). The notice follows the read it was decided on.
+     const headRead = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "view");
+-    const threadRead = r.ghCalls.findIndex((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
++    const threadRead = r.ghCalls.findIndex((call) => call.join(" ").includes("query NodeThread"));
+     expect(headRead).toBeGreaterThanOrEqual(0);
+     expect(threadRead).toBeGreaterThan(headRead);
+     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
+@@ -616,7 +622,7 @@ describe("expire-checks-wait.ts", () => {
+    * hand-back is the state #937 exists to produce, not a state to strand.
+    */
+   test("a not-armed expiry hands back over green checks", () => {
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+       rules: [thread([WAIT_ENDING]), PR_VIEW, BRANCH_RULES, checkRuns("success"), ...LABEL_WRITES, OPEN_PR],
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -638,7 +644,7 @@ describe("expire-checks-wait.ts", () => {
+         "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+     };
+     const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+       rules: standingRules(thread([WAIT_ENDING, firstNotice, secondWait])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -660,7 +666,7 @@ describe("expire-checks-wait.ts", () => {
+       body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+     };
+     const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+       rules: [{ match: ["issue", "comment", "--body"], code: 1, stderr: "boom" }, ...standingRules(thread([WAIT_ENDING, firstNotice, secondWait]))],
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -682,7 +688,7 @@ describe("expire-checks-wait.ts", () => {
+     };
+     const claim = { id: 955, body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=961 run=44 -->\nAtomaton: claimed this turn." };
+     const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+       rules: standingRules(thread([WAIT_ENDING, firstNotice, claim, secondWait])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -710,7 +716,7 @@ describe("expire-checks-wait.ts", () => {
+         "<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nclosing record",
+     };
+     const thirdWait = { id: 970, body: "<!-- atomaton:ended=waiting answers=971 run=45 -->\nthe third turn parked on its own wait" };
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "970"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "970"], {
+       rules: standingRules(thread([WAIT_ENDING, notice, record, thirdWait])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -732,7 +738,7 @@ describe("expire-checks-wait.ts", () => {
+       body:
+         "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+     };
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
+       rules: standingRules(thread([WAIT_ENDING, firstNotice])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -756,7 +762,7 @@ describe("expire-checks-wait.ts", () => {
+       body:
+         "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=0001111 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
+     };
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+       rules: standingRules(thread([olderNotice, WAIT_ENDING])),
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -813,7 +819,7 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
+         created_at: "2026-01-01T00:01:00Z",
+       },
+     ];
+-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
++    const r = runOnThread(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
+       rules: [{ match: ["api", "repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }, ...LABEL_WRITES, OPEN_PR],
+     });
+     expect(r.status, r.stderr).toBe(0);
+@@ -923,7 +929,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
+    * to ask again for an answer that is already on the head.
+    */
+   test("a run that concluded after the verdict ends the wait, and no notice is written", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("expire-checks-wait.ts"),
+       [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
+       { rules: rules(waitRun("completed", "failure")) },
+@@ -944,7 +950,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
+    * notice and 41s before the claim.
+    */
+   test("a run queued for the node stands the hand-back down before it says the turn is yours", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("expire-checks-wait.ts"),
+       [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
+       { rules: rules(waitRun("in_progress", null), queuedRun) },
+@@ -970,7 +976,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
+    * not one: the fix is the answering run that follows, which is what hisho PR #197 got.
+    */
+   test("a notice over the person's own ask does not record it as answered", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("expire-checks-wait.ts"),
+       [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
+       { rules: rules(waitRun("in_progress", null), NODE, ...LABEL_WRITES) },
+@@ -999,7 +1005,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
+       match: ["run", "list", "atomaton-validate-pr.yml"],
+       stdout: JSON.stringify([{ databaseId: 48843598853, displayTitle: "#197", status: "in_progress" }]),
+     };
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("expire-checks-wait.ts"),
+       [...RUN, "--why", "not-armed", "--ask", "7629995042"],
+       { rules: rules(waitRun("in_progress", null), validating) },
+@@ -1016,7 +1022,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
+    * the asymmetry the thread read already keeps for rule 1.
+    */
+   test("an unreadable run listing stands the hand-back down rather than calling it empty", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("expire-checks-wait.ts"),
+       [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
+       {
+diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
+index a2ecf096de..ecacb627f0 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.ts
+@@ -182,7 +182,7 @@ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
+ import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { recordStandingOn } from "./lib/thread-standing.ts";
+ 
+ /** What the wait was for, and why it will never finish. */
+ export type ExpiryReason = "not-armed" | "no-conclusion";
+@@ -670,7 +670,7 @@ function main(): void {
+   // rule 3: a `not-armed` expiry belongs to a wait no validation ever ran for, so nothing
+   // machinery-side stands behind whatever CI wrote) — and the node's run liveness, which
+   // the thread cannot carry (#1270).
+-  const standing = threadStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
++  const standing = recordStandingOn({ repo, number, checks: why === "no-conclusion", runLiveness: true, siblings: true });
+ 
+   // The run the validation was waiting on, read HERE rather than carried from the verdict:
+   // the verdict's read is seconds old by now, and this write is the one that says what the
+diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
+index 2c42a3259a..f91926a2fa 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.ts
+@@ -4,7 +4,7 @@
+  * `domain/work/thread-standing.ts` is the shape and the fold; this is the same entry
+  * with real readers behind it. Every person-ward judgment asks this one function at the
+  * moment of the act, so "the path re-read the thread immediately before it judged" is a
+- * grep for `threadStandingOn` rather than eight call sites each assembling its own view
++ * grep for `threadStandingOn` and `recordStandingOn` rather than eight call sites each assembling its own view
+  * of the node — a snapshot from the top of the script, a read folded into its own shape,
+  * or its word about what it had just written.
+  *
+@@ -33,6 +33,7 @@
+  */
+ import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
+ import { issueLinks } from "../../../adapters/github/issue-links.ts";
++import { readNodeSnapshot } from "../../../adapters/github/node-snapshot.ts";
+ import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
+ import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
+ import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
+@@ -105,13 +106,39 @@ export interface ThreadStandingSource {
+  * residue #1066 removes.
+  */
+ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
++  return standingFrom(source, () => threadOrUnreadable(source.repo, source.number), () => nodeIsClosed(source.repo, String(source.number)));
++}
++
++/**
++ * The same facts, with the thread and whether the node is closed both from the one query
++ * `standNode`'s snapshot is read by, which is one call less. A node that could not be read
++ * is an unreadable thread.
++ *
++ * What is judged from them is the record, not whose turn it is: a pull request in the merge
++ * queue is the machinery's turn, and a run stopped on it still has its own claim to close.
++ */
++export function recordStandingOn(source: ThreadStandingSource): ThreadStanding {
++  const read = readNodeSnapshot(source.repo, Number(source.number));
++  const thread = () =>
++    threadOrUnreadable(source.repo, source.number, () => {
++      if (!read.read) throw new Error(read.why);
++      return read.found.thread;
++    });
++  return standingFrom(source, thread, () => read.read && !read.found.open);
++}
++
++function standingFrom(
++  source: ThreadStandingSource,
++  thread: ThreadStandingReads["thread"],
++  closed: () => boolean,
++): ThreadStanding {
+   const number = String(source.number);
+   const sessions = source.sessions;
+   return readThreadStanding({
+     readers,
+-    thread: () => threadOrUnreadable(source.repo, number),
++    thread,
+     stopRequested: (body) => STOP_TAG.hasProse(body),
+-    ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
++    ...(source.nodeClosed === false ? {} : { nodeClosed: closed }),
+     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
+     ...besideReads(source),
+     ...(sessions !== undefined ? { sessions: () => sessionsOn(sessions, number) } : {}),
+diff --git a/src/entrypoints/machinery/notify-limit-reached.test.ts b/src/entrypoints/machinery/notify-limit-reached.test.ts
+index 70558fe519..69999b5058 100644
+--- a/src/entrypoints/machinery/notify-limit-reached.test.ts
++++ b/src/entrypoints/machinery/notify-limit-reached.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { postedBody, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
++import { postedBody, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule, withNodeThread } from "./testing/harness.ts";
+ 
+ /**
+  * The notice's POST, through the comments API the verified write uses.
+@@ -16,9 +16,13 @@ function posted(r: { ghCalls: string[][] }): string[][] {
+   return r.ghCalls.filter((call) => call.includes("--method") && call.includes("POST"));
+ }
+ 
++/** `runWithFakeGh`, with the one-query read of #7 answered from the same rules. */
++const runOnThread = (script: string, args: string[], opts: Parameters<typeof runWithFakeGh>[2] = {}) =>
++  runWithFakeGh(script, args, { ...opts, rules: withNodeThread(7, opts.rules ?? []) });
++
+ describe("notify-limit-reached.ts", () => {
+   test("mentions the notify login when given", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("notify-limit-reached.ts"),
+       ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
+       { rules: [noticePost()] },
+@@ -31,7 +35,7 @@ describe("notify-limit-reached.ts", () => {
+   });
+ 
+   test("omits the mention when notify is not given", () => {
+-    const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), ["--number", "7", "--agent", "engineer"], {
++    const r = runOnThread(scriptPath("notify-limit-reached.ts"), ["--number", "7", "--agent", "engineer"], {
+       rules: [noticePost()],
+     });
+     expect(r.status).toBe(0);
+@@ -46,7 +50,7 @@ describe("notify-limit-reached.ts", () => {
+    * likely to work, and "ran out of time" would send them to re-scope instead.
+    */
+   test("names the repetition loop rather than saying it ran out of time", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("notify-limit-reached.ts"),
+       ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "loop"],
+       { rules: [noticePost()] },
+@@ -59,7 +63,7 @@ describe("notify-limit-reached.ts", () => {
+ 
+   test("a full context window points at recover; the other limits do not", () => {
+     const body = (because: string) => {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("notify-limit-reached.ts"),
+         ["--number", "7", "--agent", "engineer", "--ended-because", because],
+         { rules: [noticePost()] },
+@@ -79,7 +83,7 @@ describe("notify-limit-reached.ts", () => {
+    * it here is a test failure rather than a quiet second carrier on the thread.
+    */
+   test("carries the sentence a person acts on, and no tally", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("notify-limit-reached.ts"),
+       ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "iterations"],
+       { rules: [noticePost()] },
+@@ -94,7 +98,7 @@ describe("notify-limit-reached.ts", () => {
+   });
+ 
+   test("still says ran out of time for the clock", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("notify-limit-reached.ts"),
+       ["--number", "7", "--agent", "engineer", "--ended-because", "runtime"],
+       { rules: [noticePost()] },
+@@ -110,7 +114,7 @@ describe("notify-limit-reached.ts", () => {
+    * larger one or a smaller task.
+    */
+   test("says the run ran out of context when it did, not that it ran out of time", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("notify-limit-reached.ts"),
+       ["--number", "7", "--agent", "engineer", "--notify", "octocat", "--ended-because", "context_limit"],
+       { rules: [noticePost()] },
+@@ -128,7 +132,7 @@ describe("notify-limit-reached.ts", () => {
+    * thread got nothing, so the log is the only place the reason can be.
+    */
+   test("turns red when the notice cannot be posted", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("notify-limit-reached.ts"),
+       ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
+       {
+@@ -145,7 +149,7 @@ describe("notify-limit-reached.ts", () => {
+    * status is a claim about the command; the comment is what the person reads.
+    */
+   test("turns red when the notice does not read back as written", () => {
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("notify-limit-reached.ts"),
+       ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
+       {
+@@ -201,7 +205,7 @@ describe("notify-limit-reached.ts", () => {
+     };
+ 
+     test("posts the notice behind the claim when nothing newer stands on the thread", () => {
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
+         env,
+         rules: [endingPost(), standingThread, openNode],
+       });
+@@ -210,16 +214,16 @@ describe("notify-limit-reached.ts", () => {
+       // makes no call before the judgment, so this records the shape — it cannot tell a
+       // read at the judgment from one hoisted to the top.
+       expect(threadReadPrecedes(r.ghCalls, (call) => call.includes("--method") && call.includes("POST"))).toBe(true);
+-      // The judgment's two reads (the thread, the node state), then the write and the
++      // The judgment's one read of the node, then the write and the
+       // read-back that confirms it (`lib/posted-comment.ts`) — and nothing else: the
+-      // checks are not read on this path. Four calls is the whole of the traffic.
+-      expect(r.ghCalls).toHaveLength(4);
++      // checks are not read on this path. Three calls is the whole of the traffic.
++      expect(r.ghCalls).toHaveLength(3);
+       expect(posted(r)).toHaveLength(1);
+       expect(postedBody(posted(r)[0])).toContain("@octocat");
+     });
+ 
+     test("the ending the result step wrote anchors the notice when it is the newest word", () => {
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
+         env,
+         rules: [endingPost(), endingThread, openNode],
+       });
+@@ -241,7 +245,7 @@ describe("notify-limit-reached.ts", () => {
+           { id: 950, body: "/engineer", created_at: "2024-01-01T00:02:00Z", user: { type: "User" } },
+         ]),
+       };
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
+         env,
+         rules: [endingPost(), overtaken, openNode],
+       });
+@@ -252,7 +256,7 @@ describe("notify-limit-reached.ts", () => {
+ 
+     /** Read lag: an ending named but not yet in the listing is the read behind, not the thread moved. */
+     test("an ending named but absent from the listing still stands", () => {
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), [...args, "--ending-comment-id", "900"], {
+         env,
+         rules: [endingPost(), standingThread, openNode],
+       });
+@@ -269,7 +273,7 @@ describe("notify-limit-reached.ts", () => {
+           { id: 56, body: "<!-- atomaton:took=55 run=99 -->", created_at: "2024-01-01T00:00:10Z", user: { type: "Bot" } },
+         ]),
+       };
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
+         env,
+         rules: [endingPost(), claimed, openNode],
+       });
+@@ -296,7 +300,7 @@ describe("notify-limit-reached.ts", () => {
+           },
+         ]),
+       };
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
+         env,
+         rules: [endingPost(), takeover, openNode],
+       });
+@@ -318,7 +322,7 @@ describe("notify-limit-reached.ts", () => {
+           },
+         ]),
+       };
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
+         env,
+         rules: [endingPost(), dispatched, openNode],
+       });
+@@ -328,7 +332,7 @@ describe("notify-limit-reached.ts", () => {
+ 
+     /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
+     test("a node that closed stands the notice down", () => {
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
+         env,
+         rules: [endingPost(), standingThread, { match: ["api", "repos/owner/repo/issues/7"], stdout: '{"state":"closed"}' }],
+       });
+@@ -338,7 +342,7 @@ describe("notify-limit-reached.ts", () => {
+ 
+     /** An unreadable thread stands the notice down: the step exits clean either way. */
+     test("a thread nobody could read stands the notice down, and the step exits clean", () => {
+-      const r = runWithFakeGh(scriptPath("notify-limit-reached.ts"), args, {
++      const r = runOnThread(scriptPath("notify-limit-reached.ts"), args, {
+         env,
+         rules: [endingPost(), { ...standingThread, code: 1 }, openNode],
+       });
+@@ -353,7 +357,7 @@ describe("notify-limit-reached.ts", () => {
+      * claimless shape (#636).
+      */
+     test("a run that claimed no ask posts the notice without reading the thread", () => {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("notify-limit-reached.ts"),
+         ["--number", "7", "--agent", "engineer", "--notify", "octocat"],
+         { rules: [endingPost()] },
+diff --git a/src/entrypoints/machinery/notify-limit-reached.ts b/src/entrypoints/machinery/notify-limit-reached.ts
+index 3df09e7aef..efc5206073 100644
+--- a/src/entrypoints/machinery/notify-limit-reached.ts
++++ b/src/entrypoints/machinery/notify-limit-reached.ts
+@@ -72,7 +72,7 @@
+  * Usage: notify-limit-reached.ts --number N --agent AGENT [--notify LOGIN] [--ended-because runtime|iterations|loop|context_limit] [--ask ID] [--run-id ID] [--ending-comment-id ID]
+  */
+ import { parseArgs } from "node:util";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { recordStandingOn } from "./lib/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -144,7 +144,7 @@ async function main(): Promise<void> {
+     const endingId = Number(values["ending-comment-id"] ?? 0) || 0;
+     const runId = Number(values["run-id"] ?? 0) || 0;
+     const verdict = handbackStands({
+-      standing: threadStandingOn({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
++      standing: recordStandingOn({ repo: process.env.GITHUB_REPOSITORY ?? "", number: values.number }),
+       // Not read: a limit ending is a `spent`/`looped` one, and the runner arms no wait
+       // behind it for a verdict flow to own.
+       checksScope: "none",
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index 9cc95cf6ee..afc269e383 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -24,7 +24,13 @@ import { buildFooter } from "./lib/post-result/footer.ts";
+ import { lastAgentText } from "./lib/post-result/run-facts.ts";
+ import type { Session } from "../../domain/work/session.ts";
+ import { type FailureCause, failureCause, failureLines, logExcerpt } from "./lib/failure-notice.ts";
+-import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
++import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes, withNodeThread } from "./testing/harness.ts";
++
++/** `runWithFakeGh`, with the one-query read of the node answered from the same rules. */
++const runOnThread = (script: string, args: string[], opts: NonNullable<Parameters<typeof runWithFakeGh>[2]> = {}) => {
++  const number = Number(args[args.indexOf("--number") + 1]);
++  return runWithFakeGh(script, args, { ...opts, rules: withNodeThread(number, opts.rules ?? []) });
++};
+ 
+ /**
+  * The body over the thread these tests mean, with the read defaulted to "says nothing".
+@@ -849,7 +855,7 @@ describe("post-result-comment.ts main", () => {
+     try {
+       // A file the old relative read would have found and posted from.
+       writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         ["--number", "5", "--agent", "engineer", "--run-url", "http://example.com/run/1"],
+         { cwd: dir, rules: [{ match: ["comments", "POST"] }] },
+@@ -905,7 +911,7 @@ describe("post-result-comment.ts main", () => {
+           ],
+         }),
+       );
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
+@@ -938,7 +944,7 @@ describe("post-result-comment.ts main", () => {
+           atoma_runs: [{ ended_because: "failed" }],
+         }),
+       );
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
+@@ -962,7 +968,7 @@ describe("post-result-comment.ts main", () => {
+       try {
+         writeFileSync(join(dir, "atomaton_output.txt"), stdout);
+         if (session !== undefined) writeFileSync(join(dir, "session.json"), JSON.stringify(session));
+-        const r = runWithFakeGh(
++        const r = runOnThread(
+           scriptPath("post-result-comment.ts"),
+           [
+             "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
+@@ -1013,7 +1019,7 @@ describe("post-result-comment.ts main", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     try {
+       writeFileSync(join(dir, "atomaton_output.txt"), "");
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "831", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
+@@ -1045,7 +1051,7 @@ describe("post-result-comment.ts main", () => {
+   test("posts a no-report notice when the output file is missing", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
+         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
+@@ -1062,7 +1068,7 @@ describe("post-result-comment.ts main", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     writeFileSync(join(dir, "atomaton_output.txt"), "   \n");
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         ["--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
+         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
+@@ -1103,7 +1109,7 @@ describe("post-result-comment.ts main", () => {
+       }),
+     );
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         // prettier-ignore
+         ["--number", "194", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
+@@ -1128,7 +1134,7 @@ describe("post-result-comment.ts main", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     writeFileSync(join(dir, "atomaton_output.txt"), "");
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         // prettier-ignore
+         ["--number", "186", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
+@@ -1149,7 +1155,7 @@ describe("post-result-comment.ts main", () => {
+     writeFileSync(join(dir, "atomaton_output.txt"), "");
+     writeFileSync(join(dir, "session.json"), "not a session at all");
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         // prettier-ignore
+         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
+@@ -1191,7 +1197,7 @@ describe("post-result-comment.ts main", () => {
+       writeFileSync(join(dir, "atomaton_output.txt"), "");
+       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages }));
+       try {
+-        const r = runWithFakeGh(
++        const r = runOnThread(
+           scriptPath("post-result-comment.ts"),
+           // prettier-ignore
+           ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1",
+@@ -1229,7 +1235,7 @@ describe("post-result-comment.ts main", () => {
+         ],
+       }));
+       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
+@@ -1273,7 +1279,7 @@ describe("post-result-comment.ts main", () => {
+       writeFileSync(join(dir, "atomaton_output.txt"), "");
+       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [] }));
+       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
+@@ -1317,7 +1323,7 @@ describe("post-result-comment.ts main", () => {
+       }),
+     );
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         // prettier-ignore
+         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
+@@ -1345,7 +1351,7 @@ describe("post-result-comment.ts main", () => {
+       JSON.stringify({ messages: [{ role: "user", content: "begin" }] }),
+     );
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         // prettier-ignore
+         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
+@@ -1364,7 +1370,7 @@ describe("post-result-comment.ts main", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         ["--number", "5", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
+         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
+@@ -1408,7 +1414,7 @@ describe("post-result-comment.ts main", () => {
+       }),
+     );
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         // prettier-ignore
+         ["--number", "240", "--agent", "reviewer", "--run-url", "http://example.com/run/1",
+@@ -1432,7 +1438,7 @@ describe("post-result-comment.ts main", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     writeFileSync(join(dir, "atomaton_output.txt"), "Merged and closed.");
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         // prettier-ignore
+         ["--number", "5", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--reported", "true", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
+@@ -1468,7 +1474,7 @@ describe("post-result-comment.ts main", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     writeFileSync(join(dir, "atomaton_output.txt"), "Work in progress.");
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         // prettier-ignore
+         ["--number", "5", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--ended-because", "failed", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
+@@ -1504,7 +1510,7 @@ describe("post-result-comment.ts main", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
+     writeFileSync(join(dir, "atomaton_output.txt"), "Reviewed.");
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         ["--number", "7", "--type", "pr", "--agent", "reviewer", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
+         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
+@@ -1792,7 +1798,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
+         ],
+       }));
+       writeFileSync(join(dir, "atomaton_logs.txt"), "starting up\nATOMA_LLM_ERROR: label=x code=400 type=invalid_request Session exceeded its context limit (200430 of 200000 tokens)\n");
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "12", "--type", "issue", "--agent", "atomaton", "--notify", "octocat",
+@@ -1825,7 +1831,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
+     try {
+       writeFileSync(join(dir, "atomaton_output.txt"), "");
+       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "12", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
+@@ -1857,7 +1863,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
+     try {
+       writeFileSync(join(dir, "atomaton_output.txt"), "");
+       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "12" }));
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "12", "--type", "issue", "--agent", "atomaton", "--ended-because", "failed",
+@@ -2127,7 +2133,7 @@ describe("post-result-comment.ts on a closing message", () => {
+ 
+   function post(dir: string, args: string[]) {
+     writeFileSync(join(dir, "callees.json"), PEOPLE);
+-    const r = runWithFakeGh(
++    const r = runOnThread(
+       scriptPath("post-result-comment.ts"),
+       [
+         "--number", "9", "--type", "issue", "--agent", "engineer",
+@@ -2213,7 +2219,7 @@ describe("post-result-comment.ts on a run that reached its limit", () => {
+       const githubOutput = join(dir, "github_output");
+       writeFileSync(output, "I was part-way through the callers.");
+       if (session !== undefined) writeFileSync(join(dir, "session.json"), session);
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "5", "--agent", "engineer", "--ended-because", "runtime",
+@@ -2470,7 +2476,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+   test("posts exactly one comment, and it is the did-not-finish notice", () => {
+     const dir = crashDir();
+     try {
+-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
++      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         rules: crashRules(),
+@@ -2510,7 +2516,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+   test("leaves the run green when the failure was atoma's own and the notice landed", () => {
+     const dir = crashDir();
+     try {
+-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
++      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         rules: crashRules(),
+@@ -2532,7 +2538,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+   test("leaves the run red when the failure was the machinery's, having still healed the thread", () => {
+     const dir = crashDir();
+     try {
+-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), machineryFailureArgs(dir), {
++      const r = runOnThread(scriptPath("post-result-comment.ts"), machineryFailureArgs(dir), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         rules: crashRules(),
+@@ -2556,7 +2562,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+     try {
+       writeFileSync(join(dir, "atomaton_output.txt"), "");
+       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
+-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--messages-before", "1"]), {
++      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--messages-before", "1"]), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         rules: crashRules(),
+@@ -2580,7 +2586,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+   test("posts for a crash on a run that claimed no ask, with the ids reading 0", () => {
+     const dir = crashDir();
+     try {
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "461", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
+@@ -2610,7 +2616,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+     const dir = crashDir();
+     try {
+       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "461" }));
+-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
++      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         rules: crashRules("43"),
+@@ -2631,7 +2637,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+     const dir = crashDir("all fine\nnothing to report\n");
+     try {
+       writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
+@@ -2656,7 +2662,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+   test("exits non-zero when the comment itself cannot be posted", () => {
+     const dir = crashDir();
+     try {
+-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
++      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         // The thread listing the judgment reads (#998) first — an empty page, which
+@@ -2691,7 +2697,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+         "\u001b[2matoma::runner\u001b[0m: Run failed: timed out\n",
+     );
+     try {
+-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
++      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         rules: crashRules(),
+@@ -2715,7 +2721,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+   test("exits non-zero when the posted comment does not read back as written", () => {
+     const dir = crashDir();
+     try {
+-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
++      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         rules: [
+@@ -2752,7 +2758,7 @@ describe("post-result-comment.ts on a hard crash", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
+     try {
+       writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         [
+           "--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat",
+@@ -2833,7 +2839,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+       writeFileSync(join(dir, "atomaton_output.txt"), "Done.");
+       const output = join(dir, "github-output");
+       writeFileSync(output, "");
+-      const r = runWithFakeGh(
++      const r = runOnThread(
+         scriptPath("post-result-comment.ts"),
+         ["--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt"), ...args],
+         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output }, rules },
+@@ -2865,13 +2871,15 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+   const post = { match: ["comments", "POST"], stdout: "42" };
+   /**
+    * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
+-   * decision) and the judgment's (#1066). The comments listing is a different path and
+-   * carries `--paginate`, so it is not one of these.
++   * decision) and the judgment's (#1066), which comes with the thread.
+    */
+   const stateReads = (r: { ghCalls: string[][] }) =>
+     r.ghCalls
+       .map((call, index) => ({ call, index }))
+-      .filter(({ call }) => call.length === 2 && call[0] === "api" && call[1] === "repos/owner/repo/issues/700")
++      .filter(
++        ({ call }) =>
++          (call.length === 2 && call[0] === "api" && call[1] === "repos/owner/repo/issues/700") || call.join(" ").includes("query NodeThread"),
++      )
+       .map(({ index }) => index);
+   const postedAt = (r: { ghCalls: string[][] }) =>
+     r.ghCalls.findIndex((call) => call.includes("--method") && call.includes("POST"));
+@@ -2894,7 +2902,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+   test("the node's state is read again at the judgment, not taken from the facts read", () => {
+     // The mention decision reads the node once (`nodeFacts` → `readTargetState`) and then
+     // its parent over GraphQL; the judgment reads the node again through
+-    // `threadStandingOn` (#1066). So there are TWO state reads, and the second sits after
++    // `recordStandingOn` (#1066). So there are TWO state reads, and the second sits after
+     // the parent read — the position a standing reused from `facts`, or one hoisted above
+     // `nodeFacts` to take its place, cannot produce. (`attempt` rules cannot tell the two
+     // apart: the GraphQL and comments calls match the same needles, so their counters
+@@ -2903,7 +2911,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+     expect(r.status, r.stderr).toBe(0);
+     const states = stateReads(r);
+     expect(states).toHaveLength(2);
+-    const parentAt = r.ghCalls.findIndex((call) => call.includes("graphql"));
++    const parentAt = r.ghCalls.findIndex((call) => call.includes("graphql") && !call.join(" ").includes("query NodeThread"));
+     expect(parentAt).toBeGreaterThan(states[0]!);
+     expect(states[1]!).toBeGreaterThan(parentAt);
+     expect(states[1]!).toBeLessThan(postedAt(r));
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index abd323d43f..9041088024 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -92,7 +92,7 @@ import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/endi
+ import { buildCommentBody, leavesForPatrol, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
+ import { appendFooter } from "./lib/post-result/footer.ts";
+ import { SALVAGE_LIMIT, lastAgentText, nodeFacts, readSession, tailOf, tokenUsageLine } from "./lib/post-result/run-facts.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { recordStandingOn } from "./lib/thread-standing.ts";
+ import { endingFromStanding } from "../../domain/work/turn-standing.ts";
+ import { ownHold } from "../../domain/work/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+@@ -484,7 +484,7 @@ async function main(): Promise<void> {
+   // not a pull request has no head to wait for and no children question to answer the
+   // other way round, which is why the two reads are chosen by the kind.
+   const isPullRequest = values.type === "pr";
+-  const standing = threadStandingOn({
++  const standing = recordStandingOn({
+     repo: process.env.GITHUB_REPOSITORY ?? "",
+     number: values.number,
+     // A run this turn started is still on its way — the fact the guard and the mention
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 302e17e5ca..42caf88ff5 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
+-import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
++import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes, withNodeThread, nodeThreadRule } from "./testing/harness.ts";
+ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+ 
+ /**
+@@ -151,7 +151,7 @@ function rulesFor(
+ function run(args: string[], rules: ReturnType<typeof rulesFor>): ReturnType<typeof runWithFakeGh> {
+   const dir = configDir();
+   try {
+-    return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), args, { rules, env: { GITHUB_REPOSITORY: REPO }, cwd: dir });
++    return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), args, { rules: withNodeThread(NUMBER, rules ?? []), env: { GITHUB_REPOSITORY: REPO }, cwd: dir });
+   } finally {
+     removeTemp(dir);
+   }
+@@ -372,7 +372,7 @@ describe("reconcile-run-ending.ts", () => {
+     // Read → judge → write (#1066): ONE canonical read, and the notice after it (#1067 —
+     // the gates and the judgment answer from the same reading, so no word can land between
+     // them). A second read would be the path's own snapshot back by another door.
+-    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
++    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("query NodeThread"));
+     expect(threadReads).toHaveLength(1);
+     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
+     const body = postedNotice(r);
+@@ -393,7 +393,7 @@ describe("reconcile-run-ending.ts", () => {
+     const r = run(argv(), rulesFor({ comments }));
+     expect(r.status).toBe(0);
+     expect(postedNotice(r)).toBeDefined();
+-    const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
++    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("query NodeThread"));
+     expect(threadReads).toHaveLength(1);
+   });
+ 
+@@ -548,7 +548,8 @@ describe("reconcile-run-ending.ts", () => {
+       apiComment(claim()),
+       apiComment(ending("done", ASK, RUN_ID)),
+     ]);
+-    const r = run(argv(), rulesFor({ commentsStdout: stdout }));
++    const pages = [apiComment("early remark"), apiComment("later remark"), apiComment(claim()), apiComment(ending("done", ASK, RUN_ID))];
++    const r = run(argv(), [nodeThreadRule(NUMBER, pages as unknown as Parameters<typeof nodeThreadRule>[1]), ...(rulesFor({ commentsStdout: stdout }) ?? [])]);
+     expect(r.status).toBe(0);
+     expect(r.ghCalls.filter((argv) => argv.includes("comment"))).toEqual([]);
+   });
+@@ -642,11 +643,11 @@ describe("reconcile-run-ending.ts", () => {
+     const COMMENT_RUN = { "display-title": `#${NUMBER} [manual-comment]`, conclusion: "success" };
+     const joined = (r: ReturnType<typeof run>) => r.ghCalls.map((call) => call.join(" "));
+     const threadReads = (r: ReturnType<typeof run>) =>
+-      joined(r).filter((call) => call.includes(`issues/${NUMBER}/comments`) && call.includes("--paginate"));
++      joined(r).filter((call) => call.includes("query NodeThread") || (call.includes(`issues/${NUMBER}/comments`) && call.includes("--paginate")));
+     const nodeReads = (r: ReturnType<typeof run>) =>
+       joined(r).filter((call) => call.includes(`repos/${REPO}/issues/${NUMBER}`) && !call.includes("/comments") && !call.includes("/labels"));
+     const runListings = (r: ReturnType<typeof run>) => r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list");
+-    const linkReads = (r: ReturnType<typeof run>) => joined(r).filter((call) => call.includes("graphql"));
++    const linkReads = (r: ReturnType<typeof run>) => joined(r).filter((call) => call.includes("graphql") && !call.includes("query NodeThread"));
+     const labelWrites = (r: ReturnType<typeof run>) =>
+       joined(r).filter((call) => call.includes("--method POST") || call.includes("--method DELETE") || call.startsWith("label "));
+ 
+@@ -657,8 +658,8 @@ describe("reconcile-run-ending.ts", () => {
+       expect(runListings(r)).toEqual([]);
+       expect(linkReads(r)).toEqual([]);
+       expect(labelWrites(r)).toEqual([]);
+-      // The closure the judgment reads and the state the label step reads at its write.
+-      expect(nodeReads(r)).toHaveLength(2);
++      // The closure comes with the thread; this is the state the label step reads at its write.
++      expect(nodeReads(r)).toHaveLength(1);
+     });
+ 
+     test("a node handed back to a person: the children are read for the hand-back, the runs are not", () => {
+@@ -669,7 +670,7 @@ describe("reconcile-run-ending.ts", () => {
+       expect(runListings(r)).toEqual([]);
+       expect(linkReads(r)).not.toEqual([]);
+       expect(labelWrites(r)).toEqual([]);
+-      expect(nodeReads(r)).toHaveLength(2);
++      expect(nodeReads(r)).toHaveLength(1);
+     });
+ 
+     test("a node wearing the wrong label is still moved, and the move read back", () => {
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index a6d0baec04..25f1c86b67 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -189,7 +189,7 @@ import {
+ import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { runUrlOf } from "./lib/run-url.ts";
+-import { standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
++import { standingBeside, recordStandingOn } from "./lib/thread-standing.ts";
+ 
+ export interface ReconcileRunEndingArgs {
+   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
+@@ -641,7 +641,7 @@ function main(): void {
+   // whatever a second read finds later (#1067: no decision on the path's own snapshot). A
+   // failed read is the one thing this script refuses to guess past — "no ending" drawn
+   // from an unreadable thread would post a notice beside a run that may have reported fine.
+-  const standing = threadStandingOn({ repo, number });
++  const standing = recordStandingOn({ repo, number });
+   if (!standing.readable) {
+     console.error(
+       `::error::reconcile-run-ending: could not read the thread on #${number}; the thread decides whether this run owes an ending, so the watch cannot`,
+diff --git a/src/entrypoints/machinery/report-cancelled-run.test.ts b/src/entrypoints/machinery/report-cancelled-run.test.ts
+index 02558d3e78..6d60830eef 100644
+--- a/src/entrypoints/machinery/report-cancelled-run.test.ts
++++ b/src/entrypoints/machinery/report-cancelled-run.test.ts
+@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
+ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
++import { runWithFakeGh, parseGithubOutput, scriptPath, type FakeGhRule, threadReadPrecedes, withNodeThread } from "./testing/harness.ts";
+ import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_REQUEST_NOTICE, STOP_TAG } from "../../adapters/github/tags.ts";
+ import { unstoppedRunBody } from "./patrol-turns.ts";
+ import { recoveryLines } from "../../domain/work/comment-command.ts";
+@@ -18,6 +18,10 @@ import { recoveryLines } from "../../domain/work/comment-command.ts";
+  * is why the failure path is tested as an exit: a comment that did not write must turn
+  * the step red, because the job's log is the only place left to say so.
+  */
++/** `runWithFakeGh`, with the one-query read of #9 answered from the same rules. */
++const runOnThread = (script: string, args: string[], opts: Parameters<typeof runWithFakeGh>[2] = {}) =>
++  runWithFakeGh(script, args, { ...opts, rules: withNodeThread(9, opts.rules ?? []) });
++
+ describe("report-cancelled-run.ts", () => {
+   const args = ["--number", "9", "--agent", "engineer", "--ask", "55", "--run-id", "4359", "--cancelled", "true"];
+   const notCancelled = args.slice(0, -2);
+@@ -51,7 +55,7 @@ describe("report-cancelled-run.ts", () => {
+   };
+   const outputOf = (file: string) => readFileSync(file, { encoding: "utf8", flag: "a+" });
+   const bodyOf = (r: { ghCalls: string[][] }) => {
+-    const call = r.ghCalls.find((c) => c.includes("-f")) ?? [];
++    const call = r.ghCalls.find((c) => c.includes("--method")) ?? [];
+     return (call[call.indexOf("-f") + 1] ?? "").replace(/^body=/, "");
+   };
+ 
+@@ -59,7 +63,7 @@ describe("report-cancelled-run.ts", () => {
+     const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
+     try {
+     const githubOutput = join(dir, "github-output.txt");
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
+       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+       rules: [standingThread, endingPost(), openNode],
+     });
+@@ -94,7 +98,7 @@ describe("report-cancelled-run.ts", () => {
+   test("closes the claim on a thread holding a `!stop` receipt and the patrol's notice of its cancel", () => {
+     const bot = (id: number, body: string) => ({ id, body, created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } });
+     const [command] = JSON.parse(standingThread.stdout) as unknown[];
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
+       env: { GITHUB_REPOSITORY: "owner/repo" },
+       rules: [
+         {
+@@ -115,7 +119,7 @@ describe("report-cancelled-run.ts", () => {
+   });
+ 
+   test("turns red when the comment does not land — the log is the only record left", () => {
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
+       env: { GITHUB_REPOSITORY: "owner/repo" },
+       rules: [standingThread, endingPost(1), openNode],
+     });
+@@ -136,7 +140,7 @@ describe("report-cancelled-run.ts", () => {
+    * would anchor the label move on a comment nobody wrote here.
+    */
+   test("turns red when the ending does not read back as written", () => {
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
+       env: { GITHUB_REPOSITORY: "owner/repo" },
+       rules: [
+         standingThread,
+@@ -160,7 +164,7 @@ describe("report-cancelled-run.ts", () => {
+    */
+   test("a newer claim on the ask stands the closing down, and nothing posts", () => {
+     const githubOutput = outputFile();
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
+       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+       rules: [
+         {
+@@ -190,7 +194,7 @@ describe("report-cancelled-run.ts", () => {
+    */
+   test("a newer dispatch on the thread stands the closing down", () => {
+     const githubOutput = outputFile();
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
+       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+       rules: [
+         {
+@@ -217,7 +221,7 @@ describe("report-cancelled-run.ts", () => {
+   /** A closed node is nobody's turn to hand to a person (#352), through the judgment. */
+   test("a node that closed stands the closing down", () => {
+     const githubOutput = outputFile();
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), args, {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), args, {
+       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+       rules: [standingThread, endingPost(), { match: ["api", "repos/owner/repo/issues/9"], stdout: '{"state":"closed"}' }],
+     });
+@@ -241,7 +245,7 @@ describe("report-cancelled-run.ts", () => {
+       const dir = mkdtempSync(join(tmpdir(), "cancelled-run-"));
+       try {
+         const githubOutput = join(dir, "github-output.txt");
+-        const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), argv, {
++        const r = runOnThread(scriptPath("report-cancelled-run.ts"), argv, {
+           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+           rules: [{ ...standingThread, code: 1 }, endingPost(), openNode],
+         });
+@@ -261,7 +265,7 @@ describe("report-cancelled-run.ts", () => {
+    * from the step for the claimless shape (#636).
+    */
+   test("a run that claimed no ask posts the record without reading the thread", () => {
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), ["--number", "9", "--agent", "engineer", "--cancelled", "true"], {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), ["--number", "9", "--agent", "engineer", "--cancelled", "true"], {
+       rules: [endingPost()],
+     });
+     expect(r.status).toBe(0);
+@@ -281,7 +285,7 @@ describe("report-cancelled-run.ts", () => {
+    * run, with a log link that is never empty.
+    */
+   test("a run that ended without cancelling and left no ending posts the missing-ending notice with its run URL", () => {
+-    const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), notCancelled, {
++    const r = runOnThread(scriptPath("report-cancelled-run.ts"), notCancelled, {
+       env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_SERVER_URL: "https://github.example" },
+       rules: [standingThread, endingPost(), openNode],
+     });
+@@ -305,7 +309,7 @@ describe("report-cancelled-run.ts", () => {
+       ]),
+     };
+     try {
+-      const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), notCancelled, {
++      const r = runOnThread(scriptPath("report-cancelled-run.ts"), notCancelled, {
+         env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: githubOutput },
+         rules: [answered, endingPost(), openNode],
+       });
+diff --git a/src/entrypoints/machinery/report-cancelled-run.ts b/src/entrypoints/machinery/report-cancelled-run.ts
+index c9303c32a3..536ece9d69 100644
+--- a/src/entrypoints/machinery/report-cancelled-run.ts
++++ b/src/entrypoints/machinery/report-cancelled-run.ts
+@@ -71,7 +71,7 @@ import { existsSync, readFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+ import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+ import { postCommentVerified } from "./lib/posted-comment.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { recordStandingOn } from "./lib/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+ import { endingWalkReaders } from "../../adapters/github/thread.ts";
+ import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+@@ -133,7 +133,7 @@ async function main(): Promise<void> {
+   const runId = Number(values["run-id"] ?? 0) || 0;
+   const repo = process.env.GITHUB_REPOSITORY ?? "";
+   if (askId > 0) {
+-    const standing = threadStandingOn({ repo, number: values.number });
++    const standing = recordStandingOn({ repo, number: values.number });
+     if (!standing.readable) {
+       // Nothing is written (see "The judgment before the ending posts"), and the run is
+       // marked for the job's last step to turn red, so the run watch reads it later.
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts
+index 736a652596..8801614ee2 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.ts
+@@ -95,7 +95,7 @@ import { restartDecision } from "../../domain/work/patrol-restart.ts";
+ import { askStanding } from "../../domain/work/thread.ts";
+ import { standingComments } from "../../domain/work/thread-standing.ts";
+ import { restartFactsForAsk } from "./patrol-turns.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { recordStandingOn } from "./lib/thread-standing.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export interface ReportPreClaimFailureArgs {
+@@ -144,7 +144,7 @@ function main(): void {
+   // record's own judgment answer from that one reading. A failed read is the one thing this
+   // script refuses to guess past: "no run took this ask" drawn from an unreadable thread
+   // would post a settlement beside a run that may be holding it.
+-  const standing = threadStandingOn({ repo, number });
++  const standing = recordStandingOn({ repo, number });
+   if (!standing.readable) {
+     console.error(
+       `::error::could not read #${number}'s thread, so its handover was not settled and nothing was posted. Re-running this step retries the read.`,
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index a767696dd9..ae26a334aa 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -102,12 +102,15 @@ export interface RunWithFakeGhResult {
+  * earlier (the stop's) cannot pass on a call that came before the judgment's own read or
+  * after the handover's own write.
+  */
++const readsThread = (call: readonly string[]): boolean =>
++  call.join(" ").includes("query NodeThread") || (call.includes("--paginate") && call.join(" ").includes("/comments"));
++
+ export function threadReadPrecedes(
+   ghCalls: readonly (readonly string[])[],
+   write: (call: readonly string[]) => boolean,
+ ): boolean {
+   const lastRead = ghCalls.reduce(
+-    (last, call, index) => (call.includes("--paginate") && call.join(" ").includes("/comments") ? index : last),
++    (last, call, index) => (readsThread(call) ? index : last),
+     -1,
+   );
+   const lastWrite = ghCalls.reduce((last, call, index) => (write(call) ? index : last), -1);
+@@ -545,6 +548,34 @@ export interface NodeThreadComment {
+   user?: { login?: string; type?: string };
+ }
+ 
++/**
++ * `rules` with the one-query read of `#number` in front, made from what they already answer:
++ * the thread from the comment list (empty when no rule lists it, as an unmatched read is),
++ * closed from a state rule saying so. A list that answers with an error, or not with a
++ * comment list, stays unanswered, so the thread reads as unreadable both ways.
++ */
++export function withNodeThread(number: number, rules: readonly FakeGhRule[]): FakeGhRule[] {
++  const list = rules.find(
++    (rule) =>
++      !rule.match.includes("--jq") &&
++      !rule.match.includes("POST") &&
++      rule.match.some((part) => part === "comments" || part.endsWith("/comments")) &&
++      rule.match.every((part) => !/issues\/\d+\/comments/.test(part) || part.endsWith(`issues/${number}/comments`)),
++  );
++  let comments: unknown = [];
++  if (list !== undefined) {
++    if (list.code || list.stdout === undefined) return [...rules];
++    try {
++      comments = JSON.parse(list.stdout);
++    } catch {
++      return [...rules];
++    }
++  }
++  if (!Array.isArray(comments)) return [...rules];
++  const closed = rules.some((rule) => /"state": ?"closed"/.test(rule.stdout ?? "") && rule.match.some((part) => part.endsWith(`issues/${number}`)));
++  return [nodeThreadRule(number, comments as NodeThreadComment[], { closed }), ...rules];
++}
++
+ /**
+  * The answer to the one GraphQL read of a node (`NodeThread`), from the comments as the REST
+  * list would give them. GraphQL names a bot without REST's `[bot]` suffix, so it is taken off.
