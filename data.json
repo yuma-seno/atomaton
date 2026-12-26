@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T07:18:51.701Z",
+  "generatedAt": "2026-12-26T07:19:22.254Z",
   "fullReadAt": "2026-12-26T07:10:32.602Z",
   "truncated": [],
   "issues": [
@@ -88,65 +88,6 @@
           "parent": 1974,
           "children": [
             {
-              "number": 2352,
-              "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2352",
-              "state": "running",
-              "subtreeState": "running",
-              "labels": [
-                "atomaton/in-progress",
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-26T07:18:12Z"
-              },
-              "parent": 2350,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-26T07:16:24Z",
-              "prs": [
-                {
-                  "number": 2359,
-                  "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/2359",
-                  "state": "CLOSED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-26T07:16:09Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [
-                    {
-                      "login": "yuma-seno",
-                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                    }
-                  ],
-                  "lastHumanComment": {
-                    "login": "yuma-seno",
-                    "at": "2026-12-26T07:15:53Z"
-                  },
-                  "agent": "reviewer",
-                  "issues": [
-                    2352
-                  ]
-                }
-              ]
-            },
-            {
               "number": 2370,
               "title": "段 2 子 1: standNode の答えを機械・子・人の 3 つの番にし、guard を移す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2370",
@@ -177,6 +118,69 @@
               },
               "updatedAt": "2026-12-26T07:16:02Z",
               "prs": []
+            },
+            {
+              "number": 2352,
+              "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2352",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-26T07:18:12Z"
+              },
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T07:19:13Z",
+              "prs": [
+                {
+                  "number": 2359,
+                  "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2359",
+                  "state": "CLOSED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T07:18:32Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [
+                    {
+                      "login": "yuma-seno",
+                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                    }
+                  ],
+                  "lastHumanComment": {
+                    "login": "yuma-seno",
+                    "at": "2026-12-26T07:15:53Z"
+                  },
+                  "agent": "reviewer",
+                  "issues": [
+                    2352
+                  ]
+                }
+              ]
             },
             {
               "number": 2353,
@@ -302,7 +306,7 @@
             }
           ],
           "progress": {
-            "done": 5,
+            "done": 6,
             "total": 7
           },
           "updatedAt": "2026-12-26T07:16:00Z",
