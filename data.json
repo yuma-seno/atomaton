@@ -1,19 +1,19 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:29:18.705Z",
+  "generatedAt": "2026-12-26T15:29:27.940Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4594",
+  "runNumber": "2274",
   "truncated": [],
   "issues": [
     {
       "number": 2286,
       "title": "取り込みで定義が古くなる問題の対処の方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2286",
-      "state": "running",
-      "subtreeState": "running",
+      "state": "needs",
+      "subtreeState": "needs",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
       "author": {
         "login": "yuma-seno",
@@ -36,7 +36,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T15:28:58Z",
+      "updatedAt": "2026-12-26T15:29:25Z",
       "prs": []
     },
     {
