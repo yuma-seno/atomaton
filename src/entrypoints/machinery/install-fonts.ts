@@ -11,7 +11,7 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { AGENT_FONTS, WRITING_SYSTEMS, type WritingSystem } from "../../domain/machinery/agent-fonts.ts";
+import { AGENT_FONTS, WRITING_SYSTEMS, type FontFile, type WritingSystem } from "../../domain/machinery/agent-fonts.ts";
 import { verifiedFonts } from "./lib/font-files.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { appendSessionMessage } from "./lib/session-append.ts";
@@ -31,9 +31,9 @@ function asRoot(...command: string[]): void {
   if (result.status !== 0) console.log(`::warning::install-fonts: \`${command.join(" ")}\` failed`);
 }
 
-function install(from: string): void {
-  const files = verifiedFonts(AGENT_FONTS, from).map((font) => join(from, font.name));
-  console.log(`install-fonts: ${files.length} of ${AGENT_FONTS.length} files verified`);
+function place(fonts: readonly FontFile[], from: string): void {
+  const files = verifiedFonts(fonts, from).map((font) => join(from, font.name));
+  console.log(`install-fonts: ${files.length} of ${fonts.length} files verified`);
   if (files.length === 0) return;
   asRoot("install", "-d", "-m", "0755", FONT_DIR);
   asRoot("install", "-m", "0644", ...files, FONT_DIR);
@@ -48,12 +48,27 @@ function undrawable(): WritingSystem[] {
   });
 }
 
+/**
+ * The session outlives the run, so the notice stays in front of later runs that have
+ * the fonts and are told nothing. It says itself how long it holds.
+ */
 function missingFontsNotice(systems: readonly WritingSystem[]): string {
   return (
     `This runner has no usable font for: ${systems.map((system) => system.name).join(", ")}. ` +
     "Text in these writing systems can render as empty boxes. Do not deliver an image that " +
-    "contains any of them; say in your report that the font was missing."
+    "contains any of them; say in your report that the font was missing. This notice covers " +
+    "only the run that begins with it: a later run that still lacks a font is told again."
   );
+}
+
+export function installFonts(fonts: readonly FontFile[], from: string, session: string): void {
+  place(fonts, from);
+  const missing = undrawable();
+  if (missing.length === 0) return;
+  appendSessionMessage("install-fonts", session, () => ({
+    content: missingFontsNotice(missing),
+    done: `told the run it cannot draw ${missing.map((system) => system.lang).join(", ")}`,
+  }));
 }
 
 function main(): void {
@@ -65,13 +80,7 @@ function main(): void {
     console.error("usage: install-fonts.ts --from DIR --session PATH");
     process.exit(2);
   }
-  install(values.from);
-  const missing = undrawable();
-  if (missing.length === 0) return;
-  appendSessionMessage("install-fonts", values.session, () => ({
-    content: missingFontsNotice(missing),
-    done: `told the run it cannot draw ${missing.map((system) => system.lang).join(", ")}`,
-  }));
+  installFonts(AGENT_FONTS, values.from, values.session);
 }
 
 if (import.meta.main) main();

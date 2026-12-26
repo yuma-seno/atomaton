@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,11 +39,26 @@ function stub(name: string, body: string): void {
 
 /** Runs the script; returns what was added to the session. */
 function install(): string[] {
-  const result = spawnSync(
-    "bun",
-    ["run", scriptPath("install-fonts.ts"), "--from", join(dir, "from"), "--session", join(dir, "session.json")],
-    { encoding: "utf8", env: { ...hermeticEnv(), PATH: `${join(dir, "bin")}:${process.env.PATH}` } },
-  );
+  return run(["run", scriptPath("install-fonts.ts"), "--from", join(dir, "from"), "--session", join(dir, "session.json")]);
+}
+
+/**
+ * The same with a list of one small file that passes verification: no file a test can
+ * write has the sha256 of a shipped font.
+ */
+function installVerified(): string[] {
+  writeFileSync(join(dir, "from", "a.ttf"), "A");
+  const fonts = [{ name: "a.ttf", url: "", sha256: createHash("sha256").update("A").digest("hex") }];
+  const source = join(import.meta.dir, "install-fonts.ts");
+  const args = [fonts, join(dir, "from"), join(dir, "session.json")].map((arg) => JSON.stringify(arg)).join(", ");
+  return run(["-e", `(await import(${JSON.stringify(source)})).installFonts(${args});`]);
+}
+
+function run(argv: string[]): string[] {
+  const result = spawnSync("bun", argv, {
+    encoding: "utf8",
+    env: { ...hermeticEnv(), PATH: `${join(dir, "bin")}:${process.env.PATH}` },
+  });
   expect(result.status, result.stderr).toBe(0);
   const session = JSON.parse(readFileSync(join(dir, "session.json"), "utf8")) as { messages: { content: string }[] };
   return session.messages.map((message) => message.content);
@@ -73,10 +89,23 @@ describe("install-fonts.ts", () => {
     expect(install()).toEqual([]);
   });
 
+  test("a verified file lands in the system font directory", () => {
+    stub("fc-list", "echo font");
+    expect(installVerified()).toEqual([]);
+    expect(readFileSync(join(dir, "root/usr/local/share/fonts/atomaton/a.ttf"), "utf8")).toBe("A");
+  });
+
   test("a failing install does not stop the run from being told", () => {
-    stub("sudo", "exit 1");
+    stub("sudo", `echo "$@" >> "${join(dir, "sudo.log")}"; exit 1`);
     stub("fc-list", "exit 0");
-    expect(install()).toHaveLength(1);
+    expect(installVerified()).toHaveLength(1);
+    expect(readFileSync(join(dir, "sudo.log"), "utf8")).toContain("a.ttf");
+  });
+
+  test("the notice says it holds for this run only", () => {
+    stub("fc-list", "exit 0");
+    expect(install().join()).toContain("only the run that begins with it");
+    expect(install().join()).toContain("a later run that still lacks a font is told again");
   });
 
   test("a runner without fc-list is told nothing can be confirmed", () => {
