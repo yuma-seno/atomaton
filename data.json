@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T07:21:11.487Z",
+  "generatedAt": "2026-12-26T07:52:30.719Z",
   "fullReadAt": "2026-12-26T07:10:32.602Z",
   "runNumber": "2259",
   "truncated": [],
@@ -112,14 +112,36 @@
                 "login": "yuma-seno",
                 "at": "2026-12-26T07:16:02Z"
               },
+              "agent": "engineer",
               "parent": 2350,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T07:20:54Z",
-              "prs": []
+              "updatedAt": "2026-12-26T07:52:01Z",
+              "prs": [
+                {
+                  "number": 2371,
+                  "title": "standNode の答えを機械・子・人の 3 つの番にし、guard を移す (#2370)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2371",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T07:51:57Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2370
+                  ]
+                }
+              ]
             },
             {
               "number": 2352,
