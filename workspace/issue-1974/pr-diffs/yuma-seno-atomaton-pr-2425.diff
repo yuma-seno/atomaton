@@ -94,7 +94,7 @@ index 255ac395b4..03f3c82b5a 100644
      expect(handed.ending.continues).toBe(true);
    });
 diff --git a/src/domain/work/turn-standing.ts b/src/domain/work/turn-standing.ts
-index dd1425a2a5..6e6bdd917c 100644
+index dd1425a2a5..59d62d025a 100644
 --- a/src/domain/work/turn-standing.ts
 +++ b/src/domain/work/turn-standing.ts
 @@ -44,6 +44,7 @@
@@ -118,6 +118,47 @@ index dd1425a2a5..6e6bdd917c 100644
  }
  
  /** What a turn came to, and the facts beside the ending its writers read. */
+@@ -113,26 +120,11 @@ export interface StandingEnding {
+ /** Whether a run this turn started is still on its way, and whether that could be read. */
+ type DispatchComing = "coming" | "gone" | "unknown";
+ 
+-/**
+- * Whether the thread asks for a run that has not taken it up yet (#1105, #1122).
+- *
+- * The thread half is `holder`: `machine` means the newest word is a request nothing has
+- * claimed — the machinery's own ask, or a person's command, and in either case a run is
+- * what answers it. What decides whether one is really coming is the run listing: a live
+- * run for the node is the dispatch arriving. Neither "not yet registered" nor "died
+- * before it started" is readable from the thread, so an unreadable listing holds.
+- */
+-function dispatchComing(standing: ThreadStanding): DispatchComing {
+-  // A thread nobody could read names no request and no absence of one.
+-  if (!standing.readable) return "unknown";
+-  // Somebody has taken it up (a claim is open), or nothing asks at all.
+-  if (standing.holder !== "machine") return "gone";
+-  const liveness = standing.runLiveness;
+-  // A path that did not ask: "nothing is coming" is the documented answer for it, and it
+-  // is the direction that hands the node back rather than holding it on a read nobody made.
+-  if (liveness === undefined) return "gone";
+-  if (!liveness.node.read) return "unknown";
+-  return liveness.node.live ? "coming" : "gone";
++/** The machine holding the node is what a run this turn started reads as (#1105). */
++function dispatchComing(turn: Standing | undefined): DispatchComing {
++  if (turn === undefined) return "gone";
++  if (turn.kind === "unreadable") return "unknown";
++  return turn.turn.holder === "machine" ? "coming" : "gone";
+ }
+ 
+ /**
+@@ -205,7 +197,7 @@ function standingFor(checks: readonly CheckStanding[], context: string): CheckSt
+  * what the two step-output readings could not guarantee (#1105).
+  */
+ export function endingFromStanding(standing: ThreadStanding, word: RunWord): StandingEnding {
+-  const dispatch = dispatchComing(standing);
++  const dispatch = dispatchComing(word.turn);
+   const openUnder = openUnderOf(standing);
+   const checks = checksStanding(standing, word.isPullRequest);
+   return {
 diff --git a/src/entrypoints/machinery/decide-turn-ending.test.ts b/src/entrypoints/machinery/decide-turn-ending.test.ts
 index 1382a5e112..fa63fd52b2 100644
 --- a/src/entrypoints/machinery/decide-turn-ending.test.ts
@@ -192,8 +233,58 @@ index 1382a5e112..fa63fd52b2 100644
      expect(r.status).toBe(0);
      // The park, not a finish: a tree nobody could read may hold work, and handing a node
      // back whose subtree is working is the error nothing collects (#1118).
+diff --git a/src/entrypoints/machinery/decide-turn-ending.ts b/src/entrypoints/machinery/decide-turn-ending.ts
+index b9db8e3b78..4845490415 100644
+--- a/src/entrypoints/machinery/decide-turn-ending.ts
++++ b/src/entrypoints/machinery/decide-turn-ending.ts
+@@ -73,7 +73,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
+ import { isTrue } from "./lib/flags.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
+-import { recordStandingOn } from "./lib/thread-standing.ts";
++import { recordAndTurnOn } from "./lib/thread-standing.ts";
+ 
+ export interface DecideTurnEndingArgs {
+   outcome: string;
+@@ -147,18 +147,20 @@ function main(): void {
+ 
+   const isPullRequest = values.type === "pr";
+   const runId = Number(values["run-id"] ?? 0) || 0;
+-  // One read, at the decision (#1066): the thread, the run listing it is judged against,
++  // One read, at the decision (#1066): the thread, whose turn it makes the node,
+   // the node's closure, the head's checks on a pull request, and the issue tree under
+   // anything else. A node whose number was not passed cannot be judged, and the read is
+   // then the empty thread — which decides nothing, and leaves the labels to
+   // what the thread already says (the projection, not this step).
+-  const standing = recordStandingOn({
+-    repo: process.env.GITHUB_REPOSITORY ?? "",
+-    number: values.number ?? "",
+-    runLiveness: true,
+-    siblings: !isPullRequest,
+-    mergeSignals: isPullRequest,
+-  });
++  const { standing, turn } = recordAndTurnOn(
++    {
++      repo: process.env.GITHUB_REPOSITORY ?? "",
++      number: values.number ?? "",
++      siblings: !isPullRequest,
++      mergeSignals: isPullRequest,
++    },
++    runId,
++  );
+ 
+   const decided = endingFromStanding(standing, {
+     succeeded: values.outcome === "success",
+@@ -166,6 +168,7 @@ function main(): void {
+     loopLimitReached: isTrue(values["loop-limit-reached"]),
+     reported: isTrue(values.reported),
+     isPullRequest,
++    turn,
+     // Read off the comment this run wrote, not passed beside it (#1122). A failed or
+     // stopped run's comment carries no `next` — its closing message was not a hand-off —
+     // so failure and interruption still outrank any name its text contained.
 diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-index 77204132b2..73804a638f 100644
+index 77204132b2..a95ac076f9 100644
 --- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
 +++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
 @@ -16,6 +16,7 @@ import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
@@ -212,7 +303,15 @@ index 77204132b2..73804a638f 100644
    },
  ): TurnEnding {
    // `loopLimitReached` is NOT known here, and cannot be: the chain's own limit is counted
-@@ -232,6 +234,7 @@ export function makesCompletionMention(
+@@ -194,6 +196,7 @@ export function endingHere(
+     directive: word.directive,
+     selfCall: word.directive !== undefined && addresseeName(word.directive) === word.agent,
+     isPullRequest: word.isPullRequest,
++    turn: word.turn,
+   }).ending;
+ }
+ 
+@@ -232,6 +235,7 @@ export function makesCompletionMention(
      isSubIssue?: boolean;
      issueClosed?: boolean;
      isPullRequest: boolean;
@@ -220,7 +319,15 @@ index 77204132b2..73804a638f 100644
    },
  ): boolean {
    if (standing.nodeClosed) return false;
-@@ -303,6 +306,8 @@ export function buildCommentBody(args: {
+@@ -242,6 +246,7 @@ export function makesCompletionMention(
+     reported: word.reported === true,
+     directive: word.directive,
+     isPullRequest: word.isPullRequest,
++    turn: word.turn,
+   });
+   return shouldMentionOnCompletion({
+     ending: derived.ending,
+@@ -303,6 +308,8 @@ export function buildCommentBody(args: {
    issueClosed?: boolean;
    /** Whether the node is a pull request; see `RunWord.isPullRequest`. */
    isPullRequest: boolean;
@@ -230,7 +337,7 @@ index 77204132b2..73804a638f 100644
     * What became of the node this run worked on, for the mention's advice (#455).
     *
 diff --git a/src/entrypoints/machinery/lib/post-result/testing/standing.ts b/src/entrypoints/machinery/lib/post-result/testing/standing.ts
-index bbbf1bf456..2158eda291 100644
+index bbbf1bf456..773136d40b 100644
 --- a/src/entrypoints/machinery/lib/post-result/testing/standing.ts
 +++ b/src/entrypoints/machinery/lib/post-result/testing/standing.ts
 @@ -16,6 +16,7 @@ import type {
@@ -241,18 +348,53 @@ index bbbf1bf456..2158eda291 100644
  import type { IdentifiedComment } from "../../../../../domain/work/thread.ts";
  import { readThreadStanding } from "../../../../../domain/work/thread-standing.ts";
  
-@@ -66,6 +67,9 @@ export function standingOf(options: StandingOptions = {}): ThreadStanding {
+@@ -65,6 +66,9 @@ export function standingOf(options: StandingOptions = {}): ThreadStanding {
+   });
  }
  
- /** A run is queued or going for this node — the second half of "a dispatch is coming". */
 +/** `standNode`'s answer while a run this turn started is on its way. */
 +export const MACHINE_TURN: Standing = { kind: "settled", turn: { holder: "machine", on: "start" }, due: { kind: "nothing" } };
 +
+ /** A run is queued or going for this node — the second half of "a dispatch is coming". */
  export const RUN_COMING: RunLiveness = {
    source: "run-infrastructure",
-   node: { read: true, live: true },
+diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
+index f91926a2fa..a67b3e65aa 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.ts
+@@ -33,7 +33,8 @@
+  */
+ import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
+ import { issueLinks } from "../../../adapters/github/issue-links.ts";
+-import { readNodeSnapshot } from "../../../adapters/github/node-snapshot.ts";
++import type { Standing } from "../../../domain/work/node-standing.ts";
++import { readNodeSnapshot, standFound, type NodeSnapshotRead } from "../../../adapters/github/node-snapshot.ts";
+ import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
+ import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
+ import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
+@@ -118,7 +119,20 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
+  * queue is the machinery's turn, and a run stopped on it still has its own claim to close.
+  */
+ export function recordStandingOn(source: ThreadStandingSource): ThreadStanding {
++  return recordFrom(source, readNodeSnapshot(source.repo, Number(source.number)));
++}
++
++/**
++ * `recordStandingOn`, and whose turn the node is by `standNode`, from the one query. For a
++ * run writing its own ending: `endingRun` counts as over, not as a run that is coming.
++ */
++export function recordAndTurnOn(source: ThreadStandingSource, endingRun: number): { standing: ThreadStanding; turn: Standing } {
+   const read = readNodeSnapshot(source.repo, Number(source.number));
++  const turn = standFound(source.repo, read.read ? read.found : { why: read.why }, { endingRun });
++  return { standing: recordFrom(source, read), turn };
++}
++
++function recordFrom(source: ThreadStandingSource, read: NodeSnapshotRead): ThreadStanding {
+   const thread = () =>
+     threadOrUnreadable(source.repo, source.number, () => {
+       if (!read.read) throw new Error(read.why);
 diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
-index afc269e383..8cf1d3b39b 100644
+index afc269e383..05a0a6a668 100644
 --- a/src/entrypoints/machinery/post-result-comment.test.ts
 +++ b/src/entrypoints/machinery/post-result-comment.test.ts
 @@ -12,6 +12,7 @@ import {
@@ -281,7 +423,7 @@ index afc269e383..8cf1d3b39b 100644
    });
  });
  
-@@ -2936,6 +2937,40 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
+@@ -2936,6 +2937,66 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
      expect(r.stderr).toContain("stands down");
    });
  
@@ -319,6 +461,133 @@ index afc269e383..8cf1d3b39b 100644
 +    expect(r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list")).toHaveLength(0);
 +  });
 +
++  /** A live claim is a newer word than the ending run's, whatever turn it makes the node. */
++  test("another run's live claim posts nothing", () => {
++    const r = run(PERSON_ARGS, [
++      listing([askCommand, { id: 801, body: "<!-- atomaton:took=800 run=99 -->", created_at: minutesAt(10), user: { type: "Bot" } }]),
++      { match: ["api", "repos/owner/repo/actions/runs/99"], stdout: '{"status":"in_progress"}' },
++      post,
++      openNode,
++    ]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(r.post).toHaveLength(0);
++    expect(r.stderr).toContain("stands down");
++  });
++
++  test("a turn that cannot be read, on a thread that can, posts the report and mentions nobody", () => {
++    const r = run(PERSON_ARGS, [
++      listing([{ id: 800, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAt(0), user: { type: "Bot" } }]),
++      { match: ["actions/runs?created="], code: 1, stderr: "boom" },
++      post,
++      openNode,
++    ]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(r.post).toHaveLength(1);
++    expect(r.body).not.toContain("@octocat");
++    expect(r.ghCalls.some((call) => call.join(" ").includes("actions/runs?created="))).toBe(true);
++  });
++
    /**
     * #1195: every stand-down above costs the whole comment, and on a closed node that was
     * the wrong trade — the run's report, its `atomaton:ended` tag and its footer are the
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index 9041088024..5fec632494 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -92,7 +92,7 @@ import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/endi
+ import { buildCommentBody, leavesForPatrol, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
+ import { appendFooter } from "./lib/post-result/footer.ts";
+ import { SALVAGE_LIMIT, lastAgentText, nodeFacts, readSession, tailOf, tokenUsageLine } from "./lib/post-result/run-facts.ts";
+-import { recordStandingOn } from "./lib/thread-standing.ts";
++import { recordAndTurnOn } from "./lib/thread-standing.ts";
+ import { endingFromStanding } from "../../domain/work/turn-standing.ts";
+ import { ownHold } from "../../domain/work/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+@@ -484,16 +484,14 @@ async function main(): Promise<void> {
+   // not a pull request has no head to wait for and no children question to answer the
+   // other way round, which is why the two reads are chosen by the kind.
+   const isPullRequest = values.type === "pr";
+-  const standing = recordStandingOn({
++  const runId = Number(values["run-id"] ?? 0) || 0;
++  const { standing, turn } = recordAndTurnOn({
+     repo: process.env.GITHUB_REPOSITORY ?? "",
+     number: values.number,
+-    // A run this turn started is still on its way — the fact the guard and the mention
+-    // both read. Read for every node: a park and a hand-off are the same question here.
+-    runLiveness: true,
+     // Work open UNDER the node is an issue-tree fact. A pull request has no subtree.
+     siblings: !isPullRequest,
+     mergeSignals: isPullRequest,
+-  });
++  }, runId);
+   // The run's own account of itself, and the standing's account of the node, folded
+   // where `decide-turn-ending.ts` folds them too — so the tag this comment writes and
+   // the label the next step moves are one answer asked twice (#1122).
+@@ -504,6 +502,7 @@ async function main(): Promise<void> {
+     reported: isTrue(values.reported),
+     directive,
+     isPullRequest,
++    turn,
+   };
+   const standingEnding = endingFromStanding(standing, word);
+   const ending = standingEnding.ending;
+@@ -519,6 +518,7 @@ async function main(): Promise<void> {
+     isSubIssue: facts.isSubIssue,
+     issueClosed: facts.issueClosed,
+     isPullRequest,
++    turn,
+   };
+   // Kept apart from `mentionSignals` so the runner's gate sees exactly the signals it did
+   // before, and spread in beside them: `mentionLine` receives the whole object and reads
+@@ -558,7 +558,6 @@ async function main(): Promise<void> {
+   // holds can be moved, and a handover judged on nothing would stand down every run
+   // that reached here without a claim.
+   const askId = Number(values.ask ?? 0) || 0;
+-  const runId = Number(values["run-id"] ?? 0) || 0;
+   // A closed node whose thread was read never reaches the judgment below (#1195): the ONE
+   // thing a stand-down would withhold there is the mention — the report is the run's own
+   // and belongs on the thread either way — and `makesCompletionMention` answers false for
+@@ -568,7 +567,11 @@ async function main(): Promise<void> {
+   // rule 2 for every other caller (a limit notice, an expiry, a label move), and for an
+   // unreadable thread, where nobody can tell whether the run's own ending is still the
+   // thread's last word.
+-  const personWard = makesCompletionMention(standing, mentionSignals) || ending.ended === "awaiting-checks";
++  // Only a run still on its way leaves the mention off without judging the handover. A
++  // live claim by another run is a newer word, and an unreadable turn says nothing: both
++  // are judged against the thread.
++  const awaited = turn.kind === "settled" && turn.turn.holder === "machine" && turn.turn.on !== "run";
++  const personWard = makesCompletionMention(standing, { ...mentionSignals, turn: awaited ? turn : undefined }) || ending.ended === "awaiting-checks";
+   if (personWard && askId > 0) {
+     // The standing above IS the read this judgment is passed on (#1066, #1122): the
+     // thread and the node's closure, asked once for the ending and the judgment together —
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index ae26a334aa..bdde221c79 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -91,20 +91,19 @@ export interface RunWithFakeGhResult {
+   ghCalls: string[][];
+ }
+ 
++const readsThread = (call: readonly string[]): boolean =>
++  call.join(" ").includes("query NodeThread") || (call.includes("--paginate") && call.join(" ").includes("/comments"));
++
+ /**
+  * Whether the thread was read before `write` was made — the one order a handover's
+  * judgment depends on (#1066).
+  *
+- * The read the canonical read makes is `readRunWatchThread`'s: the paginated comments
+- * call, and the only `--paginate` in a machinery script. `write` picks the write the
+- * test is about (a comment post, a label edit). Both are compared at their LAST
+- * occurrence: a path that polled earlier (the dispatch's record poll) or wrote a receipt
++ * A thread read is the `NodeThread` query or the paginated comments call. `write` picks
++ * the write the test is about (a comment post, a label edit). Both are compared at their
++ * LAST occurrence: a path that polled earlier (the dispatch's record poll) or wrote a receipt
+  * earlier (the stop's) cannot pass on a call that came before the judgment's own read or
+  * after the handover's own write.
+  */
+-const readsThread = (call: readonly string[]): boolean =>
+-  call.join(" ").includes("query NodeThread") || (call.includes("--paginate") && call.join(" ").includes("/comments"));
+-
+ export function threadReadPrecedes(
+   ghCalls: readonly (readonly string[])[],
+   write: (call: readonly string[]) => boolean,
