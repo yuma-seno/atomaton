@@ -524,4 +524,41 @@ process.stdout.write(JSON.stringify(result));
     };
     expect({ dead: stopChild(false), live: stopChild(true) }).toEqual({ dead: [], live: [10] });
   });
+
+  // Finding 3 (#2359): validation and unclaimed router runs do not poll for STOP_TAG.
+  test("a descendant with only a live validation or unclaimed router run is not stopped", () => {
+    const stopChild = (validation: boolean, router: boolean) =>
+      stop(
+        "hubot",
+        [
+          { match: ["api", "issues/9/comments"], stdout: IDLE },
+          { match: ["api", "issues/9"], stdout: node("hubot") },
+          { match: ["api", "issues/10/comments"], stdout: IDLE },
+          { match: ["api", "issues/10"], stdout: node("hubot") },
+          {
+            match: ["run", "list", "atomaton-validate-pr.yml"],
+            stdout: JSON.stringify(
+              validation
+                ? [{ databaseId: 8, displayTitle: "validate #10", status: "in_progress", createdAt: "2026-01-01T00:00:00Z", conclusion: "" }]
+                : [],
+            ),
+          },
+          {
+            match: ["run", "list", "atomaton-manual-comment.yml"],
+            stdout: JSON.stringify(
+              router
+                ? [{ databaseId: 9, displayTitle: "#10 [manual-comment]", status: "in_progress", createdAt: "2026-01-01T00:00:00Z", conclusion: "" }]
+                : [],
+            ),
+          },
+          { match: ["run", "list"], stdout: "[]" },
+          NO_PRS,
+          ...under9(10),
+          subIssues(10),
+        ],
+        JSON.stringify(RECEIPT),
+        '"idle"',
+      ).result.stopped;
+    expect({ validation: stopChild(true, false), router: stopChild(false, true) }).toEqual({ validation: [], router: [] });
+  });
 });

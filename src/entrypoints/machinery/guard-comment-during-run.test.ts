@@ -10,6 +10,8 @@ const RECEIVED = "受け取りました。今の run が終わったら渡しま
 
 interface Options {
   liveRun?: boolean;
+  validationRun?: boolean;
+  routerRun?: boolean;
   openChild?: number;
   commands?: number;
   body?: string;
@@ -55,6 +57,7 @@ function guard(comments: object[], options: Options = {}) {
   return {
     status: r.status,
     deleted: r.ghCalls.some((call) => call.includes("DELETE")),
+    ghCalls: r.ghCalls,
     /** The bodies of the notices posted. */
     said: r.ghCalls
       .filter((call) => call[0] === "issue" && call[1] === "comment")
@@ -68,7 +71,20 @@ const running = [person(100, "/engineer"), claim(101, 100)];
 describe("guard-comment-during-run.ts", () => {
   test("keeps a command written during a run and says it will be handed on", () => {
     const result = guard([...running, person(123, "/reviewer")], { liveRun: true });
-    expect(result).toMatchObject({ deleted: false, said: [expect.stringContaining(RECEIVED)], blocked: true });
+    expect(result.said).toHaveLength(1);
+    expect(result.said[0]).toContain(RECEIVED);
+    expect(result.said[0]).toContain("atomaton:pending=123");
+    expect(result).toMatchObject({ deleted: false, blocked: true });
+  });
+
+  // Finding 3 (#2359): a body-started run has no dispatch/took comment yet when the guard
+  // blocks a command; tagging the reply lets delivery pick it up if that run never claims.
+  test("tags a command kept during an unclaimed body-started run as pending", () => {
+    const result = guard([person(123, "/reviewer")], { liveRun: true });
+    expect(result.said).toHaveLength(1);
+    expect(result.said[0]).toContain(RECEIVED);
+    expect(result.said[0]).toContain("atomaton:pending=123");
+    expect(result).toMatchObject({ deleted: false, blocked: true });
   });
 
   test("keeps a command written while the asked run has not started", () => {
@@ -76,10 +92,21 @@ describe("guard-comment-during-run.ts", () => {
     expect(result).toMatchObject({ deleted: false, said: [expect.stringContaining(RECEIVED)], blocked: true });
   });
 
-  // Nothing is delivered for a comment with no command, so no delivery is promised.
+  // Nothing is delivered for a comment with no command, so no delivery is promised and no
+  // snapshot read is spent.
   test("keeps a plain comment written during a run without a promise", () => {
     const result = guard([...running, person(123, "a note")], { liveRun: true, commands: 0, body: "a note" });
     expect(result).toMatchObject({ deleted: false, said: [], blocked: true });
+    expect(result.ghCalls).toEqual([]);
+  });
+
+  // Finding 3 (#2359): validation and unclaimed router runs do not deliver a kept comment
+  // when they finish, so they must not block one.
+  test("lets a command through while only a validation or router run is live", () => {
+    const validation = guard([person(123, "/engineer")], { validationRun: true });
+    const router = guard([person(123, "/engineer")], { routerRun: true });
+    expect(validation).toMatchObject({ deleted: false, said: [], blocked: false });
+    expect(router).toMatchObject({ deleted: false, said: [], blocked: false });
   });
 
   // GitHub does not guarantee that a comment just posted is in the listing.
@@ -116,6 +143,12 @@ describe("guard-comment-during-run.ts", () => {
   test("a notice that could not be posted fails the step", () => {
     const result = guard(idle, { commands: 2, body: two, noticeFails: true, anyExit: true });
     expect(result.status).not.toBe(0);
+  });
+
+  test("keeps a non-writer command unread without reading the snapshot", () => {
+    const result = guard([person(123, "/engineer")], { parsed: false, commands: 1 });
+    expect(result).toMatchObject({ deleted: false, said: [], blocked: true });
+    expect(result.ghCalls).toEqual([]);
   });
 
   test("keeps a comment with one command on an idle node", () => {

@@ -8,59 +8,45 @@
 import { dispatchRunner, type DispatchOutcome } from "../../../adapters/actions/dispatch.ts";
 import { readNodeSnapshot } from "../../../adapters/github/node-snapshot.ts";
 import type { Comment } from "../../../adapters/github/comment-list.ts";
+import { requestFieldsOf } from "../../../adapters/github/request-fields.ts";
 import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
-import {
-  DISPATCH_TAG,
-  DISPATCHES_TAG,
-  ENDED_TAG,
-  HANDOVER_TAG,
-  TOOK_TAG,
-  isQuotation,
-  proseOnly,
-} from "../../../adapters/github/tags.ts";
-import { commandsIn } from "../../../domain/work/comment-command.ts";
-import { standNode } from "../../../domain/work/node-standing.ts";
+import { isQuotation, PENDING_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
+import { pendingOf, standNode, type NodeComment } from "../../../domain/work/node-standing.ts";
 
 /**
- * Sound pre-filter over comments already fetched: mirrors `standNode`'s `pendingOf`
- * closely enough to skip reading the full snapshot (and run listings) when no human
- * command is waiting after a busy period.
+ * Sound pre-filter over comments already fetched: delegates to `standNode`'s `pendingOf`
+ * (using `requestFieldsOf` for non-human comments and permission-free command parsing for
+ * human ones) so no snapshot or run listing is read when nothing is pending.
  */
 export function mightHavePendingCommand(
   comments: readonly { id?: number; body?: string; isHuman: boolean }[],
 ): boolean {
-  let busy = false;
-  let pending: (number | undefined)[] = [];
-  for (const comment of comments) {
+  const decoded: NodeComment[] = comments.map((comment, index) => {
     const body = comment.body ?? "";
+    const id = comment.id ?? index + 1;
     if (comment.isHuman) {
-      const hasCommand = commandsIn(proseOnly(body)).length > 0;
-      if (busy && hasCommand) pending.push(comment.id);
-      if (hasCommand) busy = true;
-      continue;
+      const agent = parseCommentCommand(proseOnly(body)).agent;
+      return { id, isHuman: true, ...(agent === "" ? {} : { command: agent }) };
     }
-    if (isQuotation(body)) continue;
-    const dispatched = DISPATCHES_TAG.readProse(body);
-    if (dispatched?.kind === "comment") {
-      pending = pending.filter((id) => id === undefined || id > dispatched.id);
-    }
-    if (TOOK_TAG.readProse(body) !== undefined) {
-      pending = [];
-      busy = true;
-    } else if (ENDED_TAG.readProse(body)?.verb === "stopped") {
-      pending = [];
-      busy = false;
-    } else if (DISPATCH_TAG.hasProse(body)) {
-      busy = true;
-    } else if (ENDED_TAG.readProse(body) !== undefined || HANDOVER_TAG.readProse(body) !== undefined) {
-      busy = false;
-    }
-  }
-  return pending.length > 0;
+    if (isQuotation(body)) return { id, isHuman: false };
+    const pendingComment = PENDING_TAG.readProse(body);
+    return {
+      id,
+      isHuman: false,
+      ...requestFieldsOf(body, { isHuman: false }),
+      ...(pendingComment === undefined ? {} : { pendingComment }),
+    };
+  });
+  return pendingOf(decoded).some((write) => write.agent !== undefined);
 }
 
 /**
  * Re-reads the node with `standNode` and dispatches the agent when `due` is `deliver`.
+ * Passes `fulfils: request.comment` so the dispatch marker records `atomaton:dispatches`
+ * and clears `pending` immediately, preventing a second caller from dispatching the same
+ * command before the new run appears in `run list`.
+ *
  * Returns `"none"` when nothing is due, `"unreadable"` when the snapshot failed, or the
  * `dispatchRunner` outcome otherwise.
  */
@@ -95,7 +81,7 @@ export function deliverPending(args: {
     agent: request.agent,
     context: `${args.context}: delivering pending comment #${request.comment} on #${args.number}`,
     ...(args.notify === undefined ? {} : { notify: args.notify }),
-    claim: { kind: "comment", id: request.comment },
+    fulfils: request.comment,
   });
   console.error(`${args.context}: pending comment #${request.comment} -> ${request.agent} (${outcome})`);
   return outcome;

@@ -23,6 +23,8 @@ export interface NodeComment extends RequestEntry {
   readonly launched?: true;
   /** The machinery already told a person this node is stuck. */
   readonly escalated?: true;
+  /** The human comment id `guard-comment-during-run.ts` kept for delivery after the run ends. */
+  readonly pendingComment?: number;
 }
 
 /** A sub-issue, linked pull request or awaited issue. */
@@ -219,22 +221,36 @@ function underwayAsk(comments: readonly NodeComment[], request: Request | undefi
  * People's writes made while a run held the node or was asked for, that no later run or
  * dispatch has taken. A claim takes them all (the run reads the thread as it starts).
  */
-function pendingOf(comments: readonly NodeComment[]): PendingRequest[] {
+export function pendingOf(comments: readonly NodeComment[]): PendingRequest[] {
   let busy = false;
   let pending: PendingRequest[] = [];
+  const humanById = new Map<number, PendingRequest>();
+  const cleared = new Set<number>();
   for (const comment of comments) {
     const made = requestOf([comment]);
     if (comment.isHuman) {
-      if (busy) {
-        pending.push({ comment: comment.id, ...(made?.addressee === undefined ? {} : { agent: made.addressee }) });
-      }
+      const entry: PendingRequest = {
+        comment: comment.id,
+        ...(made?.addressee === undefined ? {} : { agent: made.addressee }),
+      };
+      humanById.set(comment.id, entry);
+      if (busy) pending.push(entry);
       busy ||= made !== undefined;
       continue;
     }
+    if (comment.pendingComment !== undefined && !cleared.has(comment.pendingComment) && !pending.some((write) => write.comment === comment.pendingComment)) {
+      const kept = humanById.get(comment.pendingComment);
+      if (kept !== undefined) pending.push(kept);
+    }
     const taken = comment.dispatchedFor;
-    if (taken !== undefined) pending = pending.filter((write) => write.comment > taken);
-    if (comment.tookAsk !== undefined) pending = [];
-    if (comment.ended?.verb === "stopped") pending = [];
+    if (taken !== undefined) {
+      pending = pending.filter((write) => write.comment > taken);
+      for (const id of humanById.keys()) if (id <= taken) cleared.add(id);
+    }
+    if (comment.tookAsk !== undefined || comment.ended?.verb === "stopped") {
+      pending = [];
+      for (const id of humanById.keys()) cleared.add(id);
+    }
     if (comment.tookAsk !== undefined || comment.dispatches || made?.to === "agent") busy = true;
     else if (comment.ended !== undefined || comment.wrappedAsk !== undefined) busy = false;
   }

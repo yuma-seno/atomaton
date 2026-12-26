@@ -149,6 +149,34 @@ const cases: [string, Partial<NodeSnapshot>, Standing][] = [
     }),
   ],
   [
+    "a command marked pending during a body-started run is handed on after it fails before claiming",
+    {
+      comments: [command(1, "reviewer"), c(2, { pendingComment: 1 })],
+      runs: [run({ live: false, unsuccessful: true, createdAt: ago(35) })],
+    },
+    settled({
+      turn: { holder: "machine", agent: "reviewer", ask: 1 },
+      pending: [{ comment: 1, agent: "reviewer" }],
+      due: { kind: "deliver", request: { comment: 1, agent: "reviewer" } },
+    }),
+  ],
+  [
+    "a pending tag posted after the comment was already claimed does not re-queue it",
+    { comments: [command(1, "reviewer"), claim(2, 1), c(3, { pendingComment: 1 }), ending(4, "done", 1)] },
+    settled({}),
+  ],
+  [
+    "a pending tag posted after the comment was already dispatched does not re-queue it",
+    {
+      comments: [
+        command(1, "reviewer"),
+        c(2, { dispatches: true, dispatchedAgent: "reviewer", dispatchedFor: 1 }),
+        c(3, { pendingComment: 1 }),
+      ],
+    },
+    settled({ turn: { holder: "machine", agent: "reviewer", ask: 1 } }),
+  ],
+  [
     "a claim takes what was pending",
     { comments: [command(1, "engineer"), said(2), claim(3, 1), ending(4, "done", 1)] },
     settled({}),

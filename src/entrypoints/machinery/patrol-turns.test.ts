@@ -2672,7 +2672,10 @@ describe("a command written during a run that died without reporting", () => {
     const r = run(PASS, rules(thread, [deadRun, ...nodeRules(5, thread)]));
     expect(r.status).toBe(0);
     expect(dispatches(r.ghCalls)).toEqual([
-      expect.stringMatching(/^workflow run atomaton-runner\.yml .*--field agent=reviewer .*--field ask=902( |$)/),
+      expect.stringMatching(/^workflow run atomaton-runner\.yml .*--field agent=reviewer .*--field ask=1001( |$)/),
+    ]);
+    expect(commentWrites(r.ghCalls).map((write) => write.body)).toEqual([
+      expect.stringContaining("<!-- atomaton:dispatches=902 -->"),
     ]);
   });
 });

@@ -117,16 +117,14 @@ function runningOn(repo: string, number: number, merged: boolean): { running: bo
 
 type NodeRunningReader = (repo: string, number: number, merged: boolean) => { running: boolean; problem?: string };
 
-/** Whether a node is running or has an unstarted request, read through `standNode`. */
+/** Whether a node is running or has an unstarted request, read strictly through `standNode`. */
 function standingRunningOn(repo: string, number: number, listing?: LiveRunListing): { running: boolean; problem?: string } {
-  const snapshot = readNodeSnapshot(repo, number, listing);
-  const standing = standNode(snapshot, Date.now());
+  const standing = standNode(readNodeSnapshot(repo, number, listing), Date.now());
   if (standing.kind === "unreadable") return { running: false, problem: standing.why };
   if (standing.kind === "contradiction") {
     return { running: standing.findings.some((finding) => finding.kind === "two-runs") };
   }
   if (standing.turn.holder === "agent") return { running: true };
-  if (snapshot.read && snapshot.node.runs.some((run) => run.live)) return { running: true };
   if (standing.turn.holder === "machine" && standing.turn.ask !== undefined && standing.due.kind !== "deliver") {
     return { running: true };
   }

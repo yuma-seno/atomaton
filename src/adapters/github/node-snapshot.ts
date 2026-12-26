@@ -32,7 +32,7 @@ import { queueThreadOf } from "./merge-queue-thread.ts";
 import { readPullRequest } from "./pull-request.ts";
 import { requestEntryOfBody } from "./request-thread.ts";
 import { askingRunId, listLiveRuns, VALIDATION_WORKFLOW, type LiveRunListing } from "./run-status.ts";
-import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, PENDING_TAG, TOOK_TAG } from "./tags.ts";
 import { readTargetState } from "./target-state.ts";
 
 /** A `Standing` built just now. Only `restand` makes one, so a writer can ask for it by type. */
@@ -115,6 +115,7 @@ function nodeComment(repo: string, comment: Comment): NodeComment {
     // (a question, a pull request waiting for CI) started none.
     (ENDED_TAG.readProse(body)?.verb === "waiting" && body.includes("Atomaton: Launched sub-agent(s):"));
   const tookRun = TOOK_TAG.readProse(body)?.run;
+  const pendingComment = PENDING_TAG.readProse(body);
   return {
     ...entry,
     isHuman,
@@ -123,6 +124,7 @@ function nodeComment(repo: string, comment: Comment): NodeComment {
     ...(agent === undefined ? {} : { dispatchedAgent: agent }),
     ...(launched ? { launched: true as const } : {}),
     ...(PATROL_TAG.readProse(body) === PATROL_ESCALATED ? { escalated: true as const } : {}),
+    ...(pendingComment === undefined ? {} : { pendingComment }),
   };
 }
 

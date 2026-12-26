@@ -884,6 +884,13 @@ export const PATROL_ESCALATED = "escalated";
 export const QUOTES_TAG = numericTag("quotes");
 
 /**
+ * The human comment id kept by `guard-comment-during-run.ts` while a live run or request
+ * held the node. Recorded on the receipt reply so `pendingOf` still delivers the comment
+ * when the run was body-started and ended before writing `took`.
+ */
+export const PENDING_TAG = numericTag("pending");
+
+/**
  * Whether this body is the machinery's notice that preserves a removed person's
  * comment.
  *

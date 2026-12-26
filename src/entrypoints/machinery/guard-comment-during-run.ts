@@ -6,8 +6,9 @@
  * immediate dispatch, and a comment carrying a command gets one reply line saying it
  * will be handed on when the current run ends.
  *
- * The decision reads `standNode` (`readNodeSnapshot`), the same picture `!stop` reads.
- * A plain comment (no command) gets no reply because `standNode` never delivers one.
+ * The decision reads `standNode` (`restand`), the same picture `!stop` reads.
+ * A comment the parser did not read (non-writer) or confirmed carries no command is
+ * neither deleted, replied to, nor dispatched, so it skips `restand` altogether.
  *
  * ## The second rule: one command per comment (#217)
  *
@@ -22,12 +23,12 @@
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
-import { readNodeSnapshot } from "../../adapters/github/node-snapshot.ts";
+import { restand } from "../../adapters/github/node-snapshot.ts";
 import { preservedCommentBlock } from "../../adapters/github/removed-comment.ts";
-import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
+import { LLM_CONTEXT_TAG, PENDING_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { mentionPrefix } from "../../domain/work/mention.ts";
-import { standNode, type SnapshotRead, type Standing } from "../../domain/work/node-standing.ts";
+import type { Standing } from "../../domain/work/node-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -47,29 +48,17 @@ export const ref = defineScript<GuardCommentDuringRunArgs>(import.meta.url);
 
 const RECEIVED_REPLY = "受け取りました。今の run が終わったら渡します";
 
-interface Reading {
-  readonly snapshot: SnapshotRead;
-  readonly standing: Standing;
-}
-
-function readStanding(repo: string, number: number): Reading {
-  const snapshot = readNodeSnapshot(repo, number);
-  return { snapshot, standing: standNode(snapshot, Date.now()) };
-}
-
 /**
- * Whether `commentId` arrived while the node was held by a live run or an unstarted
- * request. A comment the node is already waiting on as its own `ask` (on an idle node
- * or one waiting on its open children) is not blocked.
+ * Whether `commentId` arrived while the node was held by a live agent run or an unstarted
+ * request, read strictly from `standNode`. A validation or router run with no agent turn
+ * and no ask does not block: neither delivers a kept comment when it finishes.
  */
-function isHeldForComment(reading: Reading, commentId: number): boolean {
-  const { snapshot, standing } = reading;
+function isHeldForComment(standing: Standing, commentId: number): boolean {
   if (standing.kind === "unreadable") return false;
   if (standing.kind === "contradiction") {
     return standing.findings.some((finding) => finding.kind === "two-runs");
   }
   if (standing.turn.holder === "agent") return true;
-  if (snapshot.read && snapshot.node.runs.some((run) => run.live)) return true;
   if (standing.pending.some((write) => write.comment === commentId)) return true;
   if (standing.turn.holder === "machine" && standing.turn.ask !== undefined && standing.turn.ask !== commentId) {
     return true;
@@ -77,8 +66,8 @@ function isHeldForComment(reading: Reading, commentId: number): boolean {
   return false;
 }
 
-function turnLine(now: Reading | undefined, commentId: number): string {
-  if (now === undefined || now.standing.kind === "unreadable") {
+function turnLine(now: Standing | undefined, commentId: number): string {
+  if (now === undefined || now.kind === "unreadable") {
     return "The thread could not be read again before this notice was written, so this cannot say whether a run also holds the turn now.";
   }
   return isHeldForComment(now, commentId)
@@ -89,7 +78,7 @@ function turnLine(now: Reading | undefined, commentId: number): string {
 function severalNoticeBody(opts: {
   mention: string;
   heldAtArrival: boolean;
-  now: Reading | undefined;
+  now: Standing | undefined;
   commands: string[];
   deleted: boolean;
   couldNotRead: boolean;
@@ -149,12 +138,19 @@ function main(): void {
     return;
   }
 
-  const arrived = readStanding(repo, number);
-  if (arrived.standing.kind === "unreadable" && !several) {
-    console.error(`Could not read #${values.number}, so this cannot tell whose turn it is: ${arrived.standing.why}`);
+  // A comment the parser did not read (non-writer) or confirmed carries no command will
+  // not be deleted, replied to, or dispatched, so skip the snapshot read altogether.
+  if (!several && (!parsed || commandCount === 0)) {
+    writeStepOutput({ blocked: true });
+    return;
+  }
+
+  const arrived = restand(repo, number);
+  if (arrived.kind === "unreadable" && !several) {
+    console.error(`Could not read #${values.number}, so this cannot tell whose turn it is: ${arrived.why}`);
     process.exit(1);
   }
-  const held = arrived.standing.kind !== "unreadable" && isHeldForComment(arrived, commentId);
+  const held = arrived.kind !== "unreadable" && isHeldForComment(arrived, commentId);
 
   if (!several) {
     if (!held) {
@@ -163,7 +159,7 @@ function main(): void {
     }
     writeStepOutput({ blocked: true });
     if (commandCount >= 1) {
-      const reply = [LLM_CONTEXT_TAG.write("exclude"), RECEIVED_REPLY].join("\n");
+      const reply = [LLM_CONTEXT_TAG.write("exclude"), PENDING_TAG.write(commentId), RECEIVED_REPLY].join("\n");
       const posted = commentOnDetailed(repo, values.number, reply);
       if (!posted.ok) {
         console.error(
@@ -189,7 +185,7 @@ function main(): void {
     console.error(`Warning: could not delete comment #${values["comment-id"]} on #${values.number} (${delErr || delOut || "no output"}). The comment stays and its notifications continue.`);
   }
 
-  const now = held ? readStanding(repo, number) : arrived;
+  const now = held ? restand(repo, number) : arrived;
   const notice = commentOnDetailed(
     repo,
     values.number,
