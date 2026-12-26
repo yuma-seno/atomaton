@@ -87432,6 +87432,19 @@
       ]
     },
     {
+      "path": "sessions/issue-1915/archive/architect-1.json",
+      "agent": "architect",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
       "path": "sessions/issue-1920/atomaton.json",
       "agent": "atomaton",
       "messages": 56,
