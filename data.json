@@ -1,11 +1,44 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:31:57.649Z",
+  "generatedAt": "2026-12-26T15:32:06.732Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4595",
+  "runNumber": "2273",
   "truncated": [],
   "issues": [
+    {
+      "number": 2262,
+      "title": "悪意のある PR への守りの方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T15:20:11Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T15:32:04Z",
+      "prs": []
+    },
     {
       "number": 2286,
       "title": "取り込みで定義が古くなる問題の対処の方向を決める",
@@ -37,39 +70,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-26T15:29:25Z",
-      "prs": []
-    },
-    {
-      "number": 2262,
-      "title": "悪意のある PR への守りの方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:20:11Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:31:36Z",
       "prs": []
     },
     {
@@ -490,7 +490,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T15:27:55Z",
+              "updatedAt": "2026-12-26T15:31:58Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50276,6 +50276,24 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2394,
+      "title": "Take Atomaton v0.45.48 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2394",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T15:32:05Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
       "number": 2387,
       "title": "Raise the Atoma pin to v0.12.16",
       "url": "https://github.com/yuma-seno/atomaton/pull/2387",
@@ -50312,24 +50330,6 @@
       "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-26T15:31:07Z",
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 2394,
-      "title": "Take Atomaton v0.45.48 onto this tree",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2394",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-26T15:31:03Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
