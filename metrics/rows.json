@@ -129462,8 +129462,8 @@
     {
       "path": "sessions/issue-2286/architect.json",
       "agent": "architect",
-      "messages": 72,
-      "calls": 33,
+      "messages": 113,
+      "calls": 52,
       "failed": 0,
       "refused": 0,
       "skills": [
@@ -129472,13 +129472,14 @@
       "reported": true,
       "tools": {
         "load_skill": 1,
-        "read": 3,
-        "search_issues": 3,
+        "read": 14,
+        "search_issues": 4,
         "search_code": 3,
-        "read_public_thread": 10,
-        "grep": 3,
+        "read_public_thread": 11,
+        "grep": 6,
         "search_public_issues": 9,
-        "delegate_readonly_large": 1
+        "delegate_readonly_large": 3,
+        "delegate_readonly": 1
       },
       "acts": {},
       "runs": [
@@ -129505,6 +129506,32 @@
             "search": {
               "search_code": 3,
               "search_issues": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T18:17:03Z",
+          "ended": "2026-12-26T18:23:33Z",
+          "seconds": 390,
+          "ended_because": "completed",
+          "messages": 113,
+          "compactions": 0,
+          "iterations": 9,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly": 1,
+              "delegate_readonly_large": 2
+            },
+            "files_readonly": {
+              "grep": 3,
+              "read": 11
+            },
+            "github_public": {
+              "read_public_thread": 1
+            },
+            "search": {
+              "search_issues": 1
             }
           },
           "loop_recoveries": 0
