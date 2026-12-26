@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:11:06.727Z",
+  "generatedAt": "2026-12-26T15:11:21.293Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
-  "runNumber": "4584",
+  "runNumber": "4583",
   "truncated": [],
   "issues": [
     {
@@ -152,11 +152,13 @@
               "title": "取得で止まった job を「定義の不整合」と報告しない",
               "url": "https://github.com/yuma-seno/atomaton/pull/2391",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-26T14:56:22Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T15:11:07Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -627,10 +629,8 @@
                   "turnState": "done",
                   "draft": false,
                   "checks": "SUCCESS",
-                  "labels": [
-                    "atomaton/in-progress"
-                  ],
-                  "updatedAt": "2026-12-26T15:10:49Z",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T15:11:10Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
