@@ -1,0 +1,647 @@
+diff --git a/docs/setup/update.md b/docs/setup/update.md
+index 10a6c2e8f8..c023c33a34 100644
+--- a/docs/setup/update.md
++++ b/docs/setup/update.md
+@@ -12,7 +12,7 @@ An update compares three things: the release your tree came from (recorded in
+ | --- | --- |
+ | `.github/atomaton-runtime/` and `.github/workflows/` (the machinery) | **Replaced** with the release's own files, byte for byte. A file you had edited there is replaced too. |
+ | `.github/atomaton-release.json` (the version ledger) | **Replaced** with the release's, after the update has read it to learn where you came from. |
+-| `.github/atomaton/config.yaml`, `models.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). Taking any of it is your own commit. |
++| `.github/atomaton/config.yaml`, `models.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). A diff too long for the body goes on in comments on the pull request; while the body says it is not all there, read the two releases instead. Taking any of it is your own commit. |
+ | Anything no release ships: your own workflows, skills you added, scripts you keep in `.github/atomaton/scripts/` | **Never looked at**, so never written or deleted. |
+ 
+ The release's copy of the machinery stands after the update even where you had changed it.
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 0591cb0978..da6b66e575 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -803,6 +803,19 @@ export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{
+  */
+ export const DECLINED_UPDATE_TAG = stringTag("update-declined", "[A-Za-z0-9][A-Za-z0-9._+-]*");
+ 
++/**
++ * A pull request comment that carries one continuation of the definitions' diff; the value
++ * is its place among them, from 1. The update reads it back so a second run posts no part
++ * twice, and the context rebuild never drops a comment that has it.
++ */
++export const DEFINITION_DIFF_PART_TAG = numericTag("definition-diff-part");
++
++/**
++ * On an update pull request's BODY: the definitions' diff is not all on the pull request,
++ * or nothing has confirmed that it is. A reader hands such a pull request to a person.
++ */
++export const DEFINITION_DIFF_TAG = stringTag("definition-diff", "incomplete");
++
+ /**
+  * The notice saying a run's session could not be saved — so the store still holds
+  * whatever an earlier run left there, and the next run here continues from that.
+diff --git a/src/entrypoints/machinery/fetch-events.ts b/src/entrypoints/machinery/fetch-events.ts
+index c7b3e212fb..07c834b6df 100644
+--- a/src/entrypoints/machinery/fetch-events.ts
++++ b/src/entrypoints/machinery/fetch-events.ts
+@@ -37,7 +37,7 @@ import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
+ import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+ import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
+ import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
+-import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
++import { AGENT_TAG, DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
+ import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
+ import { isNodeType } from "../../domain/work/node-type.ts";
+ import { truncationMarker } from "./lib/diff-truncation.ts";
+@@ -84,6 +84,11 @@ export interface GithubEvent {
+    * comment, and the tag is gone by the time the file is read.
+    */
+   agent?: string;
++  /**
++   * Never dropped when a rebuilt conversation is cut to size. Read from the RAW body,
++   * for the same reason as `llm_context`.
++   */
++  pinned?: boolean;
+   created_at: string;
+   sha?: string;
+ }
+@@ -541,6 +546,8 @@ function main(): void {
+       ...event,
+       llm_context: LLM_CONTEXT_TAG.readProse(event.content),
+       agent: AGENT_TAG.readProse(event.content),
++      // A continuation of a definitions' diff: the agent edits from the whole of it.
++      ...(DEFINITION_DIFF_PART_TAG.hasProse(event.content) ? { pinned: true } : {}),
+       content: withoutTags(event.content),
+     };
+   });
+diff --git a/src/entrypoints/machinery/lib/definition-diff-comments.ts b/src/entrypoints/machinery/lib/definition-diff-comments.ts
+new file mode 100644
+index 0000000000..98ee667186
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/definition-diff-comments.ts
+@@ -0,0 +1,50 @@
++/**
++ * definition-diff-comments.ts — the rest of a definitions' diff, as comments on the update
++ * pull request.
++ */
++import { commentOnDetailed, updateCommentDetailed } from "../../../adapters/github/comments.ts";
++import { listComments, type Comment } from "../../../adapters/github/comment-list.ts";
++import { DEFINITION_DIFF_PART_TAG } from "../../../adapters/github/tags.ts";
++import { actorOfUserType } from "../../../adapters/github/actor.ts";
++import { fencedDiff } from "./definition-diff.ts";
++
++function commentFor(part: string, number: number, of: number): string {
++  return [DEFINITION_DIFF_PART_TAG.write(number), `定義の差分の続き ${number}/${of}`, "", fencedDiff(part)].join("\n");
++}
++
++/**
++ * Put each of `parts` on pull request `pr`, once however often this runs: a comment already
++ * holding the same words is left alone, and one the machinery wrote for the same place with
++ * other words is rewritten. False when any part could not be confirmed there.
++ */
++export function postDiffComments(
++  repo: string,
++  pr: number,
++  parts: readonly string[],
++  log: (line: string) => void,
++): boolean {
++  let existing: Comment[];
++  try {
++    existing = listComments(repo, pr);
++  } catch (error) {
++    // Posting without knowing what is there could repeat every part.
++    log(`WARN could not read the comments on #${pr}: ${(error as Error).message}`);
++    return false;
++  }
++  for (const [index, part] of parts.entries()) {
++    const number = index + 1;
++    const body = commentFor(part, number, parts.length);
++    if (existing.some((comment) => comment.body?.trimEnd() === body.trimEnd())) continue;
++    const stale = existing.find(
++      (comment) =>
++        actorOfUserType(comment.user?.type) !== "person" &&
++        DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "") === number,
++    );
++    const posted = stale ? updateCommentDetailed(repo, stale.id, body) : commentOnDetailed(repo, pr, body);
++    if (!posted.ok) {
++      log(`WARN could not post part ${number} of the definitions' diff on #${pr}: ${posted.stderr.trim()}`);
++      return false;
++    }
++  }
++  return true;
++}
+diff --git a/src/entrypoints/machinery/lib/definition-diff.test.ts b/src/entrypoints/machinery/lib/definition-diff.test.ts
+index c9ce66ffb4..0a7290fb95 100644
+--- a/src/entrypoints/machinery/lib/definition-diff.test.ts
++++ b/src/entrypoints/machinery/lib/definition-diff.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { definitionDiff } from "./definition-diff.ts";
++import { definitionDiff, splitDefinitionDiff } from "./definition-diff.ts";
+ 
+ const CONFIG = ".github/atomaton/config.yaml";
+ const SKILL = ".github/atomaton/skills/delivery/conventions/SKILL.md";
+@@ -33,3 +33,62 @@ describe("the definitions' diff between two releases", () => {
+     expect(diff).not.toContain(RUNTIME);
+   });
+ });
++
++/** GitHub's limit for one body or comment, in characters. */
++const GITHUB_LIMIT = 65_536;
++/** One argument of a command holds 131072 bytes on Linux, and `gh` takes a body as one. */
++const ARGUMENT_BYTES = 131_072;
++
++/** The diff of one new definition per entry, each `lines` numbered lines of `filler`. */
++function diffOf(lines: readonly number[], filler = "x".repeat(60)): string {
++  const to = new Map(
++    lines.map((count, file) => [
++      `.github/atomaton/skills/demo/part-${file}.md`,
++      Array.from({ length: count }, (_, line) => `${file}:${line} ${filler}\n`).join(""),
++    ]),
++  );
++  return definitionDiff(new Map(), to);
++}
++
++function expectWholeAndPostable(diff: string): readonly string[] {
++  const { body, comments } = splitDefinitionDiff(diff);
++  expect([body, ...comments].join("")).toBe(diff);
++  for (const part of [body, ...comments]) {
++    expect(part.length).toBeLessThan(GITHUB_LIMIT);
++    expect(Buffer.byteLength(part)).toBeLessThan(ARGUMENT_BYTES);
++  }
++  return comments;
++}
++
++describe("a long definitions' diff", () => {
++  test("is returned whole", () => {
++    const diff = diffOf([2_000]);
++    expect(diff).toContain("+0:1999 ");
++  });
++
++  test("that fits the body stays there, with no comment", () => {
++    const diff = diffOf([10, 10]);
++    expect(splitDefinitionDiff(diff)).toEqual({ body: diff, comments: [] });
++  });
++
++  test("over the limit is cut where a file begins", () => {
++    const comments = expectWholeAndPostable(diffOf([400, 400, 400, 400, 400, 400]));
++    expect(comments.length).toBeGreaterThan(0);
++    for (const part of comments) expect(part.startsWith("diff --git ")).toBe(true);
++  });
++
++  test("of one file over the limit is cut where a line begins", () => {
++    const diff = diffOf([3_000]);
++    const comments = expectWholeAndPostable(diff);
++    expect(comments.length).toBeGreaterThan(1);
++    for (const part of comments) expect(part.startsWith("+0:")).toBe(true);
++  });
++
++  test("of one line over the limit is still all there", () => {
++    expect(expectWholeAndPostable(diffOf([1], "y".repeat(200_000))).length).toBeGreaterThan(1);
++  });
++
++  test("in Japanese is cut by its size in bytes too", () => {
++    expect(expectWholeAndPostable(diffOf([3_000], "定義".repeat(20))).length).toBeGreaterThan(1);
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/definition-diff.ts b/src/entrypoints/machinery/lib/definition-diff.ts
+index 61be6f6b68..d82d896a65 100644
+--- a/src/entrypoints/machinery/lib/definition-diff.ts
++++ b/src/entrypoints/machinery/lib/definition-diff.ts
+@@ -11,8 +11,19 @@ import { tmpdir } from "node:os";
+ import { dirname, join } from "node:path";
+ import { isDefinitionPath } from "../../../domain/machinery/machinery-code.ts";
+ 
+-/** A pull request body holds 65536 characters; the rest of the body needs room. */
+-const MAX_DIFF_CHARS = 40_000;
++/** A size in both the units that limit a body: GitHub counts characters, the command line bytes. */
++interface Size {
++  readonly chars: number;
++  readonly bytes: number;
++}
++
++/**
++ * GitHub refuses a body or comment over 65536 characters, and `gh` takes one as a single
++ * argument, which Linux caps at 131072 bytes — Japanese reaches that first. What is left
++ * under the two goes to the fence, and in the pull request body to its other sections.
++ */
++const BODY_ROOM: Size = { chars: 40_000, bytes: 90_000 };
++const COMMENT_ROOM: Size = { chars: 60_000, bytes: 120_000 };
+ 
+ function writeSide(root: string, files: ReadonlyMap<string, string>): void {
+   for (const [path, content] of files) {
+@@ -32,6 +43,56 @@ export function changedDefinitionPaths(
+   return [...paths].filter((path) => isDefinitionPath(path) && from.get(path) !== to.get(path)).sort();
+ }
+ 
++/** A diff as the pull request carries it: what its body holds, then one string per comment. */
++export interface SplitDiff {
++  readonly body: string;
++  readonly comments: readonly string[];
++}
++
++/** Where a diff may be cut, coarsest first: at a file, at a line, at a character. */
++const CUTS: readonly ((piece: string) => readonly string[])[] = [
++  (diff) => diff.split(/^(?=diff --git )/m),
++  (file) => file.split(/(?<=\n)/),
++  (line) => Array.from(line),
++];
++
++/**
++ * Cut `diff` into what the body holds and what each comment holds. Joined in order they
++ * are `diff` again. A piece is cut finer only when it would not fit a comment of its own,
++ * or when nothing has gone into the body yet.
++ */
++export function splitDefinitionDiff(diff: string): SplitDiff {
++  const parts: string[] = [];
++  let current = "";
++  let used: Size = { chars: 0, bytes: 0 };
++  const fits = (size: Size, room: Size) => size.chars <= room.chars && size.bytes <= room.bytes;
++  const add = (piece: string, level: number): void => {
++    const size = { chars: piece.length, bytes: Buffer.byteLength(piece) };
++    const total = { chars: used.chars + size.chars, bytes: used.bytes + size.bytes };
++    if (fits(total, parts.length === 0 ? BODY_ROOM : COMMENT_ROOM)) {
++      current += piece;
++      used = total;
++    } else if (current !== "" && fits(size, COMMENT_ROOM)) {
++      parts.push(current);
++      current = piece;
++      used = size;
++    } else {
++      for (const finer of CUTS[level]!(piece)) add(finer, level + 1);
++    }
++  };
++  for (const file of CUTS[0]!(diff)) add(file, 1);
++  const [body = "", ...comments] = [...parts, current];
++  return { body, comments };
++}
++
++/** `part` as a fenced diff, under a fence longer than any run of backticks inside it. */
++export function fencedDiff(part: string): string {
++  const longest = Math.max(2, ...[...part.matchAll(/`+/g)].map((run) => run[0].length));
++  const fence = "`".repeat(longest + 1);
++  // One newline only: a diff's blank context line is a line holding a space, and trimming would drop it.
++  return `${fence}diff\n${part.replace(/\n$/, "")}\n${fence}`;
++}
++
+ /**
+  * The unified diff of the definitions from `from` to `to`, or "" when they are the same.
+  *
+@@ -58,10 +119,7 @@ export function definitionDiff(
+     if ((run.exitCode ?? 2) > 1) {
+       throw new Error(`git diff failed: ${run.stderr?.toString("utf8").trim() ?? ""}`);
+     }
+-    const text = run.stdout?.toString("utf8") ?? "";
+-    return text.length > MAX_DIFF_CHARS
+-      ? `${text.slice(0, MAX_DIFF_CHARS)}\n… (diff truncated at ${MAX_DIFF_CHARS} characters)\n`
+-      : text;
++    return run.stdout?.toString("utf8") ?? "";
+   } finally {
+     rmSync(work, { recursive: true, force: true });
+   }
+diff --git a/src/entrypoints/machinery/lib/rebuild-budget.ts b/src/entrypoints/machinery/lib/rebuild-budget.ts
+index ce2862caa0..d7f3147094 100644
+--- a/src/entrypoints/machinery/lib/rebuild-budget.ts
++++ b/src/entrypoints/machinery/lib/rebuild-budget.ts
+@@ -6,10 +6,10 @@
+  * agent says a word. This bounds that one input. A conversation that is continued is
+  * never cut here: shrinking a saved one is atoma's compaction, not this.
+  *
+- * Kept whatever the size: the issue body, the current pull request's body, and the
+- * newest comments. Dropped, oldest first, until the rest fits: every other event. A
+- * diff goes last of those because it is the biggest and the one the agent can re-read
+- * itself, but an old comment is worth less than the diff of the work in hand.
++ * Kept whatever the size: the issue body, the current pull request's body, the newest
++ * comments, and every pinned event. Dropped, oldest first, until the rest fits: every
++ * other event. A diff goes last of those because it is the biggest and the one the agent
++ * can re-read itself, but an old comment is worth less than the diff of the work in hand.
+  */
+ import type { GithubEvent } from "../fetch-events.ts";
+ 
+@@ -32,6 +32,7 @@ function mustKeep(events: GithubEvent[]): Set<GithubEvent> {
+   const keep = new Set<GithubEvent>();
+   if (events.length === 0) return keep;
+   keep.add(events[0]!);
++  for (const e of events.filter((e) => e.pinned)) keep.add(e);
+   // On a pull request the thread opens with the current pull request; on an issue
+   // it is the newest linked one.
+   const prs = events.filter((e) => e.event_type === "pr_opened");
+diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
+index b12ad00aed..0275d68b27 100755
+--- a/src/entrypoints/machinery/testing/bin/gh
++++ b/src/entrypoints/machinery/testing/bin/gh
+@@ -9,7 +9,7 @@
+  *     server (and every script THEY spawn in turn) resolves `gh` to this
+  *     file instead of the real CLI.
+  *
+- *   FAKE_GH_RESPONSES = JSON array of { match: string[]; stdout?: string; code?: number; writes?: {name,from}[] }.
++ *   FAKE_GH_RESPONSES = (or `@<path>` of a file holding) a JSON array of { match: string[]; stdout?: string; code?: number; writes?: {name,from}[] }.
+  *     A rule matches a real invocation when EVERY string in `match` is a
+  *     substring of at least one argv element (order-independent, and works
+  *     for combined tokens like "repos/owner/repo/issues/5"). The first
+@@ -42,6 +42,7 @@
+  * FAKE_GH_LOG, so a test using `attempt` must set it -- each invocation is its own
+  * process and the log is the only state they share.
+  */
++import { readFileSync } from "node:fs";
+ import { labelWrites, type LabelWrite } from "../label-writes.ts";
+ 
+ const args = process.argv.slice(2);
+@@ -49,7 +50,7 @@ const args = process.argv.slice(2);
+ const logPath = process.env.FAKE_GH_LOG;
+ let history: string[][] = [];
+ if (logPath) {
+-  const { appendFileSync, readFileSync } = await import("node:fs");
++  const { appendFileSync } = await import("node:fs");
+   appendFileSync(logPath, JSON.stringify(args) + "\n");
+   // Every invocation so far, this one included -- so the first call sees length 1.
+   history = readFileSync(logPath, "utf8")
+@@ -83,7 +84,9 @@ function lastBody(): string {
+   return "";
+ }
+ 
+-const rules: Rule[] = process.env.FAKE_GH_RESPONSES ? JSON.parse(process.env.FAKE_GH_RESPONSES) : [];
++const responses = process.env.FAKE_GH_RESPONSES ?? "[]";
++// `@<path>`: rules too long for one environment variable.
++const rules: Rule[] = JSON.parse(responses.startsWith("@") ? readFileSync(responses.slice(1), "utf8") : responses);
+ 
+ function argvMatches(rule: Rule, argv: string[]): boolean {
+   if (!rule.match.every((needle) => argv.some((a) => a.includes(needle)))) return false;
+diff --git a/src/entrypoints/machinery/testing/fake-gh-env.ts b/src/entrypoints/machinery/testing/fake-gh-env.ts
+index a7c9d76a45..fcad7156df 100644
+--- a/src/entrypoints/machinery/testing/fake-gh-env.ts
++++ b/src/entrypoints/machinery/testing/fake-gh-env.ts
+@@ -57,11 +57,18 @@ export function fakeGhEnv(
+   rules: unknown,
+   logPath: string,
+ ): Record<string, string> {
++  // Linux caps one environment variable at 131072 bytes, so rules near that go by file.
++  let responses = JSON.stringify(rules ?? []);
++  if (Buffer.byteLength(responses) > 100_000) {
++    const file = join(binDir, "fake-gh-rules.json");
++    writeFileSync(file, responses);
++    responses = `@${file}`;
++  }
+   return {
+     // Named, not resolved. See `ghCommand` in `adapters/github/gh.ts`: PATH cannot carry this on
+     // Windows, and the way it failed was to fall through to the real CLI.
+     ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+-    FAKE_GH_RESPONSES: JSON.stringify(rules ?? []),
++    FAKE_GH_RESPONSES: responses,
+     FAKE_GH_LOG: logPath,
+     // The guard, and the reason it is not redundant. If a future change reaches the
+     // real `gh` anyway, it finds no usable token and none of the developer's config,
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index f6fe96a76f..a59ef84050 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -112,7 +112,7 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { commentBodies } from "../../adapters/github/thread.ts";
+-import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { machineryPath } from "../../adapters/runner/machinery.ts";
+ import { readConfigText } from "../../adapters/runner/config.ts";
+ import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
+@@ -137,7 +137,8 @@ import { reportDeclinedUpdate } from "./lib/declined-update.ts";
+ import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+ import { updateBranchFor } from "./lib/update-branch.ts";
+-import { definitionDiff } from "./lib/definition-diff.ts";
++import { definitionDiff, fencedDiff, splitDefinitionDiff } from "./lib/definition-diff.ts";
++import { postDiffComments } from "./lib/definition-diff-comments.ts";
+ import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
+ import { applyPlan, insideTree } from "./lib/update-apply.ts";
+ import {
+@@ -224,7 +225,7 @@ const MAX_LISTED = 15;
+  * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
+  * `domain/machinery/final-verdict.ts`.
+  */
+-export function updateBody(report: UpdateReport): string {
++export function updateBody(report: UpdateReport, diffCommentsConfirmed = false): string {
+   const { plan } = report;
+   const differences = plan.localDifferences.length;
+   const lines: string[] = [
+@@ -286,7 +287,7 @@ export function updateBody(report: UpdateReport): string {
+     );
+   }
+ 
+-  lines.push(...definitionsSection(plan, report.definitionsDiff));
++  lines.push(...definitionsSection(plan, report.definitionsDiff, diffCommentsConfirmed));
+   lines.push(...configProblemsSection(plan, report.configProblems));
+ 
+   lines.push(
+@@ -318,17 +319,26 @@ export function updateBody(report: UpdateReport): string {
+  */
+ export const DEFINITIONS_HEADING = "## 定義の差分";
+ 
+-function definitionsSection(plan: UpdatePlan, diff: string): string[] {
++function definitionsSection(plan: UpdatePlan, diff: string, commentsConfirmed: boolean): string[] {
+   const intro =
+     `\`.github/atomaton/\` is this repository's own and this pull request does not touch it. Below is what ` +
+     `${plan.target} changes there compared with ${plan.base}, computed from the two releases alone.`;
+   if (diff.trim() === "") {
+     return [DEFINITIONS_HEADING, "", intro, "", `${plan.target} does not change the definitions: no difference from ${plan.base}.`, ""];
+   }
+-  // A fence longer than any run of backticks inside the diff, so the diff cannot close it.
+-  const longest = Math.max(2, ...[...diff.matchAll(/`+/g)].map((run) => run[0].length));
+-  const fence = "`".repeat(longest + 1);
+-  return [DEFINITIONS_HEADING, "", intro, "", `${fence}diff`, diff.trimEnd(), fence, ""];
++  const { body, comments } = splitDefinitionDiff(diff);
++  const lines = [DEFINITIONS_HEADING, "", intro, "", fencedDiff(body), ""];
++  if (comments.length === 0) return lines;
++  if (commentsConfirmed) {
++    lines.push(`長いため、この続きはこの PR のコメント ${comments.length} 件にあります。`, "");
++  } else {
++    lines.push(
++      DEFINITION_DIFF_TAG.write("incomplete"),
++      `**定義の差分はここで全部ではありません。** 続きのコメント ${comments.length} 件がそろっていることを確認できていません。`,
++      "",
++    );
++  }
++  return lines;
+ }
+ 
+ export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
+@@ -1033,6 +1043,15 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+     log(`opened pull request #${prNumber}`);
+   }
+ 
++  // The body written above says the diff is not all here, so a run that dies from here on
++  // leaves that said. Both the comments and the body that takes it back come before
++  // validation: whoever validation starts reads them.
++  const rest = splitDefinitionDiff(definitionsDiff).comments;
++  if (rest.length > 0 && postDiffComments(repo, prNumber, rest, log)) {
++    const confirmed = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, true));
++    if (confirmed.code !== 0) log(`WARN could not mark #${prNumber}'s diff as complete: ${confirmed.stderr.trim()}`);
++  }
++
+   // The one window where no event can start this pull request's check: the release that
+   // adds `atomaton-pr-entry.yml`.
+   startValidationIfNoEntryWould(repo, prNumber, branch);
+diff --git a/src/entrypoints/machinery/update-definition-diff.test.ts b/src/entrypoints/machinery/update-definition-diff.test.ts
+new file mode 100644
+index 0000000000..12cb3f6f4e
+--- /dev/null
++++ b/src/entrypoints/machinery/update-definition-diff.test.ts
+@@ -0,0 +1,164 @@
++import { afterAll, describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { DEFINITION_DIFF_PART_TAG, DEFINITION_DIFF_TAG, proseOnly } from "../../adapters/github/tags.ts";
++import type { Session } from "../../domain/work/session.ts";
++import type { GithubEvent } from "./fetch-events.ts";
++import { reconcileGithubSession } from "./reconcile-github-session.ts";
++import { commentWrites, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { BASE_FILES, CHECK, cleanupTemps, fixtureRepo, rules, type Tree } from "./testing/update-fixture.ts";
++
++/**
++ * A definitions' diff too long for the update pull request's body: the rest goes into
++ * comments on it, and the whole of it reaches the agent that reads that pull request.
++ */
++
++afterAll(cleanupTemps);
++
++const SKILLS = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => `.github/atomaton/skills/demo-${n}/SKILL.md`);
++const LINES = 700;
++const BASE: Tree = { ...BASE_FILES, ...Object.fromEntries(SKILLS.map((path) => [path, "old\n"])) };
++const TARGET: Tree = {
++  [CHECK]: "check: two\n",
++  ...Object.fromEntries(
++    SKILLS.map((path, file) => [
++      path,
++      Array.from({ length: LINES }, (_, line) => `marker ${file}:${line}; ${"z".repeat(50)}\n`).join(""),
++    ]),
++  ),
++};
++const MARKERS = SKILLS.flatMap((_, file) => Array.from({ length: LINES }, (_, line) => `+marker ${file}:${line};`));
++
++/** A comment as GitHub lists it. */
++const listed = (body: string, index: number) => ({
++  id: 100 + index,
++  body,
++  user: { login: "github-actions[bot]", type: "Bot" },
++  created_at: `2026-01-01T00:00:${String(index).padStart(2, "0")}Z`,
++});
++
++const listing = (bodies: readonly string[]): FakeGhRule => ({
++  match: ["issues/9/comments", "--paginate"],
++  stdout: JSON.stringify(bodies.map(listed)),
++});
++
++function update(openPr?: number, extraRules: FakeGhRule[] = []) {
++  const { dir } = fixtureRepo(BASE, "v0.1.0");
++  const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
++    cwd: dir,
++    rules: [...extraRules, ...rules("v0.2.0", { base: BASE, target: TARGET, openPr, noPrEntry: true })],
++    env: { ATOMATON_UPDATE_TOKEN: "tok" },
++  });
++  const bodies = r.ghCalls
++    .filter((call) => call[0] === "pr" && (call[1] === "create" || call[1] === "edit"))
++    .map((call) => call[call.indexOf("--body") + 1] ?? "");
++  return { ...r, firstBody: bodies[0] ?? "", body: bodies.at(-1) ?? "", parts: commentWrites(r.ghCalls).map((w) => w.body).filter((body) => DEFINITION_DIFF_PART_TAG.hasProse(body)) };
++}
++
++/** How many times each line the release adds appears across `texts`. */
++function occurrences(texts: readonly string[]): number[] {
++  const all = texts.join("\n");
++  return MARKERS.map((marker) => all.split(marker).length - 1);
++}
++
++const ONCE = MARKERS.map(() => 1);
++let first: ReturnType<typeof update> | undefined;
++/** One run that opens the pull request, shared by the tests that only read it. */
++const opened = () => (first ??= update(undefined, [listing([])]));
++
++describe("a definitions' diff too long for the body", () => {
++  test("goes on into comments, each line once, within GitHub's limit", () => {
++    const r = opened();
++    expect(r.status).toBe(0);
++    expect(occurrences([r.body, ...r.parts])).toEqual(ONCE);
++    for (const text of [r.body, ...r.parts]) expect(text.length).toBeLessThanOrEqual(65_536);
++    expect(proseOnly(r.body)).toContain("コメント");
++    expect(DEFINITION_DIFF_TAG.readProse(r.body)).toBeUndefined();
++  });
++
++  test("is marked missing by the body the pull request opens with, until every part is there", () => {
++    expect(DEFINITION_DIFF_TAG.readProse(opened().firstBody)).toBe("incomplete");
++  });
++
++  test("is posted, and the mark taken back, before validation is started", () => {
++    const calls = opened().ghCalls;
++    const lastPost = calls.findLastIndex((call) => call.some((arg) => arg.includes(DEFINITION_DIFF_PART_TAG.marker)));
++    const validation = calls.findIndex((call) => call[0] === "workflow" && call[1] === "run");
++    expect(lastPost).toBeGreaterThanOrEqual(0);
++    expect(validation).toBeGreaterThan(lastPost);
++    const lastEdit = calls.findLastIndex((call) => call[0] === "pr" && call[1] === "edit");
++    expect(lastEdit).toBeGreaterThan(lastPost);
++    expect(validation).toBeGreaterThan(lastEdit);
++  });
++
++  test("is not posted twice by a second run: only what is missing goes", () => {
++    const [present, ...missing] = opened().parts;
++    const again = update(9, [listing(present === undefined ? [] : [present])]);
++    expect(again.status).toBe(0);
++    expect(missing.length).toBeGreaterThan(0);
++    expect(again.parts).toEqual(missing);
++    expect(DEFINITION_DIFF_TAG.readProse(again.body)).toBeUndefined();
++  });
++
++  test("replaces a part the machinery posted with other content, in place", () => {
++    const parts = opened().parts;
++    const stale = parts.map((part, index) => (index === 0 ? part.replace("+marker", "+stale") : part));
++    const again = update(9, [listing(stale)]);
++    expect(again.parts).toEqual([]);
++    const patches = again.ghCalls.filter((call) => call.includes("PATCH") && call.some((arg) => arg.endsWith("issues/comments/100")));
++    expect(patches).toHaveLength(1);
++    expect(patches[0]).toContain(`body=${parts[0]}`);
++  });
++
++  test("that could not be posted is marked missing on the pull request", () => {
++    const r = update(undefined, [listing([]), { match: ["issue", "comment", "9"], code: 1, stdout: "refused" }]);
++    expect(r.status).toBe(0);
++    expect(DEFINITION_DIFF_TAG.readProse(r.body)).toBe("incomplete");
++    expect(proseOnly(r.body)).toContain("全部ではありません");
++  });
++
++  test("is marked missing when the comments cannot be read, and nothing is posted blind", () => {
++    const r = update(9, [{ match: ["issues/9/comments", "--paginate"], code: 1, stdout: "HTTP 404" }]);
++    expect(r.status).toBe(0);
++    expect(r.parts).toEqual([]);
++    expect(DEFINITION_DIFF_TAG.readProse(r.body)).toBe("incomplete");
++  });
++
++  test("reaches an agent's rebuilt context whole, however many comments follow it", () => {
++    const { body, parts } = opened();
++    const later = [0, 1, 2, 3, 4, 5].map((n) => `later comment ${n}`);
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
++    try {
++      const out = join(dir, "events.json");
++      const output = join(dir, "output");
++      writeFileSync(output, "");
++      const fetched = runWithFakeGh(scriptPath("fetch-events.ts"), ["--type", "pr", "--number", "9", "--out", out], {
++        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output },
++        rules: [
++          { match: ["pulls/9", "application/vnd.github.v3.diff"], stdout: "" },
++          { match: ["pulls/9/reviews"], stdout: "[]" },
++          { match: ["pulls/9/comments"], stdout: "[]" },
++          listing([...parts, ...later]),
++          {
++            match: ["pulls/9"],
++            stdout: JSON.stringify({
++              number: 9, title: "Update", body, labels: [], head: { sha: "abc1234567" },
++              user: { login: "github-actions[bot]", type: "Bot" },
++              created_at: "2025-12-31T00:00:00Z", updated_at: "2025-12-31T00:00:00Z",
++            }),
++          },
++        ],
++      });
++      expect(fetched.status).toBe(0);
++      const events = JSON.parse(readFileSync(out, "utf8")) as GithubEvent[];
++      const session: Session = { messages: [] };
++      const { mergedSession } = reconcileGithubSession(session, events, "engineer", { contextLimit: 3_000 });
++      const context = (mergedSession.messages ?? []).map((message) => String(message.content));
++      expect(parts.length).toBeGreaterThan(0);
++      expect(occurrences(context)).toEqual(ONCE);
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
