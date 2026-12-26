@@ -1,0 +1,271 @@
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index a5db558d..d3de6537 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -57,6 +57,7 @@ import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
+ import type { RequestClaim } from "../../domain/work/thread.ts";
+ import { handoverRecordBody } from "../github/handover-record.ts";
+ import { closeAsk, type Closing } from "../github/removed-comment.ts";
++import { pause } from "../runner/pause.ts";
+ 
+ /**
+  * The reusable workflow every agent run enters through.
+@@ -984,7 +985,7 @@ function refuseOutstandingRequest(
+     const delay = delays[attempt];
+     if (delay === undefined) break;
+     log(`${d.context}: the dispatch marker on #${d.number} is not visible yet; waiting ${delay}ms and reading again`);
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ 
+   if (check === undefined || !check.markerVisible) {
+@@ -1229,7 +1230,7 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
+       `${d.context}: the comment this dispatch answers on #${d.number} is not visible yet; ` +
+         `waiting ${delay}ms and reading again`,
+     );
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ 
+   if (read === undefined || (d.freshnessProbeId !== undefined && !read.probeVisible)) {
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index aaa62661..33d7ca2b 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -54,6 +54,7 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
+ import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
+ import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
+ import { mentionPrefix } from "../domain/work/mention.ts";
++import { pause } from "./runner/pause.ts";
+ 
+ /**
+  * The agent that was working on the parent issue, read from its own thread.
+@@ -337,7 +338,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+     remaining = counted.remaining;
+     if (opts.retry) {
+       for (let attempt = 1; remaining > 0 && attempt < 4; attempt++) {
+-        Bun.sleepSync(2000 * attempt);
++        pause(2000 * attempt);
+         // The wait is for a close GitHub has not shown yet. While every counted child
+         // still reads open there is none, and a full count would read all of it again.
+         if (counted.held === 0 && allStillOpen(opts.repo, counted.open)) continue;
+diff --git a/src/adapters/github/comments.ts b/src/adapters/github/comments.ts
+index 8a1dc39f..21fffa17 100644
+--- a/src/adapters/github/comments.ts
++++ b/src/adapters/github/comments.ts
+@@ -31,6 +31,7 @@
+  * only want to post a comment were pulling that whole graph into their bundle.
+  */
+ import { gh, ghRead, type RunResult } from "./gh.ts";
++import { pause } from "../runner/pause.ts";
+ 
+ /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
+ export function commentOn(repo: string, number: number | string, body: string): boolean {
+@@ -219,7 +220,7 @@ export function commentOnVerified(repo: string, number: number | string, body: s
+     }
+     const delay = READ_BACK_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+   return {
+     code: 1,
+diff --git a/src/adapters/github/gh.ts b/src/adapters/github/gh.ts
+index d37c6246..13d49671 100644
+--- a/src/adapters/github/gh.ts
++++ b/src/adapters/github/gh.ts
+@@ -31,6 +31,7 @@ import { GH_CALLS_FILE_ENV, ghCallLine, limitReadings } from "../../domain/recor
+ import { appendGhCallLine, currentTool } from "./gh-call-file.ts";
+ import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
+ import type { UpdateToken } from "./update-token.ts";
++import { pause } from "../runner/pause.ts";
+ 
+ export interface RunResult {
+   code: number;
+@@ -383,7 +384,7 @@ function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult
+     console.error(
+       `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
+     );
+-    Bun.sleepSync(delay);
++    pause(delay);
+     result = attempt();
+   }
+   return result;
+@@ -819,6 +820,6 @@ export function dispatchWorkflowRetrying(
+       return { started: false, cause: call.error, attempts: attempt, rejection };
+     }
+     log(`${context}: the dispatch was refused transiently (attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`);
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ }
+diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
+index c26ce13e..0632ed73 100644
+--- a/src/adapters/github/merge-signals.ts
++++ b/src/adapters/github/merge-signals.ts
+@@ -56,6 +56,7 @@ import {
+   type FileStatus,
+   type MergeGateMatch,
+ } from "../../domain/delivery/merge-gates.ts";
++import { pause } from "../runner/pause.ts";
+ 
+ export interface PullRequestRefs {
+   headRefName: string;
+@@ -602,7 +603,7 @@ export function gatherMergeSignals(
+     view.mergeStateStatus === undefined ? readMergeState() : { known: true, value: view };
+   for (const delay of MERGE_STATE_RETRY_DELAY_MS) {
+     if (view.state !== "OPEN" || !mergeState.known || mergeState.value.mergeStateStatus !== "UNKNOWN") break;
+-    Bun.sleepSync(delay);
++    pause(delay);
+     mergeState = readMergeState();
+   }
+   if (!mergeState.known) log(`WARN ${mergeState.why}`);
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 9145e55e..57bd556f 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -132,6 +132,7 @@ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { closeAsk } from "../../adapters/github/removed-comment.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
++import { pauseAsync } from "../../adapters/runner/pause.ts";
+ 
+ export interface ClaimTurnArgs {
+   number: string | number;
+@@ -523,7 +524,7 @@ async function main(): Promise<void> {
+       if (delay === undefined) {
+         throw new Error(`the minted marker on #${number} never became visible, so the race check cannot be trusted`);
+       }
+-      await Bun.sleep(delay);
++      await pauseAsync(delay);
+     }
+   }
+ 
+@@ -609,7 +610,7 @@ async function main(): Promise<void> {
+       }
+       const delay = READ_DELAYS_MS[attempt];
+       if (delay === undefined) break;
+-      await Bun.sleep(delay);
++      await pauseAsync(delay);
+     }
+     if (held === undefined) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
+     if (!held) {
+@@ -656,7 +657,7 @@ async function main(): Promise<void> {
+     }
+     const delay = READ_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+-    await Bun.sleep(delay);
++    await pauseAsync(delay);
+   }
+   if (!visible) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
+ 
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 33c8201a..724a22e9 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -58,6 +58,7 @@ import { defineScript } from "./lib/script-ref.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
+ import { readTargetState } from "../../adapters/github/target-state.ts";
++import { pause } from "../../adapters/runner/pause.ts";
+ 
+ export interface DispatchAgentArgs {
+   /** The agent to start. Validated here, because it usually comes from another agent's output. */
+@@ -222,7 +223,7 @@ function refusalHandover(repo: string, number: number, refusal: { answers: numbe
+     }
+     const delay = READ_DELAYS_MS[attempt];
+     if (delay === undefined) return { ask: refusal.answers, run: refusal.run };
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ }
+ 
+diff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts
+index e0e6ee9c..2e8a539e 100644
+--- a/src/entrypoints/machinery/lib/turn-labels.ts
++++ b/src/entrypoints/machinery/lib/turn-labels.ts
+@@ -91,6 +91,7 @@ import { getLabel } from "../../../adapters/runner/config.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
+ import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
+ import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
++import { pause } from "../../../adapters/runner/pause.ts";
+ 
+ /**
+  * How long the read-back waits, before each further attempt, for the move to be
+@@ -286,7 +287,7 @@ export function applyTurnLabels(
+     const delay = VERIFY_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+     console.error(`::warning::${why}; trying the move again`);
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ 
+   // Somebody has to be told: the node is left wearing a state no reader can act on,
+diff --git a/src/entrypoints/machinery/save-agent-session.ts b/src/entrypoints/machinery/save-agent-session.ts
+index c94eee46..eb05c359 100644
+--- a/src/entrypoints/machinery/save-agent-session.ts
++++ b/src/entrypoints/machinery/save-agent-session.ts
+@@ -38,6 +38,7 @@ import { ghRead } from "../../adapters/github/gh.ts";
+ import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+ import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+ import { defineScript } from "./lib/script-ref.ts";
++import { pause } from "../../adapters/runner/pause.ts";
+ 
+ export interface SaveAgentSessionArgs {
+   session: string;
+@@ -112,7 +113,7 @@ function postNotice(repo: string, number: string, body: string): void {
+     if (read.code === 0 && SESSION_UNSAVED_TAG.hasProse(read.stdout ?? "")) return;
+     const delay = READ_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+   throw new Error(
+     `the notice that this run's session was not saved (comment ${commentId} on #${number}) did not read back after ${READ_DELAYS_MS.length + 1} reads. Check whether the comment exists; the session is not saved`,
+diff --git a/src/entrypoints/machinery/testing/fake-gh-env.ts b/src/entrypoints/machinery/testing/fake-gh-env.ts
+index a7c9d76a..506a0b6f 100644
+--- a/src/entrypoints/machinery/testing/fake-gh-env.ts
++++ b/src/entrypoints/machinery/testing/fake-gh-env.ts
+@@ -40,6 +40,7 @@
+ import { chmodSync, writeFileSync } from "node:fs";
+ import { delimiter, dirname, join } from "node:path";
+ import { fileURLToPath } from "node:url";
++import { PAUSE_CAP_VAR } from "../../../adapters/runner/pause.ts";
+ 
+ const HERE = dirname(fileURLToPath(import.meta.url));
+ 
+@@ -69,5 +70,10 @@ export function fakeGhEnv(
+     GH_TOKEN: "fake-gh-must-be-used",
+     GITHUB_TOKEN: "fake-gh-must-be-used",
+     GH_CONFIG_DIR: binDir,
++    // Not about `gh`: a process talking to a fake has nothing to wait out, so its retries
++    // keep their count and stop costing their production seconds. Here rather than in
++    // `runWithFakeGh` alone, because tests that spawn their own script or MCP server come
++    // through this function and not through that one.
++    [PAUSE_CAP_VAR]: "1",
+   };
+ }
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index c67f2fcc..ea78909f 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -209,6 +209,7 @@ import {
+   pendingMirrorOutput,
+   type CheckRunFields,
+ } from "../../adapters/github/mirror-checks.ts";
++import { capped } from "../../adapters/runner/pause.ts";
+ 
+ export interface ValidatePullRequestArgs {
+   repo: string;
+@@ -1167,7 +1168,10 @@ function runCiAndWait(
+   while (Date.now() < deadline) {
+     // Capped at the time left, so the last read is not slept past the deadline.
+     const interval = lateConclusionReads > 0 ? LATE_CONCLUSION_POLL_SECONDS : ownCiPollSeconds();
+-    Bun.sleepSync(Math.max(0, Math.min(interval * 1000, deadline - Date.now())));
++    // Only the re-read of a late conclusion is a retry. The ordinary poll is not capped:
++    // it asks until the deadline, so a shorter interval is that many more calls.
++    const intervalMs = lateConclusionReads > 0 ? capped(interval * 1000) : interval * 1000;
++    Bun.sleepSync(Math.max(0, Math.min(intervalMs, deadline - Date.now())));
+     // A run that was already going is matched by id, not by `since`: it started
+     // before this validation did, so `pickDispatchedRun`'s start-time filter would
+     // never see it.

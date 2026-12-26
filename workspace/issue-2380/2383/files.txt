@@ -1,0 +1,2 @@
+src/adapters/runner/pause.test.ts
+tests/contract/pause-cap.test.ts
