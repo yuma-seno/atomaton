@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:47:35.709Z",
+  "generatedAt": "2026-12-26T15:48:05.589Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4601",
+  "runNumber": "4602",
   "truncated": [],
   "issues": [
     {
@@ -712,12 +712,13 @@
           "parent": 1974,
           "children": [
             {
-              "number": 2398,
-              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
-              "state": "open",
-              "subtreeState": "open",
+              "number": 2396,
+              "title": "段 2 子 3: 巡回（patrol-turns）を standNode の番に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2396",
+              "state": "running",
+              "subtreeState": "running",
               "labels": [
+                "atomaton/in-progress",
                 "atomaton/sub-issue",
                 "atomaton/launched"
               ],
@@ -733,7 +734,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T15:45:13Z",
+              "updatedAt": "2026-12-26T15:47:52Z",
               "prs": []
             },
             {
@@ -758,13 +759,13 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T15:44:57Z",
+              "updatedAt": "2026-12-26T15:48:02Z",
               "prs": []
             },
             {
-              "number": 2396,
-              "title": "段 2 子 3: 巡回（patrol-turns）を standNode の番に移す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2396",
+              "number": 2398,
+              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
               "state": "open",
               "subtreeState": "open",
               "labels": [
@@ -783,7 +784,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T15:44:41Z",
+              "updatedAt": "2026-12-26T15:45:13Z",
               "prs": []
             },
             {
