@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:56:57.784Z",
+  "generatedAt": "2026-12-26T14:58:24.417Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
-  "runNumber": "4579",
+  "runNumber": "4567",
   "truncated": [],
   "issues": [
     {
@@ -98,7 +98,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-26T14:56:22Z",
               "author": {
@@ -412,6 +412,54 @@
       "parent": null,
       "children": [
         {
+          "number": 2383,
+          "title": "テスト内の固定待ちを消す（再試行の待ちに上限を掛けられるようにする）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2383",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2380,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T14:57:48Z",
+          "prs": [
+            {
+              "number": 2392,
+              "title": "テスト内の固定待ちを消す（再試行の待ちに上限を掛けられるようにする）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2392",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-26T14:57:45Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2383
+              ]
+            }
+          ]
+        },
+        {
           "number": 2382,
           "title": "PR の CI のテストを 8 ジョブに分ける（bun test --shard）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2382",
@@ -458,32 +506,6 @@
               ]
             }
           ]
-        },
-        {
-          "number": 2383,
-          "title": "テスト内の固定待ちを消す（再試行の待ちに上限を掛けられるようにする）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2383",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2380,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T14:05:53Z",
-          "prs": []
         }
       ],
       "progress": {
