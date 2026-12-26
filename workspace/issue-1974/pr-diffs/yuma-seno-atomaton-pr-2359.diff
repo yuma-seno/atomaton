@@ -66,6 +66,96 @@ index 0591cb0978..47ac8f875d 100644
  /**
   * Whether this body is the machinery's notice that preserves a removed person's
   * comment.
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index 199c7cbf99..1cae814982 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -1,7 +1,7 @@
+ import { describe, expect, test } from "bun:test";
+ import { join } from "node:path";
+ import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+-import { endingWalkReaders, keptCommentIds, readers, shapeComment } from "./thread.ts";
++import { endingWalkReaders, readers, shapeComment } from "./thread.ts";
+ import { AGENT_TAG, ENDED_TAG, HOLD_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
+ import { shapedThread, type ThreadEntry } from "../../domain/work/thread.ts";
+ import { turnClaimedBy } from "../../domain/work/run-report.ts";
+@@ -443,6 +443,12 @@ describe("latestRequestOn", () => {
+  * Read through the readers directly rather than through `gh`: what is pinned is what
+  * one body means, and the listing is not part of it.
+  */
++/** The ids of the comments the shaping keeps, over comments as the API lists them. */
++function shapedIds(comments: Parameters<typeof shapeComment>[0][] & { id: number }[]): number[] {
++  const entries = comments.map((c) => ({ id: c.id, ...shapeComment(c) }));
++  return shapedThread(entries, readers).comments.map((entry) => entry.id);
++}
++
+ describe("a quoted marker is not a turn marker (#972)", () => {
+   /** One comment as the shaping takes them. */
+   function entry(id: number, body: string, isHuman = false): ThreadEntry & { id: number } {
+@@ -552,7 +558,7 @@ describe("a quoted marker is not a turn marker (#972)", () => {
+ 
+     // The second is what a person said next. It is kept only if the first never
+     // claimed the turn — and before #972 the quoted marker was read as exactly that.
+-    expect([...keptCommentIds(comments)]).toEqual([700, 701]);
++    expect(shapedIds(comments)).toEqual([700, 701]);
+   });
+ 
+   test("a fenced sample of the marker is still not read, and a person still keeps it", () => {
+@@ -565,7 +571,7 @@ describe("a quoted marker is not a turn marker (#972)", () => {
+       { id: 701, body: "/reviewer", user: { type: "User" } },
+     ];
+ 
+-    expect([...keptCommentIds(comments)]).toEqual([700, 701]);
++    expect(shapedIds(comments)).toEqual([700, 701]);
+   });
+ });
+ 
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index e056a84233..338fd71326 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -306,21 +306,6 @@ export function readRunWatchThread(
+   };
+ }
+ 
+-/**
+- * Which of a list of comments survive the guard's shaping, by id.
+- *
+- * For a caller that has already fetched the comments and wants to drop the ones the
+- * guard is removing — `fetch-events.ts`, which builds the model's context from a
+- * comment list it read itself. It does not re-read the thread; it shapes what it has,
+- * with the same rule every other reader uses.
+- *
+- * The comments must be oldest first, which is the order the API returns them in.
+- */
+-export function keptCommentIds(comments: readonly Comment[]): Set<number> {
+-  const entries = comments.map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+-  return new Set(shapedThread(entries, readers).comments.map((entry) => entry.id));
+-}
+-
+ /**
+  * A node's thread entries, or `undefined` when the thread could not be read.
+  *
+@@ -414,9 +399,7 @@ function readThread(
+  * being judged moved the turn first, and an ordinary comment written on a person's turn
+  * was deleted for racing a run that started after it was written (#206).
+  *
+- * When the comment is in the listing, the answer is whether the shaping keeps it — the
+- * same walk `keptCommentIds` gives the context builder, so the guard and the run's own
+- * context cannot disagree about a comment that is on the page.
++ * When the comment is in the listing, the answer is whether the shaping keeps it.
+  *
+  * When it is NOT, GitHub's read has not caught up with the write: the comment being
+  * judged is newer than everything the listing shows (read-after-write is not
+@@ -596,7 +579,7 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
+   //
+   // Read-after-write lag: the comment being judged is newer than the listing, so it has no
+   // position of its own. Judge it as the latest arrival — whose turn the whole listed
+-  // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
++  // thread leaves.
+   if (listed === undefined)
+     return { removed: shaped.agentTurn, parked, awaitingChecks, holder: shaped.holder, lock };
+   return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
 diff --git a/src/adapters/github/work-tree.test.ts b/src/adapters/github/work-tree.test.ts
 index ff89182148..d0914404ad 100644
 --- a/src/adapters/github/work-tree.test.ts
@@ -407,13 +497,16 @@ index 0ed7aa0e6d..a86a20bc1c 100644
      ...(shaped.openClaim !== undefined ? { openClaim: shaped.openClaim } : {}),
 diff --git a/src/entrypoints/machinery/deliver-pending.test.ts b/src/entrypoints/machinery/deliver-pending.test.ts
 new file mode 100644
-index 0000000000..6d3573d454
+index 0000000000..d2957c8592
 --- /dev/null
 +++ b/src/entrypoints/machinery/deliver-pending.test.ts
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,156 @@
 +import { describe, expect, test } from "bun:test";
++import { mkdtempSync, readFileSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
 +import { DISPATCH_TAG, DISPATCHES_TAG, PENDING_TAG } from "../../adapters/github/tags.ts";
-+import { commentWrites, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { commentWrites, runWithFakeGh, scriptPath, unlinkedIssue } from "./testing/harness.ts";
 +import { bot, claim, done, handoff, nodeRules, person } from "./testing/node-fixture.ts";
 +
 +const MARKER_ID = 555;
@@ -511,6 +604,59 @@ index 0000000000..6d3573d454
 +    });
 +  });
 +});
++
++// Delivery is only the start of a run: what the person wrote has to be in what that run reads.
++describe("fetch-events.ts after a delivery", () => {
++  const written = "/reviewer\nX の扱いを確認してください";
++  const remark = "Y も見てください";
++  const refused = "/engineer\n/reviewer";
++  const thread = [
++    person(100, "/engineer"),
++    claim(101, 100),
++    person(102, written),
++    person(103, remark),
++    // The guard is deleting this one (#217), and the delete may not have landed yet.
++    person(104, refused),
++    done(105, 100),
++    bot(MARKER_ID, `${DISPATCH_TAG.write("reviewer")}\n${DISPATCHES_TAG.write({ kind: "comment", id: 102 })}`),
++  ];
++
++  test.each(["issue", "pr"])("the %s session holds what was kept, and not what the guard refuses", (type) => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-test-"));
++    try {
++      const out = join(dir, "events.json");
++      const pull = {
++        number: 9,
++        title: "t",
++        body: "",
++        labels: [],
++        user: { login: "octocat", type: "User" },
++        head: { sha: "0123456789" },
++        created_at: "2026-01-01T00:00:00Z",
++        updated_at: "2026-01-01T00:00:00Z",
++      };
++      const r = runWithFakeGh(scriptPath("fetch-events.ts"), ["--type", type, "--number", "9", "--out", out], {
++        env: { GITHUB_REPOSITORY: "owner/repo" },
++        rules: [
++          { match: ["pulls/9", "application/vnd.github.v3.diff"], stdout: "" },
++          { match: ["pulls/9/reviews"], stdout: "[]" },
++          { match: ["pulls/9/comments"], stdout: "[]" },
++          { match: ["issues/9/comments"], stdout: JSON.stringify(thread) },
++          { match: ["api", "pulls/9"], stdout: JSON.stringify(pull) },
++          { match: ["api", "issues/9"], stdout: JSON.stringify(pull) },
++          ...unlinkedIssue(9),
++        ],
++      });
++      expect(r.status).toBe(0);
++      const contents = (JSON.parse(readFileSync(out, "utf8")) as { content: string }[]).map((event) => event.content);
++      expect(contents).toContain(written);
++      expect(contents).toContain(remark);
++      expect(contents).not.toContain(refused);
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
 diff --git a/src/entrypoints/machinery/deliver-pending.ts b/src/entrypoints/machinery/deliver-pending.ts
 new file mode 100644
 index 0000000000..5b2d71e8a3
@@ -576,6 +722,69 @@ index 0000000000..5b2d71e8a3
 +}
 +
 +if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/fetch-events.ts b/src/entrypoints/machinery/fetch-events.ts
+index c7b3e212fb..5f31d87ca9 100644
+--- a/src/entrypoints/machinery/fetch-events.ts
++++ b/src/entrypoints/machinery/fetch-events.ts
+@@ -37,8 +37,10 @@ import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
+ import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+ import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
+ import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
+-import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
+-import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
++import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, proseOnly, withoutTags } from "../../adapters/github/tags.ts";
++import { listComments, type Comment } from "../../adapters/github/thread.ts";
++import { actorOfUserType } from "../../adapters/github/actor.ts";
++import { commandsIn } from "../../domain/work/comment-command.ts";
+ import { isNodeType } from "../../domain/work/node-type.ts";
+ import { truncationMarker } from "./lib/diff-truncation.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -224,6 +226,16 @@ function requiredJson<T>(what: string, ...args: string[]): T {
+   return JSON.parse(stdout) as T;
+ }
+ 
++/**
++ * A person's comment `guard-comment-during-run.ts` removes (#217: more than one command).
++ * The delete may not have landed when a run reads the thread. Every other comment a person
++ * wrote is read, including one written while a run held the node: the guard keeps it, and
++ * the run it is delivered to has nothing else to learn it from.
++ */
++function isRefused(comment: Comment): boolean {
++  return actorOfUserType(comment.user?.type) === "person" && commandsIn(proseOnly(comment.body ?? "")).length > 1;
++}
++
+ function fetchIssueEvents(
+   unread: string[],
+   owner: string,
+@@ -259,14 +271,8 @@ function fetchIssueEvents(
+   };
+ 
+   const comments = threadComments(unread, `comments on #${issueNum}`, `${owner}/${repo}`, issueNum);
+-  // The guard deletes a person's comment made while an agent is working, and the
+-  // deletion is not instant. The model's context is built from this list, so it has
+-  // to see the thread the guard is producing -- otherwise the agent reads a comment
+-  // the guard told its author would not be acted on. Same rule as every other reader:
+-  // `keptCommentIds` is `shapedThread`'s.
+-  const kept = keptCommentIds(comments);
+   const commentEvents: GithubEvent[] = comments
+-    .filter((c) => kept.has(c.id))
++    .filter((c) => !isRefused(c))
+     .map((c) => ({
+       id: c.id,
+       event_type: commentType,
+@@ -331,11 +337,8 @@ function fetchPrEvents(
+   }
+ 
+   const prComments = threadComments(unread, `comments on #${number}`, `${owner}/${repo}`, number);
+-  // Same shaping as the issue path: the model must not read a comment the guard is
+-  // removing. See `keptCommentIds`.
+-  const keptPrComments = keptCommentIds(prComments);
+   events.push(...prComments
+-    .filter((comment) => keptPrComments.has(comment.id))
++    .filter((comment) => !isRefused(comment))
+     .map((comment) => ({
+       id: comment.id,
+       event_type: "pr_comment",
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
 index 68a5f5885b..62eb29f137 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
