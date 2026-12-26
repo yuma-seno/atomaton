@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:33:32.528Z",
+  "generatedAt": "2026-12-26T14:37:01.704Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
-  "runNumber": "4574",
+  "runNumber": "4575",
   "truncated": [],
   "issues": [
     {
@@ -284,11 +284,13 @@
               "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
               "url": "https://github.com/yuma-seno/atomaton/pull/2388",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-26T14:18:38Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T14:36:17Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -332,11 +334,13 @@
               "title": "エージェントの run に、版を固定した Noto フォントを入れる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2386",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "FAILURE",
-              "labels": [],
-              "updatedAt": "2026-12-26T14:33:17Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T14:36:32Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
