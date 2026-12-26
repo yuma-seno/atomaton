@@ -22644,7 +22644,10 @@
       "parentReadAt": "2026-12-26T17:41:32.590Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T17:57:57Z"
+      },
       "number": 2416,
       "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
       "labels": [
