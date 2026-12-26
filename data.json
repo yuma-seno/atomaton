@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T13:39:32.322Z",
+  "generatedAt": "2026-12-26T13:41:30.663Z",
   "fullReadAt": "2026-12-26T13:10:18.105Z",
   "runNumber": "4561",
   "truncated": [],
@@ -99,6 +99,55 @@
       "parent": null,
       "children": [
         {
+          "number": 2375,
+          "title": "Atoma CLI を actions/cache から入れる（当たれば取得しない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2375",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2374,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T13:40:33Z",
+          "prs": [
+            {
+              "number": 2378,
+              "title": "Atoma CLI を actions/cache から入れる（当たれば取得しない） (#2375)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2378",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-26T13:41:26Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2375
+              ]
+            }
+          ]
+        },
+        {
           "number": 2376,
           "title": "更新 PR でない PR の validate job は浅い checkout にする",
           "url": "https://github.com/yuma-seno/atomaton/issues/2376",
@@ -145,57 +194,6 @@
               "agent": "reviewer",
               "issues": [
                 2376
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2375,
-          "title": "Atoma CLI を actions/cache から入れる（当たれば取得しない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2375",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2374,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T12:35:55Z",
-          "prs": [
-            {
-              "number": 2378,
-              "title": "Atoma CLI を actions/cache から入れる（当たれば取得しない） (#2375)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2378",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-26T13:39:05Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2375
               ]
             }
           ]
