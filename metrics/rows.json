@@ -136355,6 +136355,55 @@
       "runs": []
     },
     {
+      "path": "sessions/issue-2377/engineer.json",
+      "agent": "engineer",
+      "messages": 70,
+      "calls": 34,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": false,
+      "tools": {
+        "get_issue": 1,
+        "bash": 30,
+        "load_skill": 1,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "other": 28,
+        "edit": 2
+      },
+      "runs": [
+        {
+          "started": "2026-12-26T14:48:39Z",
+          "ended": "2026-12-26T14:56:23Z",
+          "seconds": 464,
+          "ended_because": "completed",
+          "messages": 70,
+          "compactions": 1,
+          "iterations": 45,
+          "server_calls": {
+            "files": {
+              "read": 8
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue": 1,
+              "get_issue_family": 1
+            },
+            "shell": {
+              "bash": 38
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2380/architect.json",
       "agent": "architect",
       "messages": 117,
