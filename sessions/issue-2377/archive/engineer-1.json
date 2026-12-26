@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2377: 取得の取り消し・失敗を「定義の不整合」と報告しない\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2374\n\n親は #2374 です。Setup Bun の復元が取り消されると、定義は壊れていないのに「`.github/atomaton/` is not internally consistent… the step that establishes which program judges them did not finish (cancelled)」と報告されます。\n\n## 範囲\n\n- 出どころは `src/workflows/atomaton-validate-pr.wac.ts` の `DEFINITIONS_SHELL` です。job が終わらなかったことを定義の問題のファイルに書くため、`src/domain/work/pr-validation.ts` がそれを不整合の件数として扱います。Issue 本文は atomaton-check と書いていますが、見出しを組み立てているのはこちらです。\n- 機械の step が取得（Setup Bun、Atoma CLI、checkout など）で止まったときは、「CI は走っていない。取得が終わらなかった。流し直しで直る見込み」と原因どおりに出します。\n- 同じ誤りが他の経路にないかも確かめます。validate job 自体が定義を読む前に止まる場合と、atomaton-check の job が取得で止まる場合です。\n\n## 決まっていること\n\n- この場合は定義の修正を依頼しません（engineer への自動の差し戻しや修理の起動をしない）。\n- 必須の check は緑にしません。\n- 原因が取得だと分からない失敗は、取得のせいだと断定しません。「終わらなかった」と事実を書きます。定義の本当の不整合は、今どおりに報告します。\n- 打ち切り時間を延ばす、取り直しを足す、という手当てはしません。\n\n## 受け入れ条件と検証\n\n- Setup Bun の取得と Atoma CLI の取得を取り消した run に相当する入力で、報告が「定義の不整合」にならないことを試験で確かめます。\n- `bun run synth` とリポジトリの試験が通ります。\n\n## 閉じる条件\n\n上の条件を満たす PR が `atomaton/issue-2374` にマージされたら閉じます。\n\nこの Issue は、Atoma CLI をキャッシュから入れる兄弟の Issue がマージされた後に着手します。step の構成が変わるためです。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2377",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T12:29:04Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "4102d58083077eea775b007111d5355a08da7cbbe60cfa51f6c3eb439526dfaa",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
