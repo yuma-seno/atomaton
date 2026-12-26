@@ -1,0 +1,346 @@
+diff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts
+index a8ba2ea513..a5ca1db8dc 100644
+--- a/src/adapters/github/node-lock.ts
++++ b/src/adapters/github/node-lock.ts
+@@ -160,6 +160,7 @@ export function standingAskOn(
+     // answered, which would leave it open to a later run's failure (#2141).
+     answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
+     settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
++    leftForPatrol: false,
+     run: presence,
+   };
+ }
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 0591cb0978..31f223e559 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -296,6 +296,19 @@ export const TOOK_TAG = makeCompoundTag<{ ask: number; run: number; head?: strin
+   ({ ask }) => `atomaton:took=${ask}`,
+ );
+ 
++/**
++ * The result comment of a run that leaves its unanswered ask for the patrol to resume: which
++ * ask, and which run claimed it. Deliberately not an `ENDED_TAG` verb: an ending answers
++ * the ask, and an answered ask is never restarted.
++ */
++export const LEFT_FOR_PATROL_TAG = makeCompoundTag<{ answers: number; run: number }>(
++  "left-for-patrol answers",
++  String.raw`(\d+) run=(\d+)`,
++  (match) => ({ answers: Number(match[1]), run: Number(match[2]) }),
++  ({ answers, run }) => `${answers} run=${run}`,
++  () => "atomaton:left-for-patrol",
++);
++
+ /**
+  * A pull request entering or leaving the merge queue (#2190). Read only off the first line of
+  * the machinery's own comment (`merge-queue-thread.ts`): no text an agent writes can be there.
+diff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts
+index 1c4cb932f9..70a1bb2de2 100644
+--- a/src/domain/work/stale-lock.test.ts
++++ b/src/domain/work/stale-lock.test.ts
+@@ -377,6 +377,7 @@ describe("the machinery's standing ask (#985)", () => {
+     claimed: false,
+     answered: false,
+     settled: false,
++    leftForPatrol: false,
+     run: NO_RUN,
+     ...over,
+   });
+@@ -461,6 +462,14 @@ describe("the machinery's standing ask (#985)", () => {
+     expect(failed({ read: true, live: false, lastEnded: ended("failure", -5) })).toBe("hold");
+   });
+ 
++  test("a claimed ask left for the patrol is stranded once no run is going, however the run concluded", () => {
++    const left = (run: RunPresenceRead, over: Partial<StandingAsk> = {}) =>
++      verdictOf(standing({ claimed: true, leftForPatrol: true, run, ...over }));
++    expect(left({ read: true, live: false, lastEnded: ended("success") })).toBe("release");
++    expect(left({ read: true, live: true, lastEnded: ended("success") })).toBe("hold");
++    expect(left({ read: true, live: false, lastEnded: ended("success") }, { answered: true })).toBe("hold");
++  });
++
+   test("a run listing that could not be read is undetermined, never released", () => {
+     // An unreadable answer is not "no run": `unknown` is not `stale`, the same rule the
+     // claim path holds, and the readers act on neither.
+diff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts
+index e01a97ab07..17c99796fe 100644
+--- a/src/domain/work/stale-lock.ts
++++ b/src/domain/work/stale-lock.ts
+@@ -312,6 +312,8 @@ export interface StandingAsk {
+    * (`runVanishedAfter`), like a claimed one.
+    */
+   readonly settled: boolean;
++  /** The run that claimed it left it for the patrol to resume — `atomaton:left-for-patrol`. */
++  readonly leftForPatrol: boolean;
+   /**
+    * What GitHub says about a run for this node — the `node` half of the canonical
+    * `RunLiveness` (`thread-standing.ts`), never a status read for this judgement's sake.
+diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+index 77204132b2..09fbe50d41 100644
+--- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
++++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
+@@ -409,6 +409,8 @@ export function buildCommentBody(args: {
+   excerpt?: string;
+   /** The kind of failure, from the run's log (`failureCause`). */
+   cause?: FailureCause;
++  /** `patrol.mode` is `off`, so nothing would resume a run left for the patrol. */
++  patrolOff?: boolean;
+   /**
+    * What the loop guard recorded when it stopped this run.
+    *
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index e2445e97f3..6375b30c8b 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -2190,8 +2190,8 @@ describe("the label reconcile reaches only nodes with a turn history", () => {
+ describe("a run that failed on a temporary provider fault and left its ask unanswered", () => {
+   const bot = (id: number, body: string, hours: number) => ({ id, body, user: { type: "Bot" }, created_at: hoursAgo(hours) });
+   const took = (id: number, ask: number, hours: number) => bot(id, `<!-- atomaton:took=${ask} run=42 -->`, hours);
+-  const transient = (id: number, hours: number) =>
+-    bot(id, "Atomaton: `reviewer` failed on a temporary provider error. The patrol resumes it.", hours);
++  const transient = (id: number, hours: number, answers = 900, run = 42) =>
++    bot(id, `<!-- atomaton:left-for-patrol answers=${answers} run=${run} -->\n\nAtomaton: \`reviewer\` failed on a temporary provider error.`, hours);
+   const failedRun = (conclusion: string, hours: number): FakeGhRule => ({
+     match: ["run", "list"],
+     stdout: JSON.stringify([
+@@ -2208,10 +2208,11 @@ describe("a run that failed on a temporary provider fault and left its ask unans
+   const escalationOf = (r: ReturnType<typeof run>) =>
+     posted(r.ghCalls).find((body) => body.includes("atomaton:patrol=escalated"));
+ 
++  const claimed = () => [markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9)];
+   const claimedThenFailed = () => [markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9), transient(902, 2.8)];
+ 
+   test("is resumed for the same request, with nobody mentioned", () => {
+-    const r = run(PASS, rules(claimedThenFailed(), [failedRun("failure", 2.9)]));
++    const r = run(PASS, rules(claimedThenFailed(), [failedRun("success", 2.9)]));
+     expect(r.status).toBe(0);
+     expect(dispatched(r.ghCalls)).toBeDefined();
+     const marked = markersPosted(r.ghCalls).join("\n");
+@@ -2221,15 +2222,15 @@ describe("a run that failed on a temporary provider fault and left its ask unans
+   });
+ 
+   test("is resumed on the last attempt the budget allows", () => {
+-    const thread = [markerVisible(), ...afterAttempts(PATROL_ATTEMPT_LIMIT - 1), took(950, newestAsk(PATROL_ATTEMPT_LIMIT - 1), 1.5), transient(951, 1.4)];
+-    const r = run(PASS, rules(thread, [failedRun("failure", 1.5)]));
++    const thread = [markerVisible(), ...afterAttempts(PATROL_ATTEMPT_LIMIT - 1), took(950, newestAsk(PATROL_ATTEMPT_LIMIT - 1), 1.5), transient(951, 1.4, newestAsk(PATROL_ATTEMPT_LIMIT - 1))];
++    const r = run(PASS, rules(thread, [failedRun("success", 1.5)]));
+     expect(dispatched(r.ghCalls)).toBeDefined();
+     expect(escalationOf(r)).toBeUndefined();
+   });
+ 
+   test("goes to a person, mentioned, when the restarts reach the limit", () => {
+-    const thread = [...afterAttempts(PATROL_ATTEMPT_LIMIT), took(950, newestAsk(PATROL_ATTEMPT_LIMIT), 1.5), transient(951, 1.4)];
+-    const r = run(PASS, rules(thread, [failedRun("failure", 1.5)]));
++    const thread = [...afterAttempts(PATROL_ATTEMPT_LIMIT), took(950, newestAsk(PATROL_ATTEMPT_LIMIT), 1.5), transient(951, 1.4, newestAsk(PATROL_ATTEMPT_LIMIT))];
++    const r = run(PASS, rules(thread, [failedRun("success", 1.5)]));
+     expect(dispatched(r.ghCalls)).toBeUndefined();
+     expect(escalationOf(r)).toContain("@alice");
+     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+@@ -2239,7 +2240,7 @@ describe("a run that failed on a temporary provider fault and left its ask unans
+   const pastStall = (records: unknown[], extra: FakeGhRule[] = []) => {
+     const stalled = PATROL_STALL_MS / 3_600_000 + 1;
+     const thread = [markerVisible(), marker(900, "reviewer", stalled), took(901, 900, stalled - 0.1), transient(902, stalled - 0.2), ...records];
+-    return run(PASS, rules(thread, [...extra, failedRun("failure", stalled - 0.1)]));
++    return run(PASS, rules(thread, [...extra, failedRun("success", stalled - 0.1)]));
+   };
+ 
+   test("a request past the stall limit that was never restarted is restarted once", () => {
+@@ -2269,14 +2270,32 @@ describe("a run that failed on a temporary provider fault and left its ask unans
+ 
+   test("a stop that ended the run is not undone", () => {
+     const stopped = ending(903, "stopped", 900, 2.7);
+-    const r = run(PASS, rules([...claimedThenFailed(), stopped], [failedRun("failure", 2.9)]));
++    const r = run(PASS, rules([...claimedThenFailed(), stopped], [failedRun("success", 2.9)]));
+     expect(dispatched(r.ghCalls)).toBeUndefined();
+     expect(posted(r.ghCalls)).toEqual([]);
+   });
+ 
++  const resumes = (thread: unknown[]) => dispatched(run(PASS, rules(thread, [failedRun("success", 2.9)])).ghCalls) !== undefined;
++
++  test("another run's record does not resume it", () => {
++    expect(resumes(claimedThenFailed())).toBe(true);
++    expect(resumes([...claimed(), transient(902, 2.8, 900, 43)])).toBe(false);
++  });
++
++  test("a person's comment after the request is not overridden", () => {
++    const spoke = { id: 903, body: "wait", user: { type: "User", login: "alice" }, created_at: hoursAgo(2.7) };
++    expect(resumes(claimedThenFailed())).toBe(true);
++    expect(resumes([...claimedThenFailed(), spoke])).toBe(false);
++  });
++
++  test("a run whose runner vanished, ending `failure` with no record, is resumed", () => {
++    const r = run(PASS, rules(claimed(), [failedRun("failure", 2.9)]));
++    expect(dispatched(r.ghCalls)).toBeDefined();
++  });
++
+   test("a failure that is not temporary carries its ending and mention, and is not resumed", () => {
+     const failed = { ...ending(902, "done", 900, 2.8), body: "<!-- atomaton:ended=done answers=900 run=42 -->\n\nAtomaton: failed. @alice" };
+-    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9), failed], [failedRun("failure", 2.9)]));
++    const r = run(PASS, rules([markerVisible(), marker(900, "reviewer", 3), took(901, 900, 2.9), failed], [failedRun("success", 2.9)]));
+     expect(dispatched(r.ghCalls)).toBeUndefined();
+     expect(posted(r.ghCalls)).toEqual([]);
+   });
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index 9cc95cf6ee..afa24ec4b7 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
++import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { addressed } from "../../domain/work/testing/addressee.ts";
+@@ -1711,8 +1711,9 @@ describe("a failed run that said nothing", () => {
+   });
+ 
+   /** No log, no excerpt: the notice is what has to go out. */
+-  test("a temporary provider fault writes no ending tag and no mention, and says patrol resumes", () => {
++  test("a temporary provider fault writes the left-for-patrol record, no ending tag and no mention", () => {
+     const body = buildCommentBody({ ...base, cause: "transient" });
++    expect(body).toContain("<!-- atomaton:left-for-patrol answers=11 run=22 -->");
+     expect(body).not.toContain("atomaton:ended=");
+     expect(body).not.toContain("@octocat");
+     expect(body).toContain("the patrol will resume this run");
+@@ -2463,6 +2464,36 @@ describe("post-result-comment.ts on a hard crash", () => {
+     return crashArgs(dir).filter((arg, index, all) => arg !== "--atoma-failed" && all[index - 1] !== "--atoma-failed");
+   }
+ 
++  test("a temporary fault is left to the patrol, and goes to a person when `patrol.mode` is off", () => {
++    const posted = (mode: "on" | "off") => {
++      const dir = crashDir('ATOMA_LLM_ERROR: code=529 type=overloaded_error message="Overloaded"\n');
++      mkdirSync(join(dir, ".github/atomaton"), { recursive: true });
++      writeFileSync(join(dir, ".github/atomaton/config.yaml"), `patrol:\n  mode: "${mode}"\n`);
++      try {
++        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
++          cwd: dir,
++          env: { GITHUB_REPOSITORY: "owner/repo" },
++          rules: crashRules(),
++        });
++        expect(r.status, r.stderr).toBe(0);
++        return r.ghCalls.find((call) => call.includes("POST"))?.join("\n") ?? "";
++      } finally {
++        rmSync(dir, { recursive: true, force: true });
++      }
++    };
++
++    const off = posted("off");
++    expect(off).toContain("atomaton:ended=done answers=11 run=22");
++    expect(off).toContain("@octocat");
++    expect(off).not.toContain("atomaton:left-for-patrol");
++    expect(off).not.toContain("patrol will resume");
++
++    const on = posted("on");
++    expect(on).toContain("atomaton:left-for-patrol answers=11 run=22");
++    expect(on).not.toContain("atomaton:ended=");
++    expect(on).not.toContain("@octocat");
++  });
++
+   /**
+    * One comment, and it is the notice. Exactly one, because a crash that posted twice
+    * would be the two-writers problem back in a different shape.
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 302e17e5ca..6617a600f2 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -910,7 +910,7 @@ describe("reconcile-run-ending.ts", () => {
+  * same run past the patrol's budget, or after a person's word, is the person's: the notice
+  * is posted as before and the label is `waiting-for-person` alone.
+  */
+-describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
++describe("reconcile-run-ending.ts: a claimed run whose runner vanished, ending failure", () => {
+   const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+   const DISPATCH = 900;
+   const marker = {
+@@ -998,8 +998,8 @@ describe("reconcile-run-ending.ts: a claimed run that ended failure", () => {
+ });
+ 
+ /**
+- * #1893: a run that failed on a temporary provider fault leaves a comment with no ending tag
+- * and no mention, so its ask stays unanswered and the patrol resumes it. The watch has to
++ * #1893: a run that failed on a temporary provider fault concludes `success` and leaves a
++ * `left-for-patrol` record instead of an ending, so its ask stays unanswered and the patrol resumes it. The watch has to
+  * stay silent for as long as the patrol will, and speak once the patrol will not.
+  */
+ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fault", () => {
+@@ -1010,7 +1010,7 @@ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fau
+     bot(DISPATCH, "<!-- atomaton:dispatch=engineer -->\nAtomaton: `engineer` starting on this issue.", hours);
+   const took = (hours: number) => bot(901, `<!-- atomaton:took=${DISPATCH} run=${RUN_ID} -->`, hours);
+   const transient = (hours: number) =>
+-    bot(902, "Atomaton: `engineer` failed on a temporary provider error. The patrol resumes it.", hours);
++    bot(902, `<!-- atomaton:left-for-patrol answers=${DISPATCH} run=${RUN_ID} -->\n\nAtomaton: \`engineer\` failed on a temporary provider error.`, hours);
+   const redispatched = (id: number, hours: number) =>
+     bot(id, "<!-- atomaton:patrol=redispatched -->\n\nAtomaton: the patrol did something. <!-- atomaton:llm-context=exclude -->", hours);
+   const links = JSON.stringify({
+@@ -1033,7 +1033,7 @@ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fau
+       chain: { labels: { in_progress: "atomaton/in-progress", waiting_for_person: "atomaton/waiting-for-person", waiting_for_retry: "atomaton/waiting-for-retry" } },
+     });
+     try {
+-      return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), argv({ conclusion: "failure" }), {
++      return runWithFakeGh(scriptPath("reconcile-run-ending.ts"), argv({ conclusion: "success" }), {
+         cwd: dir,
+         env: { GITHUB_REPOSITORY: REPO },
+         rules: [
+@@ -1044,13 +1044,13 @@ describe("reconcile-run-ending.ts: a run that failed on a temporary provider fau
+                 databaseId: RUN_ID,
+                 displayTitle: `${AGENT} on #${NUMBER}`,
+                 status: "completed",
+-                conclusion: "failure",
++                conclusion: "success",
+                 createdAt: hoursAgo(startedHoursAgo),
+                 url: RUN_URL,
+               },
+             ]),
+           },
+-          { match: ["actions/runs/" + RUN_ID], stdout: JSON.stringify({ status: "completed", conclusion: "failure" }) },
++          { match: ["actions/runs/" + RUN_ID], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) },
+           { match: ["api", "graphql"], stdout: links },
+           ...(rulesFor({ comments, wearing: ["atomaton/in-progress"] }) ?? []),
+         ],
+diff --git a/src/entrypoints/machinery/report-cancelled-run.test.ts b/src/entrypoints/machinery/report-cancelled-run.test.ts
+index 02558d3e78..1319029376 100644
+--- a/src/entrypoints/machinery/report-cancelled-run.test.ts
++++ b/src/entrypoints/machinery/report-cancelled-run.test.ts
+@@ -91,6 +91,31 @@ describe("report-cancelled-run.ts", () => {
+     }
+   });
+ 
++  test("writes nothing for a run that left its ask to the patrol, unless it was cancelled or the record is another run's", () => {
++    const claimed = [
++      ...(JSON.parse(standingThread.stdout) as unknown[]),
++      { id: 56, body: "<!-- atomaton:took=55 run=4359 -->", created_at: "2024-01-01T00:00:10Z", user: { type: "Bot" } },
++    ];
++    const leftBy = (runId: number) => ({
++      id: 57,
++      body: `<!-- atomaton:left-for-patrol answers=55 run=${runId} -->\n\nAtomaton: a temporary failure.`,
++      created_at: "2024-01-01T00:01:00Z",
++      user: { type: "Bot" },
++    });
++    const posts = (argv: string[], comments: unknown[]) => {
++      const r = runWithFakeGh(scriptPath("report-cancelled-run.ts"), argv, {
++        env: { GITHUB_REPOSITORY: "owner/repo" },
++        rules: [{ ...standingThread, stdout: JSON.stringify(comments) }, endingPost(), openNode],
++      });
++      return r.ghCalls.find((call) => call.includes("POST"))?.find((arg) => arg.startsWith("body="))?.slice("body=".length);
++    };
++
++    expect(posts(notCancelled, [...claimed, leftBy(4359)])).toBeUndefined();
++    expect(ENDED_TAG.readProse(posts(notCancelled, claimed) ?? "")).toMatchObject({ verb: "done", answers: 55, run: 4359 });
++    expect(ENDED_TAG.readProse(posts(notCancelled, [...claimed, leftBy(99)]) ?? "")).toMatchObject({ verb: "done" });
++    expect(ENDED_TAG.readProse(posts(args, [...claimed, leftBy(4359)]) ?? "")).toMatchObject({ verb: "stopped" });
++  });
++
+   test("closes the claim on a thread holding a `!stop` receipt and the patrol's notice of its cancel", () => {
+     const bot = (id: number, body: string) => ({ id, body, created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } });
+     const [command] = JSON.parse(standingThread.stdout) as unknown[];
+diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
+index 7a6d2058cb..2cb0659cf5 100644
+--- a/src/entrypoints/machinery/request-stop.test.ts
++++ b/src/entrypoints/machinery/request-stop.test.ts
+@@ -305,6 +305,7 @@ describe("strandedAskExit", () => {
+     claimed: false,
+     answered: false,
+     settled: false,
++    leftForPatrol: false,
+     run: { read: true, live: false },
+     ...over,
+   });
