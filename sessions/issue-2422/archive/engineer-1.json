@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2422: 定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2286\n\n#2286 の子 1 です。子 2（定義の差分を切らずに渡す）と並行で進めます。子 3 は 1 と 2 のあとです。3 つがそろうまで `main` には届けず、この PR は `atomaton/issue-2286` に入ります。\n\n## 背景と決定（持ち主が決定済み）\n\n取り込みは定義を書き換えないため、本家が道具を外しても古い呼び方が残ります（atomaton-hub#120、#121）。そこで、定義側に変更がある取り込みでは、同じ PR で `engineer` に定義を直させます。\n\n- 対象は `agent-definitions/`、`delegates/`、`skills/`、`prompt-template.md` です。`config.yaml`、`models.yaml`、`rulesets/`、`README.md` だけの変更では起動しません。\n- 取り込み元の版から取り込む版までの本家の差分に対象の変更があれば、`engineer` を 1 回起動します。なければ起動せず、今の自動マージのままです。\n- 対象の変更がある PR は自動マージしません。直しのあとは CI、`reviewer`、人のマージと進みます。直しが不要だった場合も人がマージします。\n- 機械は定義を差し替えません。設定キーは足しません。\n\n## やること\n\n判定\n- `src/domain/machinery/machinery-code.ts` に、対象 4 種だけの判定を足します。`isDefinitionPath` は `config.yaml` なども含むので、そのまま使いません。\n- 検証側では `Atomaton-From` と `Atomaton-Overwrite` のコミットから 2 つの版を求め、`changedDefinitionPaths` の結果を絞ります。PR 本文は編集できるので、判定に使いません。\n- `overwrittenPaths` が両版のファイルをすでに読んでいるので、使い回します。\n\n起動\n- 場所は今の修復と同じ `decideValidationOutcome`（`src/domain/work/pr-validation.ts:423` 付近）と `validate-pull-request.ts:1728` 付近です。取り込みの作成時に起動すると、CI が赤のときに修復と二重に走ります。\n- 緑でも赤でも、未起動なら起動します。赤なら定義の直しと CI の修復を 1 つの依頼にまとめ、両方の印を付けます。緑で起動したあとに赤になった場合は、今の修復が 1 回使えます。\n- 印は `UPDATE_REPAIR_TAG` とは別に作ります。スレッドを読めないときは起動済みとみなします。\n- ほかの run が作業中のとき、人に渡っているときは起動しません（今の `turnIsOpen` と同じ）。\n- `engineer` の定義が無い、または依頼を投稿できないときは、人に知らせます。\n- 版の差分を読めないときは「変更なし」とせず、`cannotCheck` にします。\n\n自動マージ\n- `updateMergeVerdict`（`src/domain/machinery/final-verdict.ts:214`）に対象の変更の有無を渡し、あれば `merge: false` にします。\n- 注意：今の `update-atomaton.ts` の `main()`（1070〜1100 行付近）は、マージする判定のときしか検証を起動しないと読めます。この PR は workflow の token で開くため、イベントでも検証は始まりません。`merge: false` でも必ず検証を起動してください。直さないと `engineer` も CI も動きません。これは未実行の読み取り結果なので、最初にテストで再現してください。\n- `doneComment`、PR 本文の「What happens next」、`docs/setup/update.md` を新しい動きに合わせます。\n\n## 起動する engineer への依頼文に入れること\n\n- 読むのは、PR 本文の「定義の差分」（続きのコメントを含む）と、今の定義です。\n- 本家の変更を今の定義に取り込みます。利用者の書き足しと、意図して変えた箇所は残します。両立しないときは利用者側を残し、報告に書きます。\n- 外れた道具や引数の呼び出しは、利用者が足したスキルや定義も含めて `.github/atomaton/` 全体から探して直します。\n- 本家が足したファイルは足します。本家が変えたファイルが手元に無ければ、利用者が消したものとして戻しません。本家が消したファイルは、旧版と同じ中身なら消し、違えば残して報告します。\n- `config.yaml` と `models.yaml` は、定義の検証を通すのに必要なときだけ変えます。`.github/atomaton-runtime/` と `.github/workflows/` には触りません。\n- 取り込んだもの、見送ったものと理由を報告します。変更したら `reviewer` に渡し、変更が不要なら理由を書いて人に渡します。\n\n## テスト\n\n対象の変更あり・なし、`config.yaml` だけの変更、緑、赤、起動済み、作業中、人に渡っている、`engineer` なし。`merge: false` でも検証が起動すること。人が `src/entrypoints/local/update.ts` で開いた PR でも同じ判定になること。\n\n## 範囲外\n\n差分のコメントへの分割は子 2 です。分割の投稿に失敗した PR で起動しない条件は子 3 がつなぐので、ここでは作りません。\n\n## 閉じる条件\n\n上の動きとテストを含む PR が `atomaton/issue-2286` にマージされ、その head で必須チェックが通っていること。実際の取り込みでの確認は、この子の条件に含めません。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2422",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T18:31:49Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "14fd1c703c9f5dfb7e961e80628ceb66c3f48b20c2e0af0722c5f8918cf60a98",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
