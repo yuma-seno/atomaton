@@ -87432,6 +87432,54 @@
       ]
     },
     {
+      "path": "sessions/issue-1915/architect.json",
+      "agent": "architect",
+      "messages": 119,
+      "calls": 58,
+      "failed": 2,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "grep": 15,
+        "read": 33,
+        "read_public_thread": 6,
+        "delegate_readonly_large": 1,
+        "search_public_issues": 2,
+        "search_issues": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T15:27:22Z",
+          "ended": "2026-12-26T15:35:14Z",
+          "seconds": 472,
+          "ended_because": "completed",
+          "messages": 119,
+          "compactions": 1,
+          "iterations": 27,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "glob": 3,
+              "grep": 23,
+              "read": 46
+            },
+            "github_public": {
+              "read_public_thread": 11,
+              "search_public_issues": 4
+            },
+            "search": {
+              "search_issues": 4
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-1915/archive/architect-1.json",
       "agent": "architect",
       "messages": 3,
@@ -221713,6 +221761,55 @@
       "tools": {},
       "acts": {},
       "runs": []
+    },
+    {
+      "path": "sessions/pr-2391/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 76,
+      "calls": 34,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": false,
+      "tools": {
+        "get_issue": 1,
+        "bash": 30,
+        "load_skill": 1,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "other": 28,
+        "edit": 2
+      },
+      "runs": [
+        {
+          "started": "2026-12-26T14:48:39Z",
+          "ended": "2026-12-26T14:56:23Z",
+          "seconds": 464,
+          "ended_because": "completed",
+          "messages": 70,
+          "compactions": 1,
+          "iterations": 45,
+          "server_calls": {
+            "files": {
+              "read": 8
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue": 1,
+              "get_issue_family": 1
+            },
+            "shell": {
+              "bash": 38
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
     },
     {
       "path": "sessions/pr-2391/archive/reviewer-1.json",
