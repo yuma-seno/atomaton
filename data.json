@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:07:20.873Z",
+  "generatedAt": "2026-12-26T19:12:00.258Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4676",
+  "runNumber": "4679",
   "truncated": [],
   "issues": [
     {
@@ -386,7 +386,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-26T19:06:48Z",
           "author": {
@@ -479,11 +479,13 @@
               "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
               "url": "https://github.com/yuma-seno/atomaton/pull/2426",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-26T18:57:55Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T19:08:34Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -727,11 +729,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T18:56:58Z",
+              "updatedAt": "2026-12-26T19:11:37Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -915,11 +917,13 @@
                   "title": "終了時の「次の run が来るか」を standNode の番から読む (#2397)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2425",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
                   "checks": "PENDING",
-                  "labels": [],
-                  "updatedAt": "2026-12-26T18:52:31Z",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-26T19:08:44Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50917,6 +50921,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2428,
+      "title": "Take Atomaton v0.45.50 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2428",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T19:08:01Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2419,
       "title": "release: v0.45.50",
