@@ -730,6 +730,8 @@ describe("guard-comment-during-run.ts", () => {
             { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
             nodeThreadRule(9, listed, { pullRequest: { head, base: "main" } }),
             { match: ["collaborators/owner/permission"], stdout: "write" },
+            // Past 30 seconds the runs since the request are read; none has started.
+            runsSince(),
             readBack(102, "/reviewer"),
             { match: ["api", "DELETE"] },
             { match: ["issue", "comment"] },

@@ -260,7 +260,7 @@ export function commitCiStranded(repo: string, sha: string, nowMs: number = Date
  * resolves a file name or a numeric id and not a display name.
  */
 export const VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
-const RUNNER_WORKFLOW = "atomaton-runner.yml";
+export const RUNNER_WORKFLOW = "atomaton-runner.yml";
 const TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW] as const;
 
 /**

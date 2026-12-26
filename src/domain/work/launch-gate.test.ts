@@ -50,6 +50,13 @@ describe("decideLaunchGate", () => {
     expect(decideLaunchGate({ standing: standing(), ...input })).toEqual({ kind: "launch" });
   });
 
+  // A command the guard let through while the launch waited starts its own agent; the
+  // children are still launched when CI goes green.
+  test("a person's command after the record does not cancel the launch", () => {
+    const after = gateStanding([entry(1, { record: record() }), entry(2, { isHuman: true })]);
+    expect(decideLaunchGate({ standing: after, ...input })).toEqual({ kind: "launch" });
+  });
+
   test("red counts one more red, and the third hands the launch to a person", () => {
     expect(decideLaunchGate({ standing: standing(record({ reds: 1 })), ...input, conclusion: "failure" })).toEqual({
       kind: "red",
