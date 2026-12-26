@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T03:48:23.597Z",
+  "generatedAt": "2026-12-26T03:52:20.638Z",
   "fullReadAt": "2026-12-26T03:12:02.188Z",
-  "runNumber": "497",
+  "runNumber": "4531",
   "truncated": [],
   "issues": [
     {
@@ -359,7 +359,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T03:47:58Z",
+      "updatedAt": "2026-12-26T03:52:00Z",
       "prs": []
     },
     {
@@ -49542,14 +49542,14 @@
   "unlinkedPrs": [
     {
       "number": 2366,
-      "title": "models.yaml の context_limit を全行 200000 にそろえる",
+      "title": "context_limit を 200000 に・reviewer と engineer を Claude 先頭に",
       "url": "https://github.com/yuma-seno/atomaton/pull/2366",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-26T03:44:56Z",
+      "updatedAt": "2026-12-26T03:50:56Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -49565,14 +49565,14 @@
     },
     {
       "number": 2365,
-      "title": "配布する models.yaml の context_limit を全行 200000 にそろえる",
+      "title": "配布する models.yaml の context_limit を 200000 に・reviewer と engineer を Claude 先頭に",
       "url": "https://github.com/yuma-seno/atomaton/pull/2365",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-26T03:44:50Z",
+      "updatedAt": "2026-12-26T03:49:59Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
