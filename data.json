@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T17:31:12.609Z",
+  "generatedAt": "2026-12-26T17:33:40.255Z",
   "fullReadAt": "2026-12-26T17:13:42.901Z",
   "runNumber": "2285",
   "truncated": [],
@@ -370,15 +370,36 @@
         "login": "yuma-seno",
         "at": "2026-12-26T17:26:34Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [],
       "progress": {
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T17:30:53Z",
-      "prs": []
+      "updatedAt": "2026-12-26T17:33:08Z",
+      "prs": [
+        {
+          "number": 2415,
+          "title": "遅れているだけの PR を merge_pr に案内する (#2410)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2415",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-26T17:33:04Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2410
+          ]
+        }
+      ]
     },
     {
       "number": 1915,
@@ -937,7 +958,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T17:29:31Z",
+                  "updatedAt": "2026-12-26T17:33:20Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50623,7 +50644,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-26T17:09:55Z",
       "author": {
