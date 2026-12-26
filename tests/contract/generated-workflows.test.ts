@@ -3166,3 +3166,47 @@ describe("a person's comment is written on the dashboard", () => {
     expect(written["timeout-minutes"]).toBe(2);
   });
 });
+
+describe("the agent run's fonts", () => {
+  const RESTORE = "Restore fonts";
+  const FETCH = "Fetch fonts";
+  const SAVE = "Save fonts";
+  const INSTALL = "Install fonts";
+  type FontStep = Step & { "timeout-minutes"?: number; "continue-on-error"?: boolean };
+  const steps = (): FontStep[] => stepsIn("atomaton-runner.yml", "run") as FontStep[];
+  const named = (name: string): FontStep => step(steps(), name) as FontStep;
+
+  test("are restored, fetched, saved and installed, in that order, before the agent starts", () => {
+    const order = [RESTORE, FETCH, SAVE, INSTALL, "Run agent"].map((name) => at(steps(), name));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  test("a slow or failing restore or download does not end the run", () => {
+    for (const name of [RESTORE, FETCH, SAVE]) {
+      expect(named(name)["continue-on-error"], name).toBe(true);
+      expect(named(name)["timeout-minutes"], name).toBeGreaterThan(0);
+    }
+    // The install and its notice run whatever became of the steps before it.
+    expect(named(INSTALL).if).toBeUndefined();
+  });
+
+  test("are saved by an explicit save step, never at the end of the job", () => {
+    expect((named(RESTORE) as { uses?: string }).uses).toBe("actions/cache/restore@v4");
+    expect((named(SAVE) as { uses?: string }).uses).toBe("actions/cache/save@v4");
+  });
+
+  test("are saved only when every file was verified", () => {
+    const fetch = named(FETCH) as FontStep & { id?: string };
+    expect(fetch.id).toBeDefined();
+    expect(named(SAVE).if).toContain(`steps.${fetch.id}.outputs.complete == 'true'`);
+  });
+
+  test("a failing install does not end the run", () => {
+    expect(named(INSTALL)["continue-on-error"]).toBe(true);
+  });
+
+  test("are installed by the runner workflow and no other", () => {
+    const holders = files().filter((file) => readFileSync(`${WORKFLOWS}/${file}`, "utf8").includes("atomaton-fonts"));
+    expect(holders).toEqual(["atomaton-runner.yml"]);
+  });
+});
