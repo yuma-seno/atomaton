@@ -308,7 +308,7 @@ ${ghEtagStoreCommand()}
   // building before that install. GitHub's own images carry a toolchain, which is
   // what `source` has always rested on.
   checkoutAtomaSourceStep,
-  installAtomaCli,
+  ...installAtomaCli,
   // Before the setup, and before anything a run's provider would be needed by.
   // The one thing this costs when it is wrong is a dispatch, and the one it costs
   // when it is absent is a whole runner: see the module comment.

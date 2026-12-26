@@ -7,7 +7,7 @@ import { WORKTREE_MACHINERY, machineryPath, machineryRoot, scriptCommandWithArgs
 import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { DownloadArtifactAction, UploadArtifactAction } from "./actions/third-party.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
-import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+import { ATOMA_DEFAULT_VERSION, installAtomaCliSteps } from "./actions/atoma-cli.ts";
 import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as reportValidationFailureRef } from "../entrypoints/machinery/report-validation-failure.ts";
@@ -441,7 +441,7 @@ const definitionsJob = new DefinedJob(
       with: { name: RELEASE_ARTIFACT, path: RELEASE_DIR_EXPRESSION },
     }),
     ...setupBunSteps(),
-    installAtomaCliStep(ATOMA_DEFAULT_VERSION),
+    ...installAtomaCliSteps(ATOMA_DEFAULT_VERSION),
     definitionsStep,
   ],
 );
@@ -714,7 +714,7 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
       // `atoma_version` for a RUN is not reflected here, so the validation reads the
       // deliverable as the default-version binary does — which is what a repository
       // that never overrides it gets, and what an adopter's next run will use.
-      installAtomaCliStep(ATOMA_DEFAULT_VERSION),
+      ...installAtomaCliSteps(ATOMA_DEFAULT_VERSION),
       overwriteStep,
       runsOnWarningsStep,
       deliverableStep,
