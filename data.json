@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:01:41.938Z",
+  "generatedAt": "2026-12-26T19:02:43.337Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4676",
   "truncated": [],
   "issues": [
     {
@@ -45,11 +44,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "PENDING",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-26T18:58:15Z",
+          "updatedAt": "2026-12-26T19:02:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -987,7 +986,7 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "NONE",
+                  "checks": "PENDING",
                   "labels": [
                     "atomaton/in-progress"
                   ],
@@ -1551,9 +1550,7 @@
       "url": "https://github.com/yuma-seno/atomaton/issues/2374",
       "state": "done",
       "subtreeState": "done",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
+      "labels": [],
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -1653,7 +1650,7 @@
               "draft": false,
               "checks": "SUCCESS",
               "labels": [],
-              "updatedAt": "2026-12-26T14:37:29Z",
+              "updatedAt": "2026-12-26T19:02:42Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1719,7 +1716,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-26T19:00:20Z",
+      "updatedAt": "2026-12-26T19:02:10Z",
       "prs": [
         {
           "number": 2413,
@@ -1732,14 +1729,13 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T18:54:16Z",
+          "updatedAt": "2026-12-26T19:02:41Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "reviewer",
           "issues": [
             2374
           ]
