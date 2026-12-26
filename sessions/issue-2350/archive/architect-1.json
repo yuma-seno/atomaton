@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2350: 段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch）\n**Labels:** atomaton/sub-issue, atomaton/launched, atomaton/waiting-for-person\n**Sub-issue of:** #1974\n\n**Sub-issue of:** #1974\n\n## 目的\n「誰の番か・何を待つか」を読む側が、段 1（#2347、PR #2348、`atomaton/issue-1974` にマージ済み）の `standNode` / `restand` の結果だけを読むようにする。読む側で解釈を足さない。\n\nこの段は 1 PR に収まらないので、分解して進める。\n\n## 対象\n- guard: 人の書き込みを消さず、`pending` として扱い、run の終了時に `due: deliver` を実行する。**消さないことと渡すことは同じ PR に入れる。** 片方だけだと、書き込みが誰にも渡らない。人の指示を消してよいのは、事実で子待ちと確かめたときだけ（条件 d）。条件 6 は「消さない」なので、両者の扱いで迷ったら条件 6 と #1974 の architect の決定（5 章）に従う。\n- `!stop`: guard と同じ姿を読む。\n- `!close_with_remove_branch` と prune の `runInFlight`（`src/adapters/github/thread.ts`）: 生きた run を見る。閉じたノードに残った依頼を「動いている」と読まない（#2096、#2061。#2054 と #2037 はこの直しを待っている）。\n- patrol、Run Watch、通知、終わりの判定\n- ラベル: 結果を写すだけにし、どの処理もラベルを読まない（条件 e）。ダッシュボード（`src/domain/record/issue-tree-dashboard.ts`）はラベルを入力にしているので対象に含める。\n- reviewer が自分を呼び直したあとの札（`src/entrypoints/machinery/patrol-turns.test.ts` の 2533 行付近の表で、#1974 に回した行）\n- dispatch 側の読み\n- run 名の読み解きを `node-snapshot.ts` の 1 か所にする（#1967、#1839）\n- #1959 はこの段で片付ける。PR #1971 が開いたままなら、閉じる必要があると報告する（読み替えは入れない）。\n\n## 段 1 からの引き継ぎ\n- `src/adapters/github/node-snapshot.ts` の `runsOf` は、結論が `skipped` の run も失敗扱いにする。job が 1 つも動かなかった `atomaton-manual-comment` の run があると、出るはずの `redispatch` が出ない可能性がある。コードを読んだ推測で、再現はしていない。patrol を移す前に試験で確かめる。\n- 「`!stop` と guard が同じ姿を読める」は、段 1 では確かめられていない。この段の試験で確かめる。\n\n## 制約\n- 外に書く道具への `Fresh` の要求、終わりの印の書き手の変更、起動の場所を 1 つにすること、`legacyTarget` の削除は段 3。この段ではやらない。\n- #1974 の追加条件の「W6/L5 の本来の直し」は、指す内容がどこにも見つかっていない。推測で実装しない。\n\n## 受け入れ条件\n1. 上の読み手が `standNode` の結果から判断し、自前の畳み込み（`threadStandingOn` の判断、`runInFlight`、guard の `lockAbandoned` など）を使わない。\n2. 試験: run 中と未開始の間の人の書き込みが消えず、run の終了後に 1 回だけ渡る。\n3. 試験: 同じスレッドに対して `!stop` と guard が同じ姿を読む。\n4. 試験: #2096 と #2061 の形のノードを `!close_with_remove_branch` が閉じられる。\n5. 読み手がラベルを判断の入力にしていない。\n6. run ごとの API 呼び出し回数が増えていない（#1960 の数え方で前後を PR 本文に書く）。\n7. lint と試験が通る。\n\n## 閉じる条件\n子の PR がすべてこの issue のブランチに入り、この issue の PR が `atomaton/issue-1974` にマージされ、その head で 1〜7 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2350",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-25T16:36:20Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/architect\n\nオーナーの決定（2026-12-26）で、#1974 の条件 6 を書き換えました。\n\n- run が動いている間の人の書き込みは、今までどおり guard が消す。\n- CI 待ちの間（run は動いていない）の人のコマンドは、受け付ける（#2227 の型を直す）。\n- 書き込みを預かって run の終了後に渡す仕組み（`pending` / `deliver-pending`）は作らない。\n\nこの段の計画は、上の「guard: 人の書き込みを消さず、`pending` として扱い…」を前提にしているので、段 2 の分け方と各子の範囲を見直してください。\n\n- PR #2359（#2352）は、預かって渡す仕組みが中心なので、今の形ではマージしません。残すところ（`!stop` などが `standNode` を読む部分）があれば、それを切り出す形で進め方を決めてください。\n- #2353 と #2359 で出ている受け入れ条件（run ごとの API の回数を増やさない）は、緩めません。動いている run の一覧は、run の中で 1 回だけ読んで使い回すなど、回数を増やさない作りにしてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8086420632,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T06:19:06Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "fa9bc2af130c4eaabdf23eb470bed6c3cc71073fb95fb69c329799d646d4b10c",
+      "event_count": 2,
+      "agent": "architect"
+    }
+  }
+}
