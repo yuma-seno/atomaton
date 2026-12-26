@@ -94,7 +94,7 @@ import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handove
 import { restartDecision } from "../../domain/work/patrol-restart.ts";
 import { askStanding } from "../../domain/work/thread.ts";
 import { standingComments } from "../../domain/work/thread-standing.ts";
-import { restartFactsForAsk } from "./patrol-turns.ts";
+import { restartFactsForAsk } from "./lib/stranded-retry.ts";
 import { recordStandingOn } from "./lib/thread-standing.ts";
 import { defineScript } from "./lib/script-ref.ts";
 

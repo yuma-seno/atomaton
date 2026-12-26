@@ -22,19 +22,14 @@
  * So is an issue with no comment at all whose body calls an agent (`patrolUntakenIssue`):
  * there is no thread for the steps below to read.
  *
- *   1. Read the thread (`threadStandingOn`, the canonical read) and stop unless the ball
- *      is the machinery's. An agent's turn is a run's; a person's turn is nobody's to
- *      take.
- *   2. Ask the dispatch hold's own question (`standingAskVerdict`): is the thread's
- *      newest request one that nothing can still take up? Only `release` — no claim, no
- *      answer, no settlement, no live run, and older than `ASK_RUN_GRACE_MINUTES` — goes
- *      on. This is the same judgement `dispatchRunner` applies to decide whether it may
- *      dispatch past a standing request, so the patrol cannot come to a different answer
- *      than the dispatch it is about to make. That is also why the grace is not the
- *      patrol's own number: a shorter one would make every attempt in that window a
- *      dispatch that posts a marker and takes it back. A node whose own turn is parked on
- *      work under it stops here rather than dispatching — see "A node waiting on work
- *      under it" below.
+ *   1. Read the node once (`readNodeSnapshot`) and ask `standNode` whose turn it is (`turn`)
+ *      and what the machinery owes it (`due`). Labels are not an input.
+ *   2. Run the separate checks, each of which reads `turn` where it needs it: validation CI
+ *      that never ran or was not resumed, a merge queue nobody walks, a stranded
+ *      validation hold, and a lost wake-up of a parked issue (`patrolLostWake`). Then act on
+ *      `due`: `redispatch` is restarted only where `restartDecision` agrees, no run is live
+ *      and no work is open under the node (#1176, #2299; a person's own command is not held
+ *      by that); `resume` with nothing to wake it, and `notify`, tell a person once.
  *   3. Re-dispatch the agent the ask names, through `dispatchRunner` — the guard that
  *      refuses a closed target, posts the marker before starting, verifies the ordering
  *      and writes the ops-log entry. The patrol is dispatch site number seven; writing
@@ -48,8 +43,7 @@
  *
  * ## What it does not touch, and why each one is a rule
  *
- * - **A person's node.** The holder is `person` and the pass stops. Nothing here may
- *   take a turn somebody is holding.
+ * - **A person's node with nothing due.** Nothing here may take a turn somebody is holding.
  * - **A node waiting on work under it.** A parent that launched a sub-issue, or opened
  *   the pull request that delivers it, holds its own turn until the last child closes —
  *   the park (`turn.ts`'s `waiting`). A request left on that parent is therefore not a
@@ -64,16 +58,14 @@
  *   "no work is open here" is not something an unanswered read said.
  * - **A validation's hold, while it is young or anything is behind it.** The thread's newest
  *   event is `atomaton:hold=validation`, which means the verdict flow owns the node and is
- *   about to act on it. Inherited from `standingAskOn` rather than re-stated here, so the
- *   patrol and the dispatch hold cannot disagree about it. The one exception is a hold
+ *   about to act on it (`holdInForce`). The one exception is a hold
  *   older than `VALIDATION_HOLD_STALE_MINUTES` on a pull request with no run for the node and
  *   nothing running on its head: that is a validation whose result never arrived, and the
  *   patrol starts it again (`patrolUnvalidatedHead`), and so it does a validation that
  *   stopped to wait for CI and was not resumed (`patrolParkedValidation`).
- * - **Anything with a run.** `liveRunForNode` lists every workflow that can be running
- *   for the node — the runner, the two entry workflows, and a validation (#1318); a
- *   queued or running run for the node is `fresh`, and the pass stops. A failed listing
- *   is `undetermined`, never `stale`: a read that did not answer is not an empty one.
+ * - **Anything with a run.** A queued or running run for the node makes the turn the
+ *   machinery's. A listing that did not answer makes the node `unreadable`, and nothing is
+ *   done on it: a read that failed is not an empty one.
  * - **A node it has just re-dispatched.** The dispatch posts a marker, which is a new ask
  *   with a new clock, so the next pass reads it as fresh. A re-dispatch whose marker
  *   never became visible is caught by the same rule from the record's side: the patrol's
@@ -97,7 +89,7 @@
  * and counts. A request that reaches the six hours with no restart on record gets one first.
  *
  * A person's decision after the request (a stop, a `stopped` ending, a cancelled run, a
- * comment) and a closed node leave the node alone: restarting would undo what somebody chose. The restart's own record mentions nobody; only the notice does.
+ * comment), a later hand-back to a person, a run that succeeded, and a closed node leave the node alone: restarting would undo what somebody chose. The restart's own record mentions nobody; only the notice does.
  *
  * The label move passes `handbackStands` first, the judgment every person-ward handover
  * passes (`dispatch-agent.ts`'s refusal path is the shape): the read the decision was
@@ -156,18 +148,14 @@
 import { parseArgs } from "node:util";
 import { gh, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
-import { workingChildren } from "../../adapters/github/sibling-check.ts";
-import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+import { liveRunForNode } from "../../adapters/github/node-lock.ts";
 import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
-import { commentOn, commentOnDetailed } from "../../adapters/github/comments.ts";
-import type { Request } from "../../domain/work/request.ts";
-import { readRequest } from "../../adapters/github/request-thread.ts";
+import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import {
   AGGREGATED_TAG,
-  ENDED_TAG,
   PATROL_ESCALATED,
   PATROL_REDISPATCHED,
   HOLD_TAG,
@@ -179,10 +167,10 @@ import {
 } from "../../adapters/github/tags.ts";
 import { handedBackOnFailure } from "./lib/validation-failure.ts";
 import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
-import { listComments, readers, shapeComment } from "../../adapters/github/thread.ts";
+import { readers, shapeComment, threadOrUnreadable } from "../../adapters/github/thread.ts";
 import { dispatchRunner, type DispatchOutcome } from "../../adapters/actions/dispatch.ts";
 import { dispatchMergeQueue, dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
-import { readQueueThread } from "../../adapters/github/merge-queue-thread.ts";
+import { queueThreadOf } from "../../adapters/github/merge-queue-thread.ts";
 import { approvalOn } from "../../domain/delivery/merge-queue.ts";
 import { githubQueuePorts } from "./lib/merge-queue-ports.ts";
 import { returnToAuthor } from "./merge-queue.ts";
@@ -198,16 +186,28 @@ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { eventOf, newestEventEntry } from "../../domain/work/thread.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { agentNamedInBody } from "./resolve-entry-agent.ts";
-import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision, type RestartFacts } from "../../domain/work/patrol-restart.ts";
+import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS, restartDecision } from "../../domain/work/patrol-restart.ts";
 import { rotatedForRun, visitUntil } from "../../domain/work/patrol-sweep.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import { ASK_RUN_GRACE_MINUTES, askExpired, validationHoldStale } from "../../domain/work/stale-lock.ts";
-import { actorOfUserType } from "../../adapters/github/actor.ts";
-import type { IdentifiedComment } from "../../domain/work/thread.ts";
+import { validationHoldStale } from "../../domain/work/stale-lock.ts";
 import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { patrolLostWake } from "./lib/lost-wake.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { standingBeside } from "./lib/thread-standing.ts";
+import {
+  readNodeSnapshot,
+  readThreads,
+  rememberingRuns,
+  runsFromListing,
+  type LiveRun,
+  type NodeRead,
+} from "../../adapters/github/node-snapshot.ts";
+import { standNode, type Standing } from "../../domain/work/node-standing.ts";
+import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+import { runComing } from "../../domain/work/thread.ts";
+import { requestOf } from "../../domain/work/request.ts";
+import { entryOfComment } from "../../adapters/github/request-thread.ts";
+import { patrolRecords, REFUSAL_FENCE, restartFacts, workingUnderOf, type PatrolRecords } from "./lib/restart-facts.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
@@ -233,64 +233,6 @@ interface OpenNode {
   labels?: { name?: string }[];
   /** A turn's marks are comments, so a node with none has no turn on it. */
   comments?: number;
-}
-
-/** What the thread's patrol records say about this chain, oldest first. */
-export interface PatrolRecords {
-  /** `redispatched` records since the last thing that made progress. */
-  readonly attempts: number;
-  /** Whose turn it is not: a person has already been told about this chain. */
-  readonly escalated: boolean;
-  /** What GitHub printed the last time it refused an attempt, when the record kept it. */
-  readonly lastRefusal?: string;
-}
-
-/**
- * The refusal text an attempt's record quotes, in a fence of its own.
- *
- * A fence rather than prose so the text survives whatever it contains and reads back
- * exactly: the escalation quotes it, and a paraphrase would be the one thing a person
- * could not check against GitHub's own answer.
- */
-const REFUSAL_FENCE = /```text\n([\s\S]*?)\n```/;
-
-/**
- * The patrol's own record of its attempts, reset by anything that made progress.
- *
- * A reset point is a person's comment (they have spoken, so the budget is theirs again) or
- * an ending (a run finished). Neither is the patrol's, and a fresh dispatch marker is NOT
- * one by design: it is the same stranded chain one attempt further on, and counting it as
- * progress is what would let the patrol try forever.
- *
- * A claim is not progress either. A run that took the turn and vanished without writing an
- * ending is exactly the attempt this count exists for; resetting on its claim would let a
- * run that dies every time be restarted for ever.
- */
-export function patrolRecords(comments: readonly IdentifiedComment[]): PatrolRecords {
-  let attempts = 0;
-  let escalated = false;
-  let lastRefusal: string | undefined;
-  for (const entry of comments) {
-    const record = entry.quoted === true ? undefined : PATROL_TAG.readProse(entry.body);
-    if (record === PATROL_REDISPATCHED) {
-      attempts += 1;
-      escalated = false;
-      // An attempt that was not refused clears it: the last refusal is the last attempt's.
-      lastRefusal = REFUSAL_FENCE.exec(entry.body)?.[1];
-      continue;
-    }
-    if (record === PATROL_ESCALATED) {
-      escalated = true;
-      continue;
-    }
-    const progressed = entry.isHuman || readers.ending(entry.body) !== "";
-    if (progressed) {
-      attempts = 0;
-      escalated = false;
-      lastRefusal = undefined;
-    }
-  }
-  return { attempts, escalated, lastRefusal };
 }
 
 function log(message: string): void {
@@ -396,7 +338,7 @@ function entryFailureLines(runUrl: string | undefined): string[] {
 }
 
 /** Why a person is told without three restarts having been spent: the rule that took the pass there. */
-type ImmediateReason = "stalled" | "refused" | "startup-failure" | "contradictory" | "ci-running";
+type ImmediateReason = "stalled" | "refused" | "startup-failure" | "contradictory" | "ci-running" | "unwoken";
 
 /** The sentence that opens a notice: what the patrol did, or what it was spared from doing. */
 function triedSentence(
@@ -427,6 +369,8 @@ function triedSentence(
       return `Atomaton: GitHub refused to start \`${args.agent}\` on this ${what}, and the same answer would come back.`;
     case "contradictory":
       return `Atomaton: this ${what} waits on work under it, and nothing is open under it. That state contradicts itself, so the patrol did not give the request back.`;
+    case "unwoken":
+      return `Atomaton: what this ${what} waited for has finished, and the patrol found nothing that would resume \`${args.agent}\`.`;
     case "startup-failure":
       return (
         `Atomaton: the run for \`${args.agent}\` on this ${what} failed to start (\`startup_failure\`)` +
@@ -566,11 +510,16 @@ function escalate(args: {
   // closed node's handover down. Reading `nodeClosed: false` here instead would leave the
   // notice's words on a node nobody can work, with both labels stripped off it (#352), which
   // is the one state a reader cannot tell from a person holding the turn.
-  const standing = threadStandingOn({ repo, number, siblings: true });
+  const read = readThreads(repo, [number]).get(number)!;
+  if ("why" in read) {
+    log(`#${number}: the escalation stands down — ${read.why}`);
+    return false;
+  }
+  const standing = { ...standingBeside(foldOf(repo, read), { repo, number, siblings: true }), nodeClosed: !read.open };
   // The word this handover rides behind: the thread's newest turn event, which is not
   // always the ask. The ask is named too, so a claim on it — or a sweep record superseding it — stands
   // the notice down.
-  const newest = standing.readable && standing.newestTurnEvent !== undefined ? standing.newestTurnEvent.id : ask;
+  const newest = standing.newestTurnEvent?.id ?? ask;
   const verdict = handbackStands({
     standing,
     checksScope: "none",
@@ -587,7 +536,7 @@ function escalate(args: {
       agent,
       type,
       attempts,
-      answers: standing.readable && standing.comments.some((c) => c.id === ask && eventOf(c, readers) !== undefined) ? ask : undefined,
+      answers: standing.comments.some((c) => c.id === ask && eventOf(c, readers) !== undefined) ? ask : undefined,
       notify: resolveNotify(repo, number),
       ask,
       recordFailed: args.recordFailed === true,
@@ -636,7 +585,7 @@ export function unstoppedRunBody(repo: string, runId: number): string {
  * Only the claim's own run: the node's listing also holds validations and queued requests,
  * which nobody asked to stop here. `undefined` is "not this".
  */
-function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStanding): Verdict | undefined {
+function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStanding, found: NodeRead): Verdict | undefined {
   const runId = standing.openClaim?.run ?? 0;
   if (runId <= 0 || !standing.comments.some((comment) => STOP_TAG.hasProse(comment.body))) return undefined;
   const run = readRunState(repo, runId);
@@ -646,7 +595,7 @@ function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStan
   }
   const startedAt = new Date(run.startedAt ?? "");
   if (run.status === "completed" || Number.isNaN(startedAt.getTime())) return undefined;
-  const overdue = listComments(repo, number).filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
+  const overdue = found.thread.filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
   if (!stopRequested(overdue, startedAt)) return undefined;
 
   const cancel = gh("run", "cancel", String(runId), "--repo", repo);
@@ -698,13 +647,14 @@ function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStan
  * reuses a passed CI run. Its attempts are counted and escalated by the same records as an
  * agent's.
  */
-function patrolUnvalidatedHead(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+function patrolUnvalidatedHead(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict | undefined {
+  const standing = patrolled.thread;
   const parked = patrolParkedValidation(repo, node, standing, runs);
   if (parked !== undefined) return parked;
 
   const number = node.number;
-  const heldAt = newestValidationHoldAt(listComments(repo, number));
-  if (heldAt !== undefined && standing.holder !== "machine") return undefined;
+  const heldAt = newestValidationHoldAt(patrolled.found.thread);
+  if (heldAt !== undefined && !holdOutstanding(standing)) return undefined;
   const startedAt = heldAt ?? Date.parse(node.created_at ?? "");
   // A validation run that is dead with no verdict (queued with no jobs, never started) is
   // waited for no longer than the clock would: the window is for runs that may still start.
@@ -815,11 +765,10 @@ function patrolParkedValidation(repo: string, node: OpenNode, standing: Readable
  *
  * `undefined` is "not queued": the pass goes on to the ordinary judgement.
  */
-function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
-  if (standing.holder === "person" || !standing.comments.some((c) => c.body?.includes(QUEUE_TAG.marker))) return undefined;
+function patrolQueuedPull(repo: string, node: OpenNode, { found, thread: folded }: Patrolled, runs: () => LiveRunListing): Verdict | undefined {
+  if (!folded.comments.some((c) => c.body?.includes(QUEUE_TAG.marker))) return undefined;
   const number = node.number;
-  const thread = readQueueThread(repo, number);
-  if (thread === undefined) return "skipped";
+  const thread = queueThreadOf(found.thread);
   const record = thread.records.at(-1);
   // Out of the queue, or somebody took the turn since: the ordinary judgement's.
   if (record?.kind !== "entered" || (thread.turnTakenAt ?? 0) > record.approvedAt) return undefined;
@@ -955,15 +904,35 @@ function headCommitTime(repo: string, sha: string): number | undefined {
 }
 
 /**
+ * Whether a validation hold still waits for its verdict: no run has claimed the node and no
+ * later record gave the turn back. Not read from `standNode`, whose answer for a thread that
+ * holds nothing but a hold is a person's turn: CI is restarted for such a pull request too.
+ */
+function holdOutstanding(thread: ReadableStanding): boolean {
+  const newest = thread.newestTurnEvent;
+  return thread.openClaim === undefined && newest !== undefined && runComing([newest.event]);
+}
+
+/** The thread's newest word is a validation hold recent enough that its verdict may still come. */
+function holdInForce({ found, thread }: Patrolled): boolean {
+  const newest = thread.comments.find((entry) => entry.id === thread.newestTurnEvent?.id);
+  const heldAt = newestValidationHoldAt(found.thread);
+  if (newest === undefined || newest.isHuman || !HOLD_TAG.hasProse(newest.body) || heldAt === undefined) return false;
+  return holdOutstanding(thread) && !validationHoldStale(heldAt, Date.now());
+}
+
+/**
  * An issue held for a validation's checks. Checks belong to a pull request, so the hold on an
  * issue is a mis-parked turn, and a hold on a node with open children is never released by the
  * park's own clock. Past a validation's start-up window with no run for the node, a person is
  * told, with the notice a spent re-dispatch budget gets.
  */
-function patrolStrandedIssueHold(repo: string, node: OpenNode, standing: ReadableStanding, runs: () => LiveRunListing): Verdict | undefined {
+function patrolStrandedIssueHold(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict | undefined {
   const number = node.number;
-  const heldAt = newestValidationHoldAt(listComments(repo, number));
-  if (heldAt === undefined || standing.holder !== "machine" || !validationHoldStale(heldAt, Date.now())) return undefined;
+  const standing = patrolled.thread;
+  const heldAt = newestValidationHoldAt(patrolled.found.thread);
+  if (heldAt === undefined || !holdOutstanding(standing)) return undefined;
+  if (!validationHoldStale(heldAt, Date.now())) return undefined;
   const live = liveRunForNode(repo, number, undefined, runs());
   if (!live.read) {
     log(`#${number}: the run listing did not answer (${live.why}), so a hold on an issue is not released`);
@@ -985,172 +954,6 @@ function patrolStrandedIssueHold(repo: string, node: OpenNode, standing: Readabl
   return told ? "escalated" : "skipped";
 }
 
-/**
- * What a restart of the request `ask` is judged on, read off the thread and the run listing.
- *
- * What a person decided after the request is theirs, and the patrol does not undo it; and
- * what restarting can no longer fix is theirs to be told. See `restartDecision`. The one
- * function the patrol acts on and the label projection reports, so both read the same facts.
- */
-function restartFacts(
-  repo: string,
-  node: OpenNode,
-  standing: ReadableStanding,
-  ask: number,
-  records: PatrolRecords,
-  runs: () => LiveRunListing,
-): RestartFacts {
-  const number = node.number;
-  // The raw listing, not the standing thread: that one drops a person's comments, which is
-  // where "a person spoke" and a command released from a dead wait are.
-  const raw = listComments(repo, number);
-  const askIndex = raw.findIndex((comment) => comment.id === ask);
-  const since = raw.slice(askIndex + 1).map(shapeComment);
-  const askedAt = Date.parse(raw[askIndex]?.created_at ?? "");
-  return {
-    nodeClosed: node.state === "closed",
-    stopRequested: since.some((comment) => STOP_TAG.hasProse(comment.body)),
-    endedStopped: since.some((comment) => comment.quoted !== true && ENDED_TAG.readProse(comment.body)?.verb === "stopped"),
-    // A request is not a decision: a person's `/agent` line asks for the work the patrol is
-    // restarting, so it cannot be the reason to leave it (it starts its own run, see
-    // `atomaton-manual-comment`).
-    humanSpokeSince: raw
-      .slice(askIndex + 1)
-      .some((comment) => comment.user?.type !== "Bot" && !readers.requestedAgent(comment.body ?? "")),
-    runOutcome: Number.isFinite(askedAt) ? runOutcomeFor(runs(), number, askedAt) : undefined,
-    attempts: records.attempts,
-    askAgeMs: Number.isFinite(askedAt) ? Date.now() - askedAt : 0,
-  };
-}
-
-/**
- * One comment as the walks read it, shaped away or not: the standing thread drops a
- * person's command written under a wait, and the judgement can name one once the wait is dead.
- */
-function commentEntry(repo: string, number: number, id: number) {
-  const comment = listComments(repo, number).find((entry) => entry.id === id);
-  return comment === undefined ? undefined : shapeComment(comment);
-}
-
-/** How many children have work under way; `undefined` when that could not be read. */
-function workingUnderOf(repo: string, number: number): number | undefined {
-  try {
-    return workingChildren(repo, number).length;
-  } catch (error) {
-    console.error(`[patrol-turns] #${number}: ${(error as Error).message}`);
-    return undefined;
-  }
-}
-
-/**
- * What `strandedAsk` decided to act on: an ask to restart, or `contradictory`, a wait on
- * children with none open, which the caller tells a person about.
- */
-type StrandedAsk =
-  | { readonly ask: number; readonly agent: string; readonly checks?: string }
-  | { readonly contradictory: Request };
-
-/**
- * The request nothing can take up, and the agent it names, when this pass is the one to
- * restart it; otherwise the verdict that says why not. Shared with `reconcileLabels`, so
- * the label says a retry is waiting exactly when this pass would make one. Writes nothing.
- */
-function strandedAsk(
-  repo: string,
-  node: OpenNode,
-  standing: ReadableStanding,
-  runs: () => LiveRunListing,
-): StrandedAsk | "skipped" | "waiting-on-children" {
-  const number = node.number;
-  // An expired wait on children with no children is a state that contradicts itself, not a
-  // normal expiry: it is not given back as `returned`, and `patrolNode` tells a person (#1974).
-  const contradictory = contradictoryWait(repo, node);
-  if (contradictory === "skipped") return "skipped";
-  if (contradictory !== undefined) return { contradictory };
-
-  // Nothing is written on the request here: the restart's marker (`dispatches=`) is what moves
-  // it on. Giving it back first would leave a restart that failed with nothing to retry.
-  //
-  // A request `requestOf` still returns as waiting for an agent, past the stale-ask grace,
-  // with no run for the node: nothing is coming for it. It is read before the dispatch
-  // hold's judgement below, which only knows asks that a marker or a command made.
-  const waiting = expiredWaitingRequest(repo, number, runs);
-  if (waiting === "skipped") return "skipped";
-
-  // The dispatch hold's own judgement, from its own read: `release` means nothing can
-  // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
-  // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh` unless its run
-  // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
-  // machinery hold leaves no standing ask at all, and a run listing that failed is
-  // `undetermined` rather than stale.
-  const judgement =
-    waiting === undefined ? standingAskVerdict(repo, number, runLivenessOn(repo, Number(number), undefined, runs()), undefined, runs()) : undefined;
-  if (waiting === undefined && (judgement?.standing === undefined || judgement.verdict !== "release")) return "skipped";
-  const ask = waiting?.ask ?? judgement!.standing!.ask;
-  const checks = waiting?.when.kind === "checks" ? waiting.when.sha : undefined;
-
-  // The ask the judgement named, as the read above saw it. Missing means the thread moved
-  // between two reads, and a node whose state cannot be pinned down is not one to start.
-  const entry = commentEntry(repo, number, ask);
-  if (entry === undefined) return "skipped";
-  // A waiting request names its agent in the hand-off tag, which holds however the call
-  // line was spelled.
-  const agent = waiting?.addressee ?? readers.requestedAgent(entry.body);
-  if (!agent) return "skipped";
-  // A request starts a run only from the machinery or from somebody with write access
-  // here. The entry points gate the same question in a job's `if:`
-  // (`atomaton-manual-comment.wac.ts`); this pass is a third way into the same dispatch,
-  // and a comment on a thread is the one way an outside contributor could reach it —
-  // they may open and comment freely, and nothing of theirs may spend this repository's
-  // budget or hand an agent instructions. See `domain/work/author-membership.ts`.
-  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return "skipped";
-
-  // A node whose own turn is parked on the work under it is WAITING, not stranded
-  // (#1176). Its request is already somebody's: the park it holds until the last child
-  // closes, and the child's turn is what the collection belongs to. Restarting the
-  // parent puts a second turn on it, whose runs can only hand off on the parent, while
-  // the child's own request is collected on the child — the same work twice, and only
-  // the child-side copy can finish it.
-  //
-  // A person's own command is not judged here: it is theirs to spend, and what they
-  // asked for is what they get.
-  if (!entry.isHuman) {
-    // An aggregation marker was written over children nobody had started yet (a later
-    // phase the woken parent hands out), so only work under way holds it back (#2299).
-    const openUnder = AGGREGATED_TAG.hasProse(entry.body) ? workingUnderOf(repo, number) : openUnderOf(repo, number);
-    if (openUnder === undefined) {
-      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
-      return "skipped";
-    }
-    if (openUnder > 0) {
-      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
-      return "waiting-on-children";
-    }
-  }
-  return { ask, agent, ...(checks === undefined ? {} : { checks }) };
-}
-
-/**
- * The request `requestOf` returns as waiting on the subtree, past the stale-ask grace, while
- * nothing is open under the node. `"skipped"` when the links could not be read: an unreadable
- * count is not zero.
- */
-function contradictoryWait(repo: string, node: OpenNode): Request | "skipped" | undefined {
-  const request = readRequest(repo, node.number);
-  if (request === undefined || request.state !== "waiting" || request.to !== "subtree") return undefined;
-  const comments = listComments(repo, node.number);
-  const index = comments.findIndex((comment) => comment.id === request.ask);
-  const entry = comments[index];
-  // A validation's hold is an ending of the same shape that waits on no children; the passes
-  // above own it.
-  const body = entry?.body ?? "";
-  if (HOLD_TAG.hasProse(body)) return undefined;
-  if (!askExpired(entry?.created_at, Date.now())) return undefined;
-  const openUnder = openUnderOf(repo, node.number);
-  if (openUnder === undefined) return "skipped";
-  return openUnder === 0 ? request : undefined;
-}
-
 /** Start the validation of the commit a request waits on, while it is still the head. */
 function patrolConditionedRequest(repo: string, number: number, standing: ReadableStanding, ask: number, sha: string): Verdict {
   const read = readPullRequest<{ headRefOid?: string; headRefName?: string; state?: string }>(repo, number, [
@@ -1162,24 +965,6 @@ function patrolConditionedRequest(repo: string, number: number, standing: Readab
   const { headRefOid: head, headRefName: branch, state } = read.value;
   if (state !== "OPEN" || !head || !branch || !(head.startsWith(sha) || sha.startsWith(head))) return "skipped";
   return restartValidation(repo, number, standing, branch, { head, ask: String(ask) }) ?? "skipped";
-}
-
-/**
- * The newest request when `requestOf` returns it as waiting for an agent, it is past the
- * stale-ask grace and no run for the node is live. A person's command is a request like any
- * other, so a newer one is what this returns (#2141, #2206). `undefined` when no request
- * qualifies. `"skipped"` when the run listing did not answer, because a failed listing
- * is not an empty one.
- */
-function expiredWaitingRequest(repo: string, number: number, runs: () => LiveRunListing): Request | "skipped" | undefined {
-  const request = readRequest(repo, number);
-  if (request === undefined || request.state !== "waiting" || request.to !== "agent") return undefined;
-  const comments = listComments(repo, number);
-  const index = comments.findIndex((comment) => comment.id === request.ask);
-  if (!askExpired(comments[index]?.created_at, Date.now())) return undefined;
-  const live = liveRunForNode(repo, number, undefined, runs());
-  if (!live.read) return "skipped";
-  return live.live ? "skipped" : request;
 }
 
 /** Longer than the entry workflow takes to post its marker. */
@@ -1212,76 +997,136 @@ function patrolUntakenIssue(repo: string, node: OpenNode, runs: () => LiveRunLis
   return outcome === "dispatched" ? "redispatched" : "skipped";
 }
 
-function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): Verdict {
+/** One node as the pass read it: its thread, and whose turn `standNode` says it is. */
+interface Patrolled {
+  readonly standing: Standing;
+  readonly found: NodeRead;
+  /** The thread folded for what is not a turn judgement: claims, holds, stops and records. */
+  readonly thread: ReadableStanding;
+}
+
+function foldOf(repo: string, found: NodeRead): ReadableStanding {
+  const thread = readThreadStanding({
+    readers,
+    thread: () => threadOrUnreadable(repo, String(found.number), () => found.thread),
+    stopRequested: (body) => STOP_TAG.hasProse(body),
+  });
+  if (!thread.readable) throw new Error(`the thread of #${found.number} could not be folded`);
+  return thread;
+}
+
+function readPatrolled(repo: string, number: number, runs: () => LiveRunListing, remembered: LiveRun): Patrolled | undefined {
+  const read = readNodeSnapshot(repo, number, runsFromListing(repo, number, runs, remembered));
+  if (!read.read) {
+    log(`#${number}: ${read.why}`);
+    return undefined;
+  }
+  const standing = standNode(read, Date.now());
+  return { standing, found: read.found, thread: foldOf(repo, read.found) };
+}
+
+/** A person holds the turn and nothing is owed to the machinery. */
+function personsTurn(standing: Standing): boolean {
+  return standing.kind === "settled" && standing.turn.holder === "person" && standing.due.kind === "nothing";
+}
+
+function patrolNode(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
+  const { standing, found, thread } = patrolled;
+  if (standing.kind === "unreadable") {
+    log(`#${number}: ${standing.why}, so nothing is done`);
+    return "skipped";
+  }
 
-  const standing = threadStandingOn({ repo, number, nodeClosed: false });
-  if (!standing.readable) return "skipped";
-
-  const cancelled = cancelUnstoppedRun(repo, number, standing);
+  const cancelled = cancelUnstoppedRun(repo, number, thread, found);
   if (cancelled !== undefined) return cancelled;
 
   const untaken = patrolUntakenIssue(repo, node, runs);
   if (untaken !== undefined) return untaken;
 
-  // Whose turn the thread says it is, decided before anything is spent on the node. A
-  // node whose last word gave the ball back to a person is nobody's to start: it is not a
-  // `release` the pass may act on, and asking the hold's judgement first would read a
-  // run-listing it has no business paying for.
-  //
-  // The one state the fold answers `person` and the machinery does hold is a request under a
-  // `wrapped-up` record that settled something else: a run that died before claiming writes
-  // one (#1966), and nothing reported on the request. Reading the record as a person is how
-  // the pass would stop and tell nobody.
-  //
-  // A `wrapped-up` newest event is not on its own enough to act on, and `release` is what
-  // finishes the thought: a record for the ask that is standing reads as `settled`, which is
-  // `fresh`.
-  const settledPast = standing.newestTurnEvent?.event === "wrapped-up";
-
-  // CI that was never started is nobody's turn to wait on, so it is judged before a person's
-  // turn ends the pass; and a hold nothing is behind is not a turn the verdict flow is about
-  // to act on either — it is the machinery's, and it is judged before the ask below, which a
-  // hold hides.
+  // CI that was never started is nobody's turn to wait on, and a hold nothing is behind is
+  // the machinery's: both are judged before what is due, since a pull request whose CI never
+  // ran is also due a restart, and doing both would start it twice.
   if (type === "pr") {
-    const restarted = patrolUnvalidatedHead(repo, node, standing, runs);
+    const restarted = patrolUnvalidatedHead(repo, node, patrolled, runs);
     if (restarted !== undefined) return restarted;
-    const queued = patrolQueuedPull(repo, node, standing, runs);
+    const queued = patrolQueuedPull(repo, node, patrolled, runs);
     if (queued !== undefined) return queued;
   } else {
-    const released = patrolStrandedIssueHold(repo, node, standing, runs);
+    const released = patrolStrandedIssueHold(repo, node, patrolled, runs);
     if (released !== undefined) return released;
   }
-  if (standing.holder === "person" && !settledPast) return "skipped";
-
-  if (type === "issue") {
-    const woken = patrolLostWake(repo, number, standing);
-    if (woken !== undefined) return woken;
+  const { turn, due } = standing;
+  const records = patrolRecords(thread.comments);
+  // Asked of a person's turn too, not only of a child's or a due resume: `standNode` answers
+  // person for a park whose agent it cannot name, and the wake is still owed (#2299).
+  if (type === "issue" && turn.holder !== "machine") {
+    const woken = patrolLostWake(repo, number, thread);
+    if (woken !== undefined && woken !== "nothing") return woken;
+    if (woken === "nothing" && due.kind === "resume" && !records.escalated) {
+      const ask = thread.newestTurnEvent?.id ?? number;
+      const told = escalate({ repo, number, type, agent: due.agent, attempts: 0, ask, reason: "unwoken" });
+      log(`#${number}: nothing resumes this wait, ${told ? "so a person was told" : "and nothing was written"}`);
+      return told ? "escalated" : "skipped";
+    }
   }
+  if (personsTurn(standing) || holdInForce(patrolled)) return "skipped";
 
-  const stranded = strandedAsk(repo, node, standing, runs);
-  if (typeof stranded === "string") return stranded;
-  const records = patrolRecords(standing.comments);
-  if (records.escalated) return "skipped";
-
-  if ("contradictory" in stranded) {
-    const request = stranded.contradictory;
-    const told = escalate({
-      repo,
-      number,
-      type,
-      agent: request.sender ?? "agent",
-      attempts: 0,
-      ask: request.ask,
-      reason: "contradictory",
-    });
-    log(`#${number}: the request #${request.ask} waits on children and there are none, ${told ? "so a person was told" : "and nothing was written"}`);
+  if (due.kind === "notify") {
+    if (records.escalated) return "skipped";
+    const told = escalate({ repo, number, type, agent: "agent", attempts: 0, ask: due.comment, reason: "contradictory" });
+    log(`#${number}: the thread records children as launched and there are none, ${told ? "so a person was told" : "and nothing was written"}`);
     return told ? "escalated" : "skipped";
   }
-  const { ask, agent } = stranded;
+  if (due.kind !== "redispatch" || records.escalated) return "skipped";
+  return redispatch(repo, node, patrolled, due.ask, records, runs);
+}
 
-  const decision = restartDecision(restartFacts(repo, node, standing, ask, records, runs));
+/** Start the request `ask` again, where nothing else holds it and `restartDecision` agrees. */
+function redispatch(
+  repo: string,
+  node: OpenNode,
+  { found, thread }: Patrolled,
+  ask: number,
+  records: PatrolRecords,
+  runs: () => LiveRunListing,
+): Verdict {
+  const number = node.number;
+  const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
+  const comment = found.thread.find((candidate) => candidate.id === ask);
+  if (comment === undefined) return "skipped";
+  const entry = shapeComment(comment);
+  const request = requestOf([entryOfComment(comment, repo)]);
+  // A waiting request names its agent in the hand-off tag, which holds however the call line was spelled.
+  const agent = request?.addressee ?? readers.requestedAgent(entry.body);
+  if (!agent) return "skipped";
+  // A request starts a run only from the machinery or from somebody with write access here:
+  // an outside contributor may comment freely, and nothing of theirs may spend this
+  // repository's budget or hand an agent instructions.
+  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return "skipped";
+  const live = liveRunForNode(repo, number, undefined, runs());
+  if (!live.read || live.live) return "skipped";
+
+  // A node whose turn is parked on the work under it is waiting, not stranded (#1176). A
+  // person's own command is theirs to spend.
+  if (!entry.isHuman) {
+    // An aggregation marker was written over children nobody had started yet, so only work
+    // under way holds it back (#2299).
+    const openUnder = AGGREGATED_TAG.hasProse(entry.body) ? workingUnderOf(repo, number) : openUnderOf(repo, number);
+    if (openUnder === undefined) {
+      log(`#${number}: the work under this node could not be read, so its turn is not one to restart`);
+      return "skipped";
+    }
+    if (openUnder > 0) {
+      log(`#${number}: ${openUnder} open item(s) under this node, so its turn waits on them — not restarted here`);
+      return "waiting-on-children";
+    }
+  }
+  const checks = request?.when.kind === "checks" ? request.when.sha : undefined;
+  const claimedRun = thread.openClaim?.ask === ask && thread.openClaim.run > 0 ? { claimedRun: thread.openClaim.run } : {};
+
+  const decision = restartDecision(restartFacts(found.thread, !found.open, number, ask, records, runs));
   if (decision.action === "leave") {
     log(`#${number}: the patrol does not restart this request — ${decision.why}`);
     return "skipped";
@@ -1297,7 +1142,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
       lastRefusal: records.lastRefusal,
       reason: decision.why === "attempts" ? undefined : decision.why,
       runnerFailure: decision.runUrl,
-      ...(standing.openClaim?.ask === ask && standing.openClaim.run > 0 ? { claimedRun: standing.openClaim.run } : {}),
+      ...claimedRun,
     });
     log(`#${number}: ${decision.why}, so ${told ? "a person was told" : "nothing was written"}`);
     return told ? "escalated" : "skipped";
@@ -1310,10 +1155,10 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   const stalled = (lastRefusal: string | undefined): Verdict =>
     escalate({
       repo, number, type, agent, attempts: records.attempts, ask, lastRefusal, reason: "stalled",
-      ...(standing.openClaim?.ask === ask && standing.openClaim.run > 0 ? { claimedRun: standing.openClaim.run } : {}),
+      ...claimedRun,
     }) ? "escalated" : "skipped";
-  if (stranded.checks !== undefined) {
-    const verdict = patrolConditionedRequest(repo, number, standing, ask, stranded.checks);
+  if (checks !== undefined) {
+    const verdict = patrolConditionedRequest(repo, number, thread, ask, checks);
     return overdue && verdict === "skipped" ? stalled(undefined) : verdict;
   }
 
@@ -1456,76 +1301,43 @@ function recordAttempt(args: {
   return "redispatched";
 }
 
-/**
- * What the patrol would judge about the request stranded on `node`, for a caller that is
- * deciding the labels or whether to tell a person: the run that held it is over, so the run
- * listing answers. `undefined` where the patrol would not act at all — a person holds the
- * turn, the node is closed, the patrol is off, a person has already been told, or no request
- * is stranded. Exported so the exits of a run read the same facts the patrol acts on.
- */
-export function strandedRetryFacts(
-  repo: string,
-  node: OpenNode,
-  standing: ReadableStanding,
-  runs: () => LiveRunListing,
-): RestartFacts | undefined {
-  if (standing.nodeClosed || standing.holder === "person" || getPatrolMode() === PATROL_OFF) return undefined;
-  const stranded = strandedAsk(repo, node, standing, runs);
-  const records = patrolRecords(standing.comments);
-  if (typeof stranded === "string" || "contradictory" in stranded || records.escalated) return undefined;
-  return restartFacts(repo, node, standing, stranded.ask, records, runs);
-}
-
-/**
- * The same facts for a run that is still inside its own failing job and named the request
- * it was started for. The run listing cannot call its own request stranded (it is live
- * itself), so the ask is the caller's word; the checks `strandedAsk` makes on the request's
- * author and agent are made here too, because a restart nobody will make must not be left
- * unsaid. `cancelled` is the caller's word that GitHub cancelled its job — a stop the patrol
- * leaves alone, which the listing cannot show while the job is still running. `undefined`
- * when the patrol would not act on the request at all.
- */
-export function restartFactsForAsk(
-  repo: string,
-  number: number,
-  standing: ReadableStanding,
-  ask: number,
-  cancelled = false,
-): RestartFacts | undefined {
-  if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
-  const entry = commentEntry(repo, number, ask);
-  if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
-  if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
-  const records = patrolRecords(standing.comments);
-  if (records.escalated) return undefined;
-  let listing: LiveRunListing | undefined;
-  const facts = restartFacts(repo, { number, state: "open" }, standing, ask, records, () => (listing ??= listLiveRuns(repo)));
-  return cancelled ? { ...facts, runOutcome: { kind: "cancelled", url: "" } } : facts;
-}
-
-/**
- * The catch-all for a label a run's ending left wrong (#1769): whoever holds the node and
- * whatever the pass did, the labels are made to say what the thread says. A watch that
- * never ran, or failed, is healed here at the next sweep. It starts and tells nobody.
- */
-function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListing): void {
+function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): void {
   const worn = turnLabelsWorn(node);
-  // No turn label and no comment: nothing ever started here, and there is nothing to strip.
-  if (worn.length === 0 && node.comments === 0) return;
   try {
-    const standing = threadStandingOn({ repo, number: node.number, nodeClosed: true, runLiveness: true, runListing: runs(), siblings: true });
-    // Judged only where the pass could restart: a request nobody can take up. A restart this
-    // pass has just made leaves a fresh marker, which `strandedAsk` does not call stranded,
-    // so the node reads as running.
-    const retry = standing.readable ? strandedRetryFacts(repo, node, standing, runs) : undefined;
-    const move = projectTurnLabels(standing, "reconciling", retry);
-    if (!move.write) return;
+    let phase = labelPhase(patrolled, verdict, runs);
+    // Work still open under the node holds it as running (#1850, #2060), as the other label
+    // writers have it. Asked only where the person's label would be newly written.
+    if (phase === "with-person" && !sameLabels(worn, turnLabelsFor(phase))) {
+      const beside = standingBeside(patrolled.thread, { repo, number: node.number, siblings: true });
+      phase = projectTurnLabels(beside, "giving-back").phase;
+    }
     // Only a difference is written. A write refused (a rate limit among them) is left for
-    // the next pass, which computes the same projection again: nothing is recorded.
-    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number));
+    // the next pass, which computes the same phase again: nothing is recorded.
+    if (phase !== undefined && !sameLabels(worn, turnLabelsFor(phase))) applyTurnLabels(phase, repo, String(node.number));
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
   }
+}
+
+/** The labels a standing asks for; `undefined` when it says nothing. */
+function labelPhase(patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): TurnLabelPhase | undefined {
+  const { standing, found, thread } = patrolled;
+  if (!found.open) return "closed";
+  if (standing.kind === "unreadable") return undefined;
+  // Nothing ever started here, so the empty thread's "person" is not a hand-back.
+  if (thread.newestTurnEvent === undefined && thread.openClaim === undefined) return "untouched";
+  const { turn, due } = standing;
+  const records = patrolRecords(thread.comments);
+  if (turn.holder !== "person") {
+    // A person was told nothing is coming, and no run says otherwise.
+    return records.escalated && turn.holder === "machine" && turn.on !== "run" ? "with-person" : "running";
+  }
+  if (verdict === "waiting-on-children" || holdInForce(patrolled)) return "running";
+  if (due.kind === "redispatch" && !records.escalated) {
+    const facts = restartFacts(found.thread, false, found.number, due.ask, records, runs);
+    if (restartDecision(facts).action === "restart") return "waiting-for-retry";
+  }
+  return "with-person";
 }
 
 /** The turn labels the listing says the node wears. */
@@ -1590,6 +1402,7 @@ function main(): void {
   // at every holder asks GitHub nothing.
   let listing: LiveRunListing | undefined;
   const runs = () => (listing ??= listLiveRuns(repo));
+  const remembered = rememberingRuns(repo, "finished");
   const tally: Record<Verdict, number> = {
     skipped: 0,
     redispatched: 0,
@@ -1610,15 +1423,30 @@ function main(): void {
         console.error(`[patrol-turns] #${node.number}: launch gate: ${(error as Error).message}`);
       }
     }
+    let patrolled: Patrolled | undefined;
+    let verdict: Verdict = "skipped";
     try {
-      tally[patrolNode(repo, node, runs)] += 1;
+      patrolled = readPatrolled(repo, node.number, runs, remembered);
+      if (patrolled !== undefined) verdict = patrolNode(repo, node, patrolled, runs);
+      tally[verdict] += 1;
     } catch (error) {
       // One node that could not be read is not the pass: the next node may be the one
       // that needed starting, and a patrol that stopped at the first flaky read would
       // never finish a sweep on a large repository.
       console.error(`[patrol-turns] #${node.number}: ${(error as Error).message}`);
     }
-    reconcileLabels(repo, node, runs);
+    // No turn label and no comment: nothing ever started here, and there is nothing to strip.
+    if (turnLabelsWorn(node).length === 0 && node.comments === 0) return;
+    // Only a node the pass wrote on is read again.
+    if (verdict !== "skipped" && verdict !== "waiting-on-children") {
+      try {
+        patrolled = readPatrolled(repo, node.number, runs, remembered);
+      } catch (error) {
+        console.error(`[patrol-turns] #${node.number}: ${(error as Error).message}`);
+        return;
+      }
+    }
+    if (patrolled !== undefined) reconcileLabels(repo, node, patrolled, verdict, runs);
   });
   if (unreached > 0) log(`out of time: ${unreached} open node(s) not reached, left for later runs.`);
   try {

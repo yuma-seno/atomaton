@@ -79,7 +79,7 @@ describe("restand", () => {
       nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]),
       runStatus(7, "completed"),
     ]);
-    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
   });
 
   test("a claim's run that cannot be read is unreadable", () => {
@@ -114,6 +114,23 @@ describe("restand", () => {
     // The run asking is not the run asked for.
     expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
     expect(calls).toHaveLength(3);
+  });
+
+  test("a skipped run does not stand in the way of a restart", () => {
+    const skipped = (id: number, workflow: string) => ({
+      id,
+      display_title: "#7",
+      status: "completed",
+      conclusion: "skipped",
+      created_at: ago(1),
+      path: `.github/workflows/${workflow}`,
+    });
+    const { standing } = restandWith([
+      nodeThreadRule(7, [person(1, "/engineer", 120)]),
+      canWrite,
+      runsSince(skipped(8, "atomaton-manual-comment.yml"), skipped(9, "atomaton-entry.yml")),
+    ]);
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
   });
 
   test("a queued run since the request is coming", () => {
@@ -182,7 +199,7 @@ describe("restand for a run that is ending", () => {
       { endingRun: 7 },
       7,
     );
-    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
     expect(calls).toHaveLength(1);
   });
 
@@ -192,7 +209,7 @@ describe("restand for a run that is ending", () => {
       { endingRun: 7 },
       7,
     );
-    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
     expect(calls).toHaveLength(3);
   });
 
@@ -202,7 +219,7 @@ describe("restand for a run that is ending", () => {
       { endingRun: 7 },
       7,
     );
-    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
   });
 
   test("a request written as the ending run finishes still waits for its own run", () => {
