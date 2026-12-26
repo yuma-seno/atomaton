@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:12:00.258Z",
+  "generatedAt": "2026-12-26T19:13:37.225Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
   "runNumber": "4679",
   "truncated": [],
@@ -251,6 +251,63 @@
       ]
     },
     {
+      "number": 2395,
+      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T18:20:09Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T19:13:29Z",
+      "prs": [
+        {
+          "number": 2421,
+          "title": "docs: atomaton hub と、AI エージェント向け CLI の呼び方を紹介する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2421",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T19:13:25Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2395
+          ]
+        }
+      ]
+    },
+    {
       "number": 2381,
       "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2381",
@@ -384,11 +441,13 @@
           "title": "配布先のエージェントの run でも shot.mjs が起動するようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2427",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-26T19:06:48Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T19:13:19Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -557,63 +616,6 @@
       "prs": []
     },
     {
-      "number": 2395,
-      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T18:20:09Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T18:26:59Z",
-      "prs": [
-        {
-          "number": 2421,
-          "title": "docs: atomaton hub と、AI エージェント向け CLI の呼び方を紹介する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2421",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "PENDING",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T18:54:42Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2395
-          ]
-        }
-      ]
-    },
-    {
       "number": 2416,
       "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
       "url": "https://github.com/yuma-seno/atomaton/issues/2416",
@@ -720,20 +722,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T18:02:00Z",
+          "updatedAt": "2026-12-26T19:12:51Z",
           "prs": [
             {
               "number": 2418,
               "title": "atoma を v0.12.17 に上げ、一時的な失敗を session の `inference_failure.kind` で判定する",
               "url": "https://github.com/yuma-seno/atomaton/pull/2418",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-26T19:11:37Z",
+              "labels": [],
+              "updatedAt": "2026-12-26T19:13:34Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -919,11 +919,11 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "FAILURE",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T19:08:44Z",
+                  "updatedAt": "2026-12-26T19:12:57Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50928,7 +50928,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "SUCCESS",
+      "checks": "PENDING",
       "labels": [],
       "updatedAt": "2026-12-26T19:08:01Z",
       "author": {
