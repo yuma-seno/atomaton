@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2372: 段 2 子 2: !stop・close・prune・PR を閉じたときの停止を standNode の番に移す\n**Labels:** atomaton/sub-issue\n**Sub-issue of:** #2350\n\n## 目的\n`!stop`、`!close_with_remove_branch`、prune、PR を閉じたときの停止が、自前の判定をやめて `standNode` の番（機械・子・人）だけを読むようにする。\n\n## 先に読むもの\n- architect の決定: https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087261721 （決定 1〜3 と「子 2」）\n- 子 1（#2370、PR #2371、`atomaton/issue-2350` にマージ済み）: `standNode` の 3 つの番と、まとめ読みの読み込みはこれを使う。\n\n#2352・#2353・#2369・PR #2359 の古い方針（`pending` で預かる、`standRun` を切り出す）には従わない。\n\n## 範囲\n- `src/adapters/github/work-tree.ts`: 木を読み終えてから番を判定し、読み済みのつながりを渡す。子のスレッドはまとめて読む。\n- `!close_with_remove_branch`（`close-with-remove-branch.ts`）: 木の中に機械の番のノードがあれば断る。`on: \"checks\"` も含む。読めないときも断る。\n- prune（`prune-atomaton-data.ts`）: 機械の番か読めないときは消さない。push の再試行では、終わったと分かった run を読み直さない。\n- `request-stop.ts` の `readWaits`: 3 回のコメント読みを 1 回にまとめる。\n- `stop-on-pr-close.ts`: `on: \"run\"` のときだけ停止を頼む。停止の重複の確認は、同じスレッドの読みから行う。\n- `runInFlight`、`closedNodeRun`、`openClaimStopState` を消す。`openClaimStopState` のほかの呼び手（`lib/run-holding.ts` など）も、番を読む形に移す。\n\n巡回、終了処理、Run Watch、dispatch、ラベル、ダッシュボードは後の子で扱う。そこで使う `threadStandingOn` と `node-lock.ts` の残りの判定は、ここでは消さない。\n\n## 受け入れ条件\n1. 上の読み手は `standNode` の結果だけから番を判断し、ラベルを使わない。\n2. 試験: 同じスレッドに対して `!stop` と guard が同じ番を読む。\n3. 試験: #2096 と #2061 の形のノード（閉じていて、依頼の記録が残り、生きた run がない）を `!close_with_remove_branch` が閉じられる。\n4. 試験: 生きた run があれば close は断り、prune は消さない。\n5. 試験: マージした reviewer 自身の run にも停止が届く。\n6. API 呼び出し回数がどの場面でも増えない。#1960 の数え方で、同じ計測による前後を場面ごとに PR 本文に書く。増える形になったら、実装を止めて報告する。決定の見込みは次のとおり（コードから数えた値で、実測していない）。\n   - PR を閉じた、run なし: 1 → 1\n   - PR を閉じた、run あり: 3〜5 → 3〜5\n   - `!close_with_remove_branch`、実行中の Issue 1 件: 2 → 2\n   - prune、閉じた K 件: 2K → 最大 2K\n7. lint と試験が通る。段 3 の作業（`Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除）はしない。\n\n## 閉じる条件\nPR が `atomaton/issue-2350` にマージされ、その head で 1〜7 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2372",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T11:44:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n親 #2350 からの起動が断られ（launch-readiness の読み違い。子 5 で直す予定）、親への /atomaton もガードに消されたため、この子を直接起動します。閉じたあと親が呼び直されなければ、親に手で /atomaton を送ります。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8092237917,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T11:49:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "fe8178c599d4cf359976cc3b973cbd9b130ef6434255394ac08c590b1a451e23",
+      "event_count": 2,
+      "agent": "atomaton"
+    }
+  }
+}
