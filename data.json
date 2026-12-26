@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:13:37.225Z",
+  "generatedAt": "2026-12-26T19:17:14.433Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4679",
+  "runNumber": "4680",
   "truncated": [],
   "issues": [
     {
@@ -280,7 +280,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T19:13:29Z",
+      "updatedAt": "2026-12-26T19:16:50Z",
       "prs": [
         {
           "number": 2421,
@@ -290,10 +290,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T19:13:25Z",
+          "labels": [],
+          "updatedAt": "2026-12-26T19:13:38Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -654,11 +652,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T19:04:40Z",
+          "updatedAt": "2026-12-26T19:13:47Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -722,7 +720,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T19:12:51Z",
+          "updatedAt": "2026-12-26T19:16:46Z",
           "prs": [
             {
               "number": 2418,
@@ -923,7 +921,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T19:12:57Z",
+                  "updatedAt": "2026-12-26T19:17:03Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1062,7 +1060,7 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "SUCCESS",
                   "labels": [
                     "atomaton/in-progress"
                   ],
@@ -1751,10 +1749,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T19:02:41Z",
+          "labels": [],
+          "updatedAt": "2026-12-26T19:13:40Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
