@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T12:27:11.679Z",
+  "generatedAt": "2026-12-26T12:30:09.244Z",
   "fullReadAt": "2026-12-26T12:13:28.671Z",
   "runNumber": "2266",
   "truncated": [],
@@ -62,13 +62,89 @@
         "login": "yuma-seno",
         "at": "2026-12-26T12:23:04Z"
       },
+      "agent": "atomaton",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 2376,
+          "title": "更新 PR でない PR の validate job は浅い checkout にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2376",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2374,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T12:29:32Z",
+          "prs": []
+        },
+        {
+          "number": 2375,
+          "title": "Atoma CLI を actions/cache から入れる（当たれば取得しない）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2375",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2374,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T12:29:21Z",
+          "prs": []
+        },
+        {
+          "number": 2377,
+          "title": "取得の取り消し・失敗を「定義の不整合」と報告しない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2377",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2374,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T12:29:04Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 3
       },
-      "updatedAt": "2026-12-26T12:26:50Z",
+      "updatedAt": "2026-12-26T12:29:36Z",
       "prs": []
     },
     {
@@ -155,9 +231,9 @@
                   "state": "OPEN",
                   "turnState": "open",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "FAILURE",
                   "labels": [],
-                  "updatedAt": "2026-12-26T12:11:38Z",
+                  "updatedAt": "2026-12-26T12:28:58Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
