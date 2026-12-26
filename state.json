@@ -21935,7 +21935,10 @@
       "parentNumber": 1974
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T06:17:15Z"
+      },
       "number": 2350,
       "title": "段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch）",
       "labels": [
