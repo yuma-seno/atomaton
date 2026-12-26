@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:48:06.352Z",
+  "generatedAt": "2026-12-26T14:48:39.636Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
-  "runNumber": "4578",
+  "runNumber": "4566",
   "truncated": [],
   "issues": [
     {
@@ -406,13 +406,14 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2380,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T14:47:53Z",
+          "updatedAt": "2026-12-26T14:48:09Z",
           "prs": [
             {
               "number": 2390,
@@ -423,7 +424,7 @@
               "draft": false,
               "checks": "NONE",
               "labels": [],
-              "updatedAt": "2026-12-26T14:47:52Z",
+              "updatedAt": "2026-12-26T14:48:07Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -554,7 +555,7 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "NONE",
+                  "checks": "PENDING",
                   "labels": [
                     "atomaton/in-progress"
                   ],
