@@ -218,3 +218,42 @@ describe("prune-atomaton-data.ts, a closed issue whose thread records something 
     expect(withRun("in_progress")).not.toContain("workspace/issue-2/probe/check.sh");
   });
 });
+
+/** The path that pushes: what is left on the branch, and what it cost to decide. */
+describe("prune-atomaton-data.ts, deleting", () => {
+  let store: string;
+
+  const show = (...args: string[]) => execFileSync("git", args, { cwd: store, encoding: "utf8" });
+
+  beforeAll(() => {
+    store = seedStore(["workspace/issue-2/notes.md", "workspace/issue-3/notes.md"]);
+    // The store is its own `origin`, and git refuses a push onto a checked-out branch.
+    git(store, "checkout", "--quiet", "--detach");
+  });
+
+  afterAll(() => {
+    rmSync(store, { recursive: true, force: true });
+  });
+
+  test("reads the threads once, and names in the commit only what it deleted", () => {
+    const bot = { type: "Bot" };
+    const working = [
+      { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: bot },
+      { id: 2, body: "<!-- atomaton:took=1 run=8 -->", user: bot },
+    ];
+    const { ghCalls } = runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets"], {
+      rules: [
+        nodeThreadRule(2, [], { closed: true }),
+        nodeThreadRule(3, working, { closed: true }),
+        { match: ["actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
+        LOOKUP,
+      ],
+      cwd: store,
+      env: { ATOMATON_MACHINERY_ROOT: process.cwd() },
+    });
+
+    expect(show("ls-tree", "-r", "--name-only", "atomaton-data").trim()).toBe("workspace/issue-3/notes.md");
+    expect(show("log", "-1", "--format=%s", "atomaton-data").trim()).toBe("atomaton: prune 1 file from closed issues (#2)");
+    expect(ghCalls.filter((argv) => argv.some((part) => part.includes("query NodeThread")))).toHaveLength(1);
+  });
+});
