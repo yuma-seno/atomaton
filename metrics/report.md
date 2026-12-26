@@ -804,7 +804,6 @@ Total: 2525 calls.
 
 | hour (UTC) | runs | calls | 304 | by workflow |
 | --- | --- | --- | --- | --- |
-| 2026-12-26 17:00 | 67 | 4773 | 1164 | Atomaton Validate PR: 379, Atomaton Run Watch: 18, Atomaton Entry: 202, Atomaton Manual Comment: 495, Atomaton Check: 98, Atomaton Runner: 2270, Atomaton Patrol: 1267, Atomaton PR Closed: 7, Atomaton Deploy: 4, Atomaton Deploy Entry: 1, Atomaton PR Entry: 9, Atomaton Update: 19, Atomaton New Release: 4 |
 | 2026-12-26 18:00 | 102 | 7301 | 1713 | Atomaton Validate PR: 673, Atomaton PR Closed: 29, Atomaton Patrol: 1528, Atomaton Check: 102, Atomaton Deploy: 14, Atomaton Runner: 4441, Atomaton Manual Comment: 361, Atomaton Deploy Entry: 1, Atomaton New Release: 2, Atomaton Merge Queue: 145, Atomaton PR Entry: 5 |
 | 2026-12-26 19:00 | 88 | 4945 | 1215 | Atomaton Validate PR: 572, Atomaton Manual Comment: 6, Atomaton Sub-Issue Closed: 126, Atomaton Merge Queue: 281, Atomaton Patrol: 1598, Atomaton Check: 113, Atomaton Runner: 2198, Atomaton New Release: 4, Atomaton Deploy Entry: 1, Atomaton Update: 19, Atomaton Deploy: 10, Atomaton PR Entry: 8, Atomaton PR Closed: 9 |
 | 2026-12-26 20:00 | 11 | 1214 | 440 | Atomaton Validate PR: 22, Atomaton Check: 7, Atomaton PR Entry: 5, Atomaton Patrol: 1058, Atomaton PR Closed: 22, Atomaton Deploy Entry: 1, Atomaton Deploy: 4, Atomaton Runner: 93, Atomaton New Release: 2 |
@@ -817,7 +816,6 @@ Lowest `remaining` / `limit` GitHub returned in the hour. Jobs read it now and t
 
 | hour (UTC) | github.token core | github.token graphql | github.token search | github.token code_search | ATOMATON_UPDATE_TOKEN core | ATOMATON_UPDATE_TOKEN graphql |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-26 17:00 | 4088 / 5000 | 4445 / 5000 | 27 / 30 | 10 / 10 | 4755 / 5000 | 4870 / 5000 |
 | 2026-12-26 18:00 | 4029 / 5000 | 4391 / 5000 | 30 / 30 | 10 / 10 | unknown | unknown |
 | 2026-12-26 19:00 | 3869 / 5000 | 4385 / 5000 | 30 / 30 | 10 / 10 | 4773 / 5000 | 4879 / 5000 |
 | 2026-12-26 20:00 | 4831 / 5000 | 4868 / 5000 | 30 / 30 | 10 / 10 | unknown | unknown |
