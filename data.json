@@ -1,11 +1,44 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:45:26.555Z",
+  "generatedAt": "2026-12-26T16:46:21.429Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4623",
+  "runNumber": "4626",
   "truncated": [],
   "issues": [
+    {
+      "number": 2286,
+      "title": "取り込みで定義が古くなる問題の対処の方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T16:45:36Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T16:45:36Z",
+      "prs": []
+    },
     {
       "number": 1915,
       "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
@@ -152,39 +185,6 @@
       "prs": []
     },
     {
-      "number": 2286,
-      "title": "取り込みで定義が古くなる問題の対処の方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:20:14Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:29:25Z",
-      "prs": []
-    },
-    {
       "number": 2319,
       "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
       "url": "https://github.com/yuma-seno/atomaton/issues/2319",
@@ -214,7 +214,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T16:41:42Z",
+      "updatedAt": "2026-12-26T16:45:47Z",
       "prs": [
         {
           "number": 2393,
@@ -506,7 +506,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
