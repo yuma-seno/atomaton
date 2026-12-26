@@ -137,6 +137,23 @@ describe("restand", () => {
     expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
   });
 
+  test("an issue whose child launch waits for CI", () => {
+    const record = `<!-- atomaton:launch-gate=g1 sha=${HEAD} by=atomaton reds=0 tasks=12:engineer -->\nAtomaton: held.`;
+    const waiting = "<!-- atomaton:ended=waiting answers=1 run=7 -->";
+    const { standing } = restandWith([nodeThreadRule(7, [bot(1, CLAIM), bot(2, record), bot(3, waiting)])]);
+    expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
+  });
+
+  test("a queued run with no jobs is not coming", () => {
+    const { standing } = restandWith([
+      nodeThreadRule(7, [person(1, "/engineer", 120)]),
+      canWrite,
+      runsSince({ id: 8, display_title: "#7", status: "queued", created_at: ago(30), path: ".github/workflows/atomaton-runner.yml" }),
+      { match: ["actions/runs/8/jobs"], stdout: JSON.stringify({ total_count: 0, jobs: [] }) },
+    ]);
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
+  });
+
   test("a closed node with leftover requests is a person's, in one read", () => {
     const { standing, calls } = restandWith([nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=atomaton -->")], { closed: true })]);
     expect(standing).toEqual(settled({ holder: "person" }));
