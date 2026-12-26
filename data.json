@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T07:19:22.254Z",
+  "generatedAt": "2026-12-26T07:21:11.487Z",
   "fullReadAt": "2026-12-26T07:10:32.602Z",
+  "runNumber": "2259",
   "truncated": [],
   "issues": [
     {
@@ -91,9 +92,10 @@
               "number": 2370,
               "title": "段 2 子 1: standNode の答えを機械・子・人の 3 つの番にし、guard を移す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2370",
-              "state": "open",
-              "subtreeState": "open",
+              "state": "running",
+              "subtreeState": "running",
               "labels": [
+                "atomaton/in-progress",
                 "atomaton/sub-issue"
               ],
               "author": {
@@ -116,7 +118,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T07:16:02Z",
+              "updatedAt": "2026-12-26T07:20:54Z",
               "prs": []
             },
             {
@@ -309,7 +311,7 @@
             "done": 6,
             "total": 7
           },
-          "updatedAt": "2026-12-26T07:16:00Z",
+          "updatedAt": "2026-12-26T07:19:52Z",
           "prs": []
         },
         {
