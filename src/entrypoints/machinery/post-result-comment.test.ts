@@ -1712,7 +1712,7 @@ describe("a failed run that said nothing", () => {
 
   /** No log, no excerpt: the notice is what has to go out. */
   test("a temporary provider fault writes the left-for-patrol record, no ending tag and no mention", () => {
-    const body = buildCommentBody({ ...base, cause: "transient" });
+    const body = buildCommentBody({ ...base, failureKind: "transient" });
     expect(body).toContain("<!-- atomaton:left-for-patrol answers=11 run=22 -->");
     expect(body).not.toContain("atomaton:ended=");
     expect(body).not.toContain("@octocat");
@@ -1720,7 +1720,7 @@ describe("a failed run that said nothing", () => {
   });
 
   test("any other failure keeps the tag and the mention", () => {
-    const body = buildCommentBody({ ...base, cause: "provider" });
+    const body = buildCommentBody({ ...base, failureKind: "provider" });
     expect(body).toContain("<!-- atomaton:ended=done answers=11 run=22 -->");
     expect(body).toContain("@octocat");
     expect(body).not.toContain("patrol will resume");
@@ -2433,21 +2433,21 @@ describe("post-result-comment.ts on a hard crash", () => {
 
   /** The notice a crashed run posts, given the kind `read-run-ending.ts` published for it. */
   const noticeFor = (kind: string, { mode = "on", log }: { mode?: "on" | "off"; log?: string } = {}) => {
-      const dir = crashDir(log);
-      mkdirSync(join(dir, ".github/atomaton"), { recursive: true });
-      writeFileSync(join(dir, ".github/atomaton/config.yaml"), `patrol:\n  mode: "${mode}"\n`);
-      try {
-        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--failure-kind", kind]), {
-          cwd: dir,
-          env: { GITHUB_REPOSITORY: "owner/repo" },
-          rules: crashRules(),
-        });
-        expect(r.status, r.stderr).toBe(0);
-        return r.ghCalls.find((call) => call.includes("POST"))?.join("\n") ?? "";
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    };
+    const dir = crashDir(log);
+    mkdirSync(join(dir, ".github/atomaton"), { recursive: true });
+    writeFileSync(join(dir, ".github/atomaton/config.yaml"), `patrol:\n  mode: "${mode}"\n`);
+    try {
+      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--failure-kind", kind]), {
+        cwd: dir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: crashRules(),
+      });
+      expect(r.status, r.stderr).toBe(0);
+      return r.ghCalls.find((call) => call.includes("POST"))?.join("\n") ?? "";
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
 
   test("a temporary fault is left to the patrol, and goes to a person when `patrol.mode` is off", () => {
     const off = noticeFor("transient", { mode: "off" });

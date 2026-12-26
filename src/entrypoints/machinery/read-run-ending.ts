@@ -58,15 +58,22 @@
  * were separate lists — the domain's four ceilings, the workflow's `if:` with three —
  * and the run that fell through the gap (the context window) got no notice at all.
  *
+ * ## And, for a failed run, why
+ *
+ * The one thing written for a failed exit: `failure_kind`, from the record this run
+ * added to the session. It decides whether the patrol resumes the run, so anything short
+ * of that record writes nothing.
+ *
  * Usage:
- *   read-run-ending.ts --session FILE --exit-code N [--stop-file FILE]
- * Writes `ended_because=<word>`, `reported=<true|false>` and
- * `limit_reached=<true|false>` to $GITHUB_OUTPUT.
+ *   read-run-ending.ts --session FILE --exit-code N [--stop-file FILE] [--runs-before N]
+ * For an exit of 0, 2 or a person's stop, writes `ended_because=<word>`,
+ * `reported=<true|false>` and `limit_reached=<true|false>` to $GITHUB_OUTPUT. For any
+ * other exit, writes `failure_kind=<kind>` when the run recorded one.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { leftClosingReport } from "../../domain/record/closing-report.ts";
-import { endedBecauseFromSession } from "../../domain/work/run-record.ts";
+import { endedBecauseFromSession, failureKindFromSession } from "../../domain/work/run-record.ts";
 import { parseSession } from "../../domain/work/session.ts";
 import { STOPPED } from "./lib/atoma-launch.ts";
 import { reachedLimit } from "./lib/post-result/ending.ts";
@@ -77,6 +84,8 @@ export interface ReadRunEndingArgs {
   session: string;
   "exit-code": string;
   "stop-file"?: string;
+  /** How many `atoma_runs` entries the session held before this run. */
+  "runs-before"?: string;
 }
 
 export const ref = defineScript<ReadRunEndingArgs>(import.meta.url);
@@ -111,8 +120,16 @@ function main(): void {
   const reported = leftClosingReport(session);
 
   // A failed exit has no ending to read: `decide-turn-ending.ts` takes it from the
-  // step's outcome.
-  if (exitCode !== "0" && exitCode !== SOFT_STOP) return;
+  // step's outcome. Only why it failed is read.
+  if (exitCode !== "0" && exitCode !== SOFT_STOP) {
+    const runsBefore = values["runs-before"] ?? "";
+    // Not `Number(runsBefore)` alone: an unwritten count is "", which is 0, and would
+    // accept an earlier run's record.
+    const kind = /^\d+$/.test(runsBefore) ? failureKindFromSession(session, Number(runsBefore)) : undefined;
+    if (kind !== undefined) writeStepOutput({ failure_kind: kind });
+    console.error(`read-run-ending: exit ${exitCode || "(none)"}, failure_kind=${kind ?? "(not recorded)"}`);
+    return;
+  }
 
   let ending: string;
   if (recorded !== undefined) {

@@ -116,3 +116,27 @@ export function endedBecauseFromSession(session: Session | undefined): string | 
   const last = runs[runs.length - 1] as { ended_because?: unknown };
   return typeof last?.ended_because === "string" && last.ended_because !== "" ? last.ended_because : undefined;
 }
+
+/** The kinds of inference failure atoma records, as `inference_failure.kind`. */
+export const FAILURE_KINDS = ["transient", "quota", "auth", "request", "provider"] as const;
+
+export type FailureKind = (typeof FAILURE_KINDS)[number];
+
+/** The word as a kind this tree knows, or nothing. */
+export function asFailureKind(word: unknown): FailureKind | undefined {
+  return FAILURE_KINDS.find((kind) => kind === word);
+}
+
+/**
+ * Why the run that just finished failed, if the core wrote it.
+ *
+ * `runsBefore` is how many `atoma_runs` entries the session held before this run. A run
+ * that dies without saving leaves the previous run's record last, so an entry counts
+ * only when the list has grown past that.
+ */
+export function failureKindFromSession(session: Session | undefined, runsBefore: number): FailureKind | undefined {
+  const runs = session?.atoma_runs;
+  if (!Array.isArray(runs) || runs.length <= runsBefore) return undefined;
+  const last = runs[runs.length - 1] as { ended_because?: unknown; inference_failure?: { kind?: unknown } };
+  return last?.ended_because === "failed" ? asFailureKind(last.inference_failure?.kind) : undefined;
+}

@@ -215,6 +215,7 @@ if [ -n "$EXIT_CODE" ]; then
     session: `${RUN_DIR}/session.json`,
     "exit-code": "\${EXIT_CODE}",
     "stop-file": STOP_FILE,
+    "runs-before": buildContextStep.outputs.runs_before,
   })}
 fi
 
@@ -268,6 +269,7 @@ fi
     "limit_reached",
     "changed",
     "atoma_failed",
+    "failure_kind",
     "ending_invalid",
   ] as const,
 );
@@ -360,6 +362,8 @@ export const postResultCommentStep = new TypedOutputsStep(
       // open under it, the head's checks, who it handed to -- is read by the script
       // itself off the thread at the decision (#1122), so no step output carries one.
       "ended-because": finishStep.outputs.ended_because,
+      // Why a failed run failed, from the session. It decides whether the patrol resumes.
+      "failure-kind": finishStep.outputs.failure_kind,
       // Whether the agent's step came back at all, and whether the failure was atoma's
       // own. Together they are the whole of what a crash needs: the first says there IS
       // one, the second decides the run's colour. See post-result-comment.ts's "The exit

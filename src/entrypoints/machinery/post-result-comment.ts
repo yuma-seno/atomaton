@@ -10,7 +10,7 @@
  * Usage:
  *   post-result-comment.ts --number N --agent NAME [--notify LOGIN]
  *     [--ended-because completed|runtime|iterations|stopped|loop|failed]
- *     [--outcome success|failure] [--atoma-failed true]
+ *     [--outcome success|failure] [--atoma-failed true] [--failure-kind KIND]
  *     --run-url URL [--ending-comment PATH]
  * Writes `comment_id=<id>` to $GITHUB_OUTPUT when a comment is posted -- the
  * comment that ended the run's turn, whichever of the two below wrote it.
@@ -85,7 +85,7 @@ import { getPatrolMode } from "../../adapters/runner/config.ts";
 import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { directiveOf } from "./lib/directive.ts";
-import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
+import { logExcerptFrom } from "./lib/failure-notice.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
@@ -98,6 +98,7 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
 import { endingFromStanding } from "../../domain/work/turn-standing.ts";
 import { ownHold } from "../../domain/work/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
+import { asFailureKind } from "../../domain/work/run-record.ts";
 
 export interface PostResultCommentArgs {
   number: string | number;
@@ -106,6 +107,8 @@ export interface PostResultCommentArgs {
   notify?: string;
   /** How the core says the run ended. See `read-run-ending.ts`. */
   "ended-because"?: string;
+  /** Why a failed run failed, as atoma recorded it. See `read-run-ending.ts`. */
+  "failure-kind"?: string;
   /**
    * Whether the run left a report, read off the session by `read-run-ending.ts`.
    *
@@ -624,9 +627,9 @@ async function main(): Promise<void> {
     }
   }
 
-  const cause = failed ? failureCauseFrom(values["logs-file"]) : undefined;
-  // Read only for the one cause it changes anything for.
-  const patrolOff = cause === "transient" && getPatrolMode() === PATROL_OFF;
+  const failureKind = failed ? asFailureKind(values["failure-kind"]) : undefined;
+  // Read only for the one kind it changes anything for.
+  const patrolOff = failureKind === "transient" && getPatrolMode() === PATROL_OFF;
   const body = buildCommentBody({
     ...mentionSignals,
     ...advice,
@@ -663,7 +666,7 @@ async function main(): Promise<void> {
     // log is this file's input, not the body's: the same separation as the output,
     // the tokens and the session.
     excerpt: failed ? logExcerptFrom(values["logs-file"]) : undefined,
-    cause,
+    failureKind,
     patrolOff,
     // Read from the session, and from the last run entry only, for the same reason the
     // excerpt is read from the log: the fact is there. Not gated on `endedBecause` --
@@ -698,7 +701,7 @@ async function main(): Promise<void> {
     // Whether the comment named the person. The runner posts the separate limit
     // notice only when it did not: that notice says the same thing and mentions the
     // same login, and one event does not need two of them.
-    notified: !leavesForPatrol(endedBecause, cause, patrolOff) && makesCompletionMention(standing, mentionSignals),
+    notified: !leavesForPatrol(endedBecause, failureKind, patrolOff) && makesCompletionMention(standing, mentionSignals),
   });
   console.error(`Posted comment ID: ${commentId}`);
 
