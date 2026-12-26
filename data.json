@@ -1,44 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T18:00:17.124Z",
+  "generatedAt": "2026-12-26T18:02:10.761Z",
   "fullReadAt": "2026-12-26T17:13:42.901Z",
-  "runNumber": "4647",
+  "runNumber": "2286",
   "truncated": [],
   "issues": [
-    {
-      "number": 2416,
-      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T17:57:57Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T17:57:57Z",
-      "prs": []
-    },
     {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
@@ -381,6 +348,39 @@
       ]
     },
     {
+      "number": 2416,
+      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T17:57:57Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T18:01:53Z",
+      "prs": []
+    },
+    {
       "number": 1915,
       "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
       "url": "https://github.com/yuma-seno/atomaton/issues/1915",
@@ -423,14 +423,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 1915,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T17:41:13Z",
-          "prs": []
+          "updatedAt": "2026-12-26T18:02:00Z",
+          "prs": [
+            {
+              "number": 2418,
+              "title": "atoma を v0.12.17 に上げ、一時的な失敗を session の `inference_failure.kind` で判定する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2418",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-26T18:01:56Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2414
+              ]
+            }
+          ]
         },
         {
           "number": 2401,
