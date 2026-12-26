@@ -81,6 +81,8 @@ import { toolCallTally } from "../../domain/record/tool-tally.ts";
 import { escapeUnknownMentions } from "../../domain/work/mention.ts";
 import { calledHumans } from "../../domain/work/ending-calls.ts";
 import { redact } from "../../shared/redaction.ts";
+import { getPatrolMode } from "../../adapters/runner/config.ts";
+import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
 import { readCalleesFile } from "./lib/callees.ts";
 import { directiveOf } from "./lib/directive.ts";
 import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
@@ -622,6 +624,8 @@ async function main(): Promise<void> {
   }
 
   const cause = failed ? failureCauseFrom(values["logs-file"]) : undefined;
+  // Read only for the one cause it changes anything for.
+  const patrolOff = cause === "transient" && getPatrolMode() === PATROL_OFF;
   const body = buildCommentBody({
     ...mentionSignals,
     ...advice,
@@ -659,6 +663,7 @@ async function main(): Promise<void> {
     // the tokens and the session.
     excerpt: failed ? logExcerptFrom(values["logs-file"]) : undefined,
     cause,
+    patrolOff,
     // Read from the session, and from the last run entry only, for the same reason the
     // excerpt is read from the log: the fact is there. Not gated on `endedBecause` --
     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word
@@ -692,7 +697,7 @@ async function main(): Promise<void> {
     // Whether the comment named the person. The runner posts the separate limit
     // notice only when it did not: that notice says the same thing and mentions the
     // same login, and one event does not need two of them.
-    notified: !leavesForPatrol(endedBecause, cause) && makesCompletionMention(standing, mentionSignals),
+    notified: !leavesForPatrol(endedBecause, cause, patrolOff) && makesCompletionMention(standing, mentionSignals),
   });
   console.error(`Posted comment ID: ${commentId}`);
 
