@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T17:46:52.268Z",
+  "generatedAt": "2026-12-26T17:49:40.206Z",
   "fullReadAt": "2026-12-26T17:13:42.901Z",
   "runNumber": "4645",
   "truncated": [],
@@ -175,11 +175,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "PENDING",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-26T17:44:51Z",
+          "updatedAt": "2026-12-26T17:47:28Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -732,13 +732,14 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T17:46:16Z",
+          "updatedAt": "2026-12-26T17:49:02Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             2374
           ]
@@ -1355,6 +1356,28 @@
         "total": 3
       },
       "updatedAt": "2026-12-26T06:16:03Z",
+      "prs": []
+    },
+    {
+      "number": 2416,
+      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T17:47:41Z",
       "prs": []
     },
     {
