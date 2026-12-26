@@ -121,6 +121,8 @@ export interface ValidationOutcome {
    * only then is `next` known.
    */
   repair?: Addressee;
+  adopt?: Addressee;
+  adoptUnstarted?: boolean;
   /**
    * Who runs next, when anybody does, and the request that asks for it. Absent hands
    * back to a person.
@@ -250,6 +252,8 @@ export interface ValidationInput {
   repairAgent?: Addressee;
   /** Whether this pull request has already been handed to the repair agent once. */
   repairCalled?: boolean;
+  instructionsChanged?: boolean;
+  adoptCalled?: boolean;
   /** Whose turn the pull request is in (`verdictHold`). Read for the repair only; absent starts none. */
   hold?: ThreadHold;
 }

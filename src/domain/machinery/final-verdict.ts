@@ -214,6 +214,7 @@ export interface MergeDecision {
 export function updateMergeVerdict(input: {
   /** `plan.localDifferences.length`: paths the overwrite replaced with the release's copy. */
   readonly localDifferences: number;
+  readonly instructionsChanged: boolean;
   readonly checks: ChecksVerdict;
 }): MergeDecision {
   if (input.localDifferences > 0) {

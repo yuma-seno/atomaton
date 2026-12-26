@@ -27,7 +27,7 @@ import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
 import type { RunJob } from "../../domain/delivery/unfetched.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
 import { ASSET_NAME } from "./lib/release-files.ts";
-import { BASE, TARGET, overwriteHistory } from "./testing/overwrite-history.ts";
+import { BASE, TARGET, TARGET_PATHS, overwriteHistory } from "./testing/overwrite-history.ts";
 import { zipOf } from "./testing/update-fixture.ts";
 import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
 
@@ -497,6 +497,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     ownWorkflow?: boolean;
     /** A wait recorded on the head long enough ago to have used up its time. */
     overdue?: boolean;
+    /** Files an exempted update's new release ships on top of the fixture's. */
+    releaseAdds?: Record<string, string>;
   } = {}): Validation {
     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
     const thread = options.thread ?? [];
@@ -601,7 +603,9 @@ describe("notifyCiWaiting, through the whole script", () => {
         ? []
         : [
             { match: ["v0.1.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("base.zip", "v0.1.0", BASE) }] },
-            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("target.zip", "v0.2.0", TARGET) }] },
+            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: options.releaseAdds === undefined
+              ? zipOf("target.zip", "v0.2.0", TARGET)
+              : zipOf("target-adds.zip", "v0.2.0", { ...TARGET_PATHS, ...options.releaseAdds }) }] },
             { match: ["issue", "list"], stdout: "[]" },
             { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/1502\n" },
           ]),
@@ -1633,6 +1637,57 @@ jobs:
     expect(repair([])).toBe("engineer");
     expect(repair(claimed)).toBe("");
   }, WAIT);
+
+  describe("a release that changes the agent instructions", () => {
+    const SKILL = { ".github/atomaton/skills/testing/SKILL.md": "new upstream\n" };
+    const greenVerdict = { existing: ciActionRun("completed", "success"), poll: ciActionRun("completed", "success") };
+    const judged = (options: Parameters<typeof runValidation>[0] = {}) =>
+      runValidation({
+        ...greenVerdict,
+        asked: false,
+        agents: ["engineer"],
+        update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
+        releaseAdds: SKILL,
+        // The request is posted for its id, which the thread's read rule would swallow.
+        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" }],
+        ...options,
+      });
+    const requests = (v: Validation) =>
+      v.ghCalls.filter((call) => call.includes("POST")).flat().filter((arg) => arg.includes("atomaton:update-adopt"));
+
+    test("a green update starts the engineer with the brief", () => {
+      const v = judged();
+      expect(v.out.next_agent).toBe("engineer");
+      expect(requests(v)).toHaveLength(1);
+      expect(requests(v)[0]).toContain("/engineer");
+      expect(requests(v)[0]).toContain("## 定義の差分");
+      expect(requests(v)[0]).not.toContain("atomaton:update-repair");
+    }, WAIT);
+
+    test("a red one is asked for both in one comment", () => {
+      const v = judged(redVerdict);
+      expect(v.out.next_agent).toBe("engineer");
+      expect(requests(v)).toHaveLength(1);
+      expect(requests(v)[0]).toContain("atomaton:update-repair");
+    }, WAIT);
+
+    test("only config.yaml changing starts nobody", () => {
+      expect(judged().out.next_agent).toBe("engineer");
+      expect(judged({ releaseAdds: { ".github/atomaton/config.yaml": "checks: []\n" } }).out.next_agent).toBe("");
+    }, WAIT);
+
+    test("it is asked once", () => {
+      expect(judged().out.next_agent).toBe("engineer");
+      const earlier = { id: 5, body: "<!-- atomaton:update-adopt=requested -->\nAtomaton: asked.", user: { type: "Bot" } };
+      expect(judged({ thread: [earlier] }).out.next_agent).toBe("");
+    }, WAIT);
+
+    test("with no engineer a person is told, on the thread", () => {
+      const v = judged({ agents: [] });
+      expect(v.out.next_agent).toBe("");
+      expect(v.comments.join("\n")).toContain("there is no `engineer` definition");
+    }, WAIT);
+  });
 
   test("a run already going for this commit is announced, with its run URL", () => {
     const v = runValidation({ existing: ciActionRun("in_progress", null) });

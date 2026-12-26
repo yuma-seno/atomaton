@@ -201,6 +201,7 @@ export interface UpdateReport {
   readonly checks: ChecksVerdict;
   /** The definitions' change from the old release to the new one, as a diff; "" when there is none. */
   readonly definitionsDiff: string;
+  readonly instructionsChanged: boolean;
   /** What the target release's rules find wrong in this tree's `config.yaml`; empty when nothing. */
   readonly configProblems: readonly string[];
 }
@@ -405,6 +406,7 @@ export function doneComment(
   prNumber: number,
   merging: boolean,
   checks: ChecksVerdict,
+  _instructionsChanged: boolean,
 ): string {
   const replaced = plan.localDifferences.length;
   return withLLMContext(
@@ -980,6 +982,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     modified: modified.filter((path) => !removed.includes(path)),
     checks,
     definitionsDiff,
+    instructionsChanged: false,
     configProblems: configProblemList,
   };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
@@ -1080,7 +1083,7 @@ function main(): void {
   // nothing of this repository's was replaced, and the green covers the tree). A verdict
   // that does not merge leaves no status, so validation does not take the pull request for
   // the job's and a person merges.
-  const decision = updateMergeVerdict({ localDifferences, checks });
+  const decision = updateMergeVerdict({ localDifferences, instructionsChanged: false, checks });
   let merging = false;
   if (!decision.merge) {
     log(`#${prNumber} stands unmerged: ${decision.why}`);
@@ -1099,7 +1102,7 @@ function main(): void {
   }
   // The notice closes only on a pull request the auto-merge job is to merge, and the
   // thread that asked hears where things stand.
-  const said = doneComment(plan, prNumber, merging, checks);
+  const said = doneComment(plan, prNumber, merging, checks, false);
   if (merging && notice !== null && notice !== 0) {
     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
       `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);

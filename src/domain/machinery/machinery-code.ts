@@ -144,3 +144,8 @@ export const DEFINITION_PATHS = [
 export function isDefinitionPath(path: string): boolean {
   return DEFINITION_PATHS.some((entry) => path === entry || path.startsWith(`${entry}/`));
 }
+
+/** Whether `path` is text an agent is instructed by. */
+export function isAgentInstructionPath(_path: string): boolean {
+  return false;
+}
