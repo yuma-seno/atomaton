@@ -1,5 +1,1154 @@
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index 664a5bec38..d48ecf0803 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -728,8 +728,8 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
+ /**
+  * The refused hand-off (#194): a hand-off is a promise the dispatch either keeps or
+  * withdraws. With `refusalEnding` the withdrawal is written on the thread, so the
+- * thread's newest word stops being "a hand-off", which `runInFlight` reads as a run
+- * working or coming, forever. Without it the notices stay the plain escalations they
++ * thread's newest word stops being "a hand-off", which reads as a run
++ * coming. Without it the notices stay the plain escalations they
+  * always were.
+  *
+  * The record the withdrawal is written IN changed with #938: it was `ended=refused`, and
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index a5db558d18..f9fce4197b 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -319,8 +319,7 @@ export interface RunnerDispatch {
+    * the dispatch of the successor is what makes the promise true. When that dispatch is
+    * refused — the target is closed, the marker cannot be confirmed, GitHub rejects the
+    * call — the promise breaks, and the thread's newest word would stay "a hand-off":
+-   * `runInFlight` reads it as a run working or coming, forever, and `stop-on-close`
+-   * stops that phantom on every close. So the refusal withdraws it on the thread, and the
++   * every reader takes it for a run coming, until time runs out on it. So the refusal withdraws it on the thread, and the
+    * label the run kept for the hand-off comes off with it.
+    *
+    * How it is withdrawn is not the same for all three, and #938 is why: two of them are
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 4d2f6108b8..b0420a6dde 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -629,7 +629,7 @@ describe("aggregation.ts dispatch gate", () => {
+    * now also the dispatch's ask: the KEPT marker must not keep `atomaton:dispatch` on it.
+    *
+    * The tag is a promise that a run is coming. On a closed parent no run will ever claim
+-   * it, and `runInFlight` reads a standing request as a run working or coming — forever.
++   * it, and a standing request reads as a run coming.
+    * That is the shape #449 was made of, where merged pull requests read as live runs, and
+    * it also means `prune-atomaton-data` would never prune the node.
+    *
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index aaa626612f..2874e28ce6 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -617,10 +617,9 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+   //
+   // The dispatch TAG comes off it, though, and this is the one outcome that edits the
+   // marker rather than deleting or keeping it whole. `atomaton:dispatch` is a promise
+-  // that a run is coming; on a closed node no run will ever claim it, and `runInFlight`
+-  // reads a standing request as a run working or coming — forever. That is #449's
+-  // shape, which left merged pull requests reading as live runs, and `prune-atomaton-data`
+-  // would never prune this node either. The idempotency line stays, because "aggregated"
++  // that a run is coming; on a closed node no run will ever claim it, and a standing
++  // request reads as a run coming: the machine's turn on a node nothing will run on,
++  // which `prune-atomaton-data` keeps. The idempotency line stays, because "aggregated"
+   // is the true half: this completion was dealt with as far as it can be.
+   if (outcome === "refused-closed") {
+     takeBackDispatchTag();
+diff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts
+index a8ba2ea513..bfca49041c 100644
+--- a/src/adapters/github/node-lock.ts
++++ b/src/adapters/github/node-lock.ts
+@@ -32,6 +32,7 @@
+ import { openUnderOf } from "./issue-links.ts";
+ import { reopenedAfter } from "./reopened.ts";
+ import { awaitingChecksGraceMinutes } from "../runner/config.ts";
++import type { listComments } from "./comment-list.ts";
+ import { readers, readAskState, endingWalkReaders, threadLockOn, type AskComment, type ThreadLock } from "./thread.ts";
+ import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
+ import { handoverOf } from "../../domain/work/handover.ts";
+@@ -90,31 +91,6 @@ export function lockAbandoned(
+   );
+ }
+ 
+-/** Whether a run is still working a closed node. */
+-export type ClosedNodeRun = { kind: "running" } | { kind: "idle" } | { kind: "unreadable"; why: string };
+-
+-/**
+- * Asked of the claim alone, not of `runInFlight`: a request nobody took up reads there as
+- * a run coming, but `claim-turn.ts` starts no agent on a closed node. For an open node that
+- * reasoning does not hold, so do not ask this about one.
+- */
+-export function closedNodeRun(repo: string, number: number): ClosedNodeRun {
+-  let claim: ThreadLock["claim"];
+-  try {
+-    claim = threadLockOn(repo, number).claim;
+-  } catch (e) {
+-    return { kind: "unreadable", why: `could not read the thread on #${number}: ${(e as Error).message}` };
+-  }
+-  if (claim === undefined) return { kind: "idle" };
+-  const liveness = claimLivenessOn(repo, claim.run);
+-  const freshness = claimFreshness(claim, liveness, Date.now());
+-  if (freshness === "unknown") {
+-    const why = liveness.claim?.read === false ? liveness.claim.why : "the claim's age is unknown";
+-    return { kind: "unreadable", why: `could not tell whether the run on #${number} is over: ${why}` };
+-  }
+-  return { kind: freshness === "fresh" ? "running" : "idle" };
+-}
+-
+ /** The newest request standing on a node's thread, with what became of it (#985). */
+ export function standingAskOn(
+   repo: string,
+@@ -135,8 +111,9 @@ export function standingAskOn(
+   excludeCommentId?: string | number,
+   /** The pass's run listing, handed to the read so a healed hold does not list the runs again. */
+   runListing?: LiveRunListing,
++  list?: typeof listComments,
+ ): StandingAsk | undefined {
+-  const comments = readAskState(repo, number, undefined, runListing).comments;
++  const comments = readAskState(repo, number, undefined, runListing, list).comments;
+   // A machinery hold is the newest work on the node: a validation is running and its
+   // verdict decides what happens next (#965). It is a turn event (`isMachineryHold`) but
+   // not a `request` to `isRequest`, so the walk below would step past it to a request the
+diff --git a/src/adapters/github/node-snapshot.ts b/src/adapters/github/node-snapshot.ts
+index 4ccdc4f5d5..e4a1583659 100644
+--- a/src/adapters/github/node-snapshot.ts
++++ b/src/adapters/github/node-snapshot.ts
+@@ -2,9 +2,10 @@
+  * node-snapshot.ts — the facts `standNode` judges (`domain/work/node-standing.ts`), read from
+  * GitHub only when the thread makes them necessary.
+  *
+- * One GraphQL query gives the node's state and its thread. The rest is read when `standNode`
+- * asks: a claim's run, the runs since an unstarted request, the children after a handover,
+- * and whether the author of a command may write.
++ * One GraphQL query gives the state and the thread of one node, or of several (a whole work
++ * tree). The rest is read when `standNode` asks: a claim's run, the runs since an unstarted
++ * request, the children after a handover, and whether the author of a command may write. A
++ * caller that already holds one of those facts hands it in.
+  */
+ import { approvalOn } from "../../domain/delivery/merge-queue.ts";
+ import { gateStanding } from "../../domain/work/launch-gate.ts";
+@@ -14,9 +15,9 @@ import {
+   type NodeComment,
+   type NodeSnapshot,
+   type RunRecord,
+-  type SnapshotRead,
+   type Standing,
+ } from "../../domain/work/node-standing.ts";
++import type { IssueLinks } from "../../domain/work/issue-links.ts";
+ import { parseRunTitle } from "../../domain/work/run-title.ts";
+ import { actorOfUserType } from "./actor.ts";
+ import { authorCanWrite } from "./author-can-write.ts";
+@@ -42,103 +43,262 @@ import { readTargetState } from "./target-state.ts";
+ /** A standing read after the caller's last write: what may move a label or start a run. */
+ export type Fresh<T> = T & { readonly fresh: true };
+ 
++/** One of `runs` that is not over, if any. Throws when that cannot be read. */
++export type LiveRun = NodeSnapshot["liveRun"];
++
+ export interface SnapshotOptions {
+   /** Judge only the comments written before this one. */
+   readonly before?: number;
+   /** Leave this comment out: one being taken down, which asks for nothing. */
+   readonly without?: number;
++  /** The reading of runs to use, when the caller shares one (`rememberingRuns`). */
++  readonly liveRun?: LiveRun;
++  /** GitHub's links of this node, when the caller has already read them. */
++  readonly links?: IssueLinks;
++}
++
++/** A node as the one query gives it. */
++export interface NodeRead {
++  readonly number: number;
++  readonly isPullRequest: boolean;
++  readonly open: boolean;
++  readonly merged: boolean;
++  /** An issue's `stateReason`. */
++  readonly stateReason?: string;
++  readonly body: string;
++  /** Who opened it. */
++  readonly author?: { readonly login: string; readonly type: string };
++  /** A pull request's head and base. */
++  readonly head: string;
++  readonly base: string;
++  /** Oldest first, in the shape the REST list gives them. */
++  readonly thread: Comment[];
+ }
+ 
++/** What `standNode` judges, with the read it was made from for a caller that needs more of it. */
++export type NodeSnapshotRead =
++  | { readonly read: true; readonly node: NodeSnapshot; readonly found: NodeRead }
++  | { readonly read: false; readonly why: string };
++
+ export function restand(repo: string, number: number, options: SnapshotOptions = {}): Fresh<Standing> {
+   return { ...standNode(readNodeSnapshot(repo, number, options), Date.now()), fresh: true };
+ }
+ 
+-export function readNodeSnapshot(repo: string, number: number, options: SnapshotOptions = {}): SnapshotRead {
++export function readNodeSnapshot(repo: string, number: number, options: SnapshotOptions = {}): NodeSnapshotRead {
+   try {
+-    return { read: true, node: nodeOf(repo, number, options) };
++    const found = readThread(repo, number);
++    return { read: true, node: snapshotOf(repo, found, options), found };
+   } catch (error) {
+     return { read: false, why: (error as Error).message };
+   }
+ }
+ 
+-const COMMENTS = `comments(first:100, after:$endCursor) {
+-  pageInfo { hasNextPage endCursor }
+-  nodes { fullDatabaseId body createdAt author { __typename login } }
+-}`;
++const COMMENT_FIELDS = `pageInfo { hasNextPage endCursor }
++  nodes { fullDatabaseId body createdAt author { __typename login } }`;
++
++/** The fields of one node, `comments` paged by `page`. */
++const nodeFields = (page: string) => `__typename
++  ... on Issue { issueState: state stateReason body author { __typename login } comments(${page}) { ${COMMENT_FIELDS} } }
++  ... on PullRequest { prState: state merged headRefOid baseRefName body author { __typename login } comments(${page}) { ${COMMENT_FIELDS} } }`;
+ 
+ const QUERY = `
+ query NodeThread($owner:String!, $name:String!, $number:Int!, $endCursor:String) {
+   repository(owner:$owner, name:$name) {
+     issueOrPullRequest(number:$number) {
+-      __typename
+-      ... on Issue { issueState: state ${COMMENTS} }
+-      ... on PullRequest { prState: state headRefOid baseRefName ${COMMENTS} }
++      ${nodeFields("first:100, after:$endCursor")}
+     }
+   }
+ }`;
+ 
++/** The first page of every node's thread. A longer one is read on from where it stops. */
++const manyQuery = (numbers: readonly number[]) => `
++query NodeThreads($owner:String!, $name:String!) {
++  repository(owner:$owner, name:$name) {
++    ${numbers.map((number) => `n${number}: issueOrPullRequest(number:${number}) { ${nodeFields("first:100")} }`).join("\n    ")}
++  }
++}`;
++
++/** How many threads one query asks for: each may bring a hundred comments. */
++const PER_QUERY = 20;
++
++interface GqlAuthor {
++  __typename: string;
++  login: string;
++}
++
+ interface GqlComment {
+   fullDatabaseId: string;
+   body: string;
+   createdAt: string;
+-  author: { __typename: string; login: string } | null;
++  author: GqlAuthor | null;
+ }
+ 
+ interface GqlNode {
+   __typename: string;
+   issueState?: string;
++  stateReason?: string | null;
+   prState?: string;
++  merged?: boolean;
+   headRefOid?: string;
+   baseRefName?: string;
+-  comments: { nodes: GqlComment[] };
++  body?: string;
++  author?: GqlAuthor | null;
++  comments: { pageInfo?: { hasNextPage: boolean; endCursor: string | null }; nodes: GqlComment[] };
++}
++
++/** GraphQL names a bot without the `[bot]` suffix that REST, and every reader of a login, has. */
++function userOf(author: GqlAuthor): { login: string; type: string } {
++  return { login: author.__typename === "Bot" ? `${author.login}[bot]` : author.login, type: author.__typename };
++}
++
++function commentOf(comment: GqlComment): Comment {
++  return {
++    id: Number(comment.fullDatabaseId),
++    body: comment.body,
++    created_at: comment.createdAt,
++    ...(comment.author === null ? {} : { user: userOf(comment.author) }),
++  };
++}
++
++function nodeRead(number: number, node: GqlNode, comments: readonly GqlComment[]): NodeRead {
++  const isPullRequest = node.__typename === "PullRequest";
++  const state = isPullRequest ? node.prState : node.issueState;
++  if (state === undefined) throw new Error(`#${number} could not be read: it reported no state`);
++  return {
++    number,
++    isPullRequest,
++    open: state === "OPEN",
++    merged: node.merged === true,
++    ...(node.stateReason ? { stateReason: node.stateReason } : {}),
++    body: node.body ?? "",
++    ...(node.author ? { author: userOf(node.author) } : {}),
++    head: node.headRefOid ?? "",
++    base: node.baseRefName ?? "",
++    thread: comments.map(commentOf),
++  };
+ }
+ 
+-/** The node and its thread, the comments in the shape the REST list gives them. */
+-function readThread(repo: string, number: number): { node: GqlNode; comments: Comment[] } {
++function graphql(what: string, query: string, variables: Record<string, string | number>, ...flags: string[]): unknown[] {
++  const read = ghRead(...graphqlArgs(query, variables), ...flags);
++  if (read.code !== 0) throw new Error(`${what} could not be read: ${(read.stderr || read.stdout).trim()}`);
++  return splitConcatenatedJson(read.stdout);
++}
++
++/** The pages of one node's thread, from the start or from `after`. */
++function threadPages(repo: string, number: number, after?: string): GqlNode[] {
+   const [owner = "", name = ""] = repo.split("/");
+-  const read = ghRead(...graphqlArgs(QUERY, { owner, name, number }), "--paginate");
+-  if (read.code !== 0) throw new Error(`#${number} could not be read: ${(read.stderr || read.stdout).trim()}`);
+-  const pages = (splitConcatenatedJson(read.stdout) as { data?: { repository?: { issueOrPullRequest?: GqlNode | null } } }[]).map(
+-    (page) => page.data?.repository?.issueOrPullRequest,
+-  );
+-  const node = pages[0];
+-  if (!node) throw new Error(`#${number} could not be read: no issue or pull request came back`);
+-  const comments = pages.flatMap((page) => page!.comments.nodes).map((comment): Comment => {
+-    const bot = comment.author?.__typename === "Bot";
+-    return {
+-      id: Number(comment.fullDatabaseId),
+-      body: comment.body,
+-      created_at: comment.createdAt,
+-      ...(comment.author === null
+-        ? {}
+-        : // GraphQL names a bot without the `[bot]` suffix that REST, and every reader of a login, has.
+-          { user: { login: bot ? `${comment.author.login}[bot]` : comment.author.login, type: comment.author.__typename } }),
+-    };
++  const variables = { owner, name, number, ...(after === undefined ? {} : { endCursor: after }) };
++  const pages = graphql(`#${number}`, QUERY, variables, "--paginate") as {
++    data?: { repository?: { issueOrPullRequest?: GqlNode | null } };
++  }[];
++  return pages.map((page) => {
++    const node = page.data?.repository?.issueOrPullRequest;
++    if (!node) throw new Error(`#${number} could not be read: no issue or pull request came back`);
++    return node;
+   });
+-  return { node, comments };
+ }
+ 
+-function nodeOf(repo: string, number: number, { before, without }: SnapshotOptions): NodeSnapshot {
+-  const { node, comments: thread } = readThread(repo, number);
+-  const listed = thread.filter((comment) => comment.id !== without && (before === undefined || comment.id < before));
+-  const isPullRequest = node.__typename === "PullRequest";
++/** One node and its thread. Throws when it could not be read. */
++function readThread(repo: string, number: number): NodeRead {
++  const pages = threadPages(repo, number);
++  if (pages.length === 0) throw new Error(`#${number} could not be read: nothing came back`);
++  return nodeRead(number, pages[0]!, pages.flatMap((page) => page.comments.nodes));
++}
++
++/** Several nodes and their threads, in as few queries as they fit. A node that was not read says why. */
++export function readThreads(repo: string, numbers: readonly number[]): Map<number, NodeRead | { why: string }> {
++  const [owner = "", name = ""] = repo.split("/");
++  const found = new Map<number, NodeRead | { why: string }>();
++  // One node is read by the single query, which pages its whole thread itself.
++  if (numbers.length === 1) {
++    try {
++      found.set(numbers[0]!, readThread(repo, numbers[0]!));
++    } catch (error) {
++      found.set(numbers[0]!, { why: (error as Error).message });
++    }
++    return found;
++  }
++  for (let from = 0; from < numbers.length; from += PER_QUERY) {
++    const chunk = numbers.slice(from, from + PER_QUERY);
++    let nodes: Record<string, GqlNode | null> = {};
++    let failed: string | undefined;
++    try {
++      const [page] = graphql(chunk.map((number) => `#${number}`).join(", "), manyQuery(chunk), { owner, name }) as {
++        data?: { repository?: Record<string, GqlNode | null> };
++      }[];
++      nodes = page?.data?.repository ?? {};
++    } catch (error) {
++      failed = (error as Error).message;
++    }
++    for (const number of chunk) {
++      try {
++        const node = nodes[`n${number}`];
++        if (!node) throw new Error(failed ?? `#${number} could not be read: no issue or pull request came back`);
++        const { pageInfo } = node.comments;
++        const rest = pageInfo?.hasNextPage ? threadPages(repo, number, pageInfo.endCursor ?? "") : [];
++        found.set(number, nodeRead(number, node, [node, ...rest].flatMap((page) => page.comments.nodes)));
++      } catch (error) {
++        found.set(number, { why: (error as Error).message });
++      }
++    }
++  }
++  return found;
++}
++
++/** The standing of each node `readThreads` answered for. */
++export function standFound(repo: string, found: NodeRead | { why: string }, options: SnapshotOptions = {}): Standing {
++  if ("why" in found) return standNode({ read: false, why: found.why }, Date.now());
++  try {
++    return standNode({ read: true, node: snapshotOf(repo, found, options) }, Date.now());
++  } catch (error) {
++    return standNode({ read: false, why: (error as Error).message }, Date.now());
++  }
++}
++
++function snapshotOf(repo: string, found: NodeRead, options: SnapshotOptions = {}): NodeSnapshot {
++  const { before, without, links } = options;
++  const { number, isPullRequest } = found;
++  const listed = found.thread.filter(
++    (comment) => comment.id !== without && (before === undefined || comment.id < before),
++  );
+   const gate = gateStanding(gateEntries(listed));
+   return {
+-    open: (isPullRequest ? node.prState : node.issueState) === "OPEN",
++    open: found.open,
+     isPullRequest,
+     comments: listed.map(nodeComment),
+     ...(gate === undefined || gate.done !== undefined ? {} : { heldLaunch: { sha: gate.record.sha } }),
+-    ...(isPullRequest && isQueued(listed, node) ? { queued: true as const } : {}),
+-    liveRun: (runs) => liveRun(repo, runs),
++    ...(isPullRequest && found.open && isQueued(listed, found) ? { queued: true as const } : {}),
++    liveRun: options.liveRun ?? ((runs) => liveRun(repo, runs)),
+     runsSince: (at) => runsSince(repo, number, at),
+-    children: () => children(repo, number, isPullRequest, listed),
++    children: () => children(repo, number, isPullRequest, listed, links),
+     canWrite: (login) => authorCanWrite(repo, login),
+   };
+ }
+ 
+-function isQueued(comments: readonly Comment[], node: GqlNode): boolean {
++/**
++ * A reading of runs that does not ask again about one it has an answer for. A finished run
++ * stays finished, so that answer is always kept. `"every-answer"` keeps a live one too, for a
++ * process that reads the same node twice within seconds: the thread is read afresh, and a
++ * run that ended in between has closed its claim there.
++ */
++export function rememberingRuns(repo: string, keep: "finished" | "every-answer"): LiveRun {
++  const finished = new Set<number>();
++  const live = new Set<number>();
++  return (runs) => {
++    const unknown = runs.filter((run) => !finished.has(run));
++    const known = unknown.find((run) => live.has(run));
++    if (known !== undefined) return known;
++    if (unknown.length === 0) return undefined;
++    const found = liveRun(repo, unknown);
++    if (found === undefined) for (const run of unknown) finished.add(run);
++    else if (keep === "every-answer") live.add(found);
++    return found;
++  };
++}
++
++function isQueued(comments: readonly Comment[], node: NodeRead): boolean {
+   const queue = queueThreadOf(comments);
+-  const standing = { head: node.headRefOid ?? "", base: node.baseRefName ?? "", turnTakenAt: queue.turnTakenAt };
++  const standing = { head: node.head, base: node.base, turnTakenAt: queue.turnTakenAt };
+   return approvalOn(queue.records, standing) !== undefined;
+ }
+ 
+@@ -242,14 +402,20 @@ function runsSince(repo: string, number: number, at: string): RunRecord[] {
+ }
+ 
+ /** The sub-issues, linked pull requests and awaited issues. A pull request has only the last. */
+-function children(repo: string, number: number, isPullRequest: boolean, listed: Comment[]): ChildNode[] {
++function children(
++  repo: string,
++  number: number,
++  isPullRequest: boolean,
++  listed: Comment[],
++  known: IssueLinks | undefined,
++): ChildNode[] {
+   const awaited = awaitedOn(repo, number, () => listed).map((issue): ChildNode => {
+     const state = readTargetState(issue, repo);
+     if (!state.known) throw new Error(`awaited issue #${issue} could not be read: ${state.why}`);
+     return { number: issue, open: state.state === "open" };
+   });
+   if (isPullRequest) return awaited;
+-  const links = issueLinks(repo, number);
++  const links = known ?? issueLinks(repo, number);
+   if (links.unavailable !== undefined) throw new Error(links.unavailable);
+   const linked = [...links.children, ...links.pullRequests].map((child): ChildNode => ({
+     number: child.number,
+diff --git a/src/adapters/github/notify.ts b/src/adapters/github/notify.ts
+index 8924471153..d7bf1918dc 100644
+--- a/src/adapters/github/notify.ts
++++ b/src/adapters/github/notify.ts
+@@ -124,7 +124,12 @@ function nativeParentOf(repo: string, issue: number): number | undefined {
+   return found.known && found.parent ? found.parent : undefined;
+ }
+ 
+-export function resolveNotify(repo: string, number: number, knownParent?: number): string {
++export function resolveNotify(
++  repo: string,
++  number: number,
++  knownParent?: number,
++  known?: IssueLookup & { readonly number: number },
++): string {
+   // The walk is `parentChain`'s, so the depth limit and the cycle guard are the same
+   // ones `workspace-scope.ts` uses. It used to be written out here with its own
+   // `MAX_HOPS = 10`, which had drifted from the other copy's 6.
+@@ -132,7 +137,7 @@ export function resolveNotify(repo: string, number: number, knownParent?: number
+   // One lookup per node: the same read answers "who to tell" and "what is the next
+   // edge", so the walk does not ask GitHub twice for the same issue.
+   const read = (current: number): { data: IssueLookup; parent: ParentIssue } => {
+-    const d = fetchIssueLookup(repo, current);
++    const d = current === known?.number ? known : fetchIssueLookup(repo, current);
+     const body = d.body ?? "";
+     // Up one edge, and which edge depends on what this is. A pull request's link to
+     // its issue is `atomaton:parent-issue`, which has no native equivalent that
+@@ -172,7 +177,12 @@ export function resolveNotify(repo: string, number: number, knownParent?: number
+  * promise true if it ever stops doing so, because suppression is the direction that
+  * leaves a person waiting on news that never comes.
+  */
+-export function requesterLookup(repo: string, actor: string): (node: number) => string {
++export function requesterLookup(
++  repo: string,
++  actor: string,
++  /** A node the caller has already read, so the walk does not ask GitHub for it again. */
++  read?: IssueLookup & { readonly number: number },
++): (node: number) => string {
+   if (actor.trim() === "") return () => "";
+   const found = new Map<number, string>();
+   return (node) => {
+@@ -180,7 +190,7 @@ export function requesterLookup(repo: string, actor: string): (node: number) =>
+     if (had !== undefined) return had;
+     let requester = "";
+     try {
+-      requester = resolveNotify(repo, node);
++      requester = resolveNotify(repo, node, undefined, read);
+     } catch {
+       requester = "";
+     }
+diff --git a/src/adapters/github/request-thread.ts b/src/adapters/github/request-thread.ts
+index 50a85fde31..c44a8ca1f0 100644
+--- a/src/adapters/github/request-thread.ts
++++ b/src/adapters/github/request-thread.ts
+@@ -26,6 +26,6 @@ function entryOfComment(comment: Comment, repo?: string): RequestEntry {
+ }
+ 
+ /** The newest request on the node's thread. Throws when the thread cannot be read. */
+-export function readRequest(repo: string, number: number | string): Request | undefined {
+-  return requestOf(listComments(repo, number).map((comment) => entryOfComment(comment, repo)));
++export function readRequest(repo: string, number: number | string, list = listComments): Request | undefined {
++  return requestOf(list(repo, number).map((comment) => entryOfComment(comment, repo)));
+ }
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index 199c7cbf99..c945a5e14a 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -77,143 +77,6 @@ function comment(id: number, createdAt: string, body: string, type = "Bot"): unk
+   return { id, created_at: createdAt, body, user: { type } };
+ }
+ 
+-/** Whether `runInFlight` says a run is working or coming on #7, read through the adapter. */
+-function inFlight(comments: unknown[], options: { merged?: boolean } = {}): boolean {
+-  const script = `
+-    const { runInFlight } = await import(${JSON.stringify(SRC)});
+-    process.stdout.write(JSON.stringify(runInFlight("o/r", 7, ${JSON.stringify(options)})));
+-  `;
+-  const proc = Bun.spawnSync({
+-    cmd: [process.execPath, "-e", script],
+-    stdout: "pipe",
+-    stderr: "pipe",
+-    env: {
+-      ...process.env,
+-      ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+-      FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }]),
+-      GH_TOKEN: "fake-gh-must-be-used",
+-      GITHUB_TOKEN: "fake-gh-must-be-used",
+-    },
+-  });
+-  const out = proc.stdout.toString();
+-  if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
+-  return JSON.parse(out);
+-}
+-
+-/**
+- * The chain a hand-off leaves behind, and what a refusal must change (#194).
+- *
+- * Ask, claim, hand-off: to every reader that walks the thread, the newest word is "a
+- * hand-off" — `runInFlight` reads it as a run working or coming, and it stays that way
+- * while the thread goes untouched, which is exactly what a refused successor leaves
+- * behind. The refusal's own ending is what ends the flight: same readers, one verb.
+- */
+-describe("runInFlight", () => {
+-  const handoff = [
+-    comment(10, "2026-10-24T09:00:00Z", "/engineer", "User"),
+-    comment(11, "2026-10-24T09:00:10Z", "<!-- atomaton:took=10 run=5 -->"),
+-    comment(12, "2026-10-24T09:14:00Z", "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=10 run=5 -->\nHanding off."),
+-  ];
+-
+-  test("an unanswered hand-off is a run in flight", () => {
+-    expect(inFlight(handoff)).toBe(true);
+-  });
+-
+-  test("the refusal's own ending ends the flight", () => {
+-    const refused = [
+-      ...handoff,
+-      comment(
+-        13,
+-        "2026-10-24T09:14:05Z",
+-        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=refused answers=12 run=5 -->\nAtomaton: `reviewer` was not started on #7, because #7 is closed.",
+-      ),
+-    ];
+-    expect(inFlight(refused)).toBe(false);
+-  });
+-
+-  /**
+-   * A handover that never completed ends the flight too, on a node that can still host a
+-   * run (#847). An entry run cancelled before it claimed leaves the record and no claim,
+-   * and every reader that asks "is a run working or coming" — the stop poll above all —
+-   * must read the thread's newest word rather than the request nobody took up. Before
+-   * the record, the newest word was the person's command, and the machinery's own
+-   * comments on a node with no run behind them are what it kept deleting.
+-   */
+-  test("a wrapped-up handover record leaves no run in flight", () => {
+-    const asked = [comment(10, "2026-10-24T09:00:00Z", "/engineer", "User")];
+-    expect(inFlight(asked)).toBe(true);
+-    const settled = [
+-      ...asked,
+-      comment(
+-        11,
+-        "2026-10-24T09:05:00Z",
+-        "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:handover=wrapped-up ask=10 run=5 -->\nAtomaton: this run stopped before it took the turn.",
+-      ),
+-    ];
+-    expect(inFlight(settled)).toBe(false);
+-    // The narrowing a merged pull request applies is not what did it: this node can
+-    // still host a run, and the thread's own word is the whole reason.
+-    expect(inFlight(settled, { merged: true })).toBe(false);
+-  });
+-
+-  /**
+-   * The data the old shape left behind, and the reason a reader had to change (#449).
+-   *
+-   * A merged pull request re-invoked the issue it delivers, and the runner wrote that
+-   * dispatch onto the PULL REQUEST as `ended=handoff` — a promise that the next agent
+-   * runs here, on a node where nothing can ever run again. Six of them accumulated
+-   * (#442, #445, #446 among them) and every one read as "a run is working or coming",
+-   * which is what made closing a parent report stopping runs that did not exist.
+-   *
+-   * These threads are not repaired, they are READ: `merged` says the node can no longer
+-   * host a run, so a request or a hand-off as the newest word is a promise nobody can
+-   * keep rather than a run on its way.
+-   */
+-  describe("on a merged pull request", () => {
+-    test("the leftover hand-off is not a run in flight", () => {
+-      expect(inFlight(handoff, { merged: true })).toBe(false);
+-    });
+-
+-    /** The same thread on an OPEN node is in flight — the fix is the merge, not the tag. */
+-    test("while the same thread on an open node still is", () => {
+-      expect(inFlight(handoff)).toBe(true);
+-    });
+-
+-    /**
+-     * The "working" half still answers, and it has to: a reviewer merges its own pull
+-     * request and then carries on to report. The claim is written by a run that has
+-     * actually started, so a merge does not hide the run that performed it — which a
+-     * stop still has to reach.
+-     */
+-    test("a run that has taken the turn is still in flight — the merge alone does not hide it", () => {
+-      const claiming = [
+-        comment(10, "2026-10-24T09:00:00Z", "/engineer", "User"),
+-        comment(11, "2026-10-24T09:00:10Z", "<!-- atomaton:took=10 run=5 -->"),
+-      ];
+-      expect(inFlight(claiming, { merged: true })).toBe(true);
+-    });
+-
+-    /** And the merge does not resurrect anything a later ending already closed. */
+-    test("a thread that handed back stays handed back", () => {
+-      const done = [
+-        ...handoff,
+-        comment(13, "2026-10-24T09:15:00Z", "<!-- atomaton:ended=done answers=10 run=5 -->\nMerged."),
+-      ];
+-      expect(inFlight(done, { merged: true })).toBe(false);
+-    });
+-  });
+-
+-  /**
+-   * A closed ISSUE is not this. Closing is how a run finishes — an agent closes the
+-   * issue it was working on and keeps going — so the wider answer is kept for it, and
+-   * only a merge (which is final) narrows anything. This is asserted without the flag,
+-   * because that is exactly what the tree reader passes for an issue.
+-   */
+-  test("a closed issue keeps the wider answer", () => {
+-    expect(inFlight(handoff)).toBe(true);
+-  });
+-});
+-
+ describe("latestRequestOn", () => {
+   // The marker is what routes. The reviewer's result comment ends with `- /engineer`
+   // — the model's markdown mangling the directive — and the machinery's marker taking
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index e056a84233..6195ead300 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -361,21 +361,30 @@ export function commentBodies(repo: string, number: string | number): string[] {
+ /**
+  * A node's shaped comments, read from GitHub.
+  *
+- * The comments alone, without the body. `runInFlight` needs only these, and it is
+- * called once per node in a tree walk — so reading the body too would double the
+- * requests for an answer the body cannot change. The body is not a comment and cannot
++ * The comments alone, without the body: reading it too would double the requests for
++ * an answer the body cannot change. The body is not a comment and cannot
+  * move the turn; see `domain/work/thread.ts`.
+  *
+  * Throws when the read fails, for the same reason `readThread` does.
+  */
+-function readComments(repo: string, number: string | number, excludeCommentId?: string | number): ShapedThread<DatedEntry> {
+-  return shapedThread(listEntries(repo, number, excludeCommentId), readers);
++function readComments(
++  repo: string,
++  number: string | number,
++  excludeCommentId?: string | number,
++  list = listComments,
++): ShapedThread<DatedEntry> {
++  return shapedThread(listEntries(repo, number, excludeCommentId, list), readers);
+ }
+ 
+ /** The node's comments as the walk reads them, before any is shaped away. */
+-function listEntries(repo: string, number: string | number, excludeCommentId?: string | number): DatedEntry[] {
++function listEntries(
++  repo: string,
++  number: string | number,
++  excludeCommentId?: string | number,
++  list = listComments,
++): DatedEntry[] {
+   const excluded = String(excludeCommentId ?? "").trim();
+-  return listComments(repo, number)
++  return list(repo, number)
+     .filter((comment) => String(comment.id) !== excluded)
+     .map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+ }
+@@ -707,122 +716,36 @@ export function parkedOn(repo: string, number: string | number): boolean {
+ export function openClaimOn(
+   repo: string,
+   number: string | number,
++  list = listComments,
+ ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {
+-  const shaped = readComments(repo, number);
++  const shaped = readComments(repo, number, undefined, list);
+   if (shaped.openClaim === undefined) return undefined;
+   const { parked, claimed } = parkReading(shaped);
+   return { ...shaped.openClaim, parked, claimed };
+ }
+ 
+ /**
+- * What a stop aimed at an in-flight run on this node has to know before writing: whether
+- * a run holds the turn, and whether a stop is already on the thread that this run would
+- * see.
+- *
+- * ## Why the claim, and not `runInFlight`
+- *
+- * `runInFlight` answers "should you expect a run here", and for a merged pull request it
+- * deliberately drops half the answer (#449): nothing can be started on one, so "a request
+- * is the newest word" stops being evidence of anything. This asks the other question —
+- * "is a run watching this thread right now" — and a merge says nothing about it. The run
+- * that merges a pull request is the ordinary reviewer case: it holds the claim it wrote
+- * at start and keeps watching until it ends. Asked through `runInFlight(..., { merged:
+- * true })` that run answers "no run", which is exactly the run a merge-derived stop
+- * exists to reach.
+- *
+- * So the answer is the open claim alone: an `atomaton:took` with no ending answering it.
+- *
+- * ## Why a stop older than the claim does not count
++ * Whether a stop is already on the thread that the run now holding the node would see.
+  *
+  * The watcher honours only a stop written after the run began watching
+  * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff
+  * is `created_at`), so a stop left by an earlier run on this node is invisible to this
+  * one. Counting it would suppress the request and leave a run nobody can stop. The
+- * comparison is positional — the listing arrives oldest first — so it needs no timestamps
++ * comparison is positional -- the listing arrives oldest first -- so it needs no timestamps
+  * and cannot disagree with the order the readers fold.
+  *
+  * A quotation is skipped: it carries the removed author's words, so a stop tag inside one
+  * is not the machinery asking.
+- *
+- * Throws when the thread cannot be read, like every other reader here: a caller deciding
+- * whether to post a stop must not read a failed read as "nobody is running".
+  */
+-export function openClaimStopState(
+-  repo: string,
+-  number: string | number,
+-): { claimed: boolean; requested: boolean } {
+-  const entries = listComments(repo, number).map(shapeComment);
+-  if (shapedThread(entries, readers).openClaim === undefined) return { claimed: false, requested: false };
+-
++export function stopAskedSinceClaim(comments: readonly Comment[]): boolean {
+   let claimAt = -1;
+   let stopAt = -1;
+-  entries.forEach((entry, index) => {
++  comments.map(shapeComment).forEach((entry, index) => {
+     if (entry.quoted === true) return;
+     if (readers.claim(entry.body) !== undefined) claimAt = index;
+     if (STOP_TAG.hasProse(entry.body)) stopAt = index;
+   });
+-  return { claimed: true, requested: stopAt > claimAt };
+-}
+-
+-/**
+- * Whether a run is in flight on a node, read from its thread.
+- *
+- * The `atomaton/in-progress` label is a cache of this answer, written late: the runner
+- * sets it after the job starts and clears it when the job ends, so between a person's
+- * command and the runner starting it is absent, and a run that died leaves it set. The
+- * thread is the answer itself, written when the turn changes -- the same argument
+- * `guard-comment-during-run.ts` makes for reading the thread rather than the label.
+- *
+- * Two facts answer it, and either is enough (#285): an open claim — `atomaton:took`,
+- * a run saying it took the turn and has not answered yet — or the event rule's "a
+- * request or a hand-off is the newest word". The second is what keeps a request
+- * nobody has claimed yet counting as in flight: a run is coming (the dispatch went
+- * out, the runner is starting), and a stop should reach it and a resume should not
+- * start a second one. The guard's answer reaches the same two facts through one field
+- * since #965 (`ShapedThread.holder`, which is a run's whenever either clause says so),
+- * so its rule and this one cannot drift apart; the two clauses are spelled out here
+- * because the `merged` narrowing below drops one of them, and it drops exactly the
+- * event rule's.
+- *
+- * Throws when the thread cannot be read. A caller deciding whether to stop or resume
+- * work must not read a failed read as "nothing is running".
+- *
+- * ## A merged pull request cannot have a run coming (#449)
+- *
+- * `merged` says the node is a pull request that landed. Nothing can be started on one —
+- * a merge is final, and a hand-off aimed at it is refused — so the event rule's "a
+- * request or a hand-off is the newest word" stops being evidence of anything there: it
+- * is a promise nobody can keep. And one was made, systematically: a merged pull request
+- * re-invokes the issue it delivers, and until #449 that dispatch was written onto the
+- * pull request as `ended=handoff`. Every such pull request has read as "a run is working
+- * or coming" ever since, which is what made a close report stopping runs that did not
+- * exist (#443).
+- *
+- * The claim still answers, and only the claim: `atomaton:took` is written by a run that
+- * has actually started, so the run that performs the merge — the ordinary reviewer case,
+- * which merges its own pull request and then reports — is still in flight while it
+- * finishes, and a stop still reaches it. What is dropped is exactly the "coming" half,
+- * which is the half a merged pull request cannot have.
+- *
+- * Deliberately NOT `closed`. An issue closed by the run working it is still holding that
+- * run (closing is how a run finishes), and a pull request closed unmerged can in
+- * principle be reopened and dispatched. Only the merge is final enough to say "no run
+- * will ever start here" — and only the merge is what #449's bad data is made of.
+- */
+-export function runInFlight(
+-  repo: string,
+-  number: string | number,
+-  options: {
+-    /**
+-     * The node is a merged pull request. Default false: a caller that does not know the
+-     * node's outcome keeps the wider answer, which is the safe direction for a stop.
+-     */
+-    merged?: boolean;
+-  } = {},
+-): boolean {
+-  const shaped = readComments(repo, number);
+-  if (options.merged === true) return shaped.holder === "agent";
+-  return shaped.holder !== "person";
++  return stopAt > claimAt;
+ }
+ 
+ /**
+@@ -1074,8 +997,9 @@ export function readAskState(
+    * lock's presence of it rather than listing the runs again; absent, the read lists them.
+    */
+   runListing?: LiveRunListing,
++  list = listComments,
+ ): AskStateRead {
+-  const comments = listComments(repo, number);
++  const comments = list(repo, number);
+   const probe = probeId === undefined ? undefined : String(probeId);
+   const entries = comments.map((comment) => ({
+     id: comment.id,
+diff --git a/src/adapters/github/work-tree.test.ts b/src/adapters/github/work-tree.test.ts
+index ff89182148..83ffa79083 100644
+--- a/src/adapters/github/work-tree.test.ts
++++ b/src/adapters/github/work-tree.test.ts
+@@ -287,7 +287,8 @@ process.stdout.write(JSON.stringify(result));
+       );
+       const r = runWithFakeGh(script, [], {
+         env: { GITHUB_REPOSITORY: "o/r" },
+-        rules: [...COMMENT_READBACK_RULES, ...rules, POST],
++        // No run has started for a request yet, so a thread that only asks is still waiting.
++        rules: [...COMMENT_READBACK_RULES, ...rules, { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) }, POST],
+       });
+       if (r.status !== 0) throw new Error(`the adapter failed: ${r.stderr || r.stdout}`);
+       return {
+diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
+index 6b471b34fd..7ccd7c7b48 100644
+--- a/src/adapters/github/work-tree.ts
++++ b/src/adapters/github/work-tree.ts
+@@ -41,7 +41,9 @@ import { gh, ghRead } from "./gh.ts";
+ import { commentOn, commentOnVerified } from "./comments.ts";
+ import { issueLinks } from "./issue-links.ts";
+ import { startedAtOf } from "./link-history.ts";
+-import { listComments, runInFlight, shapeComment } from "./thread.ts";
++import { listComments, shapeComment } from "./thread.ts";
++import { readThreads, rememberingRuns, standFound, type LiveRun, type NodeRead } from "./node-snapshot.ts";
++import type { IssueLinks } from "../../domain/work/issue-links.ts";
+ import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
+ import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
+ import { requesterLookup } from "./notify.ts";
+@@ -86,81 +88,24 @@ function parseListed(stdout: string): Listed[] | null {
+   }
+ }
+ 
++/** A node as the listings give it, before anybody has asked whose turn it is. */
++type Placed = Omit<WorkNode, "running">;
++
+ /**
+- * Whether a run is in flight on a node, from its thread.
+- *
+- * The `atomaton/in-progress` label used to answer this, and it is a cache written
+- * late: the runner sets it after the job starts and clears it when the job ends, so a
+- * run that died leaves it set and a run that has been asked for but not yet started
+- * has none. The thread is the answer itself -- see `runInFlight`.
+- *
+- * A read that fails is a problem, not "nothing is running": a stop that read a failed
+- * read as idle would leave a live run going, and a resume would start a second one.
+- *
+- * `merged` is passed straight through to `runInFlight`, and every caller in this file
+- * knows it: whether the node merged is in the same response that named it. It is what
+- * makes a MERGED pull request stop reading as a run in flight forever (#449) — see
+- * `runInFlight` for why a merge's promise is not a run coming. Deliberately not "is
+- * closed" folded in here: an issue closed by the run working it is still holding that
+- * run, and a pull request closed unmerged can be reopened and dispatched.
++ * The root, read with its thread: it is the one node no listing describes, and the same read
++ * answers its turn.
+  */
+-function runningOn(repo: string, number: number, merged: boolean): { running: boolean; problem?: string } {
+-  try {
+-    return { running: runInFlight(repo, number, { merged }) };
+-  } catch (e) {
+-    return { running: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
+-  }
+-}
+-
+-/** One node, read through the endpoint that answers for an issue and a pull request alike. */
+-function readNode(repo: string, number: number): { node?: WorkNode; problem?: string } {
+-  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/issues/${number}`);
+-  if (code !== 0) {
+-    return { problem: `could not read #${number}: ${(stderr || stdout).trim().split("\n")[0] ?? ""}` };
+-  }
+-  let raw: {
+-    state?: string;
+-    state_reason?: string | null;
+-    body?: string;
+-    labels?: { name?: string }[];
+-    pull_request?: { merged_at?: string | null };
+-  };
+-  try {
+-    raw = JSON.parse(stdout) as typeof raw;
+-  } catch {
+-    return { problem: `the response for #${number} was not JSON` };
+-  }
+-
+-  const isPr = raw.pull_request !== undefined;
+-  if (raw.state !== "open" && raw.state !== "closed") {
+-    return { problem: `#${number} reported an unrecognised state ${JSON.stringify(raw.state ?? null)}` };
+-  }
+-  const state: NodeState =
+-    raw.state === "open"
+-      ? "open"
+-      : isPr
+-        ? pullRequestOutcome(Boolean(raw.pull_request?.merged_at))
+-        : issueOutcome(raw.state_reason);
+-
+-  const merged = isPr && raw.state !== "open" && Boolean(raw.pull_request?.merged_at);
+-  const { running, problem } = runningOn(repo, number, merged);
+-  if (problem) return { problem };
+-
++function placeRoot(repo: string, number: number, found: NodeRead): Placed {
++  const isPr = found.isPullRequest;
+   return {
+-    node: {
+-      number,
+-      kind: isPr ? "pr" : "issue",
+-      state,
+-      // A pull request's parent is its `atomaton:parent-issue` tag; an issue's is
+-      // GitHub's own sub-issue link, read by the caller that walks downward. This
+-      // used to be `PARENT_TAG.read(body) ?? PARENT_ISSUE_TAG.read(body)` — two
+-      // spellings tried in turn, three lines after `isPr` had already settled which
+-      // one this is, so an issue carrying a pull request's tag was accepted without
+-      // a word. The body is GitHub's, so the tag is read out of its prose: a sample
+-      // of the tag in a fenced block is not a parent (#304).
+-      parent: isPr ? PARENT_ISSUE_TAG.readProse(raw.body ?? "") : undefined,
+-      running,
+-    },
++    number,
++    kind: isPr ? "pr" : "issue",
++    state: found.open ? "open" : isPr ? pullRequestOutcome(found.merged) : issueOutcome(found.stateReason),
++    // A pull request's parent is its `atomaton:parent-issue` tag; an issue's is
++    // GitHub's own sub-issue link, read by the walk that goes downward. The body
++    // is GitHub's, so the tag is read out of its prose: a sample of the tag in a
++    // fenced block is not a parent (#304).
++    parent: isPr ? PARENT_ISSUE_TAG.readProse(found.body) : undefined,
+   };
+ }
+ 
+@@ -182,8 +127,8 @@ function readNode(repo: string, number: number): { node?: WorkNode; problem?: st
+  * its PARENT's branch rather than the default one, so the auto-close never fires, and
+  * the post-merge agent closes the sub-issue itself. See `adapters/github/tags.ts`.
+  */
+-function readChildren(repo: string, parent: number): { nodes: WorkNode[]; problems: string[] } {
+-  const nodes: WorkNode[] = [];
++function readChildren(repo: string, parent: number): { nodes: Placed[]; links: IssueLinks; problems: string[] } {
++  const nodes: Placed[] = [];
+   const problems: string[] = [];
+ 
+   const prs = ghRead(
+@@ -199,21 +144,12 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
+     // tag text inside a fence too, and the read is the confirmation that a listed body
+     // actually carries the link (#304).
+     if (PARENT_ISSUE_TAG.readProse(found.body ?? "") !== parent) continue;
+-    // Whether it merged is `gh`'s own word on this row, so the thread read can be told
+-    // the one fact that makes its promise meaningless (#449).
+-    const merged = !saysOpen(found.state) && found.state === "MERGED";
+-    const { running, problem } = runningOn(repo, found.number, merged);
+-    if (problem) {
+-      problems.push(problem);
+-      continue;
+-    }
+     nodes.push({
+       number: found.number,
+       kind: "pr",
+       // `gh` says outright whether it merged, so the outcome needs nothing else.
+       state: saysOpen(found.state) ? "open" : pullRequestOutcome(found.state === "MERGED"),
+       parent,
+-      running,
+     });
+   }
+ 
+@@ -231,37 +167,24 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
+   const already = new Set(nodes.map((node) => node.number));
+   for (const child of links.children) {
+     if (already.has(child.number)) continue;
+-    // An issue, so nothing about it can be "merged": closing is how a run finishes,
+-    // and the run working a closed issue is still in flight. See `runInFlight`.
+-    const { running, problem } = runningOn(repo, child.number, false);
+-    if (problem) {
+-      problems.push(problem);
+-      continue;
+-    }
+     already.add(child.number);
+     nodes.push({
+       number: child.number,
+       kind: "issue",
+-      // Already the tree.s vocabulary: `issue-links.ts` reads GitHub.s reason and
++      // Already the tree's vocabulary: `issue-links.ts` reads GitHub's reason and
+       // answers in it, so there is nothing left here to decide.
+       state: child.state,
+       parent,
+       startedAt: child.startedAt,
+-      running,
+     });
+   }
+   for (const linked of links.pullRequests) {
+     if (already.has(linked.number)) continue;
+-    const { node, problem } = readNode(repo, linked.number);
+-    if (!node) {
+-      problems.push(problem ?? `could not read #${linked.number}`);
+-      continue;
+-    }
+     already.add(linked.number);
+-    nodes.push({ ...node, parent });
++    nodes.push({ number: linked.number, kind: "pr", state: linked.state, parent });
+   }
+ 
+-  return { nodes, problems };
++  return { nodes, links, problems };
+ }
+ 
+ /**
+@@ -270,11 +193,17 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
+  * `problems` is not decoration: a caller that closes a subtree has to know whether the
+  * subtree it is closing is the whole one.
+  */
+-export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; problems: string[] } {
+-  const { node, problem } = readNode(repo, root);
+-  if (!node) return { nodes: [], problems: [problem ?? `could not read #${root}`] };
++export function readWorkTree(
++  repo: string,
++  root: number,
++  liveRun: LiveRun = rememberingRuns(repo, "every-answer"),
++): { nodes: WorkNode[]; problems: string[] } {
++  const rootRead = readThreads(repo, [root]).get(root)!;
++  if ("why" in rootRead) return { nodes: [], problems: [`could not read the thread on #${root}: ${rootRead.why}`] };
+ 
+-  const nodes: WorkNode[] = [node];
++  const node = placeRoot(repo, root, rootRead);
++  const nodes: Placed[] = [node];
++  const links = new Map<number, IssueLinks>();
+   const problems: string[] = [];
+   if (node.kind === "issue") {
+     try {
+@@ -291,6 +220,7 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
+     for (const parent of frontier) {
+       const found = readChildren(repo, parent);
+       problems.push(...found.problems);
++      links.set(parent, found.links);
+       for (const child of found.nodes) {
+         if (seen.has(child.number)) continue;
+         seen.add(child.number);
+@@ -303,7 +233,24 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
+     frontier = next;
+   }
+ 
+-  return { nodes, problems };
++  // The turns, judged once the whole tree is known: its threads are read together, and a
++  // node's links are the ones the walk already read.
++  const threads = readThreads(repo, nodes.map((placed) => placed.number).filter((number) => number !== root));
++  threads.set(root, rootRead);
++  const judged: WorkNode[] = [];
++  for (const placed of nodes) {
++    const found = threads.get(placed.number)!;
++    const standing = standFound(repo, found, { liveRun, links: links.get(placed.number) });
++    // A turn nobody could read is a problem, not "nothing is running": a stop that read it
++    // as idle would leave a live run going.
++    if (standing.kind === "unreadable") {
++      problems.push(`could not read whose turn #${placed.number} is: ${standing.why}`);
++      continue;
++    }
++    judged.push({ ...placed, running: standing.turn.holder === "machine" });
++  }
++
++  return { nodes: judged, problems };
+ }
+ 
+ /**
+@@ -475,6 +422,8 @@ export interface SubtreeStopRequest {
+    * not this question — it also counts a request no run has picked up yet.
+    */
+   runHoldingRoot: () => RunHolding;
++  /** The reading of runs the tree is judged with, so `runHoldingRoot` can share it. */
++  liveRun?: LiveRun;
+ }
+ 
+ /** What a subtree-wide stop did, in the words its caller reports with. */
+@@ -669,7 +618,7 @@ function across(args: {
+  * unexplained stop on an issue somebody is watching reads as a malfunction.
+  */
+ export function requestStopAcross(repo: string, root: number, request: SubtreeStopRequest): SubtreeStop {
+-  const { nodes, problems } = readWorkTree(repo, root);
++  const { nodes, problems } = readWorkTree(repo, root, request.liveRun);
+   return across({
+     repo,
+     root,
+@@ -689,7 +638,7 @@ export function requestStopAcross(repo: string, root: number, request: SubtreeSt
+  * that is about to be closed out from under is told before it is.
+  */
+ export function closeSubtreeUnder(repo: string, root: number, request: SubtreeStopRequest): SubtreeClose {
+-  const { nodes, problems } = readWorkTree(repo, root);
++  const { nodes, problems } = readWorkTree(repo, root, request.liveRun);
+   return across({
+     repo,
+     root,
 diff --git a/src/entrypoints/machinery/close-with-remove-branch.test.ts b/src/entrypoints/machinery/close-with-remove-branch.test.ts
-index c8d95d217..3837578f9 100644
+index c8d95d2179..381f7f3db3 100644
 --- a/src/entrypoints/machinery/close-with-remove-branch.test.ts
 +++ b/src/entrypoints/machinery/close-with-remove-branch.test.ts
 @@ -1,6 +1,6 @@
@@ -10,7 +1159,20 @@ index c8d95d217..3837578f9 100644
  import type { FakeGhRule } from "./testing/harness.ts";
  
  const ROOT = 803;
-@@ -44,6 +44,18 @@ const open = (number: number): FakeGhRule => ({
+@@ -38,12 +38,31 @@ const ASKED_THREAD = JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engi
+ const thread = (number: number, stdout: string): FakeGhRule => ({ match: ["api", `issues/${number}/comments`], stdout });
+ const runStatus = (status: string): FakeGhRule => ({ match: ["actions/runs/7"], stdout: JSON.stringify({ status }) });
+ 
++/** What the thread read says about a node the listings call closed. */
++const closedState = (number: number, pullRequest = false): FakeGhRule => ({
++  match: ["api", `issues/${number}`],
++  notMatch: ["comments", "PATCH"],
++  stdout: JSON.stringify({ state: "closed", labels: [], ...(pullRequest ? { pull_request: { merged_at: null } } : {}) }),
++});
++
+ const open = (number: number): FakeGhRule => ({
+   match: ["api", `issues/${number}`],
+   notMatch: ["comments", "PATCH"],
    stdout: JSON.stringify({ state: "open", labels: [] }),
  });
  
@@ -23,13 +1185,23 @@ index c8d95d217..3837578f9 100644
 +/** An approved pull request standing in the merge queue: no run, only CI is waited for. */
 +const HEAD = "a".repeat(40);
 +const QUEUED_THREAD = JSON.stringify([
-+  { id: 1, body: `<!-- atomaton:queue=entered at=1 head=${HEAD} base=main -->\nAtomaton: queued.`, user: { type: "Bot" } },
++  { id: 1, body: `<!-- atomaton:queue=entered at=1 head=${HEAD} base=main -->\nAtomaton: queued.`, user: { login: "github-actions[bot]", type: "Bot" } },
 +]);
 +
  /** `first` answers before the defaults do: the one thing a test needs to be different from an idle tree. */
  function run(rules: FakeGhRule[], type = "issue", first: FakeGhRule[] = []) {
    const configDir = makeConfigDir({});
-@@ -116,6 +128,37 @@ describe("close-with-remove-branch.ts", () => {
+@@ -60,6 +79,9 @@ function run(rules: FakeGhRule[], type = "issue", first: FakeGhRule[] = []) {
+         { match: ["api", `issues/${ROOT}/comments`], stdout: IDLE_THREAD },
+         { match: ["api", `issues/${CHILD}/comments`], stdout: IDLE_THREAD },
+         ...rules,
++        // A claimed run is still going, unless a test answers for it first.
++        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
++        { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) },
+         { match: ["DELETE"] },
+         { match: ["PATCH"], stdout: "{}" },
+         { match: ["workflow", "run"] },
+@@ -116,10 +138,42 @@ describe("close-with-remove-branch.ts", () => {
      expect(r.dispatches).toEqual([]);
    });
  
@@ -67,8 +1239,137 @@ index c8d95d217..3837578f9 100644
    describe("what a closed child's thread is left holding", () => {
      const closedChild = (...first: FakeGhRule[]) =>
        run([open(ROOT), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD)], "issue", [
+         linkHistoryRule(CHILD, ROOT, { state: "CLOSED" }),
++        closedState(CHILD),
+         ...first,
+       ]);
+ 
+@@ -143,6 +197,7 @@ describe("close-with-remove-branch.ts", () => {
+       expectClosed(
+         run([open(ROOT), tree(), refs(ROOT, `atomaton/issue-${ROOT}`)], "issue", [
+           { match: ["pr", "list", `parent-issue=${ROOT}`], stdout: JSON.stringify(listed) },
++          closedState(PR, true),
+           thread(PR, ASKED_THREAD),
+         ]),
+       );
+diff --git a/src/entrypoints/machinery/close-with-remove-branch.ts b/src/entrypoints/machinery/close-with-remove-branch.ts
+index a3e7f26d12..dd88bd51e5 100644
+--- a/src/entrypoints/machinery/close-with-remove-branch.ts
++++ b/src/entrypoints/machinery/close-with-remove-branch.ts
+@@ -23,10 +23,9 @@
+  * guard would undo. The order also makes a retry safe — a second command finds what is
+  * left.
+  *
+- * Refused, with a comment saying why and nothing touched: on a pull request, and while a
+- * run is working anywhere in the tree (a branch deleted under a running agent comes back
+- * with its next push). A closed node counts only while the run holding its claim has not
+- * finished (`closedNodeRun`). Who may type the command is the parse step's: it reads nothing from
++ * Refused, with a comment saying why and nothing touched: on a pull request, and while any
++ * node in the tree is on the machine's turn or cannot be read (`standNode`): a branch
++ * deleted under a running agent comes back with its next push. Who may type the command is the parse step's: it reads nothing from
+  * a person who cannot write to the repository.
+  *
+  * Env: GITHUB_REPOSITORY, GH_TOKEN
+@@ -37,7 +36,6 @@ import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts"
+ import { commentOn } from "../../adapters/github/comments.ts";
+ import { gh } from "../../adapters/github/gh.ts";
+ import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
+-import { closedNodeRun } from "../../adapters/github/node-lock.ts";
+ import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+ import { readWorkTree } from "../../adapters/github/work-tree.ts";
+ import { branchesRemovedNotice, closeWithRemoveBranchRefusal } from "../../domain/work/close-readiness.ts";
+@@ -85,15 +83,7 @@ function main(): void {
+   }
+   const tree = subtree(nodes, number);
+ 
+-  const running: number[] = [];
+-  for (const node of tree.filter((candidate) => candidate.running)) {
+-    if (node.state !== "open") {
+-      const run = closedNodeRun(repo, node.number);
+-      if (run.kind === "unreadable") refuse({ kind: "unreadable", detail: run.why }, true);
+-      if (run.kind === "idle") continue;
+-    }
+-    running.push(node.number);
+-  }
++  const running = tree.filter((node) => node.running).map((node) => node.number);
+   if (running.length > 0) refuse({ kind: "running", nodes: running }, false);
+ 
+   const branches: string[] = [];
+diff --git a/src/entrypoints/machinery/dispatch-agent.test.ts b/src/entrypoints/machinery/dispatch-agent.test.ts
+index f8baed4540..4aedb45448 100644
+--- a/src/entrypoints/machinery/dispatch-agent.test.ts
++++ b/src/entrypoints/machinery/dispatch-agent.test.ts
+@@ -130,7 +130,7 @@ describe("dispatch-agent.ts", () => {
+ 
+   /**
+    * #194: a hand-off is a PROMISE, and the refusal breaks it. The thread's newest word
+-   * would stay "a hand-off" — read by `runInFlight` as a run working or coming, forever
++   * would stay "a hand-off" — read as a run coming
+    * — so the refusal writes the ending itself, answering the ask the successor was to
+    * claim with this run's id on it.
+    */
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 33c8201aa9..c19245b1d2 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -101,7 +101,7 @@ export interface DispatchAgentArgs {
+    *
+    * The runner's hand-off step passes `github.run_id`. With it, a refusal that ends the
+    * chain releases the node, so the thread's newest word stops being "a hand-off", which
+-   * `runInFlight` reads as a run working or coming, forever, and the labels move to a
++   * reads as a run coming, and the labels move to a
+    * person. Which record that is depends on the refusal: a closed target and an
+    * unconfirmable marker write `ended=refused answers=<ask> run=<this run>` on the
+    * notice, and GitHub rejecting the call settles a handover that never completed —
+diff --git a/src/entrypoints/machinery/lib/run-holding.ts b/src/entrypoints/machinery/lib/run-holding.ts
+index 66958549bf..2a0c36b846 100644
+--- a/src/entrypoints/machinery/lib/run-holding.ts
++++ b/src/entrypoints/machinery/lib/run-holding.ts
+@@ -4,16 +4,10 @@
+  *
+  * ## Why not the tree's `running`
+  *
+- * `runInFlight` answers "should a run be expected here", and it counts a request nobody
+- * has picked up yet. A receipt that says "it will stop after its current step and report
+- * here when it has" is speaking about a run that is watching the thread — and a run polls
+- * for a stop from its own start, so one that has not started yet never sees the tag this
+- * sentence promises will reach it.
+- *
+- * The open claim is that run: the `atomaton:took` a run writes when it starts, with no
+- * ending answering it. `openClaimStopState` in `adapters/github/thread.ts` is that
+- * question already asked of a thread, and it is what the pull-request close judges its
+- * stop by — so a stop's sentence and a stop's own gate cannot come to different answers.
++ * `running` is the machine's turn, which counts a run that is only coming. A receipt that
++ * says "it will stop after its current step and report here when it has" speaks about a run
++ * that is watching the thread -- and a run polls for a stop from its own start, so one that
++ * has not started yet never sees the tag. Only `on: "run"` is that run.
+  *
+  * ## Why a failed read is `unknown` and not `idle`
+  *
+@@ -22,15 +16,15 @@
+  * run was working on a node while one was. So the failure is logged where it happens and
+  * carried on as its own answer.
+  */
+-import { openClaimStopState } from "../../../adapters/github/thread.ts";
++import { restand, type LiveRun } from "../../../adapters/github/node-snapshot.ts";
+ import type { RunHolding } from "../../../domain/work/work-tree.ts";
+ 
+ /** Whether a run holds `number` now, read by this call. */
+-export function runHoldingOn(source: { repo: string; number: string | number }): RunHolding {
+-  try {
+-    return openClaimStopState(source.repo, source.number).claimed ? "run" : "idle";
+-  } catch (error) {
+-    console.error(`::warning::could not read the thread on #${source.number}: ${(error as Error).message}`);
++export function runHoldingOn(source: { repo: string; number: string | number; liveRun?: LiveRun }): RunHolding {
++  const standing = restand(source.repo, Number(source.number), { liveRun: source.liveRun });
++  if (standing.kind === "unreadable") {
++    console.error(`::warning::could not read the thread on #${source.number}: ${standing.why}`);
+     return "unknown";
+   }
++  return standing.turn.holder === "machine" && standing.turn.on === "run" ? "run" : "idle";
+ }
 diff --git a/src/entrypoints/machinery/prune-atomaton-data.test.ts b/src/entrypoints/machinery/prune-atomaton-data.test.ts
-index e4e6ca302..a7f6d4d99 100644
+index e4e6ca3021..8e6d7f9d8f 100644
 --- a/src/entrypoints/machinery/prune-atomaton-data.test.ts
 +++ b/src/entrypoints/machinery/prune-atomaton-data.test.ts
 @@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
@@ -120,7 +1421,17 @@ index e4e6ca302..a7f6d4d99 100644
      cwd,
      // git work happens in the temp repository above; `config.yaml` is read from the
      // real checkout, which is what `ATOMATON_MACHINERY_ROOT` exists to separate. Without
-@@ -192,3 +194,26 @@ describe("prune-atomaton-data.ts, a store past one lookup", () => {
+@@ -106,7 +108,8 @@ describe("prune-atomaton-data.ts", () => {
+    */
+   test("asks about the issues it stores, in one lookup, the way gh expects to be asked", () => {
+     const calls = run([LOOKUP]).ghCalls;
+-    const lookups = calls.filter((argv) => argv.includes("graphql"));
++    // The threads of the closed ones are read over GraphQL too; only the state lookup is counted.
++    const lookups = calls.filter((argv) => argv.includes("graphql") && !argv.some((part) => part.includes("query NodeThread")));
+     expect(lookups).toHaveLength(1);
+     // The bug this file exists for: without `api`, gh reads the rest as a subcommand.
+     expect(lookups[0]?.[0]).toBe("api");
+@@ -192,3 +195,26 @@ describe("prune-atomaton-data.ts, a store past one lookup", () => {
      expect(asked.flat().sort((a, b) => a - b)).toEqual(Array.from({ length: STORED }, (_, i) => i + 1));
    });
  });
@@ -147,8 +1458,99 @@ index e4e6ca302..a7f6d4d99 100644
 +    expect(withRun("in_progress")).not.toContain("workspace/issue-2/probe/check.sh");
 +  });
 +});
+diff --git a/src/entrypoints/machinery/prune-atomaton-data.ts b/src/entrypoints/machinery/prune-atomaton-data.ts
+index fb30357c10..2fe6f60511 100644
+--- a/src/entrypoints/machinery/prune-atomaton-data.ts
++++ b/src/entrypoints/machinery/prune-atomaton-data.ts
+@@ -30,7 +30,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
+-import { runInFlight } from "../../adapters/github/thread.ts";
++import { readThreads, rememberingRuns, standFound } from "../../adapters/github/node-snapshot.ts";
+ import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -103,19 +103,19 @@ function issueStates(repo: string, stored: readonly number[]): Map<number, Issue
+  * the job keeps going, so deleting under it would make its next save resurrect what
+  * this just removed.
+  *
+- * "Still running" comes from the thread, not the `atomaton/in-progress` label. The
+- * label is a cache written late: a run that died leaves it set, and a run that has been
+- * asked for but not yet started has none -- so the label would keep a dead issue's files
+- * forever and delete a live one's. `runInFlight` is the answer itself.
++ * "Still running" is the machine's turn (`standNode`), not the `atomaton/in-progress`
++ * label. The label is a cache written late: a run that died leaves it set, and one that
++ * has just started has none -- so the label would keep a dead issue's files forever and
++ * delete a live one's.
+  */
+-function isOver(states: Map<number, IssueState>, isRunning: (issue: number) => boolean, issue: number): boolean {
++function isOver(states: Map<number, IssueState>, running: ReadonlySet<number>, issue: number): boolean {
+   const found = states.get(issue);
+   if (found === undefined) {
+     log(`#${issue} could not be read; leaving its files alone`);
+     return false;
+   }
+   if (found.state !== "closed") return false;
+-  if (isRunning(issue)) {
++  if (running.has(issue)) {
+     log(`#${issue} is closed but a run is still in flight on it; leaving its files alone`);
+     return false;
+   }
+@@ -150,17 +150,23 @@ function main(): void {
+   const paths = storedPaths();
+   const stored = [...new Set(paths.map(issueNumberOf).filter((n): n is number => n !== undefined))];
+   const states = issueStates(repo, stored);
+-  // A failed thread read is not "nothing is running": the cautious answer is to leave
+-  // the files alone, which is what `true` here means to `isOver`.
+-  const isRunning = (issue: number): boolean => {
+-    try {
+-      return runInFlight(repo, issue);
+-    } catch (e) {
+-      log(`could not read the thread on #${issue}; leaving its files alone: ${(e as Error).message}`);
+-      return true;
+-    }
++  // Kept across the two reads below: a finished run stays finished.
++  const liveRun = rememberingRuns(repo, "finished");
++  // The issues whose files have to stay. A turn nobody could read is not "nothing is
++  // running", so it stays too.
++  const stillRunning = (issues: readonly number[]): Set<number> => {
++    const threads = readThreads(repo, issues);
++    return new Set(issues.filter((issue) => {
++      const standing = standFound(repo, threads.get(issue)!, { liveRun });
++      if (standing.kind === "unreadable") {
++        log(`could not read the thread on #${issue}; leaving its files alone: ${standing.why}`);
++        return true;
++      }
++      return standing.turn.holder === "machine";
++    }));
+   };
+-  const decision = prunablePaths(paths, (issue) => isOver(states, isRunning, issue));
++  const running = stillRunning(stored.filter((issue) => states.get(issue)?.state === "closed"));
++  const decision = prunablePaths(paths, (issue) => isOver(states, running, issue));
+ 
+   log(`${paths.length} stored files, ${decision.paths.length} belong to closed issues`);
+   if (decision.paths.length === 0) return;
+@@ -200,14 +206,9 @@ function main(): void {
+       // immediately before the delete, and any issue that has come back to life is
+       // dropped. Without this, the files a live run is about to write are the ones this
+       // removes, and its next save resurrects what was just deleted.
+-      const stillDead = present.filter((path) => {
+-        const issue = issueNumberOf(path);
+-        if (issue === undefined) return true;
+-        if (!decision.issues.includes(issue)) return true;
+-        if (!isRunning(issue)) return true;
+-        log(`#${issue} has a run in flight again; leaving its files alone`);
+-        return false;
+-      });
++      const revived = stillRunning(decision.issues.filter((issue) => present.some((path) => issueNumberOf(path) === issue)));
++      for (const issue of revived) log(`#${issue} has a run in flight again; leaving its files alone`);
++      const stillDead = present.filter((path) => !revived.has(issueNumberOf(path) ?? 0));
+       if (stillDead.length === 0) {
+         log("every issue came back to life before the delete; nothing to do");
+         return;
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
-index 7a6d2058c..d48c40398 100644
+index 7a6d2058cb..2db8af37a1 100644
 --- a/src/entrypoints/machinery/request-stop.test.ts
 +++ b/src/entrypoints/machinery/request-stop.test.ts
 @@ -13,7 +13,7 @@ import {
@@ -160,7 +1562,59 @@ index 7a6d2058c..d48c40398 100644
  import { addedLabels, removedLabels } from "./testing/label-writes.ts";
  import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
  import { readers } from "../../adapters/github/thread.ts";
-@@ -1186,6 +1186,35 @@ describe("request-stop.ts, the receipt, and the delete", () => {
+@@ -743,6 +743,8 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () =>
+           NO_PRS,
+           NO_LINKS,
+           NO_RUNS,
++          // The run that resumed the park and claimed the ask is still going.
++          { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
+           ...WRITES,
+         ],
+       });
+@@ -848,6 +850,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+     }),
+   };
+   const runs = (listed: unknown[]) => ({ match: ["run", "list"], stdout: JSON.stringify(listed) });
++  /** No run has started since the request, which is what its turn is judged from. */
++  const NO_RUN_SINCE = { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
+   const WRITES = [
+     { match: ["--method", "DELETE"] },
+     { match: ["issue", "comment"] },
+@@ -861,7 +865,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+       return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
+         cwd: configDir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+-        rules: [...COMMENT_READBACK_RULES, ...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), ...WRITES],
++        rules: [...COMMENT_READBACK_RULES, ...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), NO_RUN_SINCE, ...WRITES],
+       });
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+@@ -882,15 +886,15 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
+       [],
+     );
+     expect(r.status).toBe(0);
+-    // Read → judge → write (#1066): three reads happen before the judgment — the park's,
+-    // the standing ask's, and the work tree's — and the judgment makes its own fourth,
+-    // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
+-    // read, so the "claimed in the window" case below puts a claim on it that the
+-    // before never saw; a handback judged on a reused listing never reads it. The fifth
+-    // is the holding read the receipt's own sentence is written from (#1051). The sixth
+-    // is the release every stop makes whatever it finds: the launch-gate record's read. The
+-    // sixth is the request read the withdrawal is decided from.
+-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
++    // Read → judge → write (#1066): three reads of the thread happen before the judgment —
++    // the one listing the park, the request and the standing ask share, the work tree's,
++    // and the holding read the receipt's own sentence is written from (#1051). The judgment
++    // makes its own fourth, which the notice follows. The tail in this file's `thread()`
++    // fixture IS that fourth read, so the "claimed in the window" case below puts a claim on
++    // it that the before never saw; a handback judged on a reused listing never reads it.
++    // The fifth is the launch-gate record's read, which every stop makes.
++    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("/comments --paginate") || call.join(" ").includes("query NodeThread"));
++    expect(threadReads).toHaveLength(5);
+     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
+     expect(posted(r), "the receipt, then the record").toHaveLength(2);
+     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
+@@ -1186,6 +1190,35 @@ describe("request-stop.ts, the receipt, and the delete", () => {
  
    const deletes = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call.includes("--method") && call.includes("DELETE"));
  
@@ -196,8 +1650,190 @@ index 7a6d2058c..d48c40398 100644
    test("the receipt is posted, read back, and only then is the comment removed", () => {
      const r = stop();
      expect(r.status).toBe(0);
+diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
+index 65599b09c7..587121116a 100644
+--- a/src/entrypoints/machinery/request-stop.ts
++++ b/src/entrypoints/machinery/request-stop.ts
+@@ -106,6 +106,8 @@ import { gh } from "../../adapters/github/gh.ts";
+ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
+ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
+ import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
++import type { Comment } from "../../adapters/github/comment-list.ts";
++import { rememberingRuns } from "../../adapters/github/node-snapshot.ts";
+ import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+ import type { Request } from "../../domain/work/request.ts";
+ import { readRequest } from "../../adapters/github/request-thread.ts";
+@@ -479,10 +481,13 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+   // it is long gone, and nothing else writes an ending there. Best-effort, because a
+   // failed read must not lose the rest of the stop. `parkExit` decides whether an ending
+   // applies at all.
++  // One listing answers every question below, all asked before anything is written.
++  let listed: Comment[] | undefined;
++  const list = () => (listed ??= listComments(repo, number));
+   let park: { ask: number; run: number } | undefined;
+   let claim: ReturnType<typeof openClaimOn> = undefined;
+   try {
+-    claim = openClaimOn(repo, number);
++    claim = openClaimOn(repo, number, list);
+     park = parkExit(claim);
+   } catch (e) {
+     console.error(`::warning::could not read the thread on #${number}, so a parked turn could not be ended by this stop: ${e}`);
+@@ -496,7 +501,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+   // the stop and its receipt stand either way.
+   let waiting: Request | undefined;
+   try {
+-    const request = claim === undefined || park !== undefined ? readRequest(repo, number) : undefined;
++    const request = claim === undefined || park !== undefined ? readRequest(repo, number, list) : undefined;
+     waiting = request?.state === "waiting" ? request : undefined;
+   } catch (e) {
+     console.error(`::warning::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
+@@ -505,7 +510,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
+   // name a person left out, and `""` — nothing named one, or the thread could not be read
+   // — is the wording that names no command.
+-  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number);
++  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number, list);
+ 
+   // And the other shape: a request no run ever took up (#987), read through #985's
+   // device so this is not a second judgement about the same thread. Read only when the
+@@ -515,7 +520,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+   let stranded: WrappedUpHandover | undefined;
+   if (park === undefined) {
+     try {
+-      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns())));
++      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns()), undefined, undefined, list));
+     } catch (e) {
+       console.error(
+         `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
+@@ -707,7 +712,10 @@ function main(): void {
+   const rootWaits = readWaits(repo, root, liveRuns);
+ 
+   const commenter = values.commenter ?? "";
++  // Shared with the receipt's read of the root, so a run's status is asked once.
++  const liveRun = rememberingRuns(repo, "every-answer");
+   const result = requestStopAcross(repo, root, {
++    liveRun,
+     receipt: (facts) => stopRequestedNotice(commenter, facts.reached, facts.unreached, facts.holding, extra),
+     actor: commenter,
+     // A receipt that also says what became of a deleted comment's other commands is
+@@ -716,7 +724,7 @@ function main(): void {
+     // Whether a run holds the root is read by the adapter at the write, not from the
+     // tree it walks: the walk read the thread seconds earlier, and the receipt's
+     // sentence about a run is about now (#1051).
+-    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
++    runHoldingRoot: () => runHoldingOn({ repo, number: root, liveRun }),
+   });
+   // Fatal when the root got nothing, and it is also what decides the delete below.
+   // That comment IS the request: without it the run polls, finds nothing, and keeps
+diff --git a/src/entrypoints/machinery/stop-on-close.test.ts b/src/entrypoints/machinery/stop-on-close.test.ts
+index 0e68f32d31..0384ba9a45 100644
+--- a/src/entrypoints/machinery/stop-on-close.test.ts
++++ b/src/entrypoints/machinery/stop-on-close.test.ts
+@@ -94,13 +94,16 @@ describe("stop-on-close.ts", () => {
+   });
+   const NO_NATIVE_LINKS = subIssues();
+ 
++  /** Every claimed run is still going, unless a test answers for it first. */
++  const RUNS_ARE_LIVE = { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) };
++
+   function run(args: string[], rules: FakeGhRule[]) {
+     const configDir = makeConfigDir({});
+     try {
+       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
+         cwd: configDir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+-        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules],
++        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules, RUNS_ARE_LIVE],
+       });
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+@@ -303,11 +306,16 @@ describe("stop-on-close.ts", () => {
+    *
+    * The cause was a reader, not a racer: every merged pull request's thread ended
+    * `ended=handoff` (the post-merge dispatch of the issue it delivers, written onto the
+-   * pull request), and `runInFlight` reads a hand-off as a run working or coming. So
++   * pull request), and a hand-off was read as a run working or coming. So
+    * the assertion is the whole criterion — neither the sentence about runs nor the
+    * stop request appears, because there was nothing to stop.
+    */
+   describe("closing a parent whose only children are merged pull requests", () => {
++    /** What the thread read says about #817 itself, which the listing row does not reach. */
++    const MERGED_PR_NODE = {
++      match: ["api", "issues/817"],
++      stdout: JSON.stringify({ state: "closed", pull_request: { merged_at: "2026-11-05T00:00:00Z" } }),
++    };
+     const MERGED_PR = {
+       number: 817,
+       body: "<!-- atomaton:parent-issue=803 -->",
+@@ -320,6 +328,7 @@ describe("stop-on-close.ts", () => {
+         { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
+         // The pull request's own thread, still carrying the hand-off the old shape wrote.
+         { match: ["api", "issues/817/comments"], stdout: MERGED_PR_HANDOFF_THREAD },
++        MERGED_PR_NODE,
+         { match: ["api", "issues/803"], stdout: JSON.stringify({ state: "closed", labels: [] }) },
+         {
+           match: ["pr", "list", "parent-issue="],
+@@ -345,6 +354,7 @@ describe("stop-on-close.ts", () => {
+         { match: ["api", "issues/803/comments"], stdout: IDLE_THREAD },
+         { match: ["api", "issues/807/comments"], stdout: IDLE_THREAD },
+         { match: ["api", "issues/817/comments"], stdout: MERGED_PR_HANDOFF_THREAD },
++        MERGED_PR_NODE,
+         { match: ["api", "issues/803"], stdout: JSON.stringify({ state: "closed", labels: [] }) },
+         {
+           match: ["pr", "list", "parent-issue="],
+@@ -477,13 +487,16 @@ describe("stop-on-close.ts and the person who closed it", () => {
+   };
+   const POST = { match: ["issue", "comment"] };
+ 
++  /** Every claimed run is still going, unless a test answers for it first. */
++  const RUNS_ARE_LIVE = { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) };
++
+   function run(args: string[], rules: FakeGhRule[]) {
+     const configDir = makeConfigDir({});
+     try {
+       return runWithFakeGh(scriptPath("stop-on-close.ts"), args, {
+         cwd: configDir,
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+-        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules],
++        rules: [...COMMENT_READBACK_RULES, linkHistoryRule(803, null), linkHistoryRule(807, 803), ...rules, RUNS_ARE_LIVE],
+       });
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+diff --git a/src/entrypoints/machinery/stop-on-close.ts b/src/entrypoints/machinery/stop-on-close.ts
+index 945c3f4303..892b3feb95 100644
+--- a/src/entrypoints/machinery/stop-on-close.ts
++++ b/src/entrypoints/machinery/stop-on-close.ts
+@@ -40,6 +40,7 @@ import { closedTheTreeNotice, stopOnCloseNotice } from "../../domain/work/closed
+ import { descendants, nodesToClose, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
+ import type { RunHolding } from "../../domain/work/work-tree.ts";
+ import { closeSubtreeUnder, readWorkTree } from "../../adapters/github/work-tree.ts";
++import { rememberingRuns } from "../../adapters/github/node-snapshot.ts";
+ import { runHoldingOn } from "./lib/run-holding.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+@@ -126,7 +127,9 @@ function main(): void {
+   // right about the root and wrong about the work, because an issue can be closed with
+   // nothing running on it and a live chain underneath.
+   const root = Number(number);
+-  const { nodes, problems: readProblems } = readWorkTree(repo, root);
++  // Shared with the receipt's read below, so a run's status is asked once.
++  const liveRun = rememberingRuns(repo, "every-answer");
++  const { nodes, problems: readProblems } = readWorkTree(repo, root, liveRun);
+   // A failed read is not "nothing to do". The answer this could not determine must not
+   // be the one that stays quiet — the rule `guard-comment-during-run.ts` follows, for
+   // the same reason.
+@@ -164,7 +167,8 @@ function main(): void {
+     // Whether a run holds the root is read by the adapter at the write, not here: the
+     // walk above read the thread seconds ago, and the receipt's sentence is about now
+     // (#1051).
+-    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
++    runHoldingRoot: () => runHoldingOn({ repo, number: root, liveRun }),
++    liveRun,
+   });
+   result.problems.push(...readProblems);
+ 
 diff --git a/src/entrypoints/machinery/stop-on-pr-close.test.ts b/src/entrypoints/machinery/stop-on-pr-close.test.ts
-index b109e6bc2..ddbf7d659 100644
+index b109e6bc2d..10c6aa35a2 100644
 --- a/src/entrypoints/machinery/stop-on-pr-close.test.ts
 +++ b/src/entrypoints/machinery/stop-on-pr-close.test.ts
 @@ -1,5 +1,5 @@
@@ -207,7 +1843,30 @@ index b109e6bc2..ddbf7d659 100644
  
  /**
   * `stop-on-pr-close.ts` — a pull request's close asks its run to stop.
-@@ -107,6 +107,21 @@ describe("stop-on-pr-close.ts", () => {
+@@ -19,10 +19,9 @@ import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
+  *     propagates one onto a running node in the same seconds — and a stop OLDER than the
+  *     claim does not, because the watcher cannot see it.
+  *
+- * The gate is the thread's open CLAIM, and the reason it is not `runInFlight` is why the
+- * merged cases here are the ones that matter: that reader answers "no run" for a merged
+- * pull request by design (#449), so a test that reached the merged case through it would
+- * pass while writing nothing.
++ * The gate is a run holding the thread's claim, on a merged pull request as much as on
++ * a closed one: the reviewer's own run is still going when its merge closes the pull
++ * request, so the merged cases here are the ones that matter.
+  */
+ describe("stop-on-pr-close.ts", () => {
+   const MERGED_ARGS = ["--number", "455", "--merged", "true"];
+@@ -96,6 +95,8 @@ describe("stop-on-pr-close.ts", () => {
+       env: { GITHUB_REPOSITORY: "owner/repo" },
+       rules: [
+         { match: ["api", "comments"], code: 0, stdout: thread },
++        // The claiming run is still going.
++        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
+         { match: ["issue", "comment"] },
+       ],
+     });
+@@ -107,6 +108,21 @@ describe("stop-on-pr-close.ts", () => {
      return call?.join(" ") ?? "";
    }
  
@@ -229,3 +1888,254 @@ index b109e6bc2..ddbf7d659 100644
    describe("a run holding the pull request", () => {
      test("is asked to stop through the tag the running job polls for", () => {
        const r = run(MERGED_ARGS, CLAIMED_THREAD);
+@@ -198,6 +214,7 @@ describe("stop-on-pr-close.ts", () => {
+       env: { GITHUB_REPOSITORY: "owner/repo" },
+       rules: [
+         { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
++        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
+         { match: ["issue", "comment"], code: 1, stdout: "" },
+       ],
+     });
+@@ -233,6 +250,7 @@ describe("stop-on-pr-close.ts", () => {
+         env: { GITHUB_REPOSITORY: "owner/repo" },
+         rules: [
+           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
++        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
+           // The first post fails transiently; each `gh` call is a fresh fake process,
+           // so the retry is separated from the failure by `attempt`.
+           { match: ["--body"], code: 1, stdout: TRANSIENT, attempt: 1 },
+@@ -252,6 +270,7 @@ describe("stop-on-pr-close.ts", () => {
+           // wrote it — so the re-read is where the fixture changes, by attempt.
+           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD, attempt: 1 },
+           { match: ["api", "comments"], code: 0, stdout: STOPPED_SINCE_CLAIM },
++          { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
+           { match: ["--body"], code: 1, stdout: TRANSIENT },
+         ],
+       });
+@@ -280,6 +299,7 @@ describe("stop-on-pr-close.ts", () => {
+         env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_ACTOR: actor },
+         rules: [
+           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
++        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
+           OF_OCTOCAT,
+           { match: ["issue", "comment"] },
+         ],
+diff --git a/src/entrypoints/machinery/stop-on-pr-close.ts b/src/entrypoints/machinery/stop-on-pr-close.ts
+index 2dfb2acc76..5242ce229d 100644
+--- a/src/entrypoints/machinery/stop-on-pr-close.ts
++++ b/src/entrypoints/machinery/stop-on-pr-close.ts
+@@ -17,16 +17,11 @@
+  * way anything outside a job reaches it — `/stop` and the issue close both work that way.
+  * This is one more writer of the same tag.
+  *
+- * ## Why the gate is the claim, and not `runInFlight`
+- *
+- * Whether a run is in flight here is asked of the thread's open CLAIM
+- * (`openClaimStopState`), not of `work-tree.ts`'s `runningOn`. That reader is right for
+- * the tree and wrong for this: it is handed `merged`, and a merged pull request answers
+- * "no run" by design (#449) — nothing can ever be started on one, so the "a request is
+- * the newest word" half stops being evidence. That is exactly the node this has to reach:
+- * the reviewer that merged its own pull request and is still watching its own thread. The
+- * claim is written by a run that actually started, and a merge cannot invalidate it.
++ * ## Why only `on: "run"`
+  *
++ * A stop reaches a run that is watching the thread, and a run watches from its own start:
++ * one that is only coming, or checks alone, would never see the tag. A merge does not end
++ * a claim, so the reviewer that merged its own pull request is still reached.
+  * ## Why a bot is not refused here, unlike an issue's close
+  *
+  * `stop-on-close.ts` no-ops a bot's close because an agent closing its own issue is how it
+@@ -64,10 +59,13 @@
+  */
+ import { parseArgs } from "node:util";
+ import { STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
+-import { openClaimStopState } from "../../adapters/github/thread.ts";
++import { listComments } from "../../adapters/github/comment-list.ts";
++import { readNodeSnapshot } from "../../adapters/github/node-snapshot.ts";
++import { stopAskedSinceClaim } from "../../adapters/github/thread.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { looksTransient } from "../../adapters/github/gh.ts";
+ import { requesterLookup } from "../../adapters/github/notify.ts";
++import { standNode } from "../../domain/work/node-standing.ts";
+ import { stopOnPullRequestCloseNotice } from "../../domain/work/closed-target.ts";
+ import { receiptRepeatsRunReport } from "../../domain/work/stop-receipt.ts";
+ import { isTrue } from "./lib/flags.ts";
+@@ -122,19 +120,18 @@ function main(): void {
+   // A failed read is not "nothing is running" — the rule `guard-comment-during-run.ts`
+   // follows for the same reason: the answer this could not determine must not be the one
+   // that stays quiet.
+-  let state: { claimed: boolean; requested: boolean };
+-  try {
+-    state = openClaimStopState(repo, number);
+-  } catch (e) {
+-    console.error(`::error::Could not read the thread on #${number}: ${(e as Error).message}`);
++  const read = readNodeSnapshot(repo, number);
++  const standing = standNode(read, Date.now());
++  if (!read.read || standing.kind === "unreadable") {
++    console.error(`::error::Could not read the thread on #${number}: ${standing.kind === "unreadable" ? standing.why : ""}`);
+     process.exit(1);
+   }
+ 
+-  if (!state.claimed) {
++  if (standing.turn.holder !== "machine" || standing.turn.on !== "run") {
+     console.error(`No run is holding #${number}, so nothing here has to be stopped.`);
+     return;
+   }
+-  if (state.requested) {
++  if (stopAskedSinceClaim(read.found.thread)) {
+     console.error(`#${number} has already been asked to stop since the run claimed it. Nothing to add.`);
+     return;
+   }
+@@ -159,20 +156,28 @@ function main(): void {
+   // `pull_request_target` cascade (see the header), so this is the person who acted in
+   // every run that reaches this line.
+   const actor = (process.env.GITHUB_ACTOR ?? "").trim();
+-  const requester = requesterLookup(repo, actor);
++  // The pull request was just read, so the walk up from it does not ask for it again.
++  const { body: description, author, isPullRequest } = read.found;
++  const requester = requesterLookup(repo, actor, {
++    number,
++    body: description,
++    login: author?.login,
++    type: author?.type,
++    is_pr: isPullRequest,
++  });
+   const receipt = !receiptRepeatsRunReport({ actor, requester: requester(number), aRunReports: true });
+   const body = stopOnPrCloseBody({ number, merged, receipt });
+ 
+   let posted = commentOnDetailed(repo, number, body);
+   if (!posted.ok) {
+-    let state2;
++    let asked: boolean;
+     try {
+-      state2 = openClaimStopState(repo, number);
++      asked = stopAskedSinceClaim(listComments(repo, number));
+     } catch (e) {
+       console.error(`::error::Could not re-read the thread on #${number} after a failed stop post: ${(e as Error).message}`);
+       process.exit(1);
+     }
+-    if (state2.requested) {
++    if (asked) {
+       console.error(`#${number} has a stop newer than its claim, so the run will stop despite the failed post.`);
+       return;
+     }
+diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
+index b12ad00aed..721bcb0bba 100755
+--- a/src/entrypoints/machinery/testing/bin/gh
++++ b/src/entrypoints/machinery/testing/bin/gh
+@@ -91,10 +91,32 @@ function argvMatches(rule: Rule, argv: string[]): boolean {
+   return (rule.notMatch ?? []).every((needle) => !argv.some((a) => a.includes(needle)));
+ }
+ 
+-function matches(rule: Rule): boolean {
+-  if (!argvMatches(rule, args)) return false;
++/** The node numbers a thread's GraphQL read (`NodeThread`, `NodeThreads`) asks for. */
++function threadsAsked(argv: string[]): string[] {
++  const query = argv.find((a) => a.startsWith("query=") && a.includes("query NodeThread"));
++  if (query === undefined) return [];
++  const aliased = [...query.matchAll(/\bn(\d+): issueOrPullRequest/g)].map((found) => found[1]!);
++  return aliased.length > 0 ? aliased : argv.filter((a) => a.startsWith("number=")).map((a) => a.slice("number=".length));
++}
++
++const fieldOf = (argv: string[], name: string) => argv.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1);
++const issuePath = (number: string) => `repos/${fieldOf(args, "owner")}/${fieldOf(args, "name")}/issues/${number}`;
++
++/** Whether `argv` is a read the rule answers, a thread's GraphQL read standing for its comment list. */
++function reads(rule: Rule, argv: string[]): boolean {
++  return (
++    argvMatches(rule, argv) ||
++    threadsAsked(argv).some((number) =>
++      argvMatches(rule, ["api", `repos/${fieldOf(argv, "owner")}/${fieldOf(argv, "name")}/issues/${number}/comments`, "--paginate"]),
++    )
++  );
++}
++
++/** Whether `rule` answers this invocation, asked as `argv`. */
++function matches(rule: Rule, argv: string[] = args): boolean {
++  if (!argvMatches(rule, argv)) return false;
+   if (rule.attempt === undefined) return true;
+-  return rule.attempt === history.filter((argv) => argvMatches(rule, argv)).length;
++  return rule.attempt === history.filter((past) => reads(rule, past)).length;
+ }
+ 
+ /**
+@@ -230,7 +252,78 @@ function withLabelEdits(argv: string[], history: string[][], body: string): stri
+   return JSON.stringify(parsed);
+ }
+ 
+-const found = rules.find(matches);
++/**
++ * GitHub answers a thread's GraphQL read (`NodeThread`, `NodeThreads`) and its REST reads
++ * from one state, so a fixture that describes a thread once is answered both ways: from a
++ * `NodeThread` rule when there is one, and otherwise from the rules for the REST comment
++ * list and the issue. Undefined when a thread asked for is described neither way, which
++ * leaves the call to the ordinary rules.
++ */
++function threadRead(argv: string[]): { stdout: string; code: number; stderr?: string } | undefined {
++  const asked = threadsAsked(argv);
++  if (asked.length === 0) return undefined;
++  const aliased = argv.some((a) => a.includes("query NodeThreads"));
++  const nodes: Record<string, unknown> = {};
++  for (const number of asked) {
++    const own = ["api", "graphql", "query=query NodeThread(", `number=${number}`];
++    const explicit = rules.find((rule) => rule.match.some((m) => m.includes("NodeThread")) && matches(rule, own));
++    if (explicit) {
++      if (explicit.code) return { stdout: explicit.stdout ?? "", code: explicit.code, stderr: explicit.stderr };
++      if (!aliased) return { stdout: explicit.stdout ?? "", code: 0 };
++      nodes[`n${number}`] = JSON.parse(explicit.stdout!).data.repository.issueOrPullRequest;
++      continue;
++    }
++    const path = issuePath(number);
++    const listing = rules.find((rule) => matches(rule, ["api", `${path}/comments`, "--paginate"]));
++    if (listing === undefined) return undefined;
++    if (listing.code) return { stdout: listing.stdout ?? "", code: listing.code, stderr: listing.stderr };
++    let comments: { id: number; body?: string; created_at?: string; user?: { login?: string; type?: string } }[];
++    try {
++      comments = JSON.parse(listing.stdout || "[]");
++    } catch {
++      return { stdout: listing.stdout ?? "", code: 0 };
++    }
++    let issue: { state?: string; state_reason?: string; body?: string; pull_request?: { merged_at?: string | null } } = {};
++    try {
++      issue = JSON.parse(rules.find((rule) => argvMatches(rule, ["api", path]))?.stdout ?? "{}");
++    } catch {
++      // Not an issue body: the node reads as an open issue.
++    }
++    const state = (issue.state ?? "open").toUpperCase();
++    const merged = Boolean(issue.pull_request?.merged_at);
++    nodes[`n${number}`] = {
++      ...(issue.pull_request === undefined
++        ? { __typename: "Issue", issueState: state, stateReason: issue.state_reason?.toUpperCase() }
++        : { __typename: "PullRequest", prState: merged ? "MERGED" : state, merged, headRefOid: "", baseRefName: "" }),
++      body: issue.body,
++      comments: {
++        pageInfo: { hasNextPage: false, endCursor: null },
++        nodes: comments.map((comment) => ({
++          fullDatabaseId: String(comment.id),
++          body: comment.body ?? "",
++          createdAt: comment.created_at ?? new Date(Date.now() - 5 * 60_000).toISOString(),
++          author: comment.user === undefined
++            ? null
++            : {
++                __typename: comment.user.type === "Bot" ? "Bot" : "User",
++                login: (comment.user.login ?? "").replace(/\[bot\]$/, ""),
++              },
++        })),
++      },
++    };
++  }
++  const repository = aliased ? nodes : { issueOrPullRequest: nodes[`n${asked[0]}`] };
++  return { stdout: JSON.stringify({ data: { repository } }), code: 0 };
++}
++
++const thread = threadRead(args);
++if (thread) {
++  console.log(thread.stdout);
++  if (thread.stderr !== undefined) console.error(thread.stderr);
++  process.exit(thread.code);
++}
++
++const found = rules.find((rule) => matches(rule));
+ if (found) {
+   if (found.writes?.length) {
+     const { copyFileSync, mkdirSync } = await import("node:fs");
