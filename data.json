@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T12:33:02.891Z",
+  "generatedAt": "2026-12-26T12:33:40.612Z",
   "fullReadAt": "2026-12-26T12:13:28.671Z",
-  "runNumber": "4549",
+  "runNumber": "4548",
   "truncated": [],
   "issues": [
     {
@@ -66,6 +66,32 @@
       "parent": null,
       "children": [
         {
+          "number": 2376,
+          "title": "更新 PR でない PR の validate job は浅い checkout にする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2376",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2374,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T12:33:28Z",
+          "prs": []
+        },
+        {
           "number": 2375,
           "title": "Atoma CLI を actions/cache から入れる（当たれば取得しない）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2375",
@@ -89,31 +115,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-26T12:32:37Z",
-          "prs": []
-        },
-        {
-          "number": 2376,
-          "title": "更新 PR でない PR の validate job は浅い checkout にする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2376",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2374,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T12:29:32Z",
           "prs": []
         },
         {
@@ -230,11 +231,13 @@
                   "title": "!stop・close・prune・PR を閉じたときの停止を standNode の番に移す",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2373",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
                   "checks": "FAILURE",
-                  "labels": [],
-                  "updatedAt": "2026-12-26T12:28:58Z",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-26T12:33:17Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
