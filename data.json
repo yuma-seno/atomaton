@@ -1,19 +1,197 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:38:01.135Z",
+  "generatedAt": "2026-12-26T16:39:12.260Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4621",
+  "runNumber": "4622",
   "truncated": [],
   "issues": [
     {
-      "number": 2381,
-      "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2381",
+      "number": 1915,
+      "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1915",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T15:21:56Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2402,
+          "title": "atoma に `inference_failure` の記録を足してリリースしてもらう（#1915 の B）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2402",
+          "state": "needs",
+          "subtreeState": "needs",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched",
+            "atomaton/waiting-for-person"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "atomaton",
+          "parent": 1915,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T15:47:34Z",
+          "prs": []
+        },
+        {
+          "number": 2401,
+          "title": "一時的な provider の失敗を patrol に任せたことを、結果コメントのタグで残す（#1915 の A）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2401",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1915,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T15:52:03Z",
+          "prs": [
+            {
+              "number": 2403,
+              "title": "一時障害で終わった run を、スレッド上の記録を見てパトロールが再開する（#2401）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2403",
+              "state": "OPEN",
+              "turnState": "running",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T16:38:10Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "issues": [
+                2401
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 0,
+        "total": 2
+      },
+      "updatedAt": "2026-12-26T15:42:24Z",
+      "prs": []
+    },
+    {
+      "number": 2262,
+      "title": "悪意のある PR への守りの方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
       "state": "needs",
       "subtreeState": "needs",
       "labels": [
         "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T15:20:11Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T15:32:04Z",
+      "prs": []
+    },
+    {
+      "number": 2286,
+      "title": "取り込みで定義が古くなる問題の対処の方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T15:20:14Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T15:29:25Z",
+      "prs": []
+    },
+    {
+      "number": 2381,
+      "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2381",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
       ],
       "author": {
         "login": "yuma-seno",
@@ -134,185 +312,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-26T16:37:59Z",
-      "prs": []
-    },
-    {
-      "number": 1915,
-      "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1915",
-      "state": "running",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:21:56Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2402,
-          "title": "atoma に `inference_failure` の記録を足してリリースしてもらう（#1915 の B）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2402",
-          "state": "needs",
-          "subtreeState": "needs",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched",
-            "atomaton/waiting-for-person"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "atomaton",
-          "parent": 1915,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T15:47:34Z",
-          "prs": []
-        },
-        {
-          "number": 2401,
-          "title": "一時的な provider の失敗を patrol に任せたことを、結果コメントのタグで残す（#1915 の A）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2401",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1915,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T15:52:03Z",
-          "prs": [
-            {
-              "number": 2403,
-              "title": "一時障害で終わった run を、スレッド上の記録を見てパトロールが再開する（#2401）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2403",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "NONE",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-26T16:37:25Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "issues": [
-                2401
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 0,
-        "total": 2
-      },
-      "updatedAt": "2026-12-26T15:42:24Z",
-      "prs": []
-    },
-    {
-      "number": 2262,
-      "title": "悪意のある PR への守りの方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:20:11Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:32:04Z",
-      "prs": []
-    },
-    {
-      "number": 2286,
-      "title": "取り込みで定義が古くなる問題の対処の方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:20:14Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:29:25Z",
+      "updatedAt": "2026-12-26T16:38:54Z",
       "prs": []
     },
     {
@@ -1286,6 +1286,28 @@
       "prs": []
     },
     {
+      "number": 2395,
+      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T16:38:15Z",
+      "prs": []
+    },
+    {
       "number": 2406,
       "title": "誰の番かを起動コマンドだけで決め、CI は次の起動を止めるだけにする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2406",
@@ -1327,28 +1349,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-26T15:38:42Z",
-      "prs": []
-    },
-    {
-      "number": 2395,
-      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:10:41Z",
       "prs": []
     },
     {
