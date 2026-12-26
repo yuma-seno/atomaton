@@ -137309,20 +137309,22 @@
     {
       "path": "sessions/issue-2385/reviewer.json",
       "agent": "reviewer",
-      "messages": 54,
-      "calls": 24,
+      "messages": 66,
+      "calls": 27,
       "failed": 0,
       "refused": 0,
       "skills": [],
       "reported": true,
       "tools": {
         "get_job_log": 13,
-        "check_merge_readiness": 2,
+        "check_merge_readiness": 3,
         "get_pr_diff": 1,
         "get_pr": 1,
         "read": 5,
         "grep": 1,
-        "get_issue": 1
+        "get_issue": 1,
+        "get_pr_reviews": 1,
+        "merge_pr": 1
       },
       "acts": {},
       "runs": [
@@ -137366,6 +137368,23 @@
               "get_issue": 1,
               "get_pr": 1,
               "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T15:24:57Z",
+          "ended": "2026-12-26T15:25:29Z",
+          "seconds": 32,
+          "ended_because": "completed",
+          "messages": 66,
+          "compactions": 0,
+          "iterations": 3,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_reviews": 1,
+              "merge_pr": 1
             }
           },
           "loop_recoveries": 0
@@ -221314,6 +221333,32 @@
       "path": "sessions/pr-2391/archive/reviewer-1.json",
       "agent": "reviewer",
       "messages": 5,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/pr-2391/archive/reviewer-2.json",
+      "agent": "reviewer",
+      "messages": 5,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/pr-2393/archive/reviewer-1.json",
+      "agent": "reviewer",
+      "messages": 8,
       "calls": 0,
       "failed": 0,
       "refused": 0,
