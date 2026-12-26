@@ -866,6 +866,22 @@ describe("notifyCiWaiting, through the whole script", () => {
     30_000,
   );
 
+  // The queue sends a head with failing checks back to its author, so a head whose CI only
+  // stopped at a fetch is taken out of it before the queue reads it (#2377).
+  test("a queued head whose CI stopped at a fetch leaves the queue for a person", () => {
+    const v = runValidation({
+      ...redVerdict,
+      asked: false,
+      thread: queuedThread,
+      extraRules: [...approvedRules, { match: ["issue", "comment", "--body"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" }],
+      ciJobs: [stoppedAt("checks-w1 (test)", "Setup Bun")],
+    });
+    expect(startedQueue(v.ghCalls)).toBe(false);
+    const posted = v.ghCalls.map((call) => call.join(" "));
+    expect(posted.some((call) => call.includes("atomaton:queue=left"))).toBe(true);
+    expect(v.out.next_agent).toBe("");
+  }, 30_000);
+
   // The validation hold is given back with a record that calls the turn a person's, which a
   // queued head's is not.
   test("a queued head's validation hold is not given back to a person", () => {
@@ -1415,6 +1431,26 @@ jobs:
       expect(v.out.cannot_check).toBe("true");
     }, WAIT);
 
+    test("problems the release's verifier did report are still reported as an inconsistency", () => {
+      const v = runValidation({
+        asked: false,
+        update,
+        results: { machinery: "success", definitions: "failure" },
+        definitionsProblems: "agent-definitions/engineer.md names a tool that does not exist",
+      });
+      expect(v.comments.join("\n")).toContain("not internally consistent");
+    }, WAIT);
+    test("an ordinary pull request's skipped `definitions` job is not an unfinished one", () => {
+      const v = runValidation({
+        asked: false,
+        existing: ciActionRun("completed", "success"),
+        results: { machinery: "success", definitions: "skipped" },
+      });
+      expect(v.out.summary).toContain("CI concluded success");
+      expect(v.out.cannot_check).not.toBe("true");
+      expect(mirrored(v.ghCalls)).toContain("conclusion=success");
+    }, WAIT);
+
   });
 
   describe("a CI run that stopped while fetching", () => {
@@ -1427,6 +1463,15 @@ jobs:
       });
       expect(v.comments.join("\n")).toContain("CI did not run. The fetch did not finish");
       expect(v.out.next_agent).toBe("");
+      expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+    }, WAIT);
+    test("stays a red verdict when a check failed beside it", () => {
+      const v = runValidation({
+        ...redVerdict,
+        ciJobs: [stoppedAt("checks-w1 (test)", "Setup Bun"), stoppedAt("checks-w1 (lint)", "Run this check's commands", "failure")],
+      });
+      expect(v.comments.join("\n")).toContain("CI concluded failure");
+      expect(v.comments.join("\n")).not.toContain("fetch");
     }, WAIT);
 
   });
