@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:00:13.674Z",
+  "generatedAt": "2026-12-26T16:03:10.437Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4602",
+  "runNumber": "4607",
   "truncated": [],
   "issues": [
     {
@@ -240,7 +240,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -373,7 +373,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -734,6 +734,33 @@
           "parent": 1974,
           "children": [
             {
+              "number": 2398,
+              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
+              "state": "running",
+              "subtreeState": "running",
+              "labels": [
+                "atomaton/in-progress",
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "atomaton",
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T16:02:42Z",
+              "prs": []
+            },
+            {
               "number": 2396,
               "title": "段 2 子 3: 巡回（patrol-turns）を standNode の番に移す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2396",
@@ -780,33 +807,6 @@
                   ]
                 }
               ]
-            },
-            {
-              "number": 2398,
-              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
-              "state": "running",
-              "subtreeState": "running",
-              "labels": [
-                "atomaton/in-progress",
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "parent": 2350,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-26T15:58:45Z",
-              "prs": []
             },
             {
               "number": 2397,
@@ -1233,6 +1233,28 @@
         "total": 3
       },
       "updatedAt": "2026-12-26T06:16:03Z",
+      "prs": []
+    },
+    {
+      "number": 2406,
+      "title": "誰の番かを起動コマンドだけで決め、CI は次の起動を止めるだけにする",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2406",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T16:02:43Z",
       "prs": []
     },
     {
