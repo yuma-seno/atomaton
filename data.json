@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:39:12.260Z",
+  "generatedAt": "2026-12-26T16:41:13.595Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4622",
+  "runNumber": "4623",
   "truncated": [],
   "issues": [
     {
@@ -92,7 +92,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -242,10 +242,8 @@
               "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-26T16:30:04Z",
+              "labels": [],
+              "updatedAt": "2026-12-26T16:39:53Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -507,7 +505,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -588,7 +586,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T16:36:35Z",
+              "updatedAt": "2026-12-26T16:40:44Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50505,10 +50503,8 @@
       "turnState": "done",
       "draft": false,
       "checks": "SUCCESS",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "updatedAt": "2026-12-26T16:15:28Z",
+      "labels": [],
+      "updatedAt": "2026-12-26T16:39:50Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
