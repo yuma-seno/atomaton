@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:35:56.943Z",
+  "generatedAt": "2026-12-26T16:36:22.913Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4620",
+  "runNumber": "4596",
   "truncated": [],
   "issues": [
     {
@@ -785,11 +785,13 @@
                   "title": "fix: 親の完了後に人が指示したら子を起動できるようにし、手番の読みを standNode に寄せる",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2407",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
                   "checks": "PENDING",
-                  "labels": [],
-                  "updatedAt": "2026-12-26T16:16:42Z",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-26T16:36:18Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
