@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T05:22:46.720Z",
+  "generatedAt": "2026-12-26T05:23:17.274Z",
   "fullReadAt": "2026-12-26T05:10:30.103Z",
+  "runNumber": "4530",
   "truncated": [],
   "issues": [
     {
@@ -115,7 +116,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T03:16:36Z",
+                  "updatedAt": "2026-12-26T05:23:00Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -128,7 +129,7 @@
                   ],
                   "lastHumanComment": {
                     "login": "yuma-seno",
-                    "at": "2026-12-26T05:21:52Z"
+                    "at": "2026-12-26T05:23:00Z"
                   },
                   "agent": "reviewer",
                   "issues": [
@@ -49541,12 +49542,12 @@
       "number": 2366,
       "title": "context_limit を全行 200000 にそろえる",
       "url": "https://github.com/yuma-seno/atomaton/pull/2366",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-26T05:04:15Z",
+      "updatedAt": "2026-12-26T05:21:30Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
