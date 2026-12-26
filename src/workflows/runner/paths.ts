@@ -57,6 +57,18 @@ export const TOOL_CACHE = `\${RUNNER_TEMP}/${TOOL_CACHE_NAME}`;
 export const TOOL_CACHE_INPUT = `\${{ runner.temp }}/${TOOL_CACHE_NAME}`;
 
 /**
+ * What the untrusted user alone writes.
+ *
+ * Not inside `TOOL_CACHE`: a directory there takes the mode of whichever user made
+ * it first, so the shell was left unable to write `bun`'s cache, and a cache both
+ * users write would let the shell change code the tool user runs.
+ */
+const SHELL_CACHE_NAME = "atomaton-shell-cache";
+export const SHELL_CACHE = `\${RUNNER_TEMP}/${SHELL_CACHE_NAME}`;
+/** `bun`'s cache under it, spelled for a step's `env:`, which no shell expands. */
+export const SHELL_BUN_CACHE_INPUT = `\${{ runner.temp }}/${SHELL_CACHE_NAME}/bun`;
+
+/**
  * Where this run's own files go: the session, the fetched events, the ops log, and
  * the agent's stdout and stderr.
  *

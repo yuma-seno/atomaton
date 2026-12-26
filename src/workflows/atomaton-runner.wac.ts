@@ -69,6 +69,7 @@ import {
   MACHINERY,
   REPOSITORIES_DIR,
   RUN_DIR,
+  SHELL_CACHE,
   TOOL_CACHE,
   TOOL_CACHE_INPUT,
   TOOL_HOOKS_DIR,
@@ -692,6 +693,8 @@ sudo setfacl -R -d -m "u:$(id -un):rwX" "$GITHUB_WORKSPACE"
 
 # Somewhere real for the caches, since $HOME is not writable by either tool user.
 sudo install -d -o "${TOOL_USER}" -m 0700 "${TOOL_CACHE}"
+# The shell's own, which \`run_as_untrusted.sh\` points it at.
+sudo install -d -o "${UNTRUSTED_USER}" -m 0700 "${SHELL_CACHE}"
 
 # gh's configuration tree, created here rather than by whichever process gets there
 # first. The agent step points XDG_CONFIG_HOME at "${TOOL_CACHE}/config", and gh
