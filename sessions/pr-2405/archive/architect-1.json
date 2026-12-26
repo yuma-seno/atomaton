@@ -1,0 +1,101 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2396: 段 2 子 3: 巡回（patrol-turns）を standNode の番に移す\n**Labels:** atomaton/in-progress, atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2350\n\n## 目的\n巡回が、自前の判定（`threadStandingOn`）をやめて `standNode` の番（機械・子・人）と `due` だけを読むようにする。\n\n## 先に読むもの\n- architect の決定: https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087261721 （決定 1〜3 と「子 3」）\n- 子 1（#2370、PR #2371）と子 2（#2372、PR #2373）。どちらも `atomaton/issue-2350` にマージ済み。`standNode` とまとめ読みはこれを使う。\n\n`pending` で預かる、`standRun` を切り出す、という古い方針には従わない。\n\n## 範囲\n- `src/entrypoints/machinery/patrol-turns.ts` を移す。run の一覧は 1 回だけ読み、全ノードで使い回す。\n- 先に、`skipped` の run が再起動を止めるかを試験で確かめる。止めるなら `runsOf`（`src/adapters/github/node-snapshot.ts`）を直す。\n- 再起動の直前に、生きた run がないことを一覧で確かめる。\n- `patrol-turns.test.ts` の 2533 行付近の、#1974 に回した行（reviewer が自分を呼び直したあとの札）を含める。\n- `two-runs` は番の答えから外れているので、巡回が使う別の検査を読む。\n\n## 兄弟との分担（並行して進む）\n- 子 4: 終了処理、Run Watch、通知、run 名の読み解きの一本化。\n- 子 5: dispatch 側。\n- `lib/thread-standing.ts`、`node-lock.ts` の判定、ラベル、ダッシュボードは後の子 6 で消す。ここでは削除しない。\n\n## 受け入れ条件\n1. 巡回は `standNode` の結果だけから番を判断し、ラベルを判断の入力にしない。\n2. 試験: `skipped` の run がある依頼でも、出るべき再起動が出る。生きた run があれば再起動しない。\n3. API 呼び出し回数がどの場面でも増えない。着手前に今の回数を測り、#1960 の数え方で、同じ計測による前後を場面ごとに PR 本文に書く。増える形になったら、実装を止めて報告する。\n4. lint と試験が通る。段 3 の作業（`Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除）はしない。\n\n## 閉じる条件\nPR が `atomaton/issue-2350` にマージされ、その head で 1〜4 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2396",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T15:28:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #2405: 巡回（patrol-turns）を standNode の番に移す (#2396)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #2396\n\n/reviewer\n\nPart of #2396\n巡回を `standNode` に移す作業の途中です。**まだマージできません。** 巡回本体は移しておらず、試験 2 件が失敗したままです。\n\n## 入っている変更\n- `skipped` の run を、依頼の後の run として数えません（`node-snapshot.ts`）。以前はこれが再起動を止めていました。\n- 指す依頼のない人への返却（`answers=0`）で、待っている依頼を閉じます（`request.ts`）。\n\n`bun run test` は 6285 件が成功し、2 件が失敗します。`bun run lint` はエラーを出していません。\n\n## 残っていること\n失敗する 2 件は、札を `standNode` の番に合わせる試験です（`patrol-turns.test.ts` の reviewer の呼び直し）。巡回本体の移し方には判断が必要で、内容は PR のコメントにあります。\n\nAPI の回数の前後比較は、巡回本体を変えていないので、まだありません。\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/51970134409)_\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_opened",
+        "id": "pr-2405",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T15:59:25Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: CI concluded failure.\nFailing run: https://github.com/yuma-seno/atomaton/actions/runs/51972476351\nTo re-check, re-run this validation, not the run above (re-running that alone does not update the pull request's `atomaton-check`): https://github.com/yuma-seno/atomaton/actions/runs/51974452111",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 8097695320,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T16:23:39Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n試験はこのままで問題ありません。同じ PR で実装を進めてください。確認の求められていた方針(引き受ける前に run が失敗した依頼の再起動)は、提案どおり別の検査として残してください。\n\n**試験の確認結果**\n\n変更された3ファイルをすべて読み、マージを止める欠陥は見つかりませんでした。CI は 6283 件が成功し、失敗は次の4件だけです。4件とも、import やコンパイルのエラーではなく期待値の不一致で落ちています。\n\n| 試験 | 期待 | 今の結果 |\n|---|---|---|\n| `src/domain/work/node-standing.test.ts:171` 人への返却の後 | 出し直しなし | `redispatch, ask 1` |\n| `src/adapters/github/node-snapshot.test.ts:119` `skipped` の run | `redispatch, ask 1` | 出し直しなし |\n| `src/entrypoints/machinery/patrol-turns.test.ts:2540` CI 待ちの期限切れ | 人待ちのラベルに替わる | ラベルが変わらない |\n| `src/entrypoints/machinery/patrol-turns.test.ts:2542` 検証の失敗 | 同上 | 同上 |\n\nどれも番・ラベル・起動という結果だけを見ていて、コードの書き方には依存していません。#2396 が先に確かめるよう求めた「`skipped` の run が再起動を止めるか」は、**今は止める**と確認できました。\n\n**再起動の方針**\n\n- **別の検査にする理由:** `standNode` の「人の番」はそのままで、#1839 の「失敗したら3回まで出し直し、その後は人に知らせる」も保てます。`due` に入れない理由(guard も run の一覧を読むことになり、API の回数が増える)も妥当です。\n- **`failure` と `cancelled` を分ける:** 出し直すのは `failure` だけです。今の `RunRecord.unsuccessful` は両者を区別しないので、そのままでは判定に使えません。\n- **番を決め直さない:** この検査が答えるのは「出し直すか」だけにしてください。\n\n<details><summary>実装で守る条件(#2396 と既存の試験から)</summary>\n\n1. 番は `standNode` の結果だけから判断し、ラベルを入力にしない。\n2. `answers=0` の返却で依頼を閉じるときも、`request.test.ts` の「a comment answering another ask does not move it」を保つ。\n3. 再起動の既存の試験を、期待値を変えずに通す。\n   - 失敗後の1回目の出し直し: `patrol-turns.test.ts:2266`\n   - 取り消された run は放置: `patrol-turns.test.ts:2277`\n   - 3回の後は人へ: `patrol-turns.test.ts:2341`\n4. run の一覧は1回だけ読み、全ノードで使い回す。再起動の直前に、生きた run がないことを確かめる。\n5. `two-runs` は専用の検査で読む。\n6. API の回数をどの場面でも増やさない。場面ごとの前後を PR 本文に書き、増える形になったら止めて報告する。\n7. `lib/thread-standing.ts`、`node-lock.ts` の判定、ラベル、ダッシュボードは子 6 の範囲なので消さない。`legacyTarget` の削除など段 3 の作業もしない。\n8. lint と試験をすべて通し、PR 本文の「Tests only」の記述を実装後の内容に直す。\n\n</details>\n\n---\n_Tokens: 867662 total (858109 prompt + 9553 completion, 573699 of the prompt cached)_\n_run by [reviewer](https://github.com/yuma-seno/atomaton/actions/runs/51974858467) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 8097870810,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T16:32:29Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "巡回の移行は終わっていません。`standNode` の答えだけで判断すると、今の巡回がしている起動や通知の多くが消えるため、先に決めてほしいことがあります。\n\n**決めてほしいこと:** `standNode` が表していない巡回の仕事を、どこに置くかです。\n\n| 案 | 内容 | 違い |\n|---|---|---|\n| A（推奨） | 依頼の再起動は `standNode` と別の検査で行う。検査は「引き受ける前に run が終わった」と「引き受けた run が終了の印を残さず消えた」の 2 つ。検証の再起動、マージ待ちの列、子を待つ issue の起こし直し、検証待ちで止まった issue は、子 6 まで今の読み方のまま残す | 受け入れ条件 1 を「依頼の番」に狭める |\n| B | 上の仕事をすべて `standNode` の番か `due` で表せるように広げる | 条件 1 はそのまま。ただし `standNode` を読むほかの箇所の答えも変わるので、設計し直しになる |\n\nどちらでも、API の回数を増やさないという条件は、実装しながら確かめる必要があります。\n\n/atomaton\n#2396 の受け入れ条件 1（巡回は `standNode` の結果だけから番を判断する）の扱いを、上の A か B で決めてください。決まったら、同じ PR #2405 で続きを engineer に渡してください。必要なら分割してください。\n\n<details><summary>測ったことと、PR に入れたもの</summary>\n\n**食い違いの数:** 仮の計測コードを巡回に入れて、`patrol-turns.test.ts` を流しました（コードは戻してあります）。今の巡回が起動か通知をするのに、`standNode` が「人の番で何もしない」と答えた場面は、少なくとも 40 件です。試験の行番号で数えています。\n\n| 対象 | 今の判定 | 件数 |\n|---|---|---|\n| issue | agent が番を持っている | 12 |\n| issue | 機械の番、または人の番 | 5 |\n| PR | 機械の番、または人の番 | 23 |\n\n- **引き受けた run が消えた場合:** `standNode` は claim がある依頼を未起動とみなさないので、再起動が出ません（`node-standing.ts` の `unstartedAsk`）。#2350 の決定にも、この場面の扱いは見当たりません。\n- **数の精度:** run の情報は今の巡回の一覧から組み立てた近似です。PR の head と base は空で渡したので、マージ待ちの列の場面は多めに出ている可能性があります。\n\n**PR #2405 に入れたもの**\n- `skipped` の run が再起動を止めないようにしました。\n- `answers=0` の人への返却で、待っている依頼を閉じるようにしました。`request.ts` の変更なので、依頼を読むほかの箇所にも効きます。\n- `bun run test` は 6285 件が成功し、2 件が失敗します。失敗は札を `standNode` に合わせる試験で、巡回本体を移すまで通りません。`bun run lint` はエラーを出していません。\n\n</details>\n\n---\n_Tokens: 2666858 total (2640670 prompt + 26188 completion, 2444598 of the prompt cached)_\n_run by [engineer](https://github.com/yuma-seno/atomaton/actions/runs/51976012800) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 8098392958,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T16:58:27Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "A か B かは私では決めず、architect に判断を頼みます。どちらを選んでも #2350 の決定が変わり、影響が子 3 だけに収まらないためです。それまで PR #2405 の実装は進めません。\n\n/architect\n#2396（PR #2405）で、`standNode` が表していない巡回の仕事をどこに置くかを決めてください。決まったら `atomaton` に戻してください。分割と engineer への引き渡しは私がします。\n\n決めてほしいのは次の 3 点です。\n\n1. 次の仕事を `standNode` の番と `due` で表すか、別の検査にするか、子 6 まで今の読み方で残すか。\n   - 引き受ける前に run が失敗した依頼の出し直し\n   - 引き受けた run が終了の印を残さず消えた依頼の出し直し\n   - 検証の再起動\n   - マージ待ちの列の再開\n   - 子を待つ issue の起こし直し\n   - 検証待ちで止まった issue の通知\n2. それに合わせて、#2396 の受け入れ条件 1 と #2350 の条件 1 を変えるか。変える場合は、子 6 の範囲がどう増えるかも決めてください。\n3. 子 4（PR #2404）が同じ `node-standing.ts` と `node-snapshot.ts` を変えているので、どちらを先に入れるか。\n\n<details><summary>前提と、コードで確かめたこと</summary>\n\n**engineer の案**（PR #2405 のコメント）\n- **A（engineer の推奨）:** 依頼の再起動は別の検査で行い、残りは子 6 まで今のまま残します。条件 1 は「依頼の番」に狭まります。\n- **B:** すべてを `standNode` の番か `due` に広げます。\n\n**私の見立て**\n- A は、#2350 でのオーナーの決定「判定は 1 つのまま」に触れるおそれがあります。\n- 間の案として、番は変えずに `Due` だけを足す形が考えられます。消えた run や失敗した run を `redispatch` で返す形です。API の回数が増えないかは確かめていません。\n- reviewer は PR #2405 で、引き受ける前の失敗の再起動を「別の検査」にする案を認めています。今回の判断で上書きしてかまいません。\n\n**コードで確かめたこと**\n- **消えた run:** claim のある依頼は未起動の依頼に数えません（`src/domain/work/node-standing.ts:189`）。run が生きていなければ、この経路では再起動の `due` が出ません。今の巡回は、claim した run が `failure` で終了の印がなければ再起動します（`patrol-turns.ts` の `strandedAsk`）。\n- **引き受ける前の失敗:** agent の run があって生きていなければ、人の番で `due` はありません（`node-standing.ts:209`）。\n- **子 4 との重なり:** PR #2404 は `NodeSnapshot` に `endingRun` を足し、`judgeAsk` の猶予の扱いを変えています。\n\n**確かめていないこと**\n- engineer が数えた食い違い 40 件は、再現していません。engineer 自身も近似の値としています。\n\n**測定と現状**\n- PR #2405 に入っているのは、`skipped` の run と `answers=0` の返却の修正だけです。巡回本体は移していません。\n- API の回数をどの場面でも増やさない条件は変わりません。\n\n</details>\n\n---\n_Tokens: 528422 total (523076 prompt + 5346 completion, 476984 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51979106306) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 8098538492,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T17:05:44Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/adapters/github/node-snapshot.test.ts b/src/adapters/github/node-snapshot.test.ts\nindex 4fcb98f181..672a41cc7b 100644\n--- a/src/adapters/github/node-snapshot.test.ts\n+++ b/src/adapters/github/node-snapshot.test.ts\n@@ -116,6 +116,23 @@ describe(\"restand\", () => {\n     expect(calls).toHaveLength(3);\n   });\n \n+  test(\"a skipped run does not stand in the way of a restart\", () => {\n+    const skipped = (id: number, workflow: string) => ({\n+      id,\n+      display_title: \"#7\",\n+      status: \"completed\",\n+      conclusion: \"skipped\",\n+      created_at: ago(1),\n+      path: `.github/workflows/${workflow}`,\n+    });\n+    const { standing } = restandWith([\n+      nodeThreadRule(7, [person(1, \"/engineer\", 120)]),\n+      canWrite,\n+      runsSince(skipped(8, \"atomaton-manual-comment.yml\"), skipped(9, \"atomaton-entry.yml\")),\n+    ]);\n+    expect(standing).toEqual(settled({ holder: \"person\" }, { kind: \"redispatch\", ask: 1 }));\n+  });\n+\n   test(\"a queued run since the request is coming\", () => {\n     const { standing } = restandWith([\n       nodeThreadRule(7, [person(1, \"/engineer\", 120)]),\ndiff --git a/src/adapters/github/node-snapshot.ts b/src/adapters/github/node-snapshot.ts\nindex e4a1583659..e45fb35701 100644\n--- a/src/adapters/github/node-snapshot.ts\n+++ b/src/adapters/github/node-snapshot.ts\n@@ -382,6 +382,8 @@ function runsSince(repo: string, number: number, at: string): RunRecord[] {\n   return pages.flatMap((page) => page.workflow_runs).flatMap((run): RunRecord[] => {\n     const workflow = WORKFLOWS[(run.path ?? \"\").split(\"/\").at(-1)!.split(\"@\")[0]!];\n     if (workflow === undefined || run.id === asking || parseRunTitle(run.display_title)?.number !== number) return [];\n+    // A skipped run never ran a job, so it neither takes a request up nor fails one.\n+    if (run.conclusion === \"skipped\") return [];\n     const status = run.status ?? \"\";\n     const createdAt = run.created_at ?? \"\";\n     const live = !runFinished(status);\ndiff --git a/src/domain/work/node-standing.test.ts b/src/domain/work/node-standing.test.ts\nindex 4bad377bbf..6baaf670f0 100644\n--- a/src/domain/work/node-standing.test.ts\n+++ b/src/domain/work/node-standing.test.ts\n@@ -167,6 +167,15 @@ const cases: [string, Facts, Turn, Due?][] = [\n     { kind: \"redispatch\", ask: 1 },\n   ],\n \n+  [\n+    \"a hand-back to a person written after a request leaves nothing to dispatch (#1872)\",\n+    {\n+      isPullRequest: true,\n+      comments: [hold(1, \"reviewer\", { at: ago(120) }), c(2, { ended: { verb: \"done\", answers: 0 }, at: ago(90) })],\n+    },\n+    person,\n+  ],\n+\n   // machine, on checks\n   [\n     \"a pull request's request waits for CI until the start mark (#2227)\",\ndiff --git a/src/domain/work/request.ts b/src/domain/work/request.ts\nindex 124377ed28..aff2207f97 100644\n--- a/src/domain/work/request.ts\n+++ b/src/domain/work/request.ts\n@@ -124,7 +124,10 @@ function stateAfter(entry: RequestEntry, ask: number, answered: number): Request\n   if (entry.wrappedAsk === ask) return \"returned\";\n   // A release written over a parked wait names the claim the parking run still holds, which\n   // is the ask the waiting ending answered, not the ending itself.\n-  if (entry.ended?.verb === \"done\" && (entry.ended.answers === ask || (answered > 0 && entry.ended.answers === answered))) {\n+  // `answers=0` names no ask: the machinery hands the node back with no claim to point at,\n+  // and a request left waiting under that notice would be started again.\n+  const released = entry.ended?.answers;\n+  if (entry.ended?.verb === \"done\" && (released === 0 || released === ask || (answered > 0 && released === answered))) {\n     return \"returned\";\n   }\n   if (entry.ended?.answers === ask) {\ndiff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts\nindex 02a5591484..08c9638fb1 100644\n--- a/src/entrypoints/machinery/patrol-turns.test.ts\n+++ b/src/entrypoints/machinery/patrol-turns.test.ts\n@@ -2531,15 +2531,15 @@ describe(\"a hand-back to a person after a request for an agent shows the person'\n   const toPerson = { added: [\"atomaton/waiting-for-person\"], removed: [\"atomaton/in-progress\"] };\n   const person = \"atomaton/waiting-for-person\";\n   const running = \"atomaton/in-progress\";\n-  // A person's label is never taken off. A running one stays where the hand-back answers no\n-  // ask after the reviewer's call to itself -- the same as main, left to #1974.\n+  // A person's label is never taken off. A running one moves to the person after any\n+  // hand-back: the label says what `standNode` says.\n   const rows: [keyof typeof endings, keyof typeof handBacks, string, typeof stays][] = [\n     [\"the reviewer calls itself back\", \"the checks wait ran out, the claim answered\", person, stays],\n     [\"the reviewer calls itself back\", \"the checks wait ran out, the claim answered\", running, toPerson],\n     [\"the reviewer calls itself back\", \"the checks wait ran out, no claim\", person, stays],\n-    [\"the reviewer calls itself back\", \"the checks wait ran out, no claim\", running, stays],\n+    [\"the reviewer calls itself back\", \"the checks wait ran out, no claim\", running, toPerson],\n     [\"the reviewer calls itself back\", \"the validation failed, answering no ask\", person, stays],\n-    [\"the reviewer calls itself back\", \"the validation failed, answering no ask\", running, stays],\n+    [\"the reviewer calls itself back\", \"the validation failed, answering no ask\", running, toPerson],\n     [\"the engineer hands to the reviewer\", \"the checks wait ran out, the claim answered\", person, stays],\n     [\"the engineer hands to the reviewer\", \"the checks wait ran out, the claim answered\", running, toPerson],\n     [\"the engineer hands to the reviewer\", \"the checks wait ran out, no claim\", person, stays],\n```",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_diff",
+        "id": "pr-2405-diff",
+        "author": "github",
+        "created_at": "2026-12-26T17:06:30Z",
+        "sha": "e047fd57"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "adaeb6231d6a52104464f9b1c06446c4d4176f0616da2de0dba6462b64ae6c03",
+      "event_count": 7,
+      "agent": "architect"
+    }
+  }
+}
