@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T21:27:01.215Z",
+  "generatedAt": "2026-12-26T21:27:17.159Z",
   "fullReadAt": "2026-12-26T21:10:14.414Z",
-  "runNumber": "2297",
+  "runNumber": "2299",
   "truncated": [],
   "issues": [
     {
@@ -632,63 +632,6 @@
           "parent": 1974,
           "children": [
             {
-              "number": 2398,
-              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
-              "state": "needs",
-              "subtreeState": "needs",
-              "labels": [
-                "atomaton/sub-issue",
-                "atomaton/launched",
-                "atomaton/waiting-for-person"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [
-                {
-                  "login": "yuma-seno",
-                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                }
-              ],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-26T21:22:09Z"
-              },
-              "agent": "engineer",
-              "parent": 2350,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-26T21:26:54Z",
-              "prs": [
-                {
-                  "number": 2407,
-                  "title": "fix: 親の完了後に人が指示したら子を起動できるようにし、手番の読みを standNode に寄せる",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/2407",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-26T19:37:49Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "reviewer",
-                  "issues": [
-                    2398
-                  ]
-                }
-              ]
-            },
-            {
               "number": 2397,
               "title": "段 2 子 4: 終了処理・Run Watch・通知を standNode の番に移し、run 名の読み解きを 1 か所にする",
               "url": "https://github.com/yuma-seno/atomaton/issues/2397",
@@ -785,6 +728,63 @@
                   "agent": "reviewer",
                   "issues": [
                     2397
+                  ]
+                }
+              ]
+            },
+            {
+              "number": 2398,
+              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
+              "state": "running",
+              "subtreeState": "running",
+              "labels": [
+                "atomaton/in-progress",
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-26T21:22:09Z"
+              },
+              "agent": "engineer",
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T21:27:05Z",
+              "prs": [
+                {
+                  "number": 2407,
+                  "title": "fix: 親の完了後に人が指示したら子を起動できるようにし、手番の読みを standNode に寄せる",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2407",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T19:37:49Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "agent": "reviewer",
+                  "issues": [
+                    2398
                   ]
                 }
               ]
