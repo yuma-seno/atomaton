@@ -160,6 +160,7 @@ export function standingAskOn(
     // answered, which would leave it open to a later run's failure (#2141).
     answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
     settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
+    leftForPatrol: false,
     run: presence,
   };
 }

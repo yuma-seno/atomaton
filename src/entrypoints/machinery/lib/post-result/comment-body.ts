@@ -409,6 +409,8 @@ export function buildCommentBody(args: {
   excerpt?: string;
   /** The kind of failure, from the run's log (`failureCause`). */
   cause?: FailureCause;
+  /** `patrol.mode` is `off`, so nothing would resume a run left for the patrol. */
+  patrolOff?: boolean;
   /**
    * What the loop guard recorded when it stopped this run.
    *

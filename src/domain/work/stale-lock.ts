@@ -312,6 +312,8 @@ export interface StandingAsk {
    * (`runVanishedAfter`), like a claimed one.
    */
   readonly settled: boolean;
+  /** The run that claimed it left it for the patrol to resume — `atomaton:left-for-patrol`. */
+  readonly leftForPatrol: boolean;
   /**
    * What GitHub says about a run for this node — the `node` half of the canonical
    * `RunLiveness` (`thread-standing.ts`), never a status read for this judgement's sake.

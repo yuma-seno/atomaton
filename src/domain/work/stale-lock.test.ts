@@ -377,6 +377,7 @@ describe("the machinery's standing ask (#985)", () => {
     claimed: false,
     answered: false,
     settled: false,
+    leftForPatrol: false,
     run: NO_RUN,
     ...over,
   });
@@ -459,6 +460,14 @@ describe("the machinery's standing ask (#985)", () => {
     expect(failed({ read: true, live: true, lastEnded: ended("failure") })).toBe("hold");
     expect(failed({ read: true, live: false, lastEnded: ended("failure") }, { answered: true })).toBe("hold");
     expect(failed({ read: true, live: false, lastEnded: ended("failure", -5) })).toBe("hold");
+  });
+
+  test("a claimed ask left for the patrol is stranded once no run is going, however the run concluded", () => {
+    const left = (run: RunPresenceRead, over: Partial<StandingAsk> = {}) =>
+      verdictOf(standing({ claimed: true, leftForPatrol: true, run, ...over }));
+    expect(left({ read: true, live: false, lastEnded: ended("success") })).toBe("release");
+    expect(left({ read: true, live: true, lastEnded: ended("success") })).toBe("hold");
+    expect(left({ read: true, live: false, lastEnded: ended("success") }, { answered: true })).toBe("hold");
   });
 
   test("a run listing that could not be read is undetermined, never released", () => {

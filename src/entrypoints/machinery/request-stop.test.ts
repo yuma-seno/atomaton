@@ -305,6 +305,7 @@ describe("strandedAskExit", () => {
     claimed: false,
     answered: false,
     settled: false,
+    leftForPatrol: false,
     run: { read: true, live: false },
     ...over,
   });
