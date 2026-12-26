@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:52:51.236Z",
+  "generatedAt": "2026-12-26T16:53:21.368Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "2280",
+  "runNumber": "4618",
   "truncated": [],
   "issues": [
     {
@@ -152,39 +152,6 @@
       "prs": []
     },
     {
-      "number": 2262,
-      "title": "悪意のある PR への守りの方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T16:47:46Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T16:52:33Z",
-      "prs": []
-    },
-    {
       "number": 2381,
       "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2381",
@@ -207,6 +174,7 @@
         "login": "yuma-seno",
         "at": "2026-12-26T13:51:42Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -310,7 +278,61 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-26T16:38:54Z",
+      "updatedAt": "2026-12-26T16:53:13Z",
+      "prs": [
+        {
+          "number": 2409,
+          "title": "主要な言語のフォントをエージェントの run に用意し、描けない文字を検知する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2409",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-26T16:53:10Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2381
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2262,
+      "title": "悪意のある PR への守りの方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T16:47:46Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T16:52:33Z",
       "prs": []
     },
     {
