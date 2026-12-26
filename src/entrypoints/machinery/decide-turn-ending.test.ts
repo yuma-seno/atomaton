@@ -16,7 +16,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { linkHistoryRule, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { linkHistoryRule, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, withNodeThread } from "./testing/harness.ts";
+
+/** `runWithFakeGh`, with the one-query read of the node answered from the same rules. */
+const runOnThread = (script: string, args: string[], opts: NonNullable<Parameters<typeof runWithFakeGh>[2]> = {}) => {
+  const number = Number(args[args.indexOf("--number") + 1]);
+  return runWithFakeGh(script, args, { ...opts, rules: withNodeThread(number, opts.rules ?? []) });
+};
 
 const RUN_ID = "42";
 const NODE = "5";
@@ -32,7 +38,7 @@ function run(args: string[], rules: FakeGhRule[] = [], type = "issue"): Result {
   const outputFile = join(dir, "out");
   writeFileSync(outputFile, "");
   try {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("decide-turn-ending.ts"),
       ["--number", NODE, "--type", type, "--run-id", RUN_ID, ...args],
       // cwd stays the repository: the roster `atomaton:next` is resolved against is the
@@ -375,7 +381,7 @@ describe("a hand-off over a red check, from the result comment to the dispatch",
       const output = join(dir, "out");
       writeFileSync(answer, "/engineer\nBring the base in and push.");
       writeFileSync(output, "");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", NODE, "--type", "pr", "--agent", "reviewer", "--ask", "810", "--run-id", RUN_ID,
           "--reported", "true", "--run-url", "http://example.com/run/1", "--output", answer],
@@ -400,7 +406,7 @@ describe("a hand-off over a red check, from the result comment to the dispatch",
     expect(decided.out.ended, decided.stderr).toBe("handed-off");
     expect(decided.out.dispatch_to).toBe("engineer");
 
-    const closing = runWithFakeGh(
+    const closing = runOnThread(
       scriptPath("report-cancelled-run.ts"),
       ["--number", NODE, "--agent", "reviewer", "--ask", "810", "--run-id", RUN_ID],
       { env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [after, ...head, post] },

@@ -92,7 +92,7 @@ import { cutShort, howItWasCutShort, reachedLimit } from "./lib/post-result/endi
 import { buildCommentBody, leavesForPatrol, makesCompletionMention, endingHere } from "./lib/post-result/comment-body.ts";
 import { appendFooter } from "./lib/post-result/footer.ts";
 import { SALVAGE_LIMIT, lastAgentText, nodeFacts, readSession, tailOf, tokenUsageLine } from "./lib/post-result/run-facts.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordStandingOn } from "./lib/thread-standing.ts";
 import { endingFromStanding } from "../../domain/work/turn-standing.ts";
 import { ownHold } from "../../domain/work/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
@@ -484,7 +484,7 @@ async function main(): Promise<void> {
   // not a pull request has no head to wait for and no children question to answer the
   // other way round, which is why the two reads are chosen by the kind.
   const isPullRequest = values.type === "pr";
-  const standing = threadStandingOn({
+  const standing = recordStandingOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number,
     // A run this turn started is still on its way — the fact the guard and the mention

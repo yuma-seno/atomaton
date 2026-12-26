@@ -29,7 +29,7 @@ const HOLD = `<!-- atomaton:hold=validation head=${HEAD} next=reviewer -->\nAtom
 const CLAIM = "<!-- atomaton:took=1 run=7 -->";
 
 /** `restand` on #7 in a subprocess, with what it asked GitHub. */
-function restandWith(rules: FakeGhRule[], options: { before?: number } = {}) {
+function restandWith(rules: FakeGhRule[], options: { before?: number; endingRun?: number } = {}, asking = 500) {
   const dir = mkdtempSync(join(tmpdir(), "atomaton-restand-"));
   const shim = join(dir, "restand.ts");
   writeFileSync(
@@ -38,7 +38,7 @@ function restandWith(rules: FakeGhRule[], options: { before?: number } = {}) {
 console.log(JSON.stringify(restand("owner/repo", 7, ${JSON.stringify(options)})));\n`,
   );
   try {
-    const run = runWithFakeGh(shim, [], { env: { GITHUB_RUN_ID: "500" }, rules });
+    const run = runWithFakeGh(shim, [], { env: { GITHUB_RUN_ID: String(asking) }, rules });
     expect(run.status).toBe(0);
     return { standing: JSON.parse(run.stdout), calls: run.ghCalls.map((argv) => argv.join(" ")) };
   } finally {
@@ -163,5 +163,54 @@ describe("restand", () => {
   test("comments from the named one on are not judged", () => {
     const { standing } = restandWith([nodeThreadRule(7, [person(1, "a note"), person(2, "/engineer", 0)]), canWrite], { before: 2 });
     expect(standing).toEqual(settled({ holder: "person" }));
+  });
+});
+
+/** A run's own ending is handled from inside it, while GitHub still lists it as running. */
+describe("restand for a run that is ending", () => {
+  const ownRun = {
+    id: 7,
+    path: ".github/workflows/atomaton-runner.yml",
+    display_title: "engineer on #7",
+    status: "in_progress",
+    created_at: ago(0),
+  };
+
+  test("the claim of the ending run holds nothing", () => {
+    const { standing, calls } = restandWith(
+      [nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]), runStatus(7, "in_progress")],
+      { endingRun: 7 },
+      7,
+    );
+    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(calls).toHaveLength(1);
+  });
+
+  test("a request the ending run never claimed is a person's", () => {
+    const { standing, calls } = restandWith(
+      [nodeThreadRule(7, [person(1, "/engineer", 10)]), canWrite, runsSince(ownRun)],
+      { endingRun: 7 },
+      7,
+    );
+    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(calls).toHaveLength(3);
+  });
+
+  test("a run that ends within the grace for an unlisted run does not wait for itself", () => {
+    const { standing } = restandWith(
+      [nodeThreadRule(7, [person(1, "/engineer", 0)]), canWrite, runsSince(ownRun)],
+      { endingRun: 7 },
+      7,
+    );
+    expect(standing).toEqual(settled({ holder: "person" }));
+  });
+
+  test("a request written as the ending run finishes still waits for its own run", () => {
+    const { standing } = restandWith(
+      [nodeThreadRule(7, [person(1, "/engineer", 0)]), canWrite, runsSince({ ...ownRun, id: 8, status: "completed" })],
+      { endingRun: 7 },
+      7,
+    );
+    expect(standing).toEqual(settled({ holder: "machine", on: "start" }));
   });
 });

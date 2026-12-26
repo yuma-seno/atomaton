@@ -73,7 +73,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
-import { threadStandingOn } from "./lib/thread-standing.ts";
+import { recordStandingOn } from "./lib/thread-standing.ts";
 
 export interface DecideTurnEndingArgs {
   outcome: string;
@@ -152,7 +152,7 @@ function main(): void {
   // anything else. A node whose number was not passed cannot be judged, and the read is
   // then the empty thread — which decides nothing, and leaves the labels to
   // what the thread already says (the projection, not this step).
-  const standing = threadStandingOn({
+  const standing = recordStandingOn({
     repo: process.env.GITHUB_REPOSITORY ?? "",
     number: values.number ?? "",
     runLiveness: true,
