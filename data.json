@@ -1,65 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:19:53.318Z",
+  "generatedAt": "2026-12-26T19:19:54.636Z",
   "fullReadAt": "2026-12-26T19:15:07.982Z",
+  "runNumber": "4683",
   "truncated": [],
   "issues": [
-    {
-      "number": 2395,
-      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T19:19:09Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T19:18:43Z",
-      "prs": [
-        {
-          "number": 2421,
-          "title": "docs: atomaton hub と、AI エージェント向け CLI の呼び方を紹介する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2421",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-26T19:13:38Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2395
-          ]
-        }
-      ]
-    },
     {
       "number": 2410,
       "title": "merge_base_into_branch を呼んだあとも run が終わらず、報告と次への受け渡しまで書いてしまう",
@@ -99,11 +45,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "PENDING",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-26T19:02:01Z",
+          "updatedAt": "2026-12-26T19:19:46Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -882,6 +828,57 @@
           "parent": 1974,
           "children": [
             {
+              "number": 2398,
+              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
+              "state": "running",
+              "subtreeState": "running",
+              "labels": [
+                "atomaton/in-progress",
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "parent": 2350,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-26T19:19:35Z",
+              "prs": [
+                {
+                  "number": 2407,
+                  "title": "fix: 親の完了後に人が指示したら子を起動できるようにし、手番の読みを standNode に寄せる",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2407",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-26T19:19:34Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "agent": "reviewer",
+                  "issues": [
+                    2398
+                  ]
+                }
+              ]
+            },
+            {
               "number": 2397,
               "title": "段 2 子 4: 終了処理・Run Watch・通知を standNode の番に移し、run 名の読み解きを 1 か所にする",
               "url": "https://github.com/yuma-seno/atomaton/issues/2397",
@@ -974,57 +971,6 @@
               ]
             },
             {
-              "number": 2398,
-              "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2398",
-              "state": "running",
-              "subtreeState": "running",
-              "labels": [
-                "atomaton/in-progress",
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "parent": 2350,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-26T16:16:44Z",
-              "prs": [
-                {
-                  "number": 2407,
-                  "title": "fix: 親の完了後に人が指示したら子を起動できるようにし、手番の読みを standNode に寄せる",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/2407",
-                  "state": "OPEN",
-                  "turnState": "running",
-                  "draft": false,
-                  "checks": "PENDING",
-                  "labels": [
-                    "atomaton/in-progress"
-                  ],
-                  "updatedAt": "2026-12-26T18:58:40Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "reviewer",
-                  "issues": [
-                    2398
-                  ]
-                }
-              ]
-            },
-            {
               "number": 2396,
               "title": "段 2 子 3: 巡回（patrol-turns）を standNode の番に移す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2396",
@@ -1061,7 +1007,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T19:03:40Z",
+                  "updatedAt": "2026-12-26T19:19:22Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1563,6 +1509,58 @@
       },
       "updatedAt": "2026-12-23T03:03:11Z",
       "prs": []
+    },
+    {
+      "number": 2395,
+      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T19:19:09Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T19:19:36Z",
+      "prs": [
+        {
+          "number": 2421,
+          "title": "docs: atomaton hub と、AI エージェント向け CLI の呼び方を紹介する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2421",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-26T19:19:48Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2395
+          ]
+        }
+      ]
     },
     {
       "number": 2374,
