@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T18:24:06.243Z",
+  "generatedAt": "2026-12-26T18:25:09.529Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4652",
+  "runNumber": "4657",
   "truncated": [],
   "issues": [
     {
@@ -346,38 +346,6 @@
       ]
     },
     {
-      "number": 2395,
-      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T18:20:09Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T18:23:46Z",
-      "prs": []
-    },
-    {
       "number": 2286,
       "title": "取り込みで定義が古くなる問題の対処の方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2286",
@@ -407,7 +375,39 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T18:23:41Z",
+      "updatedAt": "2026-12-26T18:24:16Z",
+      "prs": []
+    },
+    {
+      "number": 2395,
+      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T18:20:09Z"
+      },
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T18:23:46Z",
       "prs": []
     },
     {
@@ -527,7 +527,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T18:21:17Z",
+              "updatedAt": "2026-12-26T18:24:37Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50754,12 +50754,12 @@
       "number": 2419,
       "title": "release: v0.45.50",
       "url": "https://github.com/yuma-seno/atomaton/pull/2419",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-26T18:08:21Z",
+      "updatedAt": "2026-12-26T18:24:30Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
