@@ -1,0 +1,64 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2319: 動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう\n**Labels:** atomaton/in-progress\n\n## 何が起きうるか\n\n人の run がすでに動いている子 Issue に対して、親が `launch_sub_agent` を呼ぶと、断られずに通ります。新しい run は runner の課題ごとの並びで人の run の後ろに並び、同じ子で run が 2 回続けて走ります。\n\n今は親の agent がその子を選ばないので起きていません。コードで止めているわけではありません。\n\n## 今のガード（12/23 時点のコードで確かめたもの）\n\n- 起動の経路はすべて `dispatchRunner` を通る。共通のガードは「誰も取っていない依頼（`asked`）が最後にあれば断る」だけ（dispatch.ts:939、:1024、thread.ts:504）。\n- 人の依頼がまだ取られていなければ `refused-outstanding` で断られる（dispatch.ts:1104、dispatch-sub-agent.ts:79）。取られて動いている（`took`）と通る。\n- atomaton.ts:257 の `launchRefusal` は親が終わっているか、:288 の `childCheck` は子として繋がっているかだけを見る。\n- claim-turn.ts:386 の取り合いの判定は同じ依頼どうしのときしか効かない。\n\n## 直す向き\n\n「動いている run がある子は起こさない」という、状態を見る 1 本の判定にする。誰が動かしたかでは分けない。\n\n急ぎではありません（普段は起きないため）。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2319",
+        "author": "yuma-seno",
+        "created_at": "2026-12-25T02:36:06Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "実際に起きました（2026-12-26、非公開のリポジトリ、v0.45.47）。\n\n- 親の run が `launch_sub_agent` で子 2 つを起動したところ、MCP の層で呼び出しが timeout した。子の起動そのものは済んでいた。\n- 親は timeout を失敗と読み、同じ引数でもう一度呼んだ。断られずに通り、子それぞれに engineer の run が 2 本ずつ立った（「engineer starting」のコメントが 2 回）。後の 2 本は人の手で取り消した。\n\n直す向きは本文のとおり「動いている run がある子は起こさない」で足ります。加えて、timeout のときに起動の記録があれば成功として返すと、再試行そのものが起きません。\n\n段 2（#2350）の子 5 で dispatch が `standNode` を読むようになれば、機械の番の子は起こさない形になるはずです。そこで一緒に閉じられるかを確かめてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8089138302,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T08:55:37Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n実際に起きたので（上のコメント）、本文の向き「動いている run がある子は起こさない」で直してください。timeout のあとの呼び直しで二重に起きる形も、試験で押さえてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8094847807,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T14:03:18Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n動いている run がある子 Issue を `launch_sub_agent` が起こさないようにして、main 向けの PR を開いてください。timeout のあとに呼び直しても run が二重に起きないことも、試験で押さえてください。\n\n段 2（#2350）を待たずに、ここで直します。`standNode` はまだ main にない前提で、今ある読み方を使ってください。あとで段 2 が置き換えやすいように、判定は 1 か所にまとめてください。\n\n受け入れ条件:\n1. 子で run が動いていれば、誰が起こした run でも新しい run を起こさない。\n2. 起こさなかった子に起動の記録（`atomaton:dispatch`）があれば、呼び出し元には「起動済み」の成功として返す。全部の子がこの形でも `All dispatches failed` にならず、通常の起動と同じようにセッションが終わる。\n3. 起動の記録がない run（人が起こしたものなど）が動いている子は、理由を示して断る。\n4. CI 待ちのあとに `launch-gate` が起こす経路にも、同じ判定が効く。\n5. 落ちた run や終わった run が残した `took` では、起こせなくならない。\n6. 動いているかどうかを読めなかったときは起こさない。\n7. 試験で次を再現する。1 回目の起動のあと子の run が `took` まで進み、同じ引数でもう一度呼んでも、run が起きず成功が返る。\n\n<details><summary>調べた場所と注意点</summary>\n\n行番号は調査を任せた別の実行の報告によるもので、私は一部しか読み直していません。\n\n**今の抜け方**\n- `refuseOutstandingRequest`（`src/adapters/actions/dispatch.ts:943` 付近）は、まだ誰も取っていない依頼だけを断ります。子の run が `took` を書いたあとは通ります。\n- 起動の経路は `handleLaunchSubAgent`（`src/entrypoints/tools/mcp/atomaton.ts:189`）と `src/entrypoints/machinery/launch-gate.ts:256` の 2 つです。どちらも `src/entrypoints/tools/lib/dispatch-sub-agent.ts` を通ります。\n\n**判定を置く場所**\n- `dispatchRunner` 全体には入れない方がよいと考えています。run が自分の終わりに次の agent を起こす経路まで止まる可能性があるためです。子の起動の経路（`dispatchSubAgent` 付近）が候補です。\n\n**使えそうな読み方**（任意の子に使えるかは未確認）\n- `runLivenessOn`（`src/adapters/github/run-status.ts:555`）\n- `shapedThread(...).holder`（`src/domain/work/thread.ts:775`）\n- `lockAbandoned`（`src/adapters/github/node-lock.ts:54`）\n\n**timeout**\n- `atomaton` サーバーは `request_timeout_secs` を指定していません（`src/entrypoints/defaults.yaml:181`）。既定は 60 秒のようです。\n- 子が複数あると 60 秒を超える可能性がありますが、実測していません。超えうると分かれば、指定を延ばすことも検討してください。\n- 1 回目の呼び出しがサーバー側でまだ動いている間に 2 回目が来る場合があるかも、確かめてください。\n\n**段 2 との重なり**\n- #2372 が `atomaton/issue-1974` で進行中で、dispatch 側の移行はそのあとです。PR 本文に、ここで足した判定を段 2 で `standNode` に置き換えることを書いてください。\n\n</details>\n\n---\n_Tokens: 275804 total (270885 prompt + 4919 completion, 251547 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51958338548) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8095012637,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T14:11:42Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "d8c00ff7e363d81fc30dcfff2312723b1c49368c3af70de30f33e849a0a90ae8",
+      "event_count": 4,
+      "agent": "engineer"
+    }
+  }
+}
