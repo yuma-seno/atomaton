@@ -1,258 +1,285 @@
 import { describe, expect, test } from "bun:test";
 import {
   standNode,
+  twoRunsOf,
+  type ChildNode,
+  type Due,
   type NodeComment,
   type NodeSnapshot,
-  type PullRequestFacts,
   type RunRecord,
-  type Standing,
+  type Turn,
 } from "./node-standing.ts";
 
 const NOW = Date.parse("2026-01-02T00:00:00Z");
-/** Minutes before `NOW`: inside the dispatch grace when under an hour. */
+/** Minutes before `NOW`. */
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
-const c = (id: number, fields: Partial<NodeComment> = {}): NodeComment => ({ id, isHuman: false, at: ago(30), ...fields });
+const c = (id: number, fields: Partial<NodeComment> = {}): NodeComment => ({ id, isHuman: false, at: ago(5), ...fields });
 const command = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
-  c(id, { isHuman: true, command: agent, ...fields });
-const said = (id: number) => c(id, { isHuman: true });
-const claim = (id: number, ask: number) => c(id, { tookAsk: ask });
-const ending = (id: number, verb: string, answers = 0, fields: Partial<NodeComment> = {}) =>
-  c(id, { agent: "engineer", ended: { verb, answers }, ...fields });
-const waiting = (id: number, fields: Partial<NodeComment> = {}) =>
-  ending(id, "waiting", 0, { ended: { verb: "waiting", answers: 0 }, ...fields });
-const run = (fields: Partial<RunRecord> = {}): RunRecord => ({
+  c(id, { isHuman: true, author: "owner", command: agent, ...fields });
+const claim = (id: number, ask: number, run = 9) => c(id, { tookAsk: ask, tookRun: run });
+const ending = (id: number, verb: string, answers = 0, run = 0, fields: Partial<NodeComment> = {}) =>
+  c(id, { agent: "engineer", ended: { verb, answers }, ...(run === 0 ? {} : { endedRun: run }), ...fields });
+/** The record `launch_sub_agent` hands a node to its children with. */
+const handedOver = (id: number, fields: Partial<NodeComment> = {}) => ending(id, "waiting", 0, 0, { launched: true, ...fields });
+/** A pull request's wait for CI before `agent` is started (`create_pr`, a push). */
+const hold = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
+  c(id, { next: agent, ended: { verb: "waiting", answers: 0, to: "agent", checksSha: "abc1234" }, ...fields });
+const marker = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
+  c(id, { dispatches: true, dispatchedAgent: agent, ...fields });
+const agentRun = (fields: Partial<RunRecord> = {}): RunRecord => ({
   id: 9,
   workflow: "agent",
-  agent: "engineer",
   live: true,
   running: true,
-  createdAt: ago(10),
-  ...fields,
-});
-const pr = (fields: Partial<PullRequestFacts> = {}): PullRequestFacts => ({
-  headSha: "abc1234",
-  base: "main",
-  conflicting: false,
-  checks: [{ name: "atomaton-check", standing: "passing" }],
+  createdAt: ago(4),
   ...fields,
 });
 
-const node = (fields: Partial<NodeSnapshot> = {}): NodeSnapshot => ({
-  open: true,
-  comments: [],
-  children: [],
-  runs: [],
-  ...fields,
-});
-const stand = (fields: Partial<NodeSnapshot>) => standNode({ read: true, node: node(fields) }, NOW);
+interface Facts {
+  open?: boolean;
+  isPullRequest?: boolean;
+  comments?: NodeComment[];
+  heldLaunch?: { sha: string };
+  queued?: true;
+  /** Runs that are not over, by id. */
+  alive?: number[];
+  runs?: RunRecord[];
+  children?: ChildNode[];
+  /** Logins that may not write. */
+  strangers?: string[];
+  /** The read that throws. */
+  broken?: "liveRun" | "runsSince" | "children";
+}
 
-const person = { holder: "person" } as const;
-const settled = (s: Partial<Extract<Standing, { kind: "settled" }>>) => ({
-  kind: "settled" as const,
-  turn: person,
-  waitingOn: [],
-  pending: [],
-  due: { kind: "nothing" as const },
-  ...s,
-});
-
-const cases: [string, Partial<NodeSnapshot>, Standing][] = [
-  ["nothing on the thread", {}, settled({})],
-  [
-    "a live run holds the node",
-    { comments: [command(1, "engineer"), claim(2, 1)], runs: [run()] },
-    settled({ turn: { holder: "agent", agent: "engineer", run: 9 } }),
-  ],
-  [
-    "a request no run has started yet",
-    { comments: [command(1, "engineer")] },
-    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 } }),
-  ],
-  [
-    "a launched child has only its dispatch marker",
-    { comments: [c(1, { dispatches: true, dispatchedAgent: "engineer" })] },
-    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 } }),
-  ],
-  [
-    "a claim whose run is gone",
-    { comments: [command(1, "engineer"), claim(2, 1)] },
-    settled({}),
-  ],
-  [
-    "open children hold the node, however old they are",
-    { comments: [waiting(1)], children: [{ number: 5, open: true }] },
-    settled({ turn: { holder: "machine" }, waitingOn: [{ on: "children", open: [5] }] }),
-  ],
-  [
-    "every child closed",
-    { comments: [waiting(1, { at: ago(100) })], children: [{ number: 5, open: false, closedAt: ago(5) }] },
-    settled({ turn: { holder: "machine", agent: "engineer" }, due: { kind: "resume", agent: "engineer" } }),
-  ],
-  // #1946, #1959, #1872/#1910, #2067, #2227: `ended=waiting` with no child absorbs nothing.
-  ["waiting with no child and no checks", { comments: [waiting(1)] }, settled({})],
-  [
-    "a person's reply after a childless wait is not held",
-    { comments: [waiting(1), said(2)] },
-    settled({}),
-  ],
-  [
-    "a person's /reviewer after a childless wait is a request",
-    { comments: [waiting(1), command(2, "reviewer")], pullRequest: pr() },
-    settled({ turn: { holder: "machine", agent: "reviewer", ask: 2 } }),
-  ],
-  [
-    "waiting with no child while checks run",
-    { comments: [waiting(1)], pullRequest: pr({ checks: [{ name: "atomaton-check", standing: "pending" }] }) },
-    settled({
-      turn: { holder: "machine" },
-      waitingOn: [{ on: "checks", sha: "abc1234", pending: ["atomaton-check"] }],
-    }),
-  ],
-  [
-    "a held launch waits for its commit's checks",
-    { comments: [waiting(1)], heldLaunch: { sha: "abc1234" } },
-    settled({ turn: { holder: "machine" }, waitingOn: [{ on: "checks", sha: "abc1234", pending: [] }] }),
-  ],
-  // int-agent-platform #35/#45
-  [
-    "a conflicting pull request waits on its base, not on children",
-    { comments: [waiting(1)], pullRequest: pr({ conflicting: true }) },
-    settled({ waitingOn: [{ on: "base", base: "main", why: "conflict" }] }),
-  ],
-  ["the base wait ends with the conflict", { comments: [waiting(1)], pullRequest: pr() }, settled({})],
-  [
-    "a queued pull request waits on its base",
-    { comments: [waiting(1)], pullRequest: pr(), queued: true },
-    settled({ turn: { holder: "machine" }, waitingOn: [{ on: "base", base: "main", why: "queued" }] }),
-  ],
-  [
-    "a person's command during a run is pending",
-    { comments: [command(1, "engineer"), claim(2, 1), command(3, "reviewer")], runs: [run()] },
-    settled({
-      turn: { holder: "agent", agent: "engineer", run: 9 },
-      pending: [{ comment: 3, agent: "reviewer" }],
-    }),
-  ],
-  [
-    "a plain write while asked and not started is pending",
-    { comments: [command(1, "engineer"), said(2)] },
-    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 }, pending: [{ comment: 2 }] }),
-  ],
-  [
-    "a pending command is handed on once the run is over",
-    { comments: [command(1, "engineer"), claim(2, 1), command(3, "reviewer"), ending(4, "done", 1)] },
-    settled({
-      turn: { holder: "machine", agent: "reviewer", ask: 3 },
-      pending: [{ comment: 3, agent: "reviewer" }],
-      due: { kind: "deliver", request: { comment: 3, agent: "reviewer" } },
-    }),
-  ],
-  [
-    "a claim takes what was pending",
-    { comments: [command(1, "engineer"), said(2), claim(3, 1), ending(4, "done", 1)] },
-    settled({}),
-  ],
-  [
-    "an ask no run came for is dispatched again",
-    { comments: [command(1, "engineer", { at: ago(120) })] },
-    settled({
-      turn: { holder: "machine", agent: "engineer", ask: 1 },
-      due: { kind: "redispatch", ask: 1 },
-    }),
-  ],
-  // atomaton #1956
-  [
-    "a claimed request is never dispatched again",
-    { comments: [command(1, "engineer", { at: ago(120) }), claim(2, 1)] },
-    settled({}),
-  ],
-  [
-    "an ask a run already ran for is not dispatched again",
-    { comments: [command(1, "engineer", { at: ago(120) })], runs: [run({ live: false, createdAt: ago(100) })] },
-    settled({}),
-  ],
-  [
-    "a claim appended to the dispatch marker itself takes the ask",
-    { comments: [c(1, { dispatches: true, dispatchedAgent: "engineer", tookAsk: 1, tookRun: 9, at: ago(120) })] },
-    settled({}),
-  ],
-  [
-    "a comment's run that claimed is the agent's run",
-    {
-      comments: [command(1, "engineer"), c(2, { tookAsk: 1, tookRun: 9 })],
-      runs: [run({ workflow: "router", agent: undefined })],
+/** `standNode` on the facts, with what it read. */
+function stand(facts: Facts) {
+  const reads: string[] = [];
+  const read = (name: NonNullable<Facts["broken"]> | "canWrite", detail: string) => {
+    reads.push(detail === "" ? name : `${name} ${detail}`);
+    if (facts.broken === name) throw new Error("HTTP 502");
+  };
+  const node: NodeSnapshot = {
+    open: facts.open ?? true,
+    isPullRequest: facts.isPullRequest ?? false,
+    comments: facts.comments ?? [],
+    ...(facts.heldLaunch === undefined ? {} : { heldLaunch: facts.heldLaunch }),
+    ...(facts.queued === undefined ? {} : { queued: facts.queued }),
+    liveRun: (runs) => {
+      read("liveRun", runs.join(","));
+      return runs.find((run) => facts.alive?.includes(run));
     },
-    settled({ turn: { holder: "agent", run: 9 } }),
+    runsSince: (at) => {
+      read("runsSince", "");
+      return (facts.runs ?? []).filter((run) => run.createdAt >= at);
+    },
+    children: () => {
+      read("children", "");
+      return facts.children ?? [];
+    },
+    canWrite: (login) => {
+      read("canWrite", login ?? "");
+      return !facts.strangers?.includes(login ?? "");
+    },
+  };
+  return { standing: standNode({ read: true, node }, NOW), reads };
+}
+
+const person: Turn = { holder: "person" };
+const onRun: Turn = { holder: "machine", on: "run" };
+const onStart: Turn = { holder: "machine", on: "start" };
+const onChecks: Turn = { holder: "machine", on: "checks" };
+const child = (...open: number[]): Turn => ({ holder: "child", open });
+const nothing: Due = { kind: "nothing" };
+
+const cases: [string, Facts, Turn, Due?][] = [
+  ["nothing on the thread", {}, person],
+
+  // machine, on a run
+  ["a claim whose run is alive", { comments: [command(1, "engineer"), claim(2, 1)], alive: [9] }, onRun],
+  ["a claim whose run is gone", { comments: [command(1, "engineer"), claim(2, 1)] }, person],
+  [
+    "a claimed request is never dispatched again (#1956)",
+    { comments: [command(1, "engineer", { at: ago(120) }), claim(2, 1)] },
+    person,
+  ],
+  [
+    "a run tidying up after its end mark holds nothing",
+    { comments: [command(1, "engineer"), claim(2, 1), ending(3, "done", 1, 9)], alive: [9] },
+    person,
+  ],
+  [
+    "a waiting end mark ends the claim too",
+    { comments: [command(1, "engineer"), claim(2, 1), handedOver(3, { endedRun: 9 })], alive: [9], children: [{ number: 5, open: true }] },
+    child(5),
+  ],
+
+  // machine, on the start of a run
+  ["a request no run has started yet", { comments: [command(1, "engineer")] }, onStart],
+  ["a launched child has only its dispatch marker", { comments: [marker(1, "engineer")] }, onStart],
+  [
+    "an old request a run is queued for",
+    { comments: [command(1, "engineer", { at: ago(120) })], runs: [agentRun({ running: false, createdAt: ago(100) })] },
+    onStart,
+  ],
+  [
+    "every child has just closed: the parent is about to resume",
+    { comments: [handedOver(1, { at: ago(100) })], children: [{ number: 5, open: false, closedAt: ago(5) }] },
+    onStart,
+  ],
+  [
+    "a resume that did not come in 30 minutes",
+    { comments: [handedOver(1, { at: ago(100) })], children: [{ number: 5, open: false, closedAt: ago(40) }] },
+    person,
+    { kind: "resume", agent: "engineer" },
+  ],
+
+  [
+    "a run that finished without claiming the request: it is no longer waiting to start",
+    { comments: [command(1, "engineer")], runs: [agentRun({ live: false })] },
+    person,
+  ],
+
+  // past the grace with no run
+  [
+    "a request no run came for",
+    { comments: [command(1, "engineer", { at: ago(120) })] },
+    person,
+    { kind: "redispatch", ask: 1 },
+  ],
+  [
+    "a request a run already ran for is not dispatched again",
+    { comments: [command(1, "engineer", { at: ago(120) })], runs: [agentRun({ live: false, createdAt: ago(100) })] },
+    person,
   ],
   [
     "a comment's run cancelled before its claim is not dispatched again",
     {
       comments: [command(1, "engineer", { at: ago(120) })],
-      runs: [run({ workflow: "router", id: undefined, live: false, unsuccessful: true, createdAt: ago(100) })],
+      runs: [agentRun({ workflow: "router", live: false, unsuccessful: true, createdAt: ago(100) })],
     },
-    settled({}),
+    person,
   ],
   [
-    "a comment's run that only routed does not stand for the ask",
+    "a comment's run that only routed does not stand for the request",
+    { comments: [command(1, "engineer", { at: ago(120) })], runs: [agentRun({ workflow: "router", live: false, createdAt: ago(100) })] },
+    person,
+    { kind: "redispatch", ask: 1 },
+  ],
+
+  // machine, on checks
+  [
+    "a pull request's request waits for CI until the start mark (#2227)",
+    { isPullRequest: true, comments: [hold(1, "reviewer")] },
+    onChecks,
+  ],
+  [
+    "a person's command on a pull request goes through CI",
+    { isPullRequest: true, comments: [command(1, "engineer")] },
+    onChecks,
+  ],
+  [
+    "the start mark ends the wait for CI",
+    { isPullRequest: true, comments: [hold(1, "reviewer"), marker(2, "reviewer", { dispatchedFor: 1 })] },
+    onStart,
+  ],
+  [
+    "CI that is still running past the grace",
     {
-      comments: [command(1, "engineer", { at: ago(120) })],
-      runs: [run({ workflow: "router", id: undefined, live: false, createdAt: ago(100) })],
+      isPullRequest: true,
+      comments: [hold(1, "reviewer", { at: ago(120) })],
+      runs: [agentRun({ workflow: "validation", createdAt: ago(10) })],
     },
-    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 }, due: { kind: "redispatch", ask: 1 } }),
+    onChecks,
   ],
-  // #2096, #2061
   [
-    "closed after a dispatch marker",
-    { open: false, comments: [c(1, { dispatches: true, dispatchedAgent: "atomaton" })] },
-    settled({}),
+    "CI that never ran",
+    { isPullRequest: true, comments: [hold(1, "reviewer", { at: ago(120) })] },
+    person,
+    { kind: "redispatch", ask: 1 },
   ],
-  ["closed after a person's /engineer", { open: false, comments: [command(1, "engineer")] }, settled({})],
+  ["a pull request in the merge queue", { isPullRequest: true, queued: true }, onChecks],
   [
-    "closed with a live run",
-    { open: false, runs: [run()] },
-    settled({ turn: { holder: "agent", agent: "engineer", run: 9 } }),
+    "a launch of children waiting for CI",
+    { comments: [ending(1, "waiting")], heldLaunch: { sha: "abc1234" } },
+    onChecks,
   ],
+
+  // child
+  [
+    "open children hold the node, however old they are",
+    { comments: [handedOver(1, { at: ago(10_000) })], children: [{ number: 5, open: true }] },
+    child(5),
+  ],
+
+  // a handover with no child (#1946)
+  ["children recorded as launched that are nowhere", { comments: [handedOver(1)] }, person, { kind: "notify", comment: 1 }],
+  [
+    "a child closed after the launch is no defect",
+    { comments: [handedOver(1, { at: ago(100) })], children: [{ number: 5, open: false, closedAt: ago(1) }] },
+    onStart,
+  ],
+  [
+    "a defect already told to a person asks for nothing more",
+    { comments: [handedOver(1), c(2, { escalated: true, at: ago(1) })] },
+    person,
+  ],
+  // #1946, #1959, #1872/#1910, #2067: `ended=waiting` that launched nothing holds nothing.
+  ["a question left as a wait", { comments: [ending(1, "waiting")] }, person],
+
+  // closed (#2096, #2061)
+  ["closed after a dispatch marker", { open: false, comments: [marker(1, "atomaton")] }, person],
+  ["closed after a person's command", { open: false, comments: [command(1, "engineer")] }, person],
+  ["closed with open children", { open: false, comments: [handedOver(1)], children: [{ number: 5, open: true }] }, person],
+  ["closed with a live run", { open: false, comments: [marker(1, "engineer"), claim(2, 1)], alive: [9] }, onRun],
+
+  ["a stopped request", { comments: [command(1, "engineer"), ending(2, "stopped", 1)] }, person],
+  ["a command from somebody who cannot write", { comments: [command(1, "engineer")], strangers: ["owner"] }, person],
 ];
 
 describe("standNode", () => {
-  test.each(cases)("%s", (_name, snapshot, expected) => {
-    expect(stand(snapshot)).toEqual(expected);
+  test.each(cases)("%s", (_name, facts, turn, due = nothing) => {
+    expect(stand(facts).standing).toEqual({ kind: "settled", turn, due });
   });
 
-  test("an unread snapshot stands as unreadable", () => {
+  test("an unread snapshot is unreadable", () => {
     expect(standNode({ read: false, why: "HTTP 502" }, NOW)).toEqual({ kind: "unreadable", why: "HTTP 502" });
   });
 
-  const launched = waiting(1, { launched: true });
-  const nothing = { kind: "launched-nothing", comment: 1 } as const;
-
-  test("children recorded as launched that are nowhere is a contradiction", () => {
-    expect(stand({ comments: [launched] })).toEqual({
-      kind: "contradiction",
-      findings: [nothing],
-      notified: false,
-      due: { kind: "notify", finding: nothing },
-    });
+  test.each<[string, Facts]>([
+    ["liveRun", { comments: [command(1, "engineer"), claim(2, 1)] }],
+    ["runsSince", { comments: [command(1, "engineer")] }],
+    ["children", { comments: [handedOver(1)] }],
+  ])("a %s read that fails is unreadable, not a turn", (broken, facts) => {
+    expect(stand({ ...facts, broken: broken as Facts["broken"] }).standing).toEqual({ kind: "unreadable", why: "HTTP 502" });
   });
 
-  test("a child closed after the launch is no contradiction", () => {
-    const children = [{ number: 5, open: false, closedAt: ago(1) }];
-    expect(stand({ comments: [launched], children }).kind).toBe("settled");
+  test.each<[string, Facts, string[]]>([
+    ["an idle node", {}, []],
+    ["a claim", { comments: [marker(1, "engineer"), claim(2, 1)], alive: [9] }, ["liveRun 9"]],
+    [
+      "several open claims",
+      { comments: [marker(1, "engineer"), claim(2, 1), claim(3, 1, 11)], alive: [11] },
+      ["liveRun 9,11"],
+    ],
+    ["a request younger than 30 seconds", { comments: [command(1, "engineer", { at: ago(0.25) })] }, ["canWrite owner"]],
+    ["an older request", { comments: [command(1, "engineer", { at: ago(1) })] }, ["canWrite owner", "runsSince"]],
+    [
+      "a handover to children",
+      { comments: [command(1, "engineer"), claim(2, 1), handedOver(3, { endedRun: 9 })], children: [{ number: 5, open: true }] },
+      ["children"],
+    ],
+  ])("%s reads only what it needs", (_name, facts, reads) => {
+    expect(stand(facts)).toMatchObject({ reads, standing: { kind: "settled" } });
+  });
+});
+
+describe("twoRunsOf", () => {
+  test("two agent runs executing at once", () => {
+    expect(twoRunsOf([agentRun(), agentRun({ id: 10 })])).toEqual([9, 10]);
   });
 
-  test("two running runs on one node is a contradiction, and a queued one is not", () => {
-    expect(stand({ runs: [run(), run({ id: 10 })] })).toMatchObject({
-      kind: "contradiction",
-      findings: [{ kind: "two-runs", runs: [9, 10] }],
-    });
-    expect(stand({ runs: [run(), run({ id: 10, running: false })] }).kind).toBe("settled");
-  });
-
-  test("a contradiction already told to a person asks for nothing more", () => {
-    expect(stand({ comments: [launched, c(2, { escalated: true, at: ago(1) })] })).toMatchObject({
-      notified: true,
-      due: { kind: "nothing" },
-    });
+  test("a queued or finished run is not a second one", () => {
+    expect(twoRunsOf([agentRun(), agentRun({ id: 10, running: false }), agentRun({ id: 11, live: false })])).toBeUndefined();
   });
 });

@@ -537,3 +537,48 @@ export function unlinkedIssue(number: number): FakeGhRule[] {
     linkHistoryRule(number, null),
   ];
 }
+
+export interface NodeThreadComment {
+  id: number;
+  body: string;
+  created_at?: string;
+  user?: { login?: string; type?: string };
+}
+
+/**
+ * The answer to the one GraphQL read of a node (`NodeThread`), from the comments as the REST
+ * list would give them. GraphQL names a bot without REST's `[bot]` suffix, so it is taken off.
+ */
+export function nodeThreadRule(
+  number: number,
+  comments: readonly NodeThreadComment[],
+  node: { pullRequest?: { head: string; base: string }; closed?: boolean } = {},
+): FakeGhRule {
+  const state = node.closed ? "CLOSED" : "OPEN";
+  const fields =
+    node.pullRequest === undefined
+      ? { __typename: "Issue", issueState: state }
+      : { __typename: "PullRequest", prState: state, headRefOid: node.pullRequest.head, baseRefName: node.pullRequest.base };
+  const nodes = comments.map((comment) => ({
+    fullDatabaseId: String(comment.id),
+    body: comment.body,
+    createdAt: comment.created_at ?? new Date(Date.now() - 5 * 60_000).toISOString(),
+    author:
+      comment.user === undefined
+        ? null
+        : {
+            __typename: comment.user.type === "Bot" ? "Bot" : "User",
+            login: (comment.user.login ?? "").replace(/\[bot\]$/, ""),
+          },
+  }));
+  return {
+    match: ["graphql", "NodeThread", `number=${number}`],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: { ...fields, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } },
+        },
+      },
+    }),
+  };
+}
