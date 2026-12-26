@@ -1,11 +1,101 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:46:21.429Z",
+  "generatedAt": "2026-12-26T16:47:58.442Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
   "runNumber": "4626",
   "truncated": [],
   "issues": [
+    {
+      "number": 2319,
+      "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2319",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T14:03:18Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T16:47:56Z",
+      "prs": [
+        {
+          "number": 2393,
+          "title": "fix: 実行中の run がある子を launch_sub_agent が二重に起動しないようにする (#2319)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2393",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T16:41:39Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2319
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2262,
+      "title": "悪意のある PR への守りの方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T16:47:46Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T16:47:46Z",
+      "prs": []
+    },
     {
       "number": 2286,
       "title": "取り込みで定義が古くなる問題の対処の方向を決める",
@@ -150,96 +240,6 @@
       },
       "updatedAt": "2026-12-26T15:42:24Z",
       "prs": []
-    },
-    {
-      "number": 2262,
-      "title": "悪意のある PR への守りの方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:20:11Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:32:04Z",
-      "prs": []
-    },
-    {
-      "number": 2319,
-      "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2319",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T14:03:18Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T16:45:47Z",
-      "prs": [
-        {
-          "number": 2393,
-          "title": "fix: 実行中の run がある子を launch_sub_agent が二重に起動しないようにする (#2319)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2393",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T16:41:39Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2319
-          ]
-        }
-      ]
     },
     {
       "number": 2381,
@@ -789,7 +789,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T16:43:34Z",
+                  "updatedAt": "2026-12-26T16:47:40Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
