@@ -50934,7 +50934,10 @@
       "readAt": "2026-12-26T21:10:14.414Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T21:20:42Z"
+      },
       "number": 2427,
       "title": "配布先のエージェントの run でも shot.mjs が起動するようにする",
       "state": "OPEN",
