@@ -1,3 +1,473 @@
+diff --git a/src/adapters/actions/dispatch-working-children.test.ts b/src/adapters/actions/dispatch-working-children.test.ts
+index 6d88f8f051..a182e1588a 100644
+--- a/src/adapters/actions/dispatch-working-children.test.ts
++++ b/src/adapters/actions/dispatch-working-children.test.ts
+@@ -38,6 +38,8 @@ const LAUNCHED = {
+   id: 700,
+   user: { type: "Bot" },
+   body: `${DISPATCH_TAG.write("engineer")}\n${DISPATCHED_BY_TAG.write("atomaton")}`,
++  // Past the ask grace: with no run behind it, nothing is coming for it any more.
++  created_at: "2026-01-01T00:00:00Z",
+ };
+ 
+ interface Opts {
+@@ -88,6 +90,7 @@ console.log(dispatchRunner({
+     // What the running-descendants gate (#2083) reads once this one lets a start through:
+     // no live run, and the run that claimed a child's turn has ended.
+     { match: ["run", "list"], stdout: "[]" },
++    { match: ["api", "actions/runs?created="], stdout: JSON.stringify({ workflow_runs: [] }) },
+     { match: ["api", "actions/runs/2"], stdout: JSON.stringify({ status: "completed", created_at: "2026-01-01T00:00:00Z" }) },
+     { match: ["api", `repos/owner/repo/issues/${number}/comments`, "POST"], stdout: "555" },
+     // A child's body, which reading its outstanding requests asks for.
+@@ -225,8 +228,8 @@ test("a merged child a person started holds the parent while its run is going",
+ test("a start that names no repository reads the tree and the child's runs under the real one", () => {
+   const r = dispatch({ noRepo: true, resumedByPerson: true, env: { GITHUB_REPOSITORY: "owner/repo" } });
+   expectDispatched(r);
+-  const listings = r.ghCalls.filter((c) => c[0] === "run" && c[1] === "list");
+-  expect(listings.length).toBeGreaterThan(0);
+-  for (const call of listings) expect(call[call.indexOf("--repo") + 1]).toBe("owner/repo");
++  const runReads = r.ghCalls.flatMap((c) => c.filter((a) => a.includes("actions/runs")));
++  expect(runReads.length).toBeGreaterThan(0);
++  for (const path of runReads) expect(path.startsWith("repos/owner/repo/")).toBe(true);
+   expect(r.ghCalls.filter((c) => c.some((a) => a.startsWith("repos/{owner}")))).toEqual([]);
+ });
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index d48ecf0803..47965b37ac 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -799,7 +799,7 @@ console.log(outcome);
+         opts.target,
+         opts.markerNeverVisible
+           ? []
+-          : [...(opts.thread ?? []), { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" } }],
++          : [...(opts.thread ?? []), { id: 555, body: "<!-- atomaton:dispatch=reviewer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }],
+       ),
+       {
+         match: ["api", `repos/owner/repo/issues/${opts.target}`],
+@@ -1229,6 +1229,32 @@ console.log(outcome);
+     expect(bodies.join("\n")).not.toContain("never taken up");
+   });
+ 
++  // Read with its own marker, the dispatch would find a run on its way to the node, the one
++  // it is about to start, and be refused behind a command whose run has already ended.
++  test("the dispatch's own start mark is not counted as a request", () => {
++    const earlier = { id: 300, body: "/engineer", user: { type: "User", login: "alice" }, created_at: ago(5) };
++    const ended = {
++      id: 800,
++      path: ".github/workflows/atomaton-runner.yml",
++      display_title: "engineer on #400",
++      status: "completed",
++      conclusion: "failure",
++      created_at: ago(4),
++    };
++    const { outcome } = runHandoff({
++      target: 400,
++      state: "open",
++      thread: [earlier],
++      env: { GITHUB_RUN_ID: "900" },
++      beforeDispatch: [
++        WRITER,
++        { match: ["actions/runs?created="], stdout: JSON.stringify({ workflow_runs: [ended] }) },
++        askRead(300, earlier.body, "User"),
++      ],
++    });
++    expect(outcome).toBe("dispatched");
++  });
++
+   /**
+    * #1283: the marker says WHO started the run, on the same comment as the agent being
+    * started.
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index f9fce4197b..601e8eb126 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -47,13 +47,13 @@ import {
+   readThreadRequest,
+   type MarkerCheck,
+ } from "../../adapters/github/thread.ts";
+-import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
++import { rememberingRuns, restand, type LiveRun } from "../../adapters/github/node-snapshot.ts";
++import { askingRunId } from "../../adapters/github/run-status.ts";
+ import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
+ import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
+ import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+-import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
+ import type { RequestClaim } from "../../domain/work/thread.ts";
+ import { handoverRecordBody } from "../github/handover-record.ts";
+ import { closeAsk, type Closing } from "../github/removed-comment.ts";
+@@ -851,11 +851,18 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+  * The ask a dispatch is ITSELF the run for never arrives here (#1207) — see
+  * `refuseOutstandingRequest`.
+  */
+-function takeDownDeadCommand(d: RunnerDispatch, ask: StandingAsk): void {
++/** Whether one of `runs` other than the asking run is not over. */
++function othersLive(repo: string): LiveRun {
++  const live = rememberingRuns(repo, "finished");
++  const own = askingRunId();
++  return (runs) => live(runs.filter((run) => run !== own));
++}
++
++function takeDownDeadCommand(d: RunnerDispatch, ask: number): void {
+   closeAsk({
+     ...(d.repo === undefined ? {} : { repo: d.repo }),
+     number: d.number,
+-    askId: ask.ask,
++    askId: ask,
+     closing: {
+       kind: "never-run",
+       reason: "No run exists for this request: it was never taken up, so nothing is coming to execute it.",
+@@ -882,15 +889,14 @@ function takeDownDeadCommand(d: RunnerDispatch, ask: StandingAsk): void {
+  * unclaimed ask — and not a fact about a run. A dispatch that never fired, a hand-off
+  * whose successor was never asked, a person's command whose run never started: each
+  * leaves that word standing forever, and every later dispatch was refused against a
+- * request that would never be taken up (#984). So the ask the check found is judged by
+- * `#985`'s standing-ask read and `domain/work/stale-lock.ts`'s verdict — the same
+- * judgement the guard makes — and past a dead one the dispatch goes ahead, taking down a
+- * person's command (`takeDownDeadCommand`). A live, recent, or unreadable ask keeps the refusal: the
++ * request that would never be taken up (#984). So the node is judged by `standNode`, and
++ * when the turn is a person's the dispatch goes ahead, taking down the dead ask
++ * (`takeDownDeadCommand`). Any other turn, or an unreadable node, keeps the refusal: the
+  * asymmetry this module applies to every read it cannot make.
+  *
+- * `markerId` is excluded from that read as well. The marker this dispatch has just
+- * posted is the newest request on the thread, and judging it would judge this dispatch's
+- * own "a run is coming" instead of the ask behind it.
++ * `markerId` is left out of that read. The marker this dispatch has just posted is the
++ * newest request on the thread, and judging it would judge this dispatch's own "a run is
++ * coming" instead of the ask behind it.
+  *
+  * ## Unless this dispatch is the run that command is waiting for (#1207)
+  *
+@@ -1048,42 +1054,48 @@ function refuseOutstandingRequest(
+ 
+   // Only a request `requestOf` still returns as waiting holds a dispatch. The peer tie
+   // above is decided first: a peer's marker is a race to settle, not a request to wait on.
+-  if (!check.outstanding) return undefined;
++  const { outstanding } = check;
++  if (outstanding === undefined) return undefined;
+ 
+-  // The outstanding ask may be one nothing is coming for — see this function's doc.
++  // The outstanding ask may be one nothing is coming for — see this function's doc. The
++  // marker is left out of the read, or it would be judged as the run that is coming (#986).
+   //
+-  let read: { standing: StandingAsk | undefined; verdict: LockVerdict };
+-  try {
+-    read = standingAskVerdict(repoPath, d.number, runLivenessOn(repoPath, Number(d.number)), markerId);
+-  } catch (e) {
+-    removeMarker();
+-    log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${e}`);
+-    return "refused-outstanding";
+-  }
+-  if (read.verdict === "release" && read.standing !== undefined) {
+-    // The one released ask that is not dead: a person's command asking for the agent this
+-    // dispatch is about to start (#1207). The patrol re-dispatches the agent of a stranded
+-    // command, so the run starting here IS the run that command waits for — and a
+-    // take-down would tell its author it will never be run, seconds before it is.
+-    //
+-    // Nothing is written in its place. `newestRequest` no longer returns the command —
+-    // the marker above is the newer request — but that is the ORDERING read, not the
+-    // general one: `latestRequest` still sees the command until something records having
+-    // served it. The caller dispatching FOR that command therefore passes its id as
+-    // `fulfils` (#1299), which writes `atomaton:dispatches=<ask>` on the marker.
+-    if (read.standing.human && read.standing.agent === d.agent) {
++  // A validation's hold is not asked about: its run is created before the hold that records
++  // it, and `standNode` looks only for runs created since the request.
++  if (!check.held) {
++    const standing = restand(repoPath, Number(d.number), {
++      without: Number(markerId),
++      // A claim of the run that is dispatching does not hold the node against itself.
++      liveRun: othersLive(repoPath),
++    });
++    if (standing.kind === "unreadable") {
++      removeMarker();
++      log(`${d.context}: could not read the request standing on #${d.number}, so ${d.agent} was not started: ${standing.why}`);
++      return "refused-outstanding";
++    }
++    if (standing.turn.holder === "person") {
++      // The one dead ask that is not taken down: a person's command asking for the agent
++      // this dispatch is about to start (#1207). The patrol re-dispatches the agent of a
++      // stranded command, so the run starting here IS the run that command waits for — and
++      // a take-down would tell its author it will never be run, seconds before it is.
++      //
++      // Nothing is written in its place: the marker above is the newer request. The caller
++      // dispatching FOR that command passes its id as `fulfils` (#1299), which writes
++      // `atomaton:dispatches=<ask>` on the marker.
++      if (outstanding.human && outstanding.agent === d.agent) {
++        log(
++          `${d.context}: the request #${outstanding.ask} standing on #${d.number} asks for ${d.agent}, ` +
++            `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,
++        );
++        return undefined;
++      }
++      takeDownDeadCommand(d, outstanding.ask);
+       log(
+-        `${d.context}: the request #${read.standing.ask} standing on #${d.number} asks for ${d.agent}, ` +
+-          `which is the run this dispatch is starting, so it is left on the thread and ${d.agent} was started`,
++        `${d.context}: the request #${outstanding.ask} standing on #${d.number} has no run coming for it, ` +
++          `so it does not hold the node and ${d.agent} was started`,
+       );
+       return undefined;
+     }
+-    takeDownDeadCommand(d, read.standing);
+-    log(
+-      `${d.context}: the request #${read.standing.ask} standing on #${d.number} has no run coming for it, ` +
+-        `so it does not hold the node and ${d.agent} was started`,
+-    );
+-    return undefined;
+   }
+ 
+   removeMarker();
+diff --git a/src/adapters/github/busy-descendants.ts b/src/adapters/github/busy-descendants.ts
+index 3b0cb38780..c84bf20f0a 100644
+--- a/src/adapters/github/busy-descendants.ts
++++ b/src/adapters/github/busy-descendants.ts
+@@ -7,11 +7,13 @@
+  * Not `countOpenSiblings`: that counts work the parent still waits for, and a stopped child
+  * is one of those while nothing runs on it. Here such a child holds nothing back.
+  */
++import { standNode } from "../../domain/work/node-standing.ts";
++import { requestOf } from "../../domain/work/request.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+-import { askFreshness } from "../../domain/work/stale-lock.ts";
++import type { IssueLinks } from "../../domain/work/issue-links.ts";
+ import { issueLinks } from "./issue-links.ts";
+-import { standingAskOn } from "./node-lock.ts";
+-import { askingRunId, listLiveRuns, liveRunForNode, liveValidationRun, readRunStatus, type LiveRunListing } from "./run-status.ts";
++import { readNodeSnapshot, rememberingRuns, type LiveRun, type SnapshotOptions } from "./node-snapshot.ts";
++import { askingRunId, listLiveRuns, liveRunForNode, liveValidationRun, type LiveRunListing } from "./run-status.ts";
+ import { heldLaunchTasks } from "./sibling-check.ts";
+ import { reportedChildren } from "./sub-issue-report.ts";
+ import { STOP_TAG } from "./tags.ts";
+@@ -44,16 +46,26 @@ export function busyDescendants(
+     const busy = new Set<number>();
+     const seen = new Set<number>([root]);
+     const queue = [{ number: root, open: true }];
++    // A node's links are read once, by whichever of the walk and `standNode` asks first.
++    const known = new Map<number, IssueLinks>();
++    const linksOf = (number: number): IssueLinks => {
++      const links = known.get(number) ?? readLinks(repo, number);
++      known.set(number, links);
++      return links;
++    };
++    const remembered = rememberingRuns(repo, "finished");
++    // The asking run's own claim is not work under anybody.
++    const liveRun: LiveRun = (claimed) => remembered(claimed.filter((run) => run !== ownRunId));
+     for (let at = 0; at < queue.length; at += 1) {
+       const node = queue[at]!;
+-      const links = readLinks(repo, node.number);
++      const links = linksOf(node.number);
+       if (links.unavailable !== undefined) throw new Error(`the links of #${node.number}: ${links.unavailable}`);
+       // A launch held for CI is asked for and has no run or marker yet.
+       if (node.open) for (const task of heldLaunchTasks(repo, node.number)) busy.add(task);
+       for (const pr of links.pullRequests) {
+         if (pr.state !== "open" || seen.has(pr.number)) continue;
+         seen.add(pr.number);
+-        if (working(repo, pr.number, ownRunId, runs)) busy.add(pr.number);
++        if (working(repo, pr.number, ownRunId, runs, { liveRun })) busy.add(pr.number);
+       }
+       const reported = links.children.some((child) => child.state === "open")
+         ? reportedChildren(repo, node.number)
+@@ -64,7 +76,7 @@ export function busyDescendants(
+         // Closed children are walked too: a grandchild can outlive the close above it.
+         queue.push({ number: child.number, open: child.state === "open" });
+         if (child.state !== "open" || reported.has(child.number)) continue;
+-        if (working(repo, child.number, ownRunId, runs)) busy.add(child.number);
++        if (working(repo, child.number, ownRunId, runs, { liveRun, links: linksOf(child.number) })) busy.add(child.number);
+       }
+     }
+     return busy.size === 0 ? { kind: "idle" } : { kind: "busy", numbers: [...busy].sort((a, b) => a - b) };
+@@ -74,37 +86,51 @@ export function busyDescendants(
+ }
+ 
+ /** Whether a run is running or asked for on one node. Throws when that cannot be read. */
+-function working(repo: string, number: number, ownRunId: number | undefined, runs: () => LiveRunListing): boolean {
+-  const standing = readThreadStanding({
++function working(
++  repo: string,
++  number: number,
++  ownRunId: number | undefined,
++  runs: () => LiveRunListing,
++  options: SnapshotOptions,
++): boolean {
++  const read = readNodeSnapshot(repo, number, options);
++  const judged = standNode(read, Date.now());
++  if (!read.read || judged.kind === "unreadable") {
++    throw new Error(`#${number}: ${judged.kind === "unreadable" ? judged.why : "it could not be read"}`);
++  }
++  const { turn } = judged;
++  if (turn.holder === "machine" && turn.on === "run") return true;
++  // A wait on its own children asks for no agent: the walk judges those children itself,
++  // and the aggregation gate calls a node whose pull request merged finished.
++  const request = requestOf(read.node.comments);
++  if (request?.to === "subtree" && request.state === "waiting") return false;
++
++  // The two facts `standNode` does not see, asked of the same read of the thread.
++  const thread = readThreadStanding({
+     readers,
+-    thread: () => threadOrUnreadable(repo, number),
++    thread: () => threadOrUnreadable(repo, number, () => read.found.thread),
+     stopRequested: (body) => STOP_TAG.hasProse(body),
+   });
+-  if (!standing.readable) throw new Error(`the thread of #${number} could not be read`);
++  if (!thread.readable) throw new Error(`the thread of #${number} could not be read`);
+ 
+-  // A claimed turn is judged by its run, stop or no stop: a stopped run finishes its step.
+-  const claim = standing.openClaim;
+-  if (claim !== undefined && claim.run !== ownRunId) {
+-    const status = readRunStatus(repo, claim.run);
+-    if (!status.read) throw new Error(`run ${claim.run} of #${number}: ${status.why}`);
+-    if (!status.finished) return true;
++  // A run that started from the node's body has nothing on the thread until it claims, and
++  // `standNode` judges only what the thread asks for, so it would answer a person (#2073).
++  if (thread.newestTurnEvent === undefined) {
++    const presence = liveRunForNode(repo, number, ownRunId, runs());
++    if (!presence.read) throw new Error(`the runs of #${number}: ${presence.why}`);
++    if (presence.live) return true;
+   }
+ 
+-  const presence = liveRunForNode(repo, number, ownRunId, runs());
+-  if (!presence.read) throw new Error(`the runs of #${number}: ${presence.why}`);
+-  // A run that started from the node's body has nothing on the thread until it claims.
+-  if (presence.live && standing.newestTurnEvent === undefined) return true;
+-
+-  // A validation decides which agent runs next, so it is an agent asked for.
+-  if (standing.machineryHold !== undefined && standing.machineryHold === standing.newestTurnEvent?.id) {
++  // A validation decides which agent runs next, so it is an agent asked for. Its run is
++  // created before the hold that records it, and `standNode` looks only for runs created
++  // since the request, so it would miss a validation that outlives the ask grace.
++  if (thread.machineryHold !== undefined && thread.machineryHold === thread.newestTurnEvent?.id) {
+     const validation = liveValidationRun(repo, number, ownRunId);
+     if (!validation.read) throw new Error(`the validation of #${number}: ${validation.why}`);
+     return validation.live;
+   }
+ 
+-  const ask = standingAskOn(repo, number, presence);
+-  if (ask === undefined || ask.claimed || ask.answered || ask.settled) return false;
+-  if (presence.live) return true;
+-  // With no run behind it, a request made before a stop is one the stop withdrew.
+-  return standing.standingStop === undefined && askFreshness(ask, Date.now()) === "fresh";
++  // A run that is going finishes its step, stop or no stop; without one, a request made
++  // before a stop is one the stop withdrew.
++  return turn.holder === "machine" && thread.standingStop === undefined;
+ }
+diff --git a/src/adapters/github/merge-queue-thread.ts b/src/adapters/github/merge-queue-thread.ts
+index 96f5afdb17..7420465ed9 100644
+--- a/src/adapters/github/merge-queue-thread.ts
++++ b/src/adapters/github/merge-queue-thread.ts
+@@ -5,7 +5,10 @@
+  */
+ import { PROVENANCE_CREATOR } from "../../domain/delivery/auto-merge.ts";
+ import { approvalOn, mergeQueue, mergeRoute, type Approval, type QueueEntry, type QueueRecord } from "../../domain/delivery/merge-queue.ts";
+-import type { MergeRequest } from "./merge-execution.ts";
++// Not `MergeRequest["hold"]` from `merge-execution.ts`: that module reaches the dispatch, which
++// reads this one through `node-snapshot.ts`, and a type import closes the cycle too.
++import type { PullRequestRefs } from "./merge-signals.ts";
++import type { Blocker } from "../../domain/delivery/merge-readiness.ts";
+ import { ghRead, splitConcatenatedJson } from "./gh.ts";
+ import { QUEUE_TAG, TOOK_TAG } from "./tags.ts";
+ import { listComments, shapeComment, type Comment } from "./thread.ts";
+@@ -110,8 +113,12 @@ export function queuedApproval(repo: string, number: number, base: string, head:
+ }
+ 
+ /** `executeMerge`'s `hold`: true when the queue is to take the pull request rather than this call. */
+-export function holdForQueue(repo: string, number: number): NonNullable<MergeRequest["hold"]> {
+-  return ({ blockers, refs, validationInFlight }) => {
++export function holdForQueue(repo: string, number: number) {
++  return ({ blockers, refs, validationInFlight }: {
++    readonly blockers: readonly Blocker[];
++    readonly refs: PullRequestRefs;
++    readonly validationInFlight: boolean;
++  }): boolean => {
+     // The queue is read only where it can change the answer.
+     const alone = mergeRoute({ blockers, validationInFlight, queue: [] });
+     if (alone !== "merge") return alone === "enqueue";
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 6195ead300..8fa18636f7 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -822,8 +822,15 @@ export interface MarkerCheck {
+    * write that happened before it is very likely visible too.
+    */
+   markerVisible: boolean;
+-  /** Whether a request for an agent was outstanding BEFORE that marker. */
+-  outstanding: boolean;
++  /** The request for an agent outstanding BEFORE that marker, other than the one being served. */
++  outstanding?: {
++    readonly ask: number;
++    readonly agent: string;
++    /** Whether a person's command carries it. */
++    readonly human: boolean;
++  };
++  /** Whether a validation's hold is the newest turn event before that marker (#965). */
++  held: boolean;
+   /**
+    * How this dispatch's marker stands against a PEER's — another caller's marker for
+    * the same event, written within seconds of this one (#1196).
+@@ -901,18 +908,19 @@ export function checkDispatchMarker(
+     .map((comment) => ({ id: comment.id, createdAt: comment.created_at ?? "", ...shapeComment(comment) }));
+ 
+   const peerIds = peersWith === undefined ? [] : standingPeers(entries, peersWith);
++  const shaped = shapedThread(entries, readers);
++  const waiting = entries.find((entry) => entry.id === shaped.waitingAsk && entry.id !== servedAsk);
++  const newestEvent = newestEventEntry(shaped.comments, readers);
+   return {
+     markerVisible,
+-    outstanding: waitingOther(shapedThread(entries, readers).waitingAsk, servedAsk),
++    ...(waiting === undefined
++      ? {}
++      : { outstanding: { ask: waiting.id, agent: readers.requestedAgent(waiting.body), human: waiting.isHuman } }),
++    held: newestEvent !== undefined && readers.isMachineryHold(newestEvent.body),
+     ...(peerIds.length === 0 ? {} : { peer: peerOf(peerIds, marker) }),
+   };
+ }
+ 
+-/** Whether a request other than the one being served is waiting. */
+-function waitingOther(waiting: number | undefined, served: number | undefined): boolean {
+-  return waiting !== undefined && waiting !== served;
+-}
+-
+ /** This dispatch's marker against the oldest peer still standing — `MarkerCheck.peer`. */
+ function peerOf(peerIds: readonly number[], marker: string): NonNullable<MarkerCheck["peer"]> {
+   const oldest = Math.min(...peerIds);
+diff --git a/src/entrypoints/tools/lib/launch-readiness.ts b/src/entrypoints/tools/lib/launch-readiness.ts
+index 63c10aa033..faa8d215d2 100644
+--- a/src/entrypoints/tools/lib/launch-readiness.ts
++++ b/src/entrypoints/tools/lib/launch-readiness.ts
+@@ -37,7 +37,6 @@
+  * nobody started. Between them, a parent cannot be accepted while a child of it has
+  * never run, and cannot start one after it was accepted.
+  */
+-import { readThreadStanding } from "../../../domain/work/thread-standing.ts";
+ import { AGGREGATED_TAG, ENDED_TAG } from "../../../adapters/github/tags.ts";
+ import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
+@@ -74,18 +73,18 @@ export function launchRefusal(repo: string, parent: number): string | undefined
+     );
+   }
+ 
+-  const standing = readThreadStanding({
+-    readers,
+-    thread: () => threadOrUnreadable(repo, parent),
+-  });
+-  if (!standing.readable) {
++  // As written, not as the guard shapes it: a claim nothing closed (#2350: a release that
++  // answered the waiting ending rather than the claim's ask) reads a person's later command
++  // as an interruption and drops it, which is the very request this has to see.
++  const comments = threadOrUnreadable(repo, parent);
++  if (comments === undefined) {
+     return (
+       `Could not read the thread on #${parent}, so nothing was dispatched: this cannot tell whether the ` +
+       "issue has already concluded, and a child started behind its parent's conclusion runs out of order " +
+       "(#1283). Retry once GitHub answers."
+     );
+   }
+-  if (!concluded(standing.comments)) return undefined;
++  if (!concluded(comments)) return undefined;
+ 
+   return (
+     `#${parent}'s last turn ended with its work complete, and nothing has asked for a new round since — ` +
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
 index 39e6fe8249..d920725e72 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
