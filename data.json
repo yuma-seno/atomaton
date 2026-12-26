@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T12:57:25.289Z",
+  "generatedAt": "2026-12-26T12:57:48.916Z",
   "fullReadAt": "2026-12-26T12:13:28.671Z",
-  "runNumber": "2267",
+  "runNumber": "4554",
   "truncated": [],
   "issues": [
     {
@@ -178,11 +178,13 @@
               "title": "Atoma CLI を actions/cache から入れる（当たれば取得しない） (#2375)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2378",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "FAILURE",
-              "labels": [],
-              "updatedAt": "2026-12-26T12:57:23Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T12:57:30Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
