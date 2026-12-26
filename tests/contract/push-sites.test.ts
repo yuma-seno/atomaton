@@ -24,6 +24,7 @@ const ALLOWED_PUSH_FILES: Record<string, string> = {
   "src/entrypoints/machinery/update-atomaton.ts": "force-pushes only its own update branch.",
   "src/entrypoints/machinery/lib/rescue.ts": "force-pushes and deletes only its own `atomaton/rescue/*` branch, which is never a PR's head.",
   "src/entrypoints/tools/hooks/shell-guard.ts": "names `push` in the list of commands it REFUSES an agent.",
+  "src/entrypoints/machinery/testing/mcp-server.ts": "a test fixture: pushes to the temporary bare remote it just made.",
 };
 
 /** A git push spelled as an argv element (`gitRun("push", …)`) or in a shell string (`git push`). */
