@@ -1,0 +1,277 @@
+diff --git a/src/entrypoints/machinery/lib/overwritten-paths.ts b/src/entrypoints/machinery/lib/overwritten-paths.ts
+index e06a30c85f..633099a5bf 100644
+--- a/src/entrypoints/machinery/lib/overwritten-paths.ts
++++ b/src/entrypoints/machinery/lib/overwritten-paths.ts
+@@ -19,8 +19,8 @@
+  * The old release's asset is the same on every tree that took it, so it cannot answer
+  * what THIS repository had. The difference between the two is the whole of what was
+  * overwritten, and it exists exactly once, in the parent of the overwrite commit. A
+- * shallow clone has neither — `atomaton-validate-pr.yml` checks the pull request's tree
+- * out with `fetch-depth: 0` for the first-stage check, and this reads the same history.
++ * shallow clone has neither — `verify-update-overwrite.ts` fetches the history of an
++ * update's tree before it exempts it, and this reads the same clone.
+  *
+  * Nothing here writes to the tree, and nothing under it is executed.
+  */
+diff --git a/src/entrypoints/machinery/verify-update-overwrite.test.ts b/src/entrypoints/machinery/verify-update-overwrite.test.ts
+index 72432e802a..b5b18618b1 100644
+--- a/src/entrypoints/machinery/verify-update-overwrite.test.ts
++++ b/src/entrypoints/machinery/verify-update-overwrite.test.ts
+@@ -484,6 +484,83 @@ describe("which paths are compared", () => {
+   });
+ });
+ 
++/** What `actions/checkout` leaves at its default depth: `dir`'s head branch, one commit deep. */
++function shallowCheckoutOf(dir: string): string {
++  const shallow = temp("update-overwrite-shallow-");
++  const head = gitIn(dir, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
++  gitIn(shallow, ["clone", "-q", "--depth=1", "--branch", head, `file://${dir}`, "."]);
++  return shallow;
++}
++
++function isShallow(dir: string): boolean {
++  return gitIn(dir, ["rev-parse", "--is-shallow-repository"]).trim() === "true";
++}
++
++/**
++ * The validate job checks the tree out one commit deep. Where the two manifests alone do
++ * not answer, the history is brought in before anything reads it.
++ */
++describe("a shallow checkout of the pull request's tree", () => {
++  /**
++   * One test for both sides: history is fetched only where the answer needs it. The
++   * follow-up issue reads the overwrite commit and its parent out of the same clone.
++   */
++  test("gets its history for an update, and not for a pull request naming the base's release", () => {
++    const ordinary = branch({ version: BASE });
++    const ordinaryRoot = shallowCheckoutOf(ordinary.root);
++    expect(verifyOf({ root: ordinaryRoot, base: ordinary.base })).toEqual({ kind: "ordinary", version: BASE });
++    expect(isShallow(ordinaryRoot)).toBe(true);
++
++    const update = branch({ followUp: { "notes.md": "follow the release\n" } });
++    const root = shallowCheckoutOf(update.root);
++    const verdict = verifyOf({ root, base: update.base }, { release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }) });
++
++    expect(verdict.kind).toBe("exempted");
++    expect(gitIn(root, ["log", "-1", "--format=%s", "--", ".github/atomaton-release.json"]).trim()).toBe(
++      "overwrite the delivery tree",
++    );
++  });
++
++  test("of an ordinary branch behind the newest release is still answered ordinary", () => {
++    const at = branchCutBeforeTheNewestRelease();
++    const root = shallowCheckoutOf(at.root);
++
++    const run = runWithFakeGh(
++      join(import.meta.dir, "verify-update-overwrite.ts"),
++      [
++        "--root", root,
++        "--base", at.advanced,
++        "--repo", "yuma-seno/atomaton",
++        "--number", "1420",
++        "--report", join(temp("update-overwrite-report-"), "problems.txt"),
++        "--exempt", join(temp("update-overwrite-exempt-"), "exempt.txt"),
++      ],
++      {
++        cwd: at.advanced,
++        rules: [
++          { match: ["pr", "view"], stdout: JSON.stringify({ baseRefOid: at.cut }) },
++          { match: ["compare"], stdout: `${at.cut}\n` },
++        ],
++      },
++    );
++
++    expect(run.stderr).toContain(`ordinary pull request at ${BASE}`);
++    expect(run.status).toBe(0);
++  });
++
++  test("whose history cannot be fetched is refused for that, not as a downgrade", () => {
++    const at = branchCutBeforeTheNewestRelease();
++    const root = shallowCheckoutOf(at.root);
++    gitIn(root, ["remote", "set-url", "origin", `file://${join(root, "gone")}`]);
++
++    const verdict = verifyOf({ root, base: at.advanced }, { baseVersion: UPDATE, cutFrom: () => ({ version: BASE }) });
++
++    expect(verdict.kind).toBe("refused");
++    expect(reportsFor(verdict).problems.join("\n")).toContain("fetch the pull request's history");
++    expect(reportsFor(verdict).problems.join("\n")).not.toContain("downgrade");
++  });
++});
++
+ /**
+  * A branch cut before the newest release, and the default branch that took the release
+  * since.
+diff --git a/src/entrypoints/machinery/verify-update-overwrite.ts b/src/entrypoints/machinery/verify-update-overwrite.ts
+index 778f6a99b9..ed3a3428ce 100644
+--- a/src/entrypoints/machinery/verify-update-overwrite.ts
++++ b/src/entrypoints/machinery/verify-update-overwrite.ts
+@@ -69,7 +69,10 @@
+  * The list of paths comes from THAT RELEASE and from this script, never from the tree being
+  * judged: a tree that chose which of its files are compared would choose none.
+  *
+- * This script only reads the tree through git. Keeping later jobs from running the tree's
++ * This script reads the tree through git, and writes to its clone in one case: the validate
++ * job checks the tree out one commit deep, so where the tree's manifest and the default
++ * branch's do not name the same release, the history is fetched before anything reads it.
++ * The working tree is not touched. Keeping later jobs from running the tree's
+  * scripts is the workflow's: the second stage runs the release's program out of a directory
+  * extracted from the asset (`release-verify-entry.ts`), so conditions 2 and 3 are not what
+  * stands between the pull request and its own judge.
+@@ -229,10 +232,8 @@ export type CutFromLookup = () => { version: string } | { why: string };
+  * Where two histories part, as GitHub computes it.
+  *
+  * Asked of the API rather than of git, because the base branch's recent commits are not
+- * in the pull request's clone — `actions/checkout` fetches the one ref it was told to, at
+- * full depth — and a `git fetch` here would write into a tree this module only reads.
+- * The answer is also the reason no fetch is needed: a merge base is an ancestor of the
+- * head by definition, so the commit is already in the clone the checkout brought.
++ * necessarily in the pull request's clone. No fetch of the base is needed: a merge base is an
++ * ancestor of the head by definition, so the head's history ([`fetchHistory`]) holds it.
+  */
+ function mergeBaseOf(repo: string, base: string, head: string): { sha: string } | { why: string } {
+   const what = `gh api repos/${repo}/compare/${base}...${head} (their merge base)`;
+@@ -248,7 +249,7 @@ function mergeBaseOf(repo: string, base: string, head: string): { sha: string }
+  * the branch it is based on.
+  *
+  * `gh` names the base commit; `gh` then names where the two histories part; git reads the
+- * manifest out of that commit, which the clone already holds. Every step answers `why`
++ * manifest out of that commit, which the head's history holds. Every step answers `why`
+  * rather than a guess — a base branch that was deleted, a fork's base, a history that does
+  * not reach the commit all end here as a reason the caller logs and falls back on.
+  */
+@@ -277,6 +278,24 @@ function cutFromRelease(root: string, repo: string, number: string): { version:
+   return versionIn(shown.text, at);
+ }
+ 
++/**
++ * Bring in the head's history when the clone is shallow. A complete clone is left alone:
++ * git refuses `--unshallow` on one.
++ */
++function fetchHistory(root: string): { why: string } | undefined {
++  const shallow = gitOrFail(root, ["rev-parse", "--is-shallow-repository"], "tell whether the pull request's clone is shallow");
++  if ("why" in shallow) return shallow;
++  if (shallow.stdout.trim() !== "true") return undefined;
++  const head = gitOrFail(root, ["rev-parse", "HEAD"], "read the pull request's head");
++  if ("why" in head) return head;
++  const fetched = gitOrFail(
++    root,
++    ["fetch", "--unshallow", "--no-tags", "origin", head.stdout.trim()],
++    "fetch the pull request's history",
++  );
++  return "why" in fetched ? fetched : undefined;
++}
++
+ /**
+  * The newer-than comparison on two release tags, `vMAJOR.MINOR.PATCH` with an optional
+  * `-prerelease`. Anything else cannot be ordered, and an order nobody can read is not
+@@ -376,7 +395,7 @@ export interface VerifyOverwriteInput {
+  * Decide what this pull request's tree is, and whether the deliverable check applies.
+  *
+  * `root` is data throughout: nothing under it is executed, and the paths compared are
+- * the release's. `git` reads its objects; nothing writes to it.
++ * the release's. `git` reads its objects; the one write is [`fetchHistory`]'s.
+  */
+ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
+   const release = input.release ?? downloadRelease;
+@@ -385,6 +404,12 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
+   if ("why" in claimed) return refused([claimed.why]);
+   if (claimed.version === input.baseVersion) return { kind: "ordinary", version: claimed.version };
+ 
++  // The answer above needs no history. The cut-from read below does, and so does the
++  // follow-up issue an exemption leads to. A failed fetch is its own refusal: falling
++  // through would refuse an ordinary branch as a downgrade.
++  const unfetched = fetchHistory(input.root);
++  if (unfetched) return refused([unfetched.why]);
++
+   // The release the branch was cut from: a tree that still names it changed nothing about
+   // which release it is, however far behind the default branch the branch itself is.
+   //
+diff --git a/src/workflows/actions/machinery-checkout.ts b/src/workflows/actions/machinery-checkout.ts
+index ee47fe764e..b79eaf9c73 100644
+--- a/src/workflows/actions/machinery-checkout.ts
++++ b/src/workflows/actions/machinery-checkout.ts
+@@ -85,10 +85,10 @@ export function defaultBranchCheckout(name: string): ActionsCheckoutV4 {
+  *
+  * `path` is required, so this cannot be the working tree by omission.
+  *
+- * `fetch-depth` is the one thing a caller may add, and only for a reader that needs the
+- * tree's HISTORY rather than its content: the update-overwrite check finds the commit
+- * that wrote the tree by its trailer, so its checkout is a full clone. Everything else
+- * reads files, and a shallow clone is what keeps those minutes off the job.
++ * `fetch-depth` is the one thing a caller may add, and only for a job that needs the
++ * tree's HISTORY on every run. Everything else takes the shallow default, which keeps
++ * minutes off the job; a reader that needs history only sometimes fetches it itself
++ * (`verify-update-overwrite.ts`).
+  */
+ export function dataCheckout(
+   name: string,
+diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
+index 44d037a5d9..3343667906 100644
+--- a/src/workflows/atomaton-validate-pr.wac.ts
++++ b/src/workflows/atomaton-validate-pr.wac.ts
+@@ -701,13 +701,12 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+     },
+     [
+       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
+-      // With its history, unlike every other data checkout: the overwrite check reads
+-      // the commit that wrote this tree out of the branch's log, and a shallow clone
+-      // would answer "no such commit" about every genuine update.
++      // Shallow: the full history of every branch costs minutes on a slow runner, and only
++      // a tree naming another release than the default branch's needs any of it. The
++      // overwrite check fetches it then.
+       dataCheckout("Checkout the pull request's own tree, as data", {
+         ref: "${{ inputs.branch }}",
+         path: PR_HEAD_DIR,
+-        "fetch-depth": 0,
+       }),
+       ...setupBunSteps(),
+       // The version the runner would install by default. A dispatch that overrides
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 8d80909af6..ab8734bfaf 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -671,9 +671,7 @@ describe("generated workflows", () => {
+    * check it replaces (#1373).
+    *
+    * The three properties each are a way for the exemption to be given to the wrong
+-   * pull request. The comparison reads the merge base the branch was cut at out of the
+-   * pull request's HISTORY, so that checkout is a full clone while every other data
+-   * checkout stays shallow. It is a step of its own, before the deliverable check,
++   * pull request. It is a step of its own, before the deliverable check,
+    * because a refusal has to reach the verdict script as a red verdict rather than as a
+    * dead job. And the two files it writes are the ones the verdict reads: the exemption
+    * is then a decision the script is told about, not an absence it has to guess at.
+@@ -689,10 +687,6 @@ describe("generated workflows", () => {
+     expect(argument(check, "--root"), "the comparison is of the pull request's own tree").toBe(
+       String(head?.with?.path),
+     );
+-    expect(
+-      head?.with?.["fetch-depth"],
+-      "the merge base is read from the history, so this checkout is not shallow",
+-    ).toBe(0);
+     expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
+     // The release the branch was cut from is a fact about the pull request, so the step is
+     // told which one to ask about rather than which branch to believe (#1426).
+diff --git a/tests/contract/second-stage-definitions.test.ts b/tests/contract/second-stage-definitions.test.ts
+index 68f8464bdf..adcdc10c4c 100644
+--- a/tests/contract/second-stage-definitions.test.ts
++++ b/tests/contract/second-stage-definitions.test.ts
+@@ -189,6 +189,18 @@ describe("the second stage of an update pull request's validation", () => {
+     expect(head?.with?.["fetch-depth"], "with the commits the merge base is in").toBe(0);
+   });
+ 
++  /**
++   * The verdict job needs the history only for a tree the manifests alone do not answer,
++   * and the first-stage script fetches it there. A full clone here costs every ordinary
++   * pull request minutes on a slow runner.
++   */
++  test("the verdict job checks the pull request's tree out shallow", () => {
++    const head = (job("validate").steps ?? []).find((step) => step.with?.path === "pr-head");
++    expect(head, "the pull request's tree is checked out").toBeDefined();
++    // Absent is the action's default, one commit.
++    expect(head?.with?.["fetch-depth"] ?? 1).toBe(1);
++  });
++
+   /**
+    * The default branch's checkout is what the runner is run from, in every job that runs a
+    * machinery script. A job whose only checkout is the pull request's, under `pr-head/`, has
