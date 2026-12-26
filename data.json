@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:44:06.298Z",
-  "fullReadAt": "2026-12-26T19:15:07.982Z",
-  "runNumber": "4691",
+  "generatedAt": "2026-12-26T20:12:52.336Z",
+  "fullReadAt": "2026-12-26T20:12:52.336Z",
   "truncated": [],
   "issues": [
     {
@@ -579,7 +578,7 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-26T19:43:51Z",
+          "updatedAt": "2026-12-26T20:03:01Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -862,10 +861,8 @@
                   "turnState": "done",
                   "draft": false,
                   "checks": "SUCCESS",
-                  "labels": [
-                    "atomaton/in-progress"
-                  ],
-                  "updatedAt": "2026-12-26T19:39:02Z",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T20:12:06Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50915,14 +50912,12 @@
       "number": 2428,
       "title": "Take Atomaton v0.45.50 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2428",
-      "state": "OPEN",
-      "turnState": "running",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "updatedAt": "2026-12-26T19:36:23Z",
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T19:52:51Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
