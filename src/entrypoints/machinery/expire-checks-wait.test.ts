@@ -19,11 +19,17 @@
  */
 import { describe, expect, test } from "bun:test";
 import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite, type WaitClaim } from "./expire-checks-wait.ts";
-import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule, withNodeThread } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import { endingLeftBy, turnClaimedBy } from "../../domain/work/run-report.ts";
+
+/** `runWithFakeGh`, with the one-query read of the node answered from the same rules. */
+const runOnThread = (script: string, args: string[], opts: NonNullable<Parameters<typeof runWithFakeGh>[2]> = {}) => {
+  const number = Number(args[args.indexOf("--number") + 1]);
+  return runWithFakeGh(script, args, { ...opts, rules: withNodeThread(number, opts.rules ?? []) });
+};
 
 /**
  * The claim state of a notice written where no thread was read (#1265). The writer
@@ -317,7 +323,7 @@ describe("expire-checks-wait.ts", () => {
   const removed = (r: { ghCalls: string[][] }) => removedLabels(r.ghCalls);
 
   test("hands the node to a person: the two labels move together", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: standingRules(thread([WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -326,7 +332,7 @@ describe("expire-checks-wait.ts", () => {
   });
 
   test("posts the notice, in words a person can act on", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
       rules: standingRules(thread([WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -347,7 +353,7 @@ describe("expire-checks-wait.ts", () => {
    * names, so the fold every reader makes puts the ball back with a person.
    */
   test("answers the parked claim, so the thread reads the turn as a person's", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
       rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -370,7 +376,7 @@ describe("expire-checks-wait.ts", () => {
    * direction, that the expiry's own ending reads as no run's report at all.
    */
   test("answers only a wait whose run already reported, and names no run itself", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
       rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -395,7 +401,7 @@ describe("expire-checks-wait.ts", () => {
    * a hand-back the thread does not show (#1122: a label named from nothing).
    */
   test("an ask-less not-armed expiry answers no claim it cannot name, and says so", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
       rules: standingRules(thread([PARKED_CLAIM, WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -419,7 +425,7 @@ describe("expire-checks-wait.ts", () => {
    * on this fixture's failing check never happening.
    */
   test("does not run the hand-off check over the check its own verdict wrote as failing", () => {
-    const expiring = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const expiring = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: standingRules(thread([WAIT_ENDING])),
     });
     expect(expiring.ghCalls.some((call) => call.includes("workflow") && call.some((arg) => arg.includes("atomaton-validate-pr")))).toBe(false);
@@ -432,7 +438,7 @@ describe("expire-checks-wait.ts", () => {
    * because what the notice may say depends on the run's state at the WRITE.
    */
   test("reads the run it was told about, and reports what that read said", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("expire-checks-wait.ts"),
       [...RUN, "--why", "no-conclusion", "--ask", "900", "--ci-run", "4242"],
       {
@@ -452,7 +458,7 @@ describe("expire-checks-wait.ts", () => {
   });
 
   test("refuses an unknown reason rather than guessing one", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "later"], { rules: [OPEN_PR] });
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "later"], { rules: [OPEN_PR] });
     expect(r.status).toBe(2);
     expect(r.ghCalls).toEqual([]);
   });
@@ -464,7 +470,7 @@ describe("expire-checks-wait.ts", () => {
    * that would stamp `waiting-for-person` under a run about to claim.
    */
   test("a newer dispatch stands the expiry down", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: standingRules(thread([WAIT_ENDING, NEWER_DISPATCH])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -479,7 +485,7 @@ describe("expire-checks-wait.ts", () => {
    * wait that is not the one holding the node.
    */
   test("a newer turn's own wait stands the expiry down", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: standingRules(thread([WAIT_ENDING, NEWER_WAITING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -499,7 +505,7 @@ describe("expire-checks-wait.ts", () => {
       id: 902,
       body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=800 run=77 -->\nAtomaton: claimed this turn.",
     };
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: standingRules(thread([WAIT_ENDING, liveClaim])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -515,7 +521,7 @@ describe("expire-checks-wait.ts", () => {
    * their answer.
    */
   test("required checks already green stand the expiry down", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: [thread([WAIT_ENDING]), PR_VIEW, BRANCH_RULES, checkRuns("success"), OPEN_PR],
     });
     expect(r.status, r.stderr).toBe(0);
@@ -530,7 +536,7 @@ describe("expire-checks-wait.ts", () => {
    * and the hand-back proceeds over it.
    */
   test("the failing mirror its own verdict wrote does not stand the expiry down", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: standingRules(thread([WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -549,7 +555,7 @@ describe("expire-checks-wait.ts", () => {
       match: ["api", "/issues/7"],
       stdout: '{"state":"closed","labels":[{"name":"atomaton/in-progress"}]}',
     };
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: [thread([WAIT_ENDING]), CLOSED_PR_VIEW, ...LABEL_WRITES, closedIssue],
     });
     expect(r.status, r.stderr).toBe(0);
@@ -564,7 +570,7 @@ describe("expire-checks-wait.ts", () => {
    * thread having moved — and the hand-back stands, the way it always did.
    */
   test("an ask the listing does not show yet leaves the hand-back standing", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
       rules: standingRules(thread([])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -578,7 +584,7 @@ describe("expire-checks-wait.ts", () => {
    * rather than guessing.
    */
   test("an ask-less no-conclusion expiry stands down", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion"], {
       rules: standingRules(thread([WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -592,7 +598,7 @@ describe("expire-checks-wait.ts", () => {
    * stands the way it did before #961.
    */
   test("an ask-less not-armed expiry hands back as before", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
       rules: standingRules(thread([WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -602,7 +608,7 @@ describe("expire-checks-wait.ts", () => {
     // would sit in front of the head, which is the one position this script can observe
     // (it makes one thread read). The notice follows the read it was decided on.
     const headRead = r.ghCalls.findIndex((call) => call[0] === "pr" && call[1] === "view");
-    const threadRead = r.ghCalls.findIndex((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+    const threadRead = r.ghCalls.findIndex((call) => call.join(" ").includes("query NodeThread"));
     expect(headRead).toBeGreaterThanOrEqual(0);
     expect(threadRead).toBeGreaterThan(headRead);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
@@ -616,7 +622,7 @@ describe("expire-checks-wait.ts", () => {
    * hand-back is the state #937 exists to produce, not a state to strand.
    */
   test("a not-armed expiry hands back over green checks", () => {
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
       rules: [thread([WAIT_ENDING]), PR_VIEW, BRANCH_RULES, checkRuns("success"), ...LABEL_WRITES, OPEN_PR],
     });
     expect(r.status, r.stderr).toBe(0);
@@ -638,7 +644,7 @@ describe("expire-checks-wait.ts", () => {
         "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
     };
     const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
       rules: standingRules(thread([WAIT_ENDING, firstNotice, secondWait])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -660,7 +666,7 @@ describe("expire-checks-wait.ts", () => {
       body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
     };
     const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
       rules: [{ match: ["issue", "comment", "--body"], code: 1, stderr: "boom" }, ...standingRules(thread([WAIT_ENDING, firstNotice, secondWait]))],
     });
     expect(r.status, r.stderr).toBe(0);
@@ -682,7 +688,7 @@ describe("expire-checks-wait.ts", () => {
     };
     const claim = { id: 955, body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=961 run=44 -->\nAtomaton: claimed this turn." };
     const secondWait = { id: 960, body: "<!-- atomaton:ended=waiting answers=961 run=44 -->\nthe newer turn parked on its own wait" };
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "960"], {
       rules: standingRules(thread([WAIT_ENDING, firstNotice, claim, secondWait])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -710,7 +716,7 @@ describe("expire-checks-wait.ts", () => {
         "<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nclosing record",
     };
     const thirdWait = { id: 970, body: "<!-- atomaton:ended=waiting answers=971 run=45 -->\nthe third turn parked on its own wait" };
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "970"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "970"], {
       rules: standingRules(thread([WAIT_ENDING, notice, record, thirdWait])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -732,7 +738,7 @@ describe("expire-checks-wait.ts", () => {
       body:
         "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=abc1234 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
     };
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed"], {
       rules: standingRules(thread([WAIT_ENDING, firstNotice])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -756,7 +762,7 @@ describe("expire-checks-wait.ts", () => {
       body:
         "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:expiry-head=0001111 -->\n<!-- atomaton:ended=done answers=0 run=0 -->\nthe turn is yours",
     };
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "no-conclusion", "--ask", "900"], {
       rules: standingRules(thread([olderNotice, WAIT_ENDING])),
     });
     expect(r.status, r.stderr).toBe(0);
@@ -813,7 +819,7 @@ describe("the hand-back's acknowledgment of a take-down during the wait (#967)",
         created_at: "2026-01-01T00:01:00Z",
       },
     ];
-    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
+    const r = runOnThread(scriptPath("expire-checks-wait.ts"), ["--repo", "o/r", "--number", "7", "--why", "not-armed"], {
       rules: [{ match: ["api", "repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }, ...LABEL_WRITES, OPEN_PR],
     });
     expect(r.status, r.stderr).toBe(0);
@@ -923,7 +929,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
    * to ask again for an answer that is already on the head.
    */
   test("a run that concluded after the verdict ends the wait, and no notice is written", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("expire-checks-wait.ts"),
       [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
       { rules: rules(waitRun("completed", "failure")) },
@@ -944,7 +950,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
    * notice and 41s before the claim.
    */
   test("a run queued for the node stands the hand-back down before it says the turn is yours", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("expire-checks-wait.ts"),
       [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
       { rules: rules(waitRun("in_progress", null), queuedRun) },
@@ -970,7 +976,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
    * not one: the fix is the answering run that follows, which is what hisho PR #197 got.
    */
   test("a notice over the person's own ask does not record it as answered", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("expire-checks-wait.ts"),
       [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
       { rules: rules(waitRun("in_progress", null), NODE, ...LABEL_WRITES) },
@@ -999,7 +1005,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
       match: ["run", "list", "atomaton-validate-pr.yml"],
       stdout: JSON.stringify([{ databaseId: 48843598853, displayTitle: "#197", status: "in_progress" }]),
     };
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("expire-checks-wait.ts"),
       [...RUN, "--why", "not-armed", "--ask", "7629995042"],
       { rules: rules(waitRun("in_progress", null), validating) },
@@ -1016,7 +1022,7 @@ describe("the hand-back the run infrastructure contradicts (#1270)", () => {
    * the asymmetry the thread read already keeps for rule 1.
    */
   test("an unreadable run listing stands the hand-back down rather than calling it empty", () => {
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("expire-checks-wait.ts"),
       [...RUN, "--why", "no-conclusion", "--ask", "7629995042", "--ci-run", WAIT_RUN],
       {

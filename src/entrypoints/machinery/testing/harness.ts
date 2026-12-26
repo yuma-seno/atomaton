@@ -102,12 +102,15 @@ export interface RunWithFakeGhResult {
  * earlier (the stop's) cannot pass on a call that came before the judgment's own read or
  * after the handover's own write.
  */
+const readsThread = (call: readonly string[]): boolean =>
+  call.join(" ").includes("query NodeThread") || (call.includes("--paginate") && call.join(" ").includes("/comments"));
+
 export function threadReadPrecedes(
   ghCalls: readonly (readonly string[])[],
   write: (call: readonly string[]) => boolean,
 ): boolean {
   const lastRead = ghCalls.reduce(
-    (last, call, index) => (call.includes("--paginate") && call.join(" ").includes("/comments") ? index : last),
+    (last, call, index) => (readsThread(call) ? index : last),
     -1,
   );
   const lastWrite = ghCalls.reduce((last, call, index) => (write(call) ? index : last), -1);
@@ -543,6 +546,34 @@ export interface NodeThreadComment {
   body: string;
   created_at?: string;
   user?: { login?: string; type?: string };
+}
+
+/**
+ * `rules` with the one-query read of `#number` in front, made from what they already answer:
+ * the thread from the comment list (empty when no rule lists it, as an unmatched read is),
+ * closed from a state rule saying so. A list that answers with an error, or not with a
+ * comment list, stays unanswered, so the thread reads as unreadable both ways.
+ */
+export function withNodeThread(number: number, rules: readonly FakeGhRule[]): FakeGhRule[] {
+  const list = rules.find(
+    (rule) =>
+      !rule.match.includes("--jq") &&
+      !rule.match.includes("POST") &&
+      rule.match.some((part) => part === "comments" || part.endsWith("/comments")) &&
+      rule.match.every((part) => !/issues\/\d+\/comments/.test(part) || part.endsWith(`issues/${number}/comments`)),
+  );
+  let comments: unknown = [];
+  if (list !== undefined) {
+    if (list.code || list.stdout === undefined) return [...rules];
+    try {
+      comments = JSON.parse(list.stdout);
+    } catch {
+      return [...rules];
+    }
+  }
+  if (!Array.isArray(comments)) return [...rules];
+  const closed = rules.some((rule) => /"state": ?"closed"/.test(rule.stdout ?? "") && rule.match.some((part) => part.endsWith(`issues/${number}`)));
+  return [nodeThreadRule(number, comments as NodeThreadComment[], { closed }), ...rules];
 }
 
 /**
