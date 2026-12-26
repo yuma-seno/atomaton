@@ -1,0 +1,285 @@
+diff --git a/src/entrypoints/machinery/post-result-comment.test.ts b/src/entrypoints/machinery/post-result-comment.test.ts
+index afa24ec4b7..e0dcd89903 100644
+--- a/src/entrypoints/machinery/post-result-comment.test.ts
++++ b/src/entrypoints/machinery/post-result-comment.test.ts
+@@ -23,7 +23,7 @@ import {
+ import { buildFooter } from "./lib/post-result/footer.ts";
+ import { lastAgentText } from "./lib/post-result/run-facts.ts";
+ import type { Session } from "../../domain/work/session.ts";
+-import { type FailureCause, failureCause, failureLines, logExcerpt } from "./lib/failure-notice.ts";
++import { logExcerpt } from "./lib/failure-notice.ts";
+ import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+ 
+ /**
+@@ -2307,39 +2307,6 @@ describe("the log excerpt a failure notice carries", () => {
+     expect(logExcerpt(log)).toBe("ATOMA_LLM_ERROR: label=x code=401 type=authentication_error bad key");
+   });
+ 
+-  describe("a temporary provider fault, from the last recorded error only", () => {
+-    const line = (detail: string) => `ATOMA_LLM_ERROR: label=x ${detail} upstream`;
+-    for (const detail of ["code=429", "code=502", "code=503", "code=504", "code=529", "type=overloaded_error", "type=rate_limit_error"]) {
+-      test(`${detail} is transient`, () => expect(failureCause(line(detail))).toBe("transient"));
+-    }
+-    for (const detail of ["code=500 type=api_error", "code=401", "code=403", "code=400", "code=404", "connection reset"]) {
+-      test(`${detail} is not transient`, () => expect(failureCause(line(detail))).not.toBe("transient"));
+-    }
+-    test("only the last error line decides", () => {
+-      expect(failureCause([line("code=503"), line("code=500 type=api_error")].join("\n"))).toBe("provider");
+-      expect(failureCause([line("code=500 type=api_error"), line("code=503")].join("\n"))).toBe("transient");
+-    });
+-  });
+-
+-  describe("the kind of failure, from the record", () => {
+-    const cases: [string, string, FailureCause][] = [
+-      ["auth", "ATOMA_LLM_ERROR: label=x code=401 type=authentication_error invalid x-api-key", "auth"],
+-      ["provider", "ATOMA_LLM_ERROR: label=x code=500 type=api_error upstream down", "provider"],
+-      // The agent quoting the words in its output is not the context window filling (#1888).
+-      ["a quoted error", "I check whether an ATOMA_LLM_ERROR line says prompt is too long.", "provider"],
+-      ["tool", "ERROR: MCP server closed connection", "tool"],
+-      ["cancelled", "received SIGTERM", "cancelled"],
+-      ["unknown", "WARN: something odd", "unknown"],
+-    ];
+-    for (const [name, log, cause] of cases) {
+-      test(`${name}: the opening sentence names it`, () => {
+-        expect(failureCause(log)).toBe(cause);
+-        const lines = failureLines({ agent: "engineer", excerpt: "", cause: failureCause(log) });
+-        expect(lines[0]).toContain("did not finish:");
+-      });
+-    }
+-  });
+-
+   /**
+    * `unauthorized` is one of the words this greps for, and is exactly the line a
+    * provider emits with the credential in it. Actions masks secrets in the workflow log
+@@ -2464,13 +2431,13 @@ describe("post-result-comment.ts on a hard crash", () => {
+     return crashArgs(dir).filter((arg, index, all) => arg !== "--atoma-failed" && all[index - 1] !== "--atoma-failed");
+   }
+ 
+-  test("a temporary fault is left to the patrol, and goes to a person when `patrol.mode` is off", () => {
+-    const posted = (mode: "on" | "off") => {
+-      const dir = crashDir('ATOMA_LLM_ERROR: code=529 type=overloaded_error message="Overloaded"\n');
++  /** The notice a crashed run posts, given the kind `read-run-ending.ts` published for it. */
++  const noticeFor = (kind: string, { mode = "on", log }: { mode?: "on" | "off"; log?: string } = {}) => {
++      const dir = crashDir(log);
+       mkdirSync(join(dir, ".github/atomaton"), { recursive: true });
+       writeFileSync(join(dir, ".github/atomaton/config.yaml"), `patrol:\n  mode: "${mode}"\n`);
+       try {
+-        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
++        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--failure-kind", kind]), {
+           cwd: dir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: crashRules(),
+@@ -2482,18 +2449,42 @@ describe("post-result-comment.ts on a hard crash", () => {
+       }
+     };
+ 
+-    const off = posted("off");
++  test("a temporary fault is left to the patrol, and goes to a person when `patrol.mode` is off", () => {
++    const off = noticeFor("transient", { mode: "off" });
+     expect(off).toContain("atomaton:ended=done answers=11 run=22");
+     expect(off).toContain("@octocat");
+     expect(off).not.toContain("atomaton:left-for-patrol");
+     expect(off).not.toContain("patrol will resume");
+ 
+-    const on = posted("on");
++    const on = noticeFor("transient");
+     expect(on).toContain("atomaton:left-for-patrol answers=11 run=22");
+     expect(on).not.toContain("atomaton:ended=");
+     expect(on).not.toContain("@octocat");
+   });
+ 
++  /** The log carries the agent's own words, so it decides nothing (#1888). */
++  test("a temporary error in the log alone hands the run to a person", () => {
++    const notice = noticeFor("", { log: "ATOMA_LLM_ERROR: label=x code=529 type=overloaded_error Overloaded\n" });
++
++    expect(notice).toContain("the cause is not recorded");
++    expect(notice).toContain("atomaton:ended=done answers=11 run=22");
++    expect(notice).toContain("@octocat");
++    expect(notice).not.toContain("atomaton:left-for-patrol");
++  });
++
++  const SENTENCES: [string, string][] = [
++    ["transient", "the provider had a temporary outage"],
++    ["quota", "the provider's usage limit is used up"],
++    ["auth", "the provider rejected the credentials (authentication)"],
++    ["request", "the provider rejected the request"],
++    ["provider", "the provider answered with an error"],
++  ];
++  for (const [kind, sentence] of SENTENCES) {
++    test(`the notice of a "${kind}" failure names it`, () => {
++      expect(noticeFor(kind)).toContain(`did not finish: ${sentence}.`);
++    });
++  }
++
+   /**
+    * One comment, and it is the notice. Exactly one, because a crash that posted twice
+    * would be the two-writers problem back in a different shape.
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index a78e5bbe33..db4756e9f3 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -252,6 +252,7 @@ async function main(): Promise<void> {
+       session: { type: "string" },
+       output: { type: "string" },
+       "logs-file": { type: "string" },
++      "failure-kind": { type: "string" },
+       "rescue-note": { type: "string" },
+       "ending-comment": { type: "string" },
+       "ending-invalid": { type: "string" },
+diff --git a/src/entrypoints/machinery/read-run-ending.test.ts b/src/entrypoints/machinery/read-run-ending.test.ts
+index 5664141dca..fb56d16ca3 100644
+--- a/src/entrypoints/machinery/read-run-ending.test.ts
++++ b/src/entrypoints/machinery/read-run-ending.test.ts
+@@ -52,7 +52,7 @@ describe("endingFromSession", () => {
+ // its tests went with it. The script's own output is asserted below.
+ 
+ describe("read-run-ending.ts", () => {
+-  function run(files: { session?: string; stopFile?: boolean }, exitCode: string) {
++  function run(files: { session?: string; stopFile?: boolean; runsBefore?: string }, exitCode: string) {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-run-ending-"));
+     const outputFile = join(dir, "out");
+     const sessionPath = join(dir, "session.json");
+@@ -63,7 +63,10 @@ describe("read-run-ending.ts", () => {
+     try {
+       const r = spawnSync(
+         "bun",
+-        ["run", scriptPath("read-run-ending.ts"), "--session", sessionPath, "--exit-code", exitCode, "--stop-file", stopFile],
++        [
++          "run", scriptPath("read-run-ending.ts"), "--session", sessionPath, "--exit-code", exitCode, "--stop-file", stopFile,
++          ...(files.runsBefore === undefined ? [] : ["--runs-before", files.runsBefore]),
++        ],
+         { encoding: "utf8", env: { ...hermeticEnv(), GITHUB_OUTPUT: outputFile } },
+       );
+       return { status: r.status, out: parseGithubOutput(readFileSync(outputFile, "utf8")) };
+@@ -156,6 +159,39 @@ describe("read-run-ending.ts", () => {
+     expect(run({ session: quoted("failed") }, "1").out).toEqual({});
+   });
+ 
++  describe("the kind of a failed run", () => {
++    /** A session as atoma leaves it after an earlier run, plus the record given. */
++    const after = (last: Record<string, unknown>) =>
++      JSON.stringify({ messages: [], atoma_runs: [{ ended_because: "completed" }, last] });
++    const failedWith = (kind: string) => after({ ended_because: "failed", inference_failure: { kind, code: 529 } });
++
++    for (const kind of ["transient", "quota", "auth", "request", "provider"]) {
++      test(`publishes "${kind}" from the record this run added`, () => {
++        const { status, out } = run({ session: failedWith(kind), runsBefore: "1" }, "1");
++        expect(status).toBe(0);
++        expect(out).toEqual({ failure_kind: kind });
++      });
++    }
++
++    test("takes only a known kind, from a failed record that this run added", () => {
++      const kindOf = (session: string | undefined, runsBefore?: string) =>
++        run({ session, runsBefore }, "1").out.failure_kind;
++
++      // The control: the same session is read when the record is this run's.
++      expect(kindOf(failedWith("transient"), "1")).toBe("transient");
++      // The last record is an earlier run's: this run saved nothing.
++      expect(kindOf(failedWith("transient"), "2")).toBeUndefined();
++      // Where this run began is not known.
++      expect(kindOf(failedWith("transient"))).toBeUndefined();
++      expect(kindOf(failedWith("transient"), "")).toBeUndefined();
++      expect(kindOf(after({ ended_because: "completed", inference_failure: { kind: "transient" } }), "1")).toBeUndefined();
++      expect(kindOf(after({ ended_because: "failed" }), "1")).toBeUndefined();
++      expect(kindOf(failedWith("something-new"), "1")).toBeUndefined();
++      expect(kindOf("not json", "0")).toBeUndefined();
++      expect(kindOf(undefined, "0")).toBeUndefined();
++    });
++  });
++
+   describe("when the run wrote no session", () => {
+     test("the stop file is the fallback, and only then", () => {
+       expect(run({ stopFile: true }, "2").out.ended_because).toBe("stopped");
+diff --git a/src/entrypoints/machinery/read-run-ending.ts b/src/entrypoints/machinery/read-run-ending.ts
+index 4f93820845..fe00b25527 100644
+--- a/src/entrypoints/machinery/read-run-ending.ts
++++ b/src/entrypoints/machinery/read-run-ending.ts
+@@ -91,6 +91,7 @@ function main(): void {
+       session: { type: "string" },
+       "exit-code": { type: "string" },
+       "stop-file": { type: "string" },
++      "runs-before": { type: "string" },
+     },
+   });
+ 
+diff --git a/src/entrypoints/machinery/reconcile-github-session.test.ts b/src/entrypoints/machinery/reconcile-github-session.test.ts
+index 132be8a95e..6ef7e9f084 100644
+--- a/src/entrypoints/machinery/reconcile-github-session.test.ts
++++ b/src/entrypoints/machinery/reconcile-github-session.test.ts
+@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { mergeGithubContext, reconcileGithubSession } from "./reconcile-github-session.ts";
+ import type { Session } from "../../domain/work/session.ts";
+-import { removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { parseGithubOutput, removeTemp, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+ 
+ describe("reconcile-github-session.ts", () => {
+   test("persists stable GitHub context before history and appends only new events", () => {
+@@ -407,6 +407,27 @@ describe("the events file's completeness decides what the session records as del
+     }
+   }
+ 
++  test("publishes how many run records the session held before this run", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-reconcile-"));
++    try {
++      const eventsFile = join(dir, "events.json");
++      const sessionFile = join(dir, "session.json");
++      const outputs = join(dir, "outputs");
++      writeFileSync(eventsFile, JSON.stringify(events));
++      writeFileSync(sessionFile, JSON.stringify({ ...session, atoma_runs: [{ ended_because: "completed" }, { ended_because: "failed" }] }));
++      writeFileSync(outputs, "");
++      const r = runWithFakeGh(
++        scriptPath("reconcile-github-session.ts"),
++        ["--events", eventsFile, "--agent-name", "engineer", "--session", sessionFile, "--out", join(dir, "out.json")],
++        { env: { GITHUB_OUTPUT: outputs } },
++      );
++      expect(r.status, r.stderr).toBe(0);
++      expect(parseGithubOutput(readFileSync(outputs, "utf8")).runs_before).toBe("2");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++
+   test("a read that did not complete leaves the comment alone", () => {
+     for (const flag of ["false", undefined]) {
+       const merged = mergeWith(flag as string | undefined);
+diff --git a/src/entrypoints/machinery/reconcile-github-session.ts b/src/entrypoints/machinery/reconcile-github-session.ts
+index 795449e9c6..8eadbcd55d 100644
+--- a/src/entrypoints/machinery/reconcile-github-session.ts
++++ b/src/entrypoints/machinery/reconcile-github-session.ts
+@@ -445,6 +445,7 @@ function main(): void {
+     // stopped before writing anything salvages the LAST run's conclusion and
+     // presents it as a fragment of this one. Measured in production.
+     messages_before: mergedSession.messages?.length ?? 0,
++    runs_before: 0,
+   });
+ 
+   console.error(
+diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
+index b5efc24569..d9f00f567c 100644
+--- a/src/workflows/atomaton-runner.test.ts
++++ b/src/workflows/atomaton-runner.test.ts
+@@ -359,6 +359,22 @@ describe("the work tree of a run that does not finish", () => {
+   });
+ });
+ 
++/**
++ * Whether the patrol resumes a failed run is decided from the session alone, so the count
++ * taken before the run and the kind read after it have to reach the two scripts.
++ */
++describe("the kind of a failed run", () => {
++  const run = (script: string): string => runnerSteps().find((step) => step.run?.includes(script))?.run ?? "";
++
++  test("is read against the records the session held before the run", () => {
++    expect(run("read-run-ending.ts")).toContain('--runs-before "${{ steps.context.outputs.runs_before }}"');
++  });
++
++  test("reaches the result comment", () => {
++    expect(run("post-result-comment.ts")).toContain('--failure-kind "${{ steps.finish.outputs.failure_kind }}"');
++  });
++});
++
+ /**
+  * A run's start moves nothing above its own node: nothing sits between naming the branch
+  * and checking it out, and the claim waits on nothing but the run having a turn.
