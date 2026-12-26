@@ -22427,7 +22427,10 @@
       "parentReadAt": "2026-12-26T18:13:40.492Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T18:20:09Z"
+      },
       "number": 2395,
       "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
       "labels": [],
