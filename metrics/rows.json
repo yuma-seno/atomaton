@@ -138207,6 +138207,52 @@
       ]
     },
     {
+      "path": "sessions/issue-2396/reviewer.json",
+      "agent": "reviewer",
+      "messages": 47,
+      "calls": 22,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "get_job_log": 14,
+        "get_issue_comments": 2,
+        "grep": 2,
+        "search_issues": 1,
+        "read": 3
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T16:29:20Z",
+          "ended": "2026-12-26T16:32:13Z",
+          "seconds": 173,
+          "ended_because": "completed",
+          "messages": 47,
+          "compactions": 1,
+          "iterations": 15,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 4,
+              "read": 15
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue_comments": 4,
+              "get_job_log": 21,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
+            },
+            "search": {
+              "search_issues": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2397/archive/engineer-1.json",
       "agent": "engineer",
       "messages": 3,
@@ -222958,6 +223004,19 @@
           "loop_recoveries": 0
         }
       ]
+    },
+    {
+      "path": "sessions/pr-2405/archive/reviewer-1.json",
+      "agent": "reviewer",
+      "messages": 5,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
     },
     {
       "path": "sessions/pr-241/reviewer.json",
