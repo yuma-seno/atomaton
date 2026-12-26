@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:07:34.222Z",
+  "generatedAt": "2026-12-26T15:08:35.790Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
-  "runNumber": "4581",
+  "runNumber": "4582",
   "truncated": [],
   "issues": [
     {
@@ -511,11 +511,13 @@
               "title": "PR の CI のテストを 8 ジョブに分ける（bun test --shard）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2390",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-26T14:48:07Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T15:07:50Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -624,7 +626,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T14:53:22Z",
+                  "updatedAt": "2026-12-26T15:08:25Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50152,17 +50154,35 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2394,
+      "title": "Take Atomaton v0.45.48 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2394",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-26T15:08:30Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
       "number": 2387,
       "title": "Raise the Atoma pin to v0.12.16",
       "url": "https://github.com/yuma-seno/atomaton/pull/2387",
       "state": "OPEN",
-      "turnState": "running",
+      "turnState": "needs",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [
-        "atomaton/in-progress"
+        "atomaton/waiting-for-person"
       ],
-      "updatedAt": "2026-12-26T15:06:03Z",
+      "updatedAt": "2026-12-26T15:08:02Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
@@ -50177,6 +50197,7 @@
         "login": "yuma-seno",
         "at": "2026-12-26T14:42:57Z"
       },
+      "agent": "reviewer",
       "issues": []
     },
     {
