@@ -9,7 +9,7 @@
  * generated YAML -- it is the shell's behaviour -- and an assertion that the script
  * "contains a while loop" would pass on a loop that never ends.
  *
- * So the script `installAtomaCliStep` emits is run here by `bash -eo pipefail`, the
+ * So the script `installAtomaCliSteps` emits is run here by `bash -eo pipefail`, the
  * way a `shell: bash` step runs, with `curl`, `sleep`, `cargo` and `atoma` replaced by
  * stubs on PATH (#806). The one edit made to the script is the destination: it writes
  * to `/usr/local/bin/atoma`, which this test must not touch, so that path is replaced
@@ -20,14 +20,14 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installAtomaCliStep } from "./atoma-cli.ts";
+import { installAtomaCliSteps } from "./atoma-cli.ts";
 
 const DEST = "/usr/local/bin/atoma";
 
 /** The `run:` script the generator emits for this version. */
 function scriptFor(version: string): string {
-  const step = installAtomaCliStep(version) as unknown as { step: { run: string } };
-  return step.step.run;
+  const steps = installAtomaCliSteps(version) as unknown as { step: { name?: string; run?: string } }[];
+  return steps.find(({ step }) => step.name === "Install Atoma CLI")?.step.run ?? "";
 }
 
 /** Writes an executable stub. `body` is bash, and gets `"$@"` as it was called. */
@@ -98,7 +98,7 @@ function install(version: string, statuses: readonly string[], exits: readonly n
 
     const result = spawnSync("bash", ["-eo", "pipefail", script], {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
+      env: { ...process.env, HOME: root, PATH: `${bin}:${process.env.PATH ?? ""}` },
     });
 
     const installed = join(root, "atoma");

@@ -2402,7 +2402,9 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     // The environment setup is where the pull request's code first runs. From there on no
     // step saves: `actions/cache` saves when the job ends, and `cache/save` where it stands.
     expect(
-      steps.slice(at(steps, "Run configured environment setup")).filter((candidate) => candidate.uses?.startsWith("actions/cache")),
+      steps
+        .slice(at(steps, "Run configured environment setup"))
+        .filter((candidate) => candidate.uses?.startsWith("actions/cache") && !candidate.uses.startsWith("actions/cache/restore@")),
     ).toEqual([]);
     expect(steps.filter((candidate) => candidate.uses?.startsWith("actions/cache@"))).toEqual([]);
     for (const candidate of steps) {
