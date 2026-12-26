@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T17:24:29.870Z",
+  "generatedAt": "2026-12-26T17:24:37.686Z",
   "fullReadAt": "2026-12-26T17:13:42.901Z",
-  "runNumber": "4635",
+  "runNumber": "4638",
   "truncated": [],
   "issues": [
     {
@@ -71,6 +71,160 @@
       },
       "updatedAt": "2026-12-26T17:05:21Z",
       "prs": []
+    },
+    {
+      "number": 2381,
+      "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2381",
+      "state": "running",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T13:51:42Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2384,
+          "title": "エージェントの run に、版を固定した Noto フォントを入れる段を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2384",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2381,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T16:35:54Z",
+          "prs": [
+            {
+              "number": 2386,
+              "title": "エージェントの run に、版を固定した Noto フォントを入れる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2386",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-26T16:39:53Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2384
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2385,
+          "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2385",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2381,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T15:31:26Z",
+          "prs": [
+            {
+              "number": 2388,
+              "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2388",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-26T15:26:10Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2385
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-26T16:53:13Z",
+      "prs": [
+        {
+          "number": 2409,
+          "title": "主要な言語のフォントをエージェントの run に用意し、描けない文字を検知する",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2409",
+          "state": "OPEN",
+          "turnState": "needs",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/waiting-for-person"
+          ],
+          "updatedAt": "2026-12-26T17:24:33Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2381
+          ]
+        }
+      ]
     },
     {
       "number": 2380,
@@ -571,160 +725,6 @@
       },
       "updatedAt": "2026-12-26T17:00:17Z",
       "prs": []
-    },
-    {
-      "number": 2381,
-      "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2381",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T13:51:42Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2384,
-          "title": "エージェントの run に、版を固定した Noto フォントを入れる段を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2384",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2381,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T16:35:54Z",
-          "prs": [
-            {
-              "number": 2386,
-              "title": "エージェントの run に、版を固定した Noto フォントを入れる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2386",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-26T16:39:53Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2384
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2385,
-          "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2385",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2381,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T15:31:26Z",
-          "prs": [
-            {
-              "number": 2388,
-              "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2388",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-26T15:26:10Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2385
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-26T16:53:13Z",
-      "prs": [
-        {
-          "number": 2409,
-          "title": "主要な言語のフォントをエージェントの run に用意し、描けない文字を検知する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2409",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T17:23:58Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2381
-          ]
-        }
-      ]
     },
     {
       "number": 1974,
