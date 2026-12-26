@@ -73,20 +73,21 @@ afterAll(() => {
 
 /** `first` answers before the idle threads do. */
 function run(rules: FakeGhRule[], cwd = repo, first: FakeGhRule[] = []) {
-  // `running` is read from the thread now, not the `atomaton/in-progress` label, so
-  // every run needs the comment reads answered. They go FIRST: a broader `["api", ...]`
-  // rule a caller passes matches `issues/3/comments` too, and rules are first-match.
-  //
-  // A closed issue a run is still working on -- a dispatch marker is the last
-  // turn-changing event, so `runInFlight` says yes and its files are left alone.
-  // The case is #3's.
+  // A closed issue is left alone only while a run is alive on it, and #3 is that case: its
+  // claim's run is still going. The thread reads go before the caller's `rules`, because a
+  // broader `["api", ...]` rule would match them too and rules are first-match.
+  const bot = { type: "Bot" };
+  const working = [
+    { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: bot },
+    { id: 2, body: "<!-- atomaton:took=1 run=8 -->", user: bot },
+  ];
   const comments: FakeGhRule[] = [
-    {
-      match: ["api", "issues/3/comments"],
-      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
-    },
+    nodeThreadRule(3, working, { closed: true }),
+    nodeThreadRule(2, [], { closed: true }),
+    { match: ["api", "issues/3/comments"], stdout: JSON.stringify(working) },
     { match: ["api", "issues/1/comments"], stdout: "[]" },
     { match: ["api", "issues/2/comments"], stdout: "[]" },
+    { match: ["actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
   ];
   return runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
     rules: [...first, ...comments, ...rules],
@@ -209,13 +210,10 @@ describe("prune-atomaton-data.ts, a closed issue whose thread records something 
     expect(run([LOOKUP], repo, threadOfTwo([asked])).stderr).toContain("workspace/issue-2/probe/check.sh");
   });
 
-  test("takes the files when the run that claimed it has finished", () => {
-    const first = [...threadOfTwo([asked, claimed]), { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) }];
-    expect(run([LOOKUP], repo, first).stderr).toContain("workspace/issue-2/probe/check.sh");
-  });
-
-  test("leaves the files while the run that claimed it is alive", () => {
-    const first = [...threadOfTwo([asked, claimed]), { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "in_progress" }) }];
-    expect(run([LOOKUP], repo, first).stderr).not.toContain("workspace/issue-2/probe/check.sh");
+  test("takes the files once the run that claimed it has finished, and not while it is alive", () => {
+    const withRun = (status: string) =>
+      run([LOOKUP], repo, [...threadOfTwo([asked, claimed]), { match: ["actions/runs/7"], stdout: JSON.stringify({ status }) }]).stderr;
+    expect(withRun("completed")).toContain("workspace/issue-2/probe/check.sh");
+    expect(withRun("in_progress")).not.toContain("workspace/issue-2/probe/check.sh");
   });
 });
