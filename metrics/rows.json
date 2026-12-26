@@ -139186,7 +139186,7 @@
     {
       "path": "sessions/issue-2396/engineer.json",
       "agent": "engineer",
-      "messages": 54,
+      "messages": 59,
       "calls": 19,
       "failed": 0,
       "refused": 0,
@@ -139297,6 +139297,17 @@
               "bash": 4
             }
           },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T19:43:36Z",
+          "ended": "2026-12-26T19:43:38Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 59,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
           "loop_recoveries": 0
         }
       ]
