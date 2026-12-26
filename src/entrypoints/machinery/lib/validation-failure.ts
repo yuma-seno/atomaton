@@ -6,16 +6,17 @@
  */
 import { commentOnDetailed } from "../../../adapters/github/comments.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
+import { readNodeSnapshot, type NodeRead } from "../../../adapters/github/node-snapshot.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
-import { VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
-import { readers } from "../../../adapters/github/thread.ts";
+import { STOP_TAG, VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { turnHeader } from "../../../adapters/github/turn-comment.ts";
 import { validationRefusalLines } from "../../../adapters/github/validation-refusal.ts";
 import { mentionPrefix } from "../../../domain/work/mention.ts";
+import { standNode } from "../../../domain/work/node-standing.ts";
 import { newestEventEntry } from "../../../domain/work/thread.ts";
-import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
+import { readThreadStanding, type ReadableStanding } from "../../../domain/work/thread-standing.ts";
 import { projectTurnLabels } from "../../../domain/work/turn-labels.ts";
-import { threadStandingOn } from "./thread-standing.ts";
 import { applyTurnLabels } from "./turn-labels.ts";
 
 export interface ValidationFailure {
@@ -40,14 +41,21 @@ export function handedBackOnFailure(standing: ReadableStanding, head: string): b
 /** Whether the report landed on the pull request. */
 export function reportValidationFailure(failure: ValidationFailure): boolean {
   const { repo, number, ask, why, cause } = failure;
-  const head = readHead(repo, number);
-  const standing = threadStandingOn({ repo, number, runLiveness: true });
-  // The turn is ended only where nothing else holds it: an unreadable thread or run listing,
-  // a closed pull request and a live run each leave it, and the reason is still written.
-  const node = standing.readable ? standing.runLiveness?.node : undefined;
-  const handsBack = standing.readable && !standing.nodeClosed && node?.read === true && !node.live;
+  const read = readNodeSnapshot(repo, Number(number));
+  // Asked of REST when the one GraphQL read failed: a refusal that names no head releases no
+  // hold, and the patrol would start the same validation again.
+  const head = read.read ? read.found.head : readHead(repo, number);
+  const standing = standNode(read, Date.now());
+  // Waiting on CI is not the machinery's to keep here: this run was the CI being waited on.
+  // An unreadable node, a closed pull request and a machine turn each leave it, and the
+  // reason is still written.
+  const handsBack =
+    read.read &&
+    read.found.open &&
+    standing.kind === "settled" &&
+    !(standing.turn.holder === "machine" && standing.turn.on !== "checks");
   // A parked turn keeps its claim open until something answers that very ask.
-  const answers = (standing.readable ? standing.openClaim?.ask : undefined) ?? (Number(ask) || undefined);
+  const answers = (read.read ? openAsk(repo, number, read.found.thread) : undefined) ?? (Number(ask) || undefined);
   const run = process.env.GITHUB_RUN_ID ?? "";
 
   const lines = [
@@ -75,8 +83,18 @@ export function reportValidationFailure(failure: ValidationFailure): boolean {
   }
   // No hand-off check (#632): it would start a validation for the check this run never
   // wrote, which fails the same way and starts the next.
-  if (handsBack) applyTurnLabels(projectTurnLabels(standing, "giving-back").phase, repo, number, { handoffCheck: false });
+  if (handsBack) applyTurnLabels(projectTurnLabels(undefined, "giving-back").phase, repo, number, { handoffCheck: false });
   return true;
+}
+
+/** The ask of the claim still open on this thread, read from the comments already in hand. */
+function openAsk(repo: string, number: string, comments: NodeRead["thread"]): number | undefined {
+  const standing = readThreadStanding({
+    readers,
+    thread: () => threadOrUnreadable(repo, number, () => comments),
+    stopRequested: (body) => STOP_TAG.hasProse(body),
+  });
+  return standing.readable ? standing.openClaim?.ask : undefined;
 }
 
 function readHead(repo: string, number: string): string {
