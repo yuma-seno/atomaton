@@ -32,6 +32,7 @@
 import { openUnderOf } from "./issue-links.ts";
 import { reopenedAfter } from "./reopened.ts";
 import { awaitingChecksGraceMinutes } from "../runner/config.ts";
+import type { listComments } from "./comment-list.ts";
 import { readers, readAskState, endingWalkReaders, threadLockOn, type AskComment, type ThreadLock } from "./thread.ts";
 import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
@@ -90,31 +91,6 @@ export function lockAbandoned(
   );
 }
 
-/** Whether a run is still working a closed node. */
-export type ClosedNodeRun = { kind: "running" } | { kind: "idle" } | { kind: "unreadable"; why: string };
-
-/**
- * Asked of the claim alone, not of `runInFlight`: a request nobody took up reads there as
- * a run coming, but `claim-turn.ts` starts no agent on a closed node. For an open node that
- * reasoning does not hold, so do not ask this about one.
- */
-export function closedNodeRun(repo: string, number: number): ClosedNodeRun {
-  let claim: ThreadLock["claim"];
-  try {
-    claim = threadLockOn(repo, number).claim;
-  } catch (e) {
-    return { kind: "unreadable", why: `could not read the thread on #${number}: ${(e as Error).message}` };
-  }
-  if (claim === undefined) return { kind: "idle" };
-  const liveness = claimLivenessOn(repo, claim.run);
-  const freshness = claimFreshness(claim, liveness, Date.now());
-  if (freshness === "unknown") {
-    const why = liveness.claim?.read === false ? liveness.claim.why : "the claim's age is unknown";
-    return { kind: "unreadable", why: `could not tell whether the run on #${number} is over: ${why}` };
-  }
-  return { kind: freshness === "fresh" ? "running" : "idle" };
-}
-
 /** The newest request standing on a node's thread, with what became of it (#985). */
 export function standingAskOn(
   repo: string,
@@ -135,8 +111,9 @@ export function standingAskOn(
   excludeCommentId?: string | number,
   /** The pass's run listing, handed to the read so a healed hold does not list the runs again. */
   runListing?: LiveRunListing,
+  list?: typeof listComments,
 ): StandingAsk | undefined {
-  const comments = readAskState(repo, number, undefined, runListing).comments;
+  const comments = readAskState(repo, number, undefined, runListing, list).comments;
   // A machinery hold is the newest work on the node: a validation is running and its
   // verdict decides what happens next (#965). It is a turn event (`isMachineryHold`) but
   // not a `request` to `isRequest`, so the walk below would step past it to a request the

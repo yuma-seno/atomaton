@@ -319,8 +319,7 @@ export interface RunnerDispatch {
    * the dispatch of the successor is what makes the promise true. When that dispatch is
    * refused — the target is closed, the marker cannot be confirmed, GitHub rejects the
    * call — the promise breaks, and the thread's newest word would stay "a hand-off":
-   * `runInFlight` reads it as a run working or coming, forever, and `stop-on-close`
-   * stops that phantom on every close. So the refusal withdraws it on the thread, and the
+   * every reader takes it for a run coming, until time runs out on it. So the refusal withdraws it on the thread, and the
    * label the run kept for the hand-off comes off with it.
    *
    * How it is withdrawn is not the same for all three, and #938 is why: two of them are

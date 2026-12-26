@@ -629,7 +629,7 @@ describe("aggregation.ts dispatch gate", () => {
    * now also the dispatch's ask: the KEPT marker must not keep `atomaton:dispatch` on it.
    *
    * The tag is a promise that a run is coming. On a closed parent no run will ever claim
-   * it, and `runInFlight` reads a standing request as a run working or coming — forever.
+   * it, and a standing request reads as a run coming.
    * That is the shape #449 was made of, where merged pull requests read as live runs, and
    * it also means `prune-atomaton-data` would never prune the node.
    *

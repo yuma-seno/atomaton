@@ -13,7 +13,7 @@ import {
 import { requestOf, type RequestEntry } from "../../domain/work/request.ts";
 import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
 import { stopRequested } from "./watch-for-stop.ts";
-import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
@@ -743,6 +743,8 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
           NO_PRS,
           NO_LINKS,
           NO_RUNS,
+          // The run that resumed the park and claimed the ask is still going.
+          { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           ...WRITES,
         ],
       });
@@ -848,6 +850,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     }),
   };
   const runs = (listed: unknown[]) => ({ match: ["run", "list"], stdout: JSON.stringify(listed) });
+  /** No run has started since the request, which is what its turn is judged from. */
+  const NO_RUN_SINCE = { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
   const WRITES = [
     { match: ["--method", "DELETE"] },
     { match: ["issue", "comment"] },
@@ -861,7 +865,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [...COMMENT_READBACK_RULES, ...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), ...WRITES],
+        rules: [...COMMENT_READBACK_RULES, ...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), NO_RUN_SINCE, ...WRITES],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -882,15 +886,15 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       [],
     );
     expect(r.status).toBe(0);
-    // Read → judge → write (#1066): three reads happen before the judgment — the park's,
-    // the standing ask's, and the work tree's — and the judgment makes its own fourth,
-    // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
-    // read, so the "claimed in the window" case below puts a claim on it that the
-    // before never saw; a handback judged on a reused listing never reads it. The fifth
-    // is the holding read the receipt's own sentence is written from (#1051). The sixth
-    // is the release every stop makes whatever it finds: the launch-gate record's read. The
-    // sixth is the request read the withdrawal is decided from.
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
+    // Read → judge → write (#1066): three reads of the thread happen before the judgment —
+    // the one listing the park, the request and the standing ask share, the work tree's,
+    // and the holding read the receipt's own sentence is written from (#1051). The judgment
+    // makes its own fourth, which the notice follows. The tail in this file's `thread()`
+    // fixture IS that fourth read, so the "claimed in the window" case below puts a claim on
+    // it that the before never saw; a handback judged on a reused listing never reads it.
+    // The fifth is the launch-gate record's read, which every stop makes.
+    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("/comments --paginate") || call.join(" ").includes("query NodeThread"));
+    expect(threadReads).toHaveLength(5);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");
@@ -1185,6 +1189,35 @@ describe("request-stop.ts, the receipt, and the delete", () => {
   }
 
   const deletes = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call.includes("--method") && call.includes("DELETE"));
+
+  /** The same thread, the same turn: the guard keeps the comment, so the stop has no run to stop. */
+  test("reads the turn the guard reads: a claim whose run has finished holds nothing", () => {
+    const comments = [
+      { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { login: "github-actions[bot]", type: "Bot" } },
+      { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { login: "github-actions[bot]", type: "Bot" } },
+    ];
+    const same = [
+      nodeThreadRule(900, comments),
+      { match: ["api", "issues/900/comments"], stdout: JSON.stringify(comments) },
+      { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+    ];
+
+    const configDir = makeConfigDir({});
+    try {
+      const guard = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "900", "--comment-id", "7001", "--commenter", "octocat"],
+        { cwd: configDir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: same },
+      );
+      expect(guard.status).toBe(0);
+      expect(guard.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+
+    const posted = commentWrites(stop(same).ghCalls).map((write) => write.body).join("\n");
+    expect(posted).toContain("No run was working on this node");
+  });
 
   test("the receipt is posted, read back, and only then is the comment removed", () => {
     const r = stop();

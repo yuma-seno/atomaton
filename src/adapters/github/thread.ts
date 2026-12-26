@@ -361,21 +361,30 @@ export function commentBodies(repo: string, number: string | number): string[] {
 /**
  * A node's shaped comments, read from GitHub.
  *
- * The comments alone, without the body. `runInFlight` needs only these, and it is
- * called once per node in a tree walk — so reading the body too would double the
- * requests for an answer the body cannot change. The body is not a comment and cannot
+ * The comments alone, without the body: reading it too would double the requests for
+ * an answer the body cannot change. The body is not a comment and cannot
  * move the turn; see `domain/work/thread.ts`.
  *
  * Throws when the read fails, for the same reason `readThread` does.
  */
-function readComments(repo: string, number: string | number, excludeCommentId?: string | number): ShapedThread<DatedEntry> {
-  return shapedThread(listEntries(repo, number, excludeCommentId), readers);
+function readComments(
+  repo: string,
+  number: string | number,
+  excludeCommentId?: string | number,
+  list = listComments,
+): ShapedThread<DatedEntry> {
+  return shapedThread(listEntries(repo, number, excludeCommentId, list), readers);
 }
 
 /** The node's comments as the walk reads them, before any is shaped away. */
-function listEntries(repo: string, number: string | number, excludeCommentId?: string | number): DatedEntry[] {
+function listEntries(
+  repo: string,
+  number: string | number,
+  excludeCommentId?: string | number,
+  list = listComments,
+): DatedEntry[] {
   const excluded = String(excludeCommentId ?? "").trim();
-  return listComments(repo, number)
+  return list(repo, number)
     .filter((comment) => String(comment.id) !== excluded)
     .map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
 }
@@ -707,122 +716,36 @@ export function parkedOn(repo: string, number: string | number): boolean {
 export function openClaimOn(
   repo: string,
   number: string | number,
+  list = listComments,
 ): { ask: number; run: number; parked: boolean; claimed: boolean } | undefined {
-  const shaped = readComments(repo, number);
+  const shaped = readComments(repo, number, undefined, list);
   if (shaped.openClaim === undefined) return undefined;
   const { parked, claimed } = parkReading(shaped);
   return { ...shaped.openClaim, parked, claimed };
 }
 
 /**
- * What a stop aimed at an in-flight run on this node has to know before writing: whether
- * a run holds the turn, and whether a stop is already on the thread that this run would
- * see.
- *
- * ## Why the claim, and not `runInFlight`
- *
- * `runInFlight` answers "should you expect a run here", and for a merged pull request it
- * deliberately drops half the answer (#449): nothing can be started on one, so "a request
- * is the newest word" stops being evidence of anything. This asks the other question —
- * "is a run watching this thread right now" — and a merge says nothing about it. The run
- * that merges a pull request is the ordinary reviewer case: it holds the claim it wrote
- * at start and keeps watching until it ends. Asked through `runInFlight(..., { merged:
- * true })` that run answers "no run", which is exactly the run a merge-derived stop
- * exists to reach.
- *
- * So the answer is the open claim alone: an `atomaton:took` with no ending answering it.
- *
- * ## Why a stop older than the claim does not count
+ * Whether a stop is already on the thread that the run now holding the node would see.
  *
  * The watcher honours only a stop written after the run began watching
  * (`watch-for-stop.ts` asks for every comment written since its own start, and the cutoff
  * is `created_at`), so a stop left by an earlier run on this node is invisible to this
  * one. Counting it would suppress the request and leave a run nobody can stop. The
- * comparison is positional — the listing arrives oldest first — so it needs no timestamps
+ * comparison is positional -- the listing arrives oldest first -- so it needs no timestamps
  * and cannot disagree with the order the readers fold.
  *
  * A quotation is skipped: it carries the removed author's words, so a stop tag inside one
  * is not the machinery asking.
- *
- * Throws when the thread cannot be read, like every other reader here: a caller deciding
- * whether to post a stop must not read a failed read as "nobody is running".
  */
-export function openClaimStopState(
-  repo: string,
-  number: string | number,
-): { claimed: boolean; requested: boolean } {
-  const entries = listComments(repo, number).map(shapeComment);
-  if (shapedThread(entries, readers).openClaim === undefined) return { claimed: false, requested: false };
-
+export function stopAskedSinceClaim(comments: readonly Comment[]): boolean {
   let claimAt = -1;
   let stopAt = -1;
-  entries.forEach((entry, index) => {
+  comments.map(shapeComment).forEach((entry, index) => {
     if (entry.quoted === true) return;
     if (readers.claim(entry.body) !== undefined) claimAt = index;
     if (STOP_TAG.hasProse(entry.body)) stopAt = index;
   });
-  return { claimed: true, requested: stopAt > claimAt };
-}
-
-/**
- * Whether a run is in flight on a node, read from its thread.
- *
- * The `atomaton/in-progress` label is a cache of this answer, written late: the runner
- * sets it after the job starts and clears it when the job ends, so between a person's
- * command and the runner starting it is absent, and a run that died leaves it set. The
- * thread is the answer itself, written when the turn changes -- the same argument
- * `guard-comment-during-run.ts` makes for reading the thread rather than the label.
- *
- * Two facts answer it, and either is enough (#285): an open claim — `atomaton:took`,
- * a run saying it took the turn and has not answered yet — or the event rule's "a
- * request or a hand-off is the newest word". The second is what keeps a request
- * nobody has claimed yet counting as in flight: a run is coming (the dispatch went
- * out, the runner is starting), and a stop should reach it and a resume should not
- * start a second one. The guard's answer reaches the same two facts through one field
- * since #965 (`ShapedThread.holder`, which is a run's whenever either clause says so),
- * so its rule and this one cannot drift apart; the two clauses are spelled out here
- * because the `merged` narrowing below drops one of them, and it drops exactly the
- * event rule's.
- *
- * Throws when the thread cannot be read. A caller deciding whether to stop or resume
- * work must not read a failed read as "nothing is running".
- *
- * ## A merged pull request cannot have a run coming (#449)
- *
- * `merged` says the node is a pull request that landed. Nothing can be started on one —
- * a merge is final, and a hand-off aimed at it is refused — so the event rule's "a
- * request or a hand-off is the newest word" stops being evidence of anything there: it
- * is a promise nobody can keep. And one was made, systematically: a merged pull request
- * re-invokes the issue it delivers, and until #449 that dispatch was written onto the
- * pull request as `ended=handoff`. Every such pull request has read as "a run is working
- * or coming" ever since, which is what made a close report stopping runs that did not
- * exist (#443).
- *
- * The claim still answers, and only the claim: `atomaton:took` is written by a run that
- * has actually started, so the run that performs the merge — the ordinary reviewer case,
- * which merges its own pull request and then reports — is still in flight while it
- * finishes, and a stop still reaches it. What is dropped is exactly the "coming" half,
- * which is the half a merged pull request cannot have.
- *
- * Deliberately NOT `closed`. An issue closed by the run working it is still holding that
- * run (closing is how a run finishes), and a pull request closed unmerged can in
- * principle be reopened and dispatched. Only the merge is final enough to say "no run
- * will ever start here" — and only the merge is what #449's bad data is made of.
- */
-export function runInFlight(
-  repo: string,
-  number: string | number,
-  options: {
-    /**
-     * The node is a merged pull request. Default false: a caller that does not know the
-     * node's outcome keeps the wider answer, which is the safe direction for a stop.
-     */
-    merged?: boolean;
-  } = {},
-): boolean {
-  const shaped = readComments(repo, number);
-  if (options.merged === true) return shaped.holder === "agent";
-  return shaped.holder !== "person";
+  return stopAt > claimAt;
 }
 
 /**
@@ -1074,8 +997,9 @@ export function readAskState(
    * lock's presence of it rather than listing the runs again; absent, the read lists them.
    */
   runListing?: LiveRunListing,
+  list = listComments,
 ): AskStateRead {
-  const comments = listComments(repo, number);
+  const comments = list(repo, number);
   const probe = probeId === undefined ? undefined : String(probeId);
   const entries = comments.map((comment) => ({
     id: comment.id,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 /**
  * `stop-on-pr-close.ts` — a pull request's close asks its run to stop.
@@ -19,10 +19,9 @@ import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
  *     propagates one onto a running node in the same seconds — and a stop OLDER than the
  *     claim does not, because the watcher cannot see it.
  *
- * The gate is the thread's open CLAIM, and the reason it is not `runInFlight` is why the
- * merged cases here are the ones that matter: that reader answers "no run" for a merged
- * pull request by design (#449), so a test that reached the merged case through it would
- * pass while writing nothing.
+ * The gate is a run holding the thread's claim, on a merged pull request as much as on
+ * a closed one: the reviewer's own run is still going when its merge closes the pull
+ * request, so the merged cases here are the ones that matter.
  */
 describe("stop-on-pr-close.ts", () => {
   const MERGED_ARGS = ["--number", "455", "--merged", "true"];
@@ -96,6 +95,8 @@ describe("stop-on-pr-close.ts", () => {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [
         { match: ["api", "comments"], code: 0, stdout: thread },
+        // The claiming run is still going.
+        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
         { match: ["issue", "comment"] },
       ],
     });
@@ -106,6 +107,21 @@ describe("stop-on-pr-close.ts", () => {
     const call = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment");
     return call?.join(" ") ?? "";
   }
+
+  test("a claim whose run has already finished has nobody to stop", () => {
+    const comments = JSON.parse(CLAIMED_THREAD) as Parameters<typeof nodeThreadRule>[1];
+    const r = runWithFakeGh(scriptPath("stop-on-pr-close.ts"), MERGED_ARGS, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [
+        nodeThreadRule(455, comments, { pullRequest: { head: "a".repeat(40), base: "main" }, closed: true }),
+        { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+        { match: ["issue", "comment"] },
+      ],
+    });
+    expect(r.status).toBe(0);
+    expect(posted(r)).toBe("");
+  });
 
   describe("a run holding the pull request", () => {
     test("is asked to stop through the tag the running job polls for", () => {
@@ -198,6 +214,7 @@ describe("stop-on-pr-close.ts", () => {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [
         { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
         { match: ["issue", "comment"], code: 1, stdout: "" },
       ],
     });
@@ -233,6 +250,7 @@ describe("stop-on-pr-close.ts", () => {
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: [
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           // The first post fails transiently; each `gh` call is a fresh fake process,
           // so the retry is separated from the failure by `attempt`.
           { match: ["--body"], code: 1, stdout: TRANSIENT, attempt: 1 },
@@ -252,6 +270,7 @@ describe("stop-on-pr-close.ts", () => {
           // wrote it — so the re-read is where the fixture changes, by attempt.
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD, attempt: 1 },
           { match: ["api", "comments"], code: 0, stdout: STOPPED_SINCE_CLAIM },
+          { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           { match: ["--body"], code: 1, stdout: TRANSIENT },
         ],
       });
@@ -280,6 +299,7 @@ describe("stop-on-pr-close.ts", () => {
         env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_ACTOR: actor },
         rules: [
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           OF_OCTOCAT,
           { match: ["issue", "comment"] },
         ],

@@ -41,7 +41,9 @@ import { gh, ghRead } from "./gh.ts";
 import { commentOn, commentOnVerified } from "./comments.ts";
 import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
-import { listComments, runInFlight, shapeComment } from "./thread.ts";
+import { listComments, shapeComment } from "./thread.ts";
+import { readThreads, rememberingRuns, standFound, type LiveRun, type NodeRead } from "./node-snapshot.ts";
+import type { IssueLinks } from "../../domain/work/issue-links.ts";
 import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
 import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
 import { requesterLookup } from "./notify.ts";
@@ -86,81 +88,24 @@ function parseListed(stdout: string): Listed[] | null {
   }
 }
 
+/** A node as the listings give it, before anybody has asked whose turn it is. */
+type Placed = Omit<WorkNode, "running">;
+
 /**
- * Whether a run is in flight on a node, from its thread.
- *
- * The `atomaton/in-progress` label used to answer this, and it is a cache written
- * late: the runner sets it after the job starts and clears it when the job ends, so a
- * run that died leaves it set and a run that has been asked for but not yet started
- * has none. The thread is the answer itself -- see `runInFlight`.
- *
- * A read that fails is a problem, not "nothing is running": a stop that read a failed
- * read as idle would leave a live run going, and a resume would start a second one.
- *
- * `merged` is passed straight through to `runInFlight`, and every caller in this file
- * knows it: whether the node merged is in the same response that named it. It is what
- * makes a MERGED pull request stop reading as a run in flight forever (#449) — see
- * `runInFlight` for why a merge's promise is not a run coming. Deliberately not "is
- * closed" folded in here: an issue closed by the run working it is still holding that
- * run, and a pull request closed unmerged can be reopened and dispatched.
+ * The root, read with its thread: it is the one node no listing describes, and the same read
+ * answers its turn.
  */
-function runningOn(repo: string, number: number, merged: boolean): { running: boolean; problem?: string } {
-  try {
-    return { running: runInFlight(repo, number, { merged }) };
-  } catch (e) {
-    return { running: false, problem: `could not read the thread on #${number}: ${(e as Error).message}` };
-  }
-}
-
-/** One node, read through the endpoint that answers for an issue and a pull request alike. */
-function readNode(repo: string, number: number): { node?: WorkNode; problem?: string } {
-  const { code, stdout, stderr } = ghRead("api", `repos/${repo}/issues/${number}`);
-  if (code !== 0) {
-    return { problem: `could not read #${number}: ${(stderr || stdout).trim().split("\n")[0] ?? ""}` };
-  }
-  let raw: {
-    state?: string;
-    state_reason?: string | null;
-    body?: string;
-    labels?: { name?: string }[];
-    pull_request?: { merged_at?: string | null };
-  };
-  try {
-    raw = JSON.parse(stdout) as typeof raw;
-  } catch {
-    return { problem: `the response for #${number} was not JSON` };
-  }
-
-  const isPr = raw.pull_request !== undefined;
-  if (raw.state !== "open" && raw.state !== "closed") {
-    return { problem: `#${number} reported an unrecognised state ${JSON.stringify(raw.state ?? null)}` };
-  }
-  const state: NodeState =
-    raw.state === "open"
-      ? "open"
-      : isPr
-        ? pullRequestOutcome(Boolean(raw.pull_request?.merged_at))
-        : issueOutcome(raw.state_reason);
-
-  const merged = isPr && raw.state !== "open" && Boolean(raw.pull_request?.merged_at);
-  const { running, problem } = runningOn(repo, number, merged);
-  if (problem) return { problem };
-
+function placeRoot(repo: string, number: number, found: NodeRead): Placed {
+  const isPr = found.isPullRequest;
   return {
-    node: {
-      number,
-      kind: isPr ? "pr" : "issue",
-      state,
-      // A pull request's parent is its `atomaton:parent-issue` tag; an issue's is
-      // GitHub's own sub-issue link, read by the caller that walks downward. This
-      // used to be `PARENT_TAG.read(body) ?? PARENT_ISSUE_TAG.read(body)` — two
-      // spellings tried in turn, three lines after `isPr` had already settled which
-      // one this is, so an issue carrying a pull request's tag was accepted without
-      // a word. The body is GitHub's, so the tag is read out of its prose: a sample
-      // of the tag in a fenced block is not a parent (#304).
-      parent: isPr ? PARENT_ISSUE_TAG.readProse(raw.body ?? "") : undefined,
-      running,
-    },
+    number,
+    kind: isPr ? "pr" : "issue",
+    state: found.open ? "open" : isPr ? pullRequestOutcome(found.merged) : issueOutcome(found.stateReason),
+    // A pull request's parent is its `atomaton:parent-issue` tag; an issue's is
+    // GitHub's own sub-issue link, read by the walk that goes downward. The body
+    // is GitHub's, so the tag is read out of its prose: a sample of the tag in a
+    // fenced block is not a parent (#304).
+    parent: isPr ? PARENT_ISSUE_TAG.readProse(found.body) : undefined,
   };
 }
 
@@ -182,8 +127,8 @@ function readNode(repo: string, number: number): { node?: WorkNode; problem?: st
  * its PARENT's branch rather than the default one, so the auto-close never fires, and
  * the post-merge agent closes the sub-issue itself. See `adapters/github/tags.ts`.
  */
-function readChildren(repo: string, parent: number): { nodes: WorkNode[]; problems: string[] } {
-  const nodes: WorkNode[] = [];
+function readChildren(repo: string, parent: number): { nodes: Placed[]; links: IssueLinks; problems: string[] } {
+  const nodes: Placed[] = [];
   const problems: string[] = [];
 
   const prs = ghRead(
@@ -199,21 +144,12 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
     // tag text inside a fence too, and the read is the confirmation that a listed body
     // actually carries the link (#304).
     if (PARENT_ISSUE_TAG.readProse(found.body ?? "") !== parent) continue;
-    // Whether it merged is `gh`'s own word on this row, so the thread read can be told
-    // the one fact that makes its promise meaningless (#449).
-    const merged = !saysOpen(found.state) && found.state === "MERGED";
-    const { running, problem } = runningOn(repo, found.number, merged);
-    if (problem) {
-      problems.push(problem);
-      continue;
-    }
     nodes.push({
       number: found.number,
       kind: "pr",
       // `gh` says outright whether it merged, so the outcome needs nothing else.
       state: saysOpen(found.state) ? "open" : pullRequestOutcome(found.state === "MERGED"),
       parent,
-      running,
     });
   }
 
@@ -231,37 +167,24 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
   const already = new Set(nodes.map((node) => node.number));
   for (const child of links.children) {
     if (already.has(child.number)) continue;
-    // An issue, so nothing about it can be "merged": closing is how a run finishes,
-    // and the run working a closed issue is still in flight. See `runInFlight`.
-    const { running, problem } = runningOn(repo, child.number, false);
-    if (problem) {
-      problems.push(problem);
-      continue;
-    }
     already.add(child.number);
     nodes.push({
       number: child.number,
       kind: "issue",
-      // Already the tree.s vocabulary: `issue-links.ts` reads GitHub.s reason and
+      // Already the tree's vocabulary: `issue-links.ts` reads GitHub's reason and
       // answers in it, so there is nothing left here to decide.
       state: child.state,
       parent,
       startedAt: child.startedAt,
-      running,
     });
   }
   for (const linked of links.pullRequests) {
     if (already.has(linked.number)) continue;
-    const { node, problem } = readNode(repo, linked.number);
-    if (!node) {
-      problems.push(problem ?? `could not read #${linked.number}`);
-      continue;
-    }
     already.add(linked.number);
-    nodes.push({ ...node, parent });
+    nodes.push({ number: linked.number, kind: "pr", state: linked.state, parent });
   }
 
-  return { nodes, problems };
+  return { nodes, links, problems };
 }
 
 /**
@@ -270,11 +193,17 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
  * `problems` is not decoration: a caller that closes a subtree has to know whether the
  * subtree it is closing is the whole one.
  */
-export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; problems: string[] } {
-  const { node, problem } = readNode(repo, root);
-  if (!node) return { nodes: [], problems: [problem ?? `could not read #${root}`] };
+export function readWorkTree(
+  repo: string,
+  root: number,
+  liveRun: LiveRun = rememberingRuns(repo, "every-answer"),
+): { nodes: WorkNode[]; problems: string[] } {
+  const rootRead = readThreads(repo, [root]).get(root)!;
+  if ("why" in rootRead) return { nodes: [], problems: [`could not read the thread on #${root}: ${rootRead.why}`] };
 
-  const nodes: WorkNode[] = [node];
+  const node = placeRoot(repo, root, rootRead);
+  const nodes: Placed[] = [node];
+  const links = new Map<number, IssueLinks>();
   const problems: string[] = [];
   if (node.kind === "issue") {
     try {
@@ -291,6 +220,7 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
     for (const parent of frontier) {
       const found = readChildren(repo, parent);
       problems.push(...found.problems);
+      links.set(parent, found.links);
       for (const child of found.nodes) {
         if (seen.has(child.number)) continue;
         seen.add(child.number);
@@ -303,7 +233,24 @@ export function readWorkTree(repo: string, root: number): { nodes: WorkNode[]; p
     frontier = next;
   }
 
-  return { nodes, problems };
+  // The turns, judged once the whole tree is known: its threads are read together, and a
+  // node's links are the ones the walk already read.
+  const threads = readThreads(repo, nodes.map((placed) => placed.number).filter((number) => number !== root));
+  threads.set(root, rootRead);
+  const judged: WorkNode[] = [];
+  for (const placed of nodes) {
+    const found = threads.get(placed.number)!;
+    const standing = standFound(repo, found, { liveRun, links: links.get(placed.number) });
+    // A turn nobody could read is a problem, not "nothing is running": a stop that read it
+    // as idle would leave a live run going.
+    if (standing.kind === "unreadable") {
+      problems.push(`could not read whose turn #${placed.number} is: ${standing.why}`);
+      continue;
+    }
+    judged.push({ ...placed, running: standing.turn.holder === "machine" });
+  }
+
+  return { nodes: judged, problems };
 }
 
 /**
@@ -475,6 +422,8 @@ export interface SubtreeStopRequest {
    * not this question — it also counts a request no run has picked up yet.
    */
   runHoldingRoot: () => RunHolding;
+  /** The reading of runs the tree is judged with, so `runHoldingRoot` can share it. */
+  liveRun?: LiveRun;
 }
 
 /** What a subtree-wide stop did, in the words its caller reports with. */
@@ -669,7 +618,7 @@ function across(args: {
  * unexplained stop on an issue somebody is watching reads as a malfunction.
  */
 export function requestStopAcross(repo: string, root: number, request: SubtreeStopRequest): SubtreeStop {
-  const { nodes, problems } = readWorkTree(repo, root);
+  const { nodes, problems } = readWorkTree(repo, root, request.liveRun);
   return across({
     repo,
     root,
@@ -689,7 +638,7 @@ export function requestStopAcross(repo: string, root: number, request: SubtreeSt
  * that is about to be closed out from under is told before it is.
  */
 export function closeSubtreeUnder(repo: string, root: number, request: SubtreeStopRequest): SubtreeClose {
-  const { nodes, problems } = readWorkTree(repo, root);
+  const { nodes, problems } = readWorkTree(repo, root, request.liveRun);
   return across({
     repo,
     root,

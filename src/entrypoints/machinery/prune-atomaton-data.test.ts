@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { hermeticEnv, nodeThreadRule, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The script end to end: a real `atomaton-data` to read, a fake `gh` to answer about the
@@ -71,24 +71,26 @@ afterAll(() => {
   rmSync(repo, { recursive: true, force: true });
 });
 
-function run(rules: FakeGhRule[], cwd = repo) {
-  // `running` is read from the thread now, not the `atomaton/in-progress` label, so
-  // every run needs the comment reads answered. They go FIRST: a broader `["api", ...]`
-  // rule a caller passes matches `issues/3/comments` too, and rules are first-match.
-  //
-  // A closed issue a run is still working on -- a dispatch marker is the last
-  // turn-changing event, so `runInFlight` says yes and its files are left alone.
-  // The case is #3's.
+/** `first` answers before the idle threads do. */
+function run(rules: FakeGhRule[], cwd = repo, first: FakeGhRule[] = []) {
+  // A closed issue is left alone only while a run is alive on it, and #3 is that case: its
+  // claim's run is still going. The thread reads go before the caller's `rules`, because a
+  // broader `["api", ...]` rule would match them too and rules are first-match.
+  const bot = { type: "Bot" };
+  const working = [
+    { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: bot },
+    { id: 2, body: "<!-- atomaton:took=1 run=8 -->", user: bot },
+  ];
   const comments: FakeGhRule[] = [
-    {
-      match: ["api", "issues/3/comments"],
-      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
-    },
+    nodeThreadRule(3, working, { closed: true }),
+    nodeThreadRule(2, [], { closed: true }),
+    { match: ["api", "issues/3/comments"], stdout: JSON.stringify(working) },
     { match: ["api", "issues/1/comments"], stdout: "[]" },
     { match: ["api", "issues/2/comments"], stdout: "[]" },
+    { match: ["actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
   ];
   return runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
-    rules: [...comments, ...rules],
+    rules: [...first, ...comments, ...rules],
     cwd,
     // git work happens in the temp repository above; `config.yaml` is read from the
     // real checkout, which is what `ATOMATON_MACHINERY_ROOT` exists to separate. Without
@@ -106,7 +108,8 @@ describe("prune-atomaton-data.ts", () => {
    */
   test("asks about the issues it stores, in one lookup, the way gh expects to be asked", () => {
     const calls = run([LOOKUP]).ghCalls;
-    const lookups = calls.filter((argv) => argv.includes("graphql"));
+    // The threads of the closed ones are read over GraphQL too; only the state lookup is counted.
+    const lookups = calls.filter((argv) => argv.includes("graphql") && !argv.some((part) => part.includes("query NodeThread")));
     expect(lookups).toHaveLength(1);
     // The bug this file exists for: without `api`, gh reads the rest as a subcommand.
     expect(lookups[0]?.[0]).toBe("api");
@@ -190,5 +193,67 @@ describe("prune-atomaton-data.ts, a store past one lookup", () => {
     const asked = lookups.map((argv) => [...argv.join(" ").matchAll(/issueOrPullRequest\(number: (\d+)\)/g)].map((m) => Number(m[1])));
     for (const one of asked) expect(one.length).toBeLessThanOrEqual(100);
     expect(asked.flat().sort((a, b) => a - b)).toEqual(Array.from({ length: STORED }, (_, i) => i + 1));
+  });
+});
+
+/** A closed issue is kept only while a run is alive on it, whatever its thread still records. */
+describe("prune-atomaton-data.ts, a closed issue whose thread records something unfinished", () => {
+  const asked = { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } };
+  const claimed = { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { type: "Bot" } };
+
+  /** #2's thread on both reads that can ask for it. */
+  const threadOfTwo = (comments: (typeof asked)[]): FakeGhRule[] => [
+    nodeThreadRule(2, comments, { closed: true }),
+    { match: ["api", "issues/2/comments"], stdout: JSON.stringify(comments) },
+  ];
+
+  test("takes the files when the request was never taken up", () => {
+    expect(run([LOOKUP], repo, threadOfTwo([asked])).stderr).toContain("workspace/issue-2/probe/check.sh");
+  });
+
+  test("takes the files once the run that claimed it has finished, and not while it is alive", () => {
+    const withRun = (status: string) =>
+      run([LOOKUP], repo, [...threadOfTwo([asked, claimed]), { match: ["actions/runs/7"], stdout: JSON.stringify({ status }) }]).stderr;
+    expect(withRun("completed")).toContain("workspace/issue-2/probe/check.sh");
+    expect(withRun("in_progress")).not.toContain("workspace/issue-2/probe/check.sh");
+  });
+});
+
+/** The path that pushes: what is left on the branch, and what it cost to decide. */
+describe("prune-atomaton-data.ts, deleting", () => {
+  let store: string;
+
+  const show = (...args: string[]) => execFileSync("git", args, { cwd: store, encoding: "utf8" });
+
+  beforeAll(() => {
+    store = seedStore(["workspace/issue-2/notes.md", "workspace/issue-3/notes.md"]);
+    // The store is its own `origin`, and git refuses a push onto a checked-out branch.
+    git(store, "checkout", "--quiet", "--detach");
+  });
+
+  afterAll(() => {
+    rmSync(store, { recursive: true, force: true });
+  });
+
+  test("reads the threads once, and names in the commit only what it deleted", () => {
+    const bot = { type: "Bot" };
+    const working = [
+      { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: bot },
+      { id: 2, body: "<!-- atomaton:took=1 run=8 -->", user: bot },
+    ];
+    const { ghCalls } = runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets"], {
+      rules: [
+        nodeThreadRule(2, [], { closed: true }),
+        nodeThreadRule(3, working, { closed: true }),
+        { match: ["actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
+        LOOKUP,
+      ],
+      cwd: store,
+      env: { ATOMATON_MACHINERY_ROOT: process.cwd() },
+    });
+
+    expect(show("ls-tree", "-r", "--name-only", "atomaton-data").trim()).toBe("workspace/issue-3/notes.md");
+    expect(show("log", "-1", "--format=%s", "atomaton-data").trim()).toBe("atomaton: prune 1 file from closed issues (#2)");
+    expect(ghCalls.filter((argv) => argv.some((part) => part.includes("query NodeThread")))).toHaveLength(1);
   });
 });
