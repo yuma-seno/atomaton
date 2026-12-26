@@ -226,6 +226,7 @@ describe("projectTurnLabels", () => {
       nodeClosed: false,
       stopRequested: false,
       endedStopped: false,
+      handedBackSince: false,
       humanSpokeSince: false,
       runOutcome: undefined,
       attempts: 0,

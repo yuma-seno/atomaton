@@ -177,7 +177,7 @@ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
 import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { restartDecision } from "../../domain/work/patrol-restart.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
-import { strandedRetryFacts } from "./patrol-turns.ts";
+import { strandedRetryFacts } from "./lib/stranded-retry.ts";
 import { projectTurnLabels, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
 import {
   askAwaitingRun,

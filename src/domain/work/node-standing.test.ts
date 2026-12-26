@@ -92,16 +92,19 @@ const onChecks: Turn = { holder: "machine", on: "checks" };
 const child = (...open: number[]): Turn => ({ holder: "child", open });
 const nothing: Due = { kind: "nothing" };
 
+const due = (ask: number) => ({ kind: "redispatch" as const, ask });
+
 const cases: [string, Facts, Turn, Due?][] = [
   ["nothing on the thread", {}, person],
 
   // machine, on a run
   ["a claim whose run is alive", { comments: [command(1, "engineer"), claim(2, 1)], alive: [9] }, onRun],
-  ["a claim whose run is gone", { comments: [command(1, "engineer"), claim(2, 1)] }, person],
+  ["a claim whose run is gone", { comments: [command(1, "engineer"), claim(2, 1)] }, person, due(1)],
   [
-    "a claimed request is never dispatched again (#1956)",
+    "a claimed request whose run is gone is left to restartDecision (#1956)",
     { comments: [command(1, "engineer", { at: ago(120) }), claim(2, 1)] },
     person,
+    due(1),
   ],
   [
     "a run tidying up after its end mark holds nothing",
@@ -138,6 +141,7 @@ const cases: [string, Facts, Turn, Due?][] = [
     "a run that finished without claiming the request: it is no longer waiting to start",
     { comments: [command(1, "engineer")], runs: [agentRun({ live: false })] },
     person,
+    due(1),
   ],
 
   // past the grace with no run
@@ -148,23 +152,34 @@ const cases: [string, Facts, Turn, Due?][] = [
     { kind: "redispatch", ask: 1 },
   ],
   [
-    "a request a run already ran for is not dispatched again",
+    "a request a run already ran for is left to restartDecision",
     { comments: [command(1, "engineer", { at: ago(120) })], runs: [agentRun({ live: false, createdAt: ago(100) })] },
     person,
+    due(1),
   ],
   [
-    "a comment's run cancelled before its claim is not dispatched again",
+    "a comment's run cancelled before its claim is left to restartDecision",
     {
       comments: [command(1, "engineer", { at: ago(120) })],
       runs: [agentRun({ workflow: "router", live: false, unsuccessful: true, createdAt: ago(100) })],
     },
     person,
+    due(1),
   ],
   [
     "a comment's run that only routed does not stand for the request",
     { comments: [command(1, "engineer", { at: ago(120) })], runs: [agentRun({ workflow: "router", live: false, createdAt: ago(100) })] },
     person,
     { kind: "redispatch", ask: 1 },
+  ],
+
+  [
+    "a hand-back to a person written after a request leaves nothing to dispatch (#1872)",
+    {
+      isPullRequest: true,
+      comments: [hold(1, "reviewer", { at: ago(120) }), c(2, { ended: { verb: "done", answers: 0 }, at: ago(90) })],
+    },
+    person,
   ],
 
   // machine, on checks
