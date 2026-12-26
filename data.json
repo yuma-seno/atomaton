@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:30:39.795Z",
+  "generatedAt": "2026-12-26T19:30:54.143Z",
   "fullReadAt": "2026-12-26T19:15:07.982Z",
-  "runNumber": "4689",
+  "runNumber": "4665",
   "truncated": [],
   "issues": [
     {
@@ -372,6 +372,33 @@
       "parent": null,
       "children": [
         {
+          "number": 2422,
+          "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2422",
+          "state": "needs",
+          "subtreeState": "needs",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched",
+            "atomaton/waiting-for-person"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2286,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T19:30:51Z",
+          "prs": []
+        },
+        {
           "number": 2423,
           "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
           "url": "https://github.com/yuma-seno/atomaton/issues/2423",
@@ -421,33 +448,6 @@
               ]
             }
           ]
-        },
-        {
-          "number": 2422,
-          "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2422",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2286,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T19:30:30Z",
-          "prs": []
         },
         {
           "number": 2424,
