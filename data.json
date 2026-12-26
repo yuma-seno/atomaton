@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:41:33.845Z",
+  "generatedAt": "2026-12-26T15:42:53.519Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4592",
+  "runNumber": "4598",
   "truncated": [],
   "issues": [
     {
@@ -95,14 +95,65 @@
         "login": "yuma-seno",
         "at": "2026-12-26T15:21:56Z"
       },
-      "agent": "architect",
+      "agent": "atomaton",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 2402,
+          "title": "atoma に `inference_failure` の記録を足してリリースしてもらう（#1915 の B）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2402",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1915,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T15:42:20Z",
+          "prs": []
+        },
+        {
+          "number": 2401,
+          "title": "一時的な provider の失敗を patrol に任せたことを、結果コメントのタグで残す（#1915 の A）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2401",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1915,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T15:42:11Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 2
       },
-      "updatedAt": "2026-12-26T15:39:57Z",
+      "updatedAt": "2026-12-26T15:42:24Z",
       "prs": []
     },
     {
@@ -164,11 +215,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T15:41:02Z",
+              "updatedAt": "2026-12-26T15:41:43Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
