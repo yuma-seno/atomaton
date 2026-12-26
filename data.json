@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T17:23:03.866Z",
+  "generatedAt": "2026-12-26T17:24:12.094Z",
   "fullReadAt": "2026-12-26T17:13:42.901Z",
-  "runNumber": "2284",
+  "runNumber": "4640",
   "truncated": [],
   "issues": [
     {
@@ -227,121 +227,6 @@
       ]
     },
     {
-      "number": 1915,
-      "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1915",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:21:56Z"
-      },
-      "parent": null,
-      "children": [
-        {
-          "number": 2401,
-          "title": "一時的な provider の失敗を patrol に任せたことを、結果コメントのタグで残す（#1915 の A）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2401",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1915,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T17:20:48Z",
-          "prs": [
-            {
-              "number": 2403,
-              "title": "一時障害で終わった run を、スレッド上の記録を見てパトロールが再開する（#2401）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2403",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-26T17:05:35Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2401
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2402,
-          "title": "atoma に `inference_failure` の記録を足してリリースしてもらう（#1915 の B）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2402",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-26T16:58:56Z"
-          },
-          "agent": "atomaton",
-          "parent": 1915,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T17:06:12Z",
-          "prs": []
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-26T17:20:10Z",
-      "prs": []
-    },
-    {
       "number": 2374,
       "title": "回線の遅い runner で、配布物の CI が取得の途中で止まり、定義の不整合と誤って報告する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2374",
@@ -364,6 +249,7 @@
         "login": "yuma-seno",
         "at": "2026-12-26T12:23:04Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -514,7 +400,143 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-26T17:09:20Z",
+      "updatedAt": "2026-12-26T17:24:01Z",
+      "prs": [
+        {
+          "number": 2413,
+          "title": "回線の遅い runner で CI が取得の途中で止まる問題を直す (#2374)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2413",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-26T17:23:58Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2374
+          ]
+        }
+      ]
+    },
+    {
+      "number": 1915,
+      "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1915",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T15:21:56Z"
+      },
+      "parent": null,
+      "children": [
+        {
+          "number": 2401,
+          "title": "一時的な provider の失敗を patrol に任せたことを、結果コメントのタグで残す（#1915 の A）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2401",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 1915,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T17:20:48Z",
+          "prs": [
+            {
+              "number": 2403,
+              "title": "一時障害で終わった run を、スレッド上の記録を見てパトロールが再開する（#2401）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2403",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-26T17:05:35Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2401
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2402,
+          "title": "atoma に `inference_failure` の記録を足してリリースしてもらう（#1915 の B）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2402",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-26T16:58:56Z"
+          },
+          "agent": "atomaton",
+          "parent": 1915,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T17:06:12Z",
+          "prs": []
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 2
+      },
+      "updatedAt": "2026-12-26T17:23:39Z",
       "prs": []
     },
     {
@@ -690,13 +712,14 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T17:21:50Z",
+          "updatedAt": "2026-12-26T17:23:58Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             2381
           ]
@@ -884,14 +907,14 @@
                   "number": 2404,
                   "title": "終了処理・Run Watch・通知の番の判断を standNode に移す (#2397)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2404",
-                  "state": "OPEN",
-                  "turnState": "running",
+                  "state": "MERGED",
+                  "turnState": "done",
                   "draft": false,
                   "checks": "SUCCESS",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T17:22:21Z",
+                  "updatedAt": "2026-12-26T17:24:12Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
