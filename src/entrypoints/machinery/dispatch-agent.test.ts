@@ -130,7 +130,7 @@ describe("dispatch-agent.ts", () => {
 
   /**
    * #194: a hand-off is a PROMISE, and the refusal breaks it. The thread's newest word
-   * would stay "a hand-off" — read by `runInFlight` as a run working or coming, forever
+   * would stay "a hand-off" — read as a run coming
    * — so the refusal writes the ending itself, answering the ask the successor was to
    * claim with this run's id on it.
    */

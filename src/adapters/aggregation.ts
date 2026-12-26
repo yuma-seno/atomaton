@@ -617,10 +617,9 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   //
   // The dispatch TAG comes off it, though, and this is the one outcome that edits the
   // marker rather than deleting or keeping it whole. `atomaton:dispatch` is a promise
-  // that a run is coming; on a closed node no run will ever claim it, and `runInFlight`
-  // reads a standing request as a run working or coming — forever. That is #449's
-  // shape, which left merged pull requests reading as live runs, and `prune-atomaton-data`
-  // would never prune this node either. The idempotency line stays, because "aggregated"
+  // that a run is coming; on a closed node no run will ever claim it, and a standing
+  // request reads as a run coming: the machine's turn on a node nothing will run on,
+  // which `prune-atomaton-data` keeps. The idempotency line stays, because "aggregated"
   // is the true half: this completion was dealt with as far as it can be.
   if (outcome === "refused-closed") {
     takeBackDispatchTag();

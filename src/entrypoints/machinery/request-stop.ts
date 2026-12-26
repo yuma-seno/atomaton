@@ -106,6 +106,8 @@ import { gh } from "../../adapters/github/gh.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
+import type { Comment } from "../../adapters/github/comment-list.ts";
+import { rememberingRuns } from "../../adapters/github/node-snapshot.ts";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
@@ -479,10 +481,13 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // it is long gone, and nothing else writes an ending there. Best-effort, because a
   // failed read must not lose the rest of the stop. `parkExit` decides whether an ending
   // applies at all.
+  // One listing answers every question below, all asked before anything is written.
+  let listed: Comment[] | undefined;
+  const list = () => (listed ??= listComments(repo, number));
   let park: { ask: number; run: number } | undefined;
   let claim: ReturnType<typeof openClaimOn> = undefined;
   try {
-    claim = openClaimOn(repo, number);
+    claim = openClaimOn(repo, number, list);
     park = parkExit(claim);
   } catch (e) {
     console.error(`::warning::could not read the thread on #${number}, so a parked turn could not be ended by this stop: ${e}`);
@@ -496,7 +501,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // the stop and its receipt stand either way.
   let waiting: Request | undefined;
   try {
-    const request = claim === undefined || park !== undefined ? readRequest(repo, number) : undefined;
+    const request = claim === undefined || park !== undefined ? readRequest(repo, number, list) : undefined;
     waiting = request?.state === "waiting" ? request : undefined;
   } catch (e) {
     console.error(`::warning::could not read the request on #${number}, so this stop could not withdraw it: ${e}`);
@@ -505,7 +510,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   // The agent the ending names back (#1339): the same read `/resume` makes to fill in a
   // name a person left out, and `""` — nothing named one, or the thread could not be read
   // — is the wording that names no command.
-  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number);
+  const parkedAgent = park === undefined ? "" : mostRecentAgentOn(repo, number, list);
 
   // And the other shape: a request no run ever took up (#987), read through #985's
   // device so this is not a second judgement about the same thread. Read only when the
@@ -515,7 +520,7 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
   let stranded: WrappedUpHandover | undefined;
   if (park === undefined) {
     try {
-      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns())));
+      stranded = strandedAskExit(standingAskOn(repo, number, liveRunForNode(repo, number, askingRunId(), liveRuns()), undefined, undefined, list));
     } catch (e) {
       console.error(
         `::warning::could not read the standing request on #${number}, so this stop could not end a wait no run was coming for: ${e}`,
@@ -707,7 +712,10 @@ function main(): void {
   const rootWaits = readWaits(repo, root, liveRuns);
 
   const commenter = values.commenter ?? "";
+  // Shared with the receipt's read of the root, so a run's status is asked once.
+  const liveRun = rememberingRuns(repo, "every-answer");
   const result = requestStopAcross(repo, root, {
+    liveRun,
     receipt: (facts) => stopRequestedNotice(commenter, facts.reached, facts.unreached, facts.holding, extra),
     actor: commenter,
     // A receipt that also says what became of a deleted comment's other commands is
@@ -716,7 +724,7 @@ function main(): void {
     // Whether a run holds the root is read by the adapter at the write, not from the
     // tree it walks: the walk read the thread seconds earlier, and the receipt's
     // sentence about a run is about now (#1051).
-    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
+    runHoldingRoot: () => runHoldingOn({ repo, number: root, liveRun }),
   });
   // Fatal when the root got nothing, and it is also what decides the delete below.
   // That comment IS the request: without it the run polls, finds nothing, and keeps

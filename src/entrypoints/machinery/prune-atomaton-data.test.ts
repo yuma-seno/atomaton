@@ -108,7 +108,8 @@ describe("prune-atomaton-data.ts", () => {
    */
   test("asks about the issues it stores, in one lookup, the way gh expects to be asked", () => {
     const calls = run([LOOKUP]).ghCalls;
-    const lookups = calls.filter((argv) => argv.includes("graphql"));
+    // The threads of the closed ones are read over GraphQL too; only the state lookup is counted.
+    const lookups = calls.filter((argv) => argv.includes("graphql") && !argv.some((part) => part.includes("query NodeThread")));
     expect(lookups).toHaveLength(1);
     // The bug this file exists for: without `api`, gh reads the rest as a subcommand.
     expect(lookups[0]?.[0]).toBe("api");

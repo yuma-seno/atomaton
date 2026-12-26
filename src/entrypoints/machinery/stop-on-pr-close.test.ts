@@ -19,10 +19,9 @@ import { nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts"
  *     propagates one onto a running node in the same seconds — and a stop OLDER than the
  *     claim does not, because the watcher cannot see it.
  *
- * The gate is the thread's open CLAIM, and the reason it is not `runInFlight` is why the
- * merged cases here are the ones that matter: that reader answers "no run" for a merged
- * pull request by design (#449), so a test that reached the merged case through it would
- * pass while writing nothing.
+ * The gate is a run holding the thread's claim, on a merged pull request as much as on
+ * a closed one: the reviewer's own run is still going when its merge closes the pull
+ * request, so the merged cases here are the ones that matter.
  */
 describe("stop-on-pr-close.ts", () => {
   const MERGED_ARGS = ["--number", "455", "--merged", "true"];
@@ -96,6 +95,8 @@ describe("stop-on-pr-close.ts", () => {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [
         { match: ["api", "comments"], code: 0, stdout: thread },
+        // The claiming run is still going.
+        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
         { match: ["issue", "comment"] },
       ],
     });
@@ -213,6 +214,7 @@ describe("stop-on-pr-close.ts", () => {
       env: { GITHUB_REPOSITORY: "owner/repo" },
       rules: [
         { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
         { match: ["issue", "comment"], code: 1, stdout: "" },
       ],
     });
@@ -248,6 +250,7 @@ describe("stop-on-pr-close.ts", () => {
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: [
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           // The first post fails transiently; each `gh` call is a fresh fake process,
           // so the retry is separated from the failure by `attempt`.
           { match: ["--body"], code: 1, stdout: TRANSIENT, attempt: 1 },
@@ -267,6 +270,7 @@ describe("stop-on-pr-close.ts", () => {
           // wrote it — so the re-read is where the fixture changes, by attempt.
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD, attempt: 1 },
           { match: ["api", "comments"], code: 0, stdout: STOPPED_SINCE_CLAIM },
+          { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           { match: ["--body"], code: 1, stdout: TRANSIENT },
         ],
       });
@@ -295,6 +299,7 @@ describe("stop-on-pr-close.ts", () => {
         env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_ACTOR: actor },
         rules: [
           { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           OF_OCTOCAT,
           { match: ["issue", "comment"] },
         ],

@@ -743,6 +743,8 @@ describe("request-stop.ts and a park a resumed run took back up (#1210)", () => 
           NO_PRS,
           NO_LINKS,
           NO_RUNS,
+          // The run that resumed the park and claimed the ask is still going.
+          { match: ["actions/runs/"], stdout: JSON.stringify({ status: "in_progress" }) },
           ...WRITES,
         ],
       });
@@ -848,6 +850,8 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
     }),
   };
   const runs = (listed: unknown[]) => ({ match: ["run", "list"], stdout: JSON.stringify(listed) });
+  /** No run has started since the request, which is what its turn is judged from. */
+  const NO_RUN_SINCE = { match: ["actions/runs?created"], stdout: JSON.stringify({ total_count: 0, workflow_runs: [] }) };
   const WRITES = [
     { match: ["--method", "DELETE"] },
     { match: ["issue", "comment"] },
@@ -861,7 +865,7 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       return runWithFakeGh(scriptPath("request-stop.ts"), ARGS, {
         cwd: configDir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
-        rules: [...COMMENT_READBACK_RULES, ...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), ...WRITES],
+        rules: [...COMMENT_READBACK_RULES, ...thread(attemptComments, tail), NODE, NO_PRS, NO_LINKS, runs(listed), NO_RUN_SINCE, ...WRITES],
       });
     } finally {
       rmSync(configDir, { recursive: true, force: true });
@@ -882,15 +886,15 @@ describe("request-stop.ts and the handover judgment (#998)", () => {
       [],
     );
     expect(r.status).toBe(0);
-    // Read → judge → write (#1066): three reads happen before the judgment — the park's,
-    // the standing ask's, and the work tree's — and the judgment makes its own fourth,
-    // which the notice follows. The tail in this file's `thread()` fixture IS that fourth
-    // read, so the "claimed in the window" case below puts a claim on it that the
-    // before never saw; a handback judged on a reused listing never reads it. The fifth
-    // is the holding read the receipt's own sentence is written from (#1051). The sixth
-    // is the release every stop makes whatever it finds: the launch-gate record's read. The
-    // sixth is the request read the withdrawal is decided from.
-    expect(r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"))).toHaveLength(7);
+    // Read → judge → write (#1066): three reads of the thread happen before the judgment —
+    // the one listing the park, the request and the standing ask share, the work tree's,
+    // and the holding read the receipt's own sentence is written from (#1051). The judgment
+    // makes its own fourth, which the notice follows. The tail in this file's `thread()`
+    // fixture IS that fourth read, so the "claimed in the window" case below puts a claim on
+    // it that the before never saw; a handback judged on a reused listing never reads it.
+    // The fifth is the launch-gate record's read, which every stop makes.
+    const threadReads = r.ghCalls.filter((call) => call.join(" ").includes("/comments --paginate") || call.join(" ").includes("query NodeThread"));
+    expect(threadReads).toHaveLength(5);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     expect(posted(r), "the receipt, then the record").toHaveLength(2);
     expect(addedLabels(r.ghCalls)).toContain("atomaton/waiting-for-person");

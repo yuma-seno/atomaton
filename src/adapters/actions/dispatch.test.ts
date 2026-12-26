@@ -728,8 +728,8 @@ describe("the dead ask a refusal proves nothing will run (#822)", () => {
 /**
  * The refused hand-off (#194): a hand-off is a promise the dispatch either keeps or
  * withdraws. With `refusalEnding` the withdrawal is written on the thread, so the
- * thread's newest word stops being "a hand-off", which `runInFlight` reads as a run
- * working or coming, forever. Without it the notices stay the plain escalations they
+ * thread's newest word stops being "a hand-off", which reads as a run
+ * coming. Without it the notices stay the plain escalations they
  * always were.
  *
  * The record the withdrawal is written IN changed with #938: it was `ended=refused`, and

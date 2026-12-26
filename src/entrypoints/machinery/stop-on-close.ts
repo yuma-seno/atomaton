@@ -40,6 +40,7 @@ import { closedTheTreeNotice, stopOnCloseNotice } from "../../domain/work/closed
 import { descendants, nodesToClose, nodesToStop, subtree } from "../../domain/work/work-tree.ts";
 import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { closeSubtreeUnder, readWorkTree } from "../../adapters/github/work-tree.ts";
+import { rememberingRuns } from "../../adapters/github/node-snapshot.ts";
 import { runHoldingOn } from "./lib/run-holding.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -126,7 +127,9 @@ function main(): void {
   // right about the root and wrong about the work, because an issue can be closed with
   // nothing running on it and a live chain underneath.
   const root = Number(number);
-  const { nodes, problems: readProblems } = readWorkTree(repo, root);
+  // Shared with the receipt's read below, so a run's status is asked once.
+  const liveRun = rememberingRuns(repo, "every-answer");
+  const { nodes, problems: readProblems } = readWorkTree(repo, root, liveRun);
   // A failed read is not "nothing to do". The answer this could not determine must not
   // be the one that stays quiet — the rule `guard-comment-during-run.ts` follows, for
   // the same reason.
@@ -164,7 +167,8 @@ function main(): void {
     // Whether a run holds the root is read by the adapter at the write, not here: the
     // walk above read the thread seconds ago, and the receipt's sentence is about now
     // (#1051).
-    runHoldingRoot: () => runHoldingOn({ repo, number: root }),
+    runHoldingRoot: () => runHoldingOn({ repo, number: root, liveRun }),
+    liveRun,
   });
   result.problems.push(...readProblems);
 

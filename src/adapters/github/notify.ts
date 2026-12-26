@@ -124,7 +124,12 @@ function nativeParentOf(repo: string, issue: number): number | undefined {
   return found.known && found.parent ? found.parent : undefined;
 }
 
-export function resolveNotify(repo: string, number: number, knownParent?: number): string {
+export function resolveNotify(
+  repo: string,
+  number: number,
+  knownParent?: number,
+  known?: IssueLookup & { readonly number: number },
+): string {
   // The walk is `parentChain`'s, so the depth limit and the cycle guard are the same
   // ones `workspace-scope.ts` uses. It used to be written out here with its own
   // `MAX_HOPS = 10`, which had drifted from the other copy's 6.
@@ -132,7 +137,7 @@ export function resolveNotify(repo: string, number: number, knownParent?: number
   // One lookup per node: the same read answers "who to tell" and "what is the next
   // edge", so the walk does not ask GitHub twice for the same issue.
   const read = (current: number): { data: IssueLookup; parent: ParentIssue } => {
-    const d = fetchIssueLookup(repo, current);
+    const d = current === known?.number ? known : fetchIssueLookup(repo, current);
     const body = d.body ?? "";
     // Up one edge, and which edge depends on what this is. A pull request's link to
     // its issue is `atomaton:parent-issue`, which has no native equivalent that
@@ -172,7 +177,12 @@ export function resolveNotify(repo: string, number: number, knownParent?: number
  * promise true if it ever stops doing so, because suppression is the direction that
  * leaves a person waiting on news that never comes.
  */
-export function requesterLookup(repo: string, actor: string): (node: number) => string {
+export function requesterLookup(
+  repo: string,
+  actor: string,
+  /** A node the caller has already read, so the walk does not ask GitHub for it again. */
+  read?: IssueLookup & { readonly number: number },
+): (node: number) => string {
   if (actor.trim() === "") return () => "";
   const found = new Map<number, string>();
   return (node) => {
@@ -180,7 +190,7 @@ export function requesterLookup(repo: string, actor: string): (node: number) => 
     if (had !== undefined) return had;
     let requester = "";
     try {
-      requester = resolveNotify(repo, node);
+      requester = resolveNotify(repo, node, undefined, read);
     } catch {
       requester = "";
     }

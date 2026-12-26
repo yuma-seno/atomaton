@@ -26,6 +26,6 @@ function entryOfComment(comment: Comment, repo?: string): RequestEntry {
 }
 
 /** The newest request on the node's thread. Throws when the thread cannot be read. */
-export function readRequest(repo: string, number: number | string): Request | undefined {
-  return requestOf(listComments(repo, number).map((comment) => entryOfComment(comment, repo)));
+export function readRequest(repo: string, number: number | string, list = listComments): Request | undefined {
+  return requestOf(list(repo, number).map((comment) => entryOfComment(comment, repo)));
 }

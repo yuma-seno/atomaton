@@ -30,7 +30,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
-import { runInFlight } from "../../adapters/github/thread.ts";
+import { readThreads, rememberingRuns, standFound } from "../../adapters/github/node-snapshot.ts";
 import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -103,19 +103,19 @@ function issueStates(repo: string, stored: readonly number[]): Map<number, Issue
  * the job keeps going, so deleting under it would make its next save resurrect what
  * this just removed.
  *
- * "Still running" comes from the thread, not the `atomaton/in-progress` label. The
- * label is a cache written late: a run that died leaves it set, and a run that has been
- * asked for but not yet started has none -- so the label would keep a dead issue's files
- * forever and delete a live one's. `runInFlight` is the answer itself.
+ * "Still running" is the machine's turn (`standNode`), not the `atomaton/in-progress`
+ * label. The label is a cache written late: a run that died leaves it set, and one that
+ * has just started has none -- so the label would keep a dead issue's files forever and
+ * delete a live one's.
  */
-function isOver(states: Map<number, IssueState>, isRunning: (issue: number) => boolean, issue: number): boolean {
+function isOver(states: Map<number, IssueState>, running: ReadonlySet<number>, issue: number): boolean {
   const found = states.get(issue);
   if (found === undefined) {
     log(`#${issue} could not be read; leaving its files alone`);
     return false;
   }
   if (found.state !== "closed") return false;
-  if (isRunning(issue)) {
+  if (running.has(issue)) {
     log(`#${issue} is closed but a run is still in flight on it; leaving its files alone`);
     return false;
   }
@@ -150,17 +150,23 @@ function main(): void {
   const paths = storedPaths();
   const stored = [...new Set(paths.map(issueNumberOf).filter((n): n is number => n !== undefined))];
   const states = issueStates(repo, stored);
-  // A failed thread read is not "nothing is running": the cautious answer is to leave
-  // the files alone, which is what `true` here means to `isOver`.
-  const isRunning = (issue: number): boolean => {
-    try {
-      return runInFlight(repo, issue);
-    } catch (e) {
-      log(`could not read the thread on #${issue}; leaving its files alone: ${(e as Error).message}`);
-      return true;
-    }
+  // Kept across the two reads below: a finished run stays finished.
+  const liveRun = rememberingRuns(repo, "finished");
+  // The issues whose files have to stay. A turn nobody could read is not "nothing is
+  // running", so it stays too.
+  const stillRunning = (issues: readonly number[]): Set<number> => {
+    const threads = readThreads(repo, issues);
+    return new Set(issues.filter((issue) => {
+      const standing = standFound(repo, threads.get(issue)!, { liveRun });
+      if (standing.kind === "unreadable") {
+        log(`could not read the thread on #${issue}; leaving its files alone: ${standing.why}`);
+        return true;
+      }
+      return standing.turn.holder === "machine";
+    }));
   };
-  const decision = prunablePaths(paths, (issue) => isOver(states, isRunning, issue));
+  const running = stillRunning(stored.filter((issue) => states.get(issue)?.state === "closed"));
+  const decision = prunablePaths(paths, (issue) => isOver(states, running, issue));
 
   log(`${paths.length} stored files, ${decision.paths.length} belong to closed issues`);
   if (decision.paths.length === 0) return;
@@ -200,14 +206,9 @@ function main(): void {
       // immediately before the delete, and any issue that has come back to life is
       // dropped. Without this, the files a live run is about to write are the ones this
       // removes, and its next save resurrects what was just deleted.
-      const stillDead = present.filter((path) => {
-        const issue = issueNumberOf(path);
-        if (issue === undefined) return true;
-        if (!decision.issues.includes(issue)) return true;
-        if (!isRunning(issue)) return true;
-        log(`#${issue} has a run in flight again; leaving its files alone`);
-        return false;
-      });
+      const revived = stillRunning(decision.issues.filter((issue) => present.some((path) => issueNumberOf(path) === issue)));
+      for (const issue of revived) log(`#${issue} has a run in flight again; leaving its files alone`);
+      const stillDead = present.filter((path) => !revived.has(issueNumberOf(path) ?? 0));
       if (stillDead.length === 0) {
         log("every issue came back to life before the delete; nothing to do");
         return;
