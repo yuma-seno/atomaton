@@ -28,7 +28,7 @@ They differ in finality, not in reach: stop holds the work, close ends it. A mer
 
 ## The dashboard
 
-Atomaton writes one static HTML page showing every issue tree in the repository: one row per issue, its state, the pull requests delivering it, and how long since anything moved.
+Atomaton writes one static HTML page showing the issue trees of the repository that are open or moved recently: one row per issue, its state, the pull requests delivering it, and how long since anything moved.
 
 | State | Meaning |
 | --- | --- |
@@ -45,7 +45,9 @@ Without Pages, a private repository included, open the `atomaton-dashboard` bran
 
 **When it updates.** At the start and the end of every run, and again the moment an issue closes; these writes read only around their issue. A person's comment writes its time alone (below). About once an hour, the patrol (`atomaton-patrol`) reads every issue and pull request again, which brings what no run looked at. A failure to write it never fails a run. A page served over HTTP checks `data.json` for a newer version about every 10 seconds and redraws in place (ages are counted from the time the data was written); it opens on the issues that need you, with state chips and a search over title, number, author and agent; a match is shown with its whole tree, folded to a one-line summary below it, and a row you open or close by hand stays that way.
 
-It holds every issue and pull request. Each walk is bounded at 200 pages (49 issues or 37 pull requests each); past that the job warns and `data.json` names the walk in `truncated`.
+**What it leaves out.** A tree (a root issue with everything under it) leaves the page and `data.json` once every issue in it is closed, it has no open pull request, and none of its issues or pull requests was updated in the last 14 days, counted from `generatedAt`. A tree goes whole or not at all, so `progress` never changes by it. A pull request that names no issue leaves once it is not open and was not updated in those 14 days. A reopened or commented item comes back with its tree at the next write that reads it. `state.json` keeps everything; older work is in GitHub's own lists.
+
+Each walk is bounded at 200 pages (49 issues or 37 pull requests each); past that the job warns and `data.json` names the walk in `truncated`.
 
 The writes at a run's start and end and at a close build on `state.json`, beside the page on the same branch. They read, in at most 10 API requests: the 35 most recently updated issues and the 35 most recently updated pull requests; the issue itself, its open pull requests, its parent and its open children (or, for a pull request, the issues it names); and the parent of that issue and of any issue the state did not have yet. A CI result does not move `updatedAt`, which is why the issue's own pull requests are read by number. When the parents cannot be read within the 10 requests, the write keeps the parents it had and says so in a warning.
 
@@ -69,8 +71,8 @@ Top level:
 | `fullReadAt` | string, optional | ISO 8601 UTC time the last read of everything began; an item may be as old as this. Absent until there has been one. |
 | `runNumber` | string, optional | The run that wrote it; absent when no run did. |
 | `truncated` | array of string | Walks that hit their bound (`issues`, `pullRequests`); empty when nothing is missing. |
-| `issues` | array | The root issues, in the page's order. |
-| `unlinkedPrs` | array | Pull requests that name no issue in this data. |
+| `issues` | array | The root issues, in the page's order, without the trees left out (see "What it leaves out"). |
+| `unlinkedPrs` | array | Pull requests that name no issue the repository's state holds, open or updated in the last 14 days. |
 
 Each issue:
 
@@ -95,3 +97,13 @@ Each pull request: `number`, `title`, `url`, `state` (`OPEN` \| `MERGED` \| `CLO
 **Reading it from a run.** The `get_issue_family` tool returns the parent, siblings and children of the run's own issue, with their pull requests, from this file. It fetches the branch with git and makes no API call. `generatedAt` is the last write, which re-read only part of the tree; an item may be as old as `fullReadAt`, and the tool prints both. `get_issue` and `get_pr` read an item live.
 
 **Compatibility.** Removing or renaming a field, or changing what one means, raises `schemaVersion`. Adding a field does not, so a reader ignores fields it does not know.
+
+## atomaton hub: several repositories at once
+
+[atomaton hub](https://github.com/yuma-seno/atomaton-hub) is a separate dashboard that shows the issues and pull requests of your Atomaton repositories together. It also has a CLI for AI agents:
+
+```sh
+npx -y --allow-git=root github:yuma-seno/atomaton-hub <command>
+```
+
+It lists open issues and pull requests (`list`), reads one issue tree and its last report (`tree`), and posts an agent command such as `/engineer` on an issue or pull request (`send`). It works through `gh`, so log in with your own account first (`gh auth login`). No tag is given, so you get the newest version; npm 12 stops with `EALLOWGIT` without `--allow-git=root`. Output formats and other ways to install it are in the [hub README](https://github.com/yuma-seno/atomaton-hub#readme) (Japanese).
