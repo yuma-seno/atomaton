@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:31:28.387Z",
+  "generatedAt": "2026-12-26T15:31:57.649Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4594",
+  "runNumber": "4595",
   "truncated": [],
   "issues": [
     {
@@ -37,6 +37,39 @@
         "total": 0
       },
       "updatedAt": "2026-12-26T15:29:25Z",
+      "prs": []
+    },
+    {
+      "number": 2262,
+      "title": "悪意のある PR への守りの方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T15:20:11Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T15:31:36Z",
       "prs": []
     },
     {
@@ -202,38 +235,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-26T15:26:14Z",
-      "prs": []
-    },
-    {
-      "number": 2262,
-      "title": "悪意のある PR への守りの方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2262",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:20:11Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:24:50Z",
       "prs": []
     },
     {
@@ -412,7 +413,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T15:27:36Z",
+          "updatedAt": "2026-12-26T15:31:31Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50281,7 +50282,7 @@
       "state": "MERGED",
       "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-26T15:31:23Z",
       "author": {
