@@ -1,0 +1,344 @@
+diff --git a/src/adapters/github/node-snapshot.ts b/src/adapters/github/node-snapshot.ts
+index 4ccdc4f5d..86b04e36d 100644
+--- a/src/adapters/github/node-snapshot.ts
++++ b/src/adapters/github/node-snapshot.ts
+@@ -2,9 +2,10 @@
+  * node-snapshot.ts — the facts `standNode` judges (`domain/work/node-standing.ts`), read from
+  * GitHub only when the thread makes them necessary.
+  *
+- * One GraphQL query gives the node's state and its thread. The rest is read when `standNode`
+- * asks: a claim's run, the runs since an unstarted request, the children after a handover,
+- * and whether the author of a command may write.
++ * One GraphQL query gives the state and the thread of one node, or of several (a whole work
++ * tree). The rest is read when `standNode` asks: a claim's run, the runs since an unstarted
++ * request, the children after a handover, and whether the author of a command may write. A
++ * caller that already holds one of those facts hands it in.
+  */
+ import { approvalOn } from "../../domain/delivery/merge-queue.ts";
+ import { gateStanding } from "../../domain/work/launch-gate.ts";
+@@ -14,7 +15,6 @@ import {
+   type NodeComment,
+   type NodeSnapshot,
+   type RunRecord,
+-  type SnapshotRead,
+   type Standing,
+ } from "../../domain/work/node-standing.ts";
+ import { parseRunTitle } from "../../domain/work/run-title.ts";
+@@ -23,7 +23,7 @@ import { authorCanWrite } from "./author-can-write.ts";
+ import { awaitedOn } from "./awaited-issues.ts";
+ import type { Comment } from "./comment-list.ts";
+ import { ghRead, graphqlArgs, splitConcatenatedJson } from "./gh.ts";
+-import { issueLinks } from "./issue-links.ts";
++import { issueLinks, type IssueLinks } from "./issue-links.ts";
+ import { gateEntries } from "./launch-gate-thread.ts";
+ import { queueThreadOf } from "./merge-queue-thread.ts";
+ import { commandNamedBy, requestFieldsOf } from "./request-fields.ts";
+@@ -42,103 +42,243 @@ import { readTargetState } from "./target-state.ts";
+ /** A standing read after the caller's last write: what may move a label or start a run. */
+ export type Fresh<T> = T & { readonly fresh: true };
+ 
++/** One of `runs` that is not over, if any. Throws when that cannot be read. */
++export type LiveRun = NodeSnapshot["liveRun"];
++
+ export interface SnapshotOptions {
+   /** Judge only the comments written before this one. */
+   readonly before?: number;
+   /** Leave this comment out: one being taken down, which asks for nothing. */
+   readonly without?: number;
++  /** The reading of runs to use, when the caller shares one (`rememberingRuns`). */
++  readonly liveRun?: LiveRun;
++  /** GitHub's links of this node, when the caller has already read them. */
++  readonly links?: IssueLinks;
++}
++
++/** A node as the one query gives it. */
++export interface NodeRead {
++  readonly number: number;
++  readonly isPullRequest: boolean;
++  readonly open: boolean;
++  readonly merged: boolean;
++  /** An issue's `stateReason`. */
++  readonly stateReason?: string;
++  readonly body: string;
++  /** Who opened it. */
++  readonly author?: { readonly login: string; readonly type: string };
++  /** A pull request's head and base. */
++  readonly head: string;
++  readonly base: string;
++  /** Oldest first, in the shape the REST list gives them. */
++  readonly thread: Comment[];
+ }
+ 
++/** What `standNode` judges, with the read it was made from for a caller that needs more of it. */
++export type NodeSnapshotRead =
++  | { readonly read: true; readonly node: NodeSnapshot; readonly found: NodeRead }
++  | { readonly read: false; readonly why: string };
++
+ export function restand(repo: string, number: number, options: SnapshotOptions = {}): Fresh<Standing> {
+   return { ...standNode(readNodeSnapshot(repo, number, options), Date.now()), fresh: true };
+ }
+ 
+-export function readNodeSnapshot(repo: string, number: number, options: SnapshotOptions = {}): SnapshotRead {
++export function readNodeSnapshot(repo: string, number: number, options: SnapshotOptions = {}): NodeSnapshotRead {
+   try {
+-    return { read: true, node: nodeOf(repo, number, options) };
++    const found = readThread(repo, number);
++    return { read: true, node: snapshotOf(repo, found, options), found };
+   } catch (error) {
+     return { read: false, why: (error as Error).message };
+   }
+ }
+ 
+-const COMMENTS = `comments(first:100, after:$endCursor) {
+-  pageInfo { hasNextPage endCursor }
+-  nodes { fullDatabaseId body createdAt author { __typename login } }
+-}`;
++const COMMENT_FIELDS = `pageInfo { hasNextPage endCursor }
++  nodes { fullDatabaseId body createdAt author { __typename login } }`;
++
++/** The fields of one node, `comments` paged by `page`. */
++const nodeFields = (page: string) => `__typename
++  ... on Issue { issueState: state stateReason body author { __typename login } comments(${page}) { ${COMMENT_FIELDS} } }
++  ... on PullRequest { prState: state merged headRefOid baseRefName body author { __typename login } comments(${page}) { ${COMMENT_FIELDS} } }`;
+ 
+ const QUERY = `
+ query NodeThread($owner:String!, $name:String!, $number:Int!, $endCursor:String) {
+   repository(owner:$owner, name:$name) {
+     issueOrPullRequest(number:$number) {
+-      __typename
+-      ... on Issue { issueState: state ${COMMENTS} }
+-      ... on PullRequest { prState: state headRefOid baseRefName ${COMMENTS} }
++      ${nodeFields("first:100, after:$endCursor")}
+     }
+   }
+ }`;
+ 
++/** The first page of every node's thread. A longer one is read on from where it stops. */
++const manyQuery = (numbers: readonly number[]) => `
++query NodeThreads($owner:String!, $name:String!) {
++  repository(owner:$owner, name:$name) {
++    ${numbers.map((number) => `n${number}: issueOrPullRequest(number:${number}) { ${nodeFields("first:100")} }`).join("\n    ")}
++  }
++}`;
++
++/** How many threads one query asks for: each may bring a hundred comments. */
++const PER_QUERY = 20;
++
++interface GqlAuthor {
++  __typename: string;
++  login: string;
++}
++
+ interface GqlComment {
+   fullDatabaseId: string;
+   body: string;
+   createdAt: string;
+-  author: { __typename: string; login: string } | null;
++  author: GqlAuthor | null;
+ }
+ 
+ interface GqlNode {
+   __typename: string;
+   issueState?: string;
++  stateReason?: string | null;
+   prState?: string;
++  merged?: boolean;
+   headRefOid?: string;
+   baseRefName?: string;
+-  comments: { nodes: GqlComment[] };
++  body?: string;
++  author?: GqlAuthor | null;
++  comments: { pageInfo?: { hasNextPage: boolean; endCursor: string | null }; nodes: GqlComment[] };
++}
++
++/** GraphQL names a bot without the `[bot]` suffix that REST, and every reader of a login, has. */
++function userOf(author: GqlAuthor): { login: string; type: string } {
++  return { login: author.__typename === "Bot" ? `${author.login}[bot]` : author.login, type: author.__typename };
++}
++
++function commentOf(comment: GqlComment): Comment {
++  return {
++    id: Number(comment.fullDatabaseId),
++    body: comment.body,
++    created_at: comment.createdAt,
++    ...(comment.author === null ? {} : { user: userOf(comment.author) }),
++  };
++}
++
++function nodeRead(number: number, node: GqlNode, comments: readonly GqlComment[]): NodeRead {
++  const isPullRequest = node.__typename === "PullRequest";
++  const state = isPullRequest ? node.prState : node.issueState;
++  if (state === undefined) throw new Error(`#${number} could not be read: it reported no state`);
++  return {
++    number,
++    isPullRequest,
++    open: state === "OPEN",
++    merged: node.merged === true,
++    ...(node.stateReason ? { stateReason: node.stateReason } : {}),
++    body: node.body ?? "",
++    ...(node.author ? { author: userOf(node.author) } : {}),
++    head: node.headRefOid ?? "",
++    base: node.baseRefName ?? "",
++    thread: comments.map(commentOf),
++  };
++}
++
++function graphql(what: string, query: string, variables: Record<string, string | number>, ...flags: string[]): unknown[] {
++  const read = ghRead(...graphqlArgs(query, variables), ...flags);
++  if (read.code !== 0) throw new Error(`${what} could not be read: ${(read.stderr || read.stdout).trim()}`);
++  return splitConcatenatedJson(read.stdout);
+ }
+ 
+-/** The node and its thread, the comments in the shape the REST list gives them. */
+-function readThread(repo: string, number: number): { node: GqlNode; comments: Comment[] } {
++/** The pages of one node's thread, from the start or from `after`. */
++function threadPages(repo: string, number: number, after?: string): GqlNode[] {
+   const [owner = "", name = ""] = repo.split("/");
+-  const read = ghRead(...graphqlArgs(QUERY, { owner, name, number }), "--paginate");
+-  if (read.code !== 0) throw new Error(`#${number} could not be read: ${(read.stderr || read.stdout).trim()}`);
+-  const pages = (splitConcatenatedJson(read.stdout) as { data?: { repository?: { issueOrPullRequest?: GqlNode | null } } }[]).map(
+-    (page) => page.data?.repository?.issueOrPullRequest,
+-  );
+-  const node = pages[0];
+-  if (!node) throw new Error(`#${number} could not be read: no issue or pull request came back`);
+-  const comments = pages.flatMap((page) => page!.comments.nodes).map((comment): Comment => {
+-    const bot = comment.author?.__typename === "Bot";
+-    return {
+-      id: Number(comment.fullDatabaseId),
+-      body: comment.body,
+-      created_at: comment.createdAt,
+-      ...(comment.author === null
+-        ? {}
+-        : // GraphQL names a bot without the `[bot]` suffix that REST, and every reader of a login, has.
+-          { user: { login: bot ? `${comment.author.login}[bot]` : comment.author.login, type: comment.author.__typename } }),
+-    };
++  const variables = { owner, name, number, ...(after === undefined ? {} : { endCursor: after }) };
++  const pages = graphql(`#${number}`, QUERY, variables, "--paginate") as {
++    data?: { repository?: { issueOrPullRequest?: GqlNode | null } };
++  }[];
++  return pages.map((page) => {
++    const node = page.data?.repository?.issueOrPullRequest;
++    if (!node) throw new Error(`#${number} could not be read: no issue or pull request came back`);
++    return node;
+   });
+-  return { node, comments };
+ }
+ 
+-function nodeOf(repo: string, number: number, { before, without }: SnapshotOptions): NodeSnapshot {
+-  const { node, comments: thread } = readThread(repo, number);
+-  const listed = thread.filter((comment) => comment.id !== without && (before === undefined || comment.id < before));
+-  const isPullRequest = node.__typename === "PullRequest";
++/** One node and its thread. Throws when it could not be read. */
++function readThread(repo: string, number: number): NodeRead {
++  const pages = threadPages(repo, number);
++  if (pages.length === 0) throw new Error(`#${number} could not be read: nothing came back`);
++  return nodeRead(number, pages[0]!, pages.flatMap((page) => page.comments.nodes));
++}
++
++/** Several nodes and their threads, in as few queries as they fit. A node that was not read says why. */
++export function readThreads(repo: string, numbers: readonly number[]): Map<number, NodeRead | { why: string }> {
++  const [owner = "", name = ""] = repo.split("/");
++  const found = new Map<number, NodeRead | { why: string }>();
++  for (let from = 0; from < numbers.length; from += PER_QUERY) {
++    const chunk = numbers.slice(from, from + PER_QUERY);
++    let nodes: Record<string, GqlNode | null> = {};
++    let failed: string | undefined;
++    try {
++      const [page] = graphql(chunk.map((number) => `#${number}`).join(", "), manyQuery(chunk), { owner, name }) as {
++        data?: { repository?: Record<string, GqlNode | null> };
++      }[];
++      nodes = page?.data?.repository ?? {};
++    } catch (error) {
++      failed = (error as Error).message;
++    }
++    for (const number of chunk) {
++      try {
++        const node = nodes[`n${number}`];
++        if (!node) throw new Error(failed ?? `#${number} could not be read: no issue or pull request came back`);
++        const { pageInfo } = node.comments;
++        const rest = pageInfo?.hasNextPage ? threadPages(repo, number, pageInfo.endCursor ?? "") : [];
++        found.set(number, nodeRead(number, node, [node, ...rest].flatMap((page) => page.comments.nodes)));
++      } catch (error) {
++        found.set(number, { why: (error as Error).message });
++      }
++    }
++  }
++  return found;
++}
++
++export function snapshotOf(repo: string, found: NodeRead, options: SnapshotOptions = {}): NodeSnapshot {
++  const { before, without, links } = options;
++  const { number, isPullRequest } = found;
++  const listed = found.thread.filter(
++    (comment) => comment.id !== without && (before === undefined || comment.id < before),
++  );
+   const gate = gateStanding(gateEntries(listed));
+   return {
+-    open: (isPullRequest ? node.prState : node.issueState) === "OPEN",
++    open: found.open,
+     isPullRequest,
+     comments: listed.map(nodeComment),
+     ...(gate === undefined || gate.done !== undefined ? {} : { heldLaunch: { sha: gate.record.sha } }),
+-    ...(isPullRequest && isQueued(listed, node) ? { queued: true as const } : {}),
+-    liveRun: (runs) => liveRun(repo, runs),
++    ...(isPullRequest && isQueued(listed, found) ? { queued: true as const } : {}),
++    liveRun: options.liveRun ?? ((runs) => liveRun(repo, runs)),
+     runsSince: (at) => runsSince(repo, number, at),
+-    children: () => children(repo, number, isPullRequest, listed),
++    children: () => children(repo, number, isPullRequest, listed, links),
+     canWrite: (login) => authorCanWrite(repo, login),
+   };
+ }
+ 
+-function isQueued(comments: readonly Comment[], node: GqlNode): boolean {
++/**
++ * A reading of runs that does not ask again about one it has an answer for. A finished run
++ * stays finished, so that answer is always kept. `"every-answer"` keeps a live one too, for a
++ * process that reads the same node twice within seconds: the thread is read afresh, and a
++ * run that ended in between has closed its claim there.
++ */
++export function rememberingRuns(repo: string, keep: "finished" | "every-answer"): LiveRun {
++  const finished = new Set<number>();
++  const live = new Set<number>();
++  return (runs) => {
++    const unknown = runs.filter((run) => !finished.has(run));
++    const known = unknown.find((run) => live.has(run));
++    if (known !== undefined) return known;
++    if (unknown.length === 0) return undefined;
++    const found = liveRun(repo, unknown);
++    if (found === undefined) for (const run of unknown) finished.add(run);
++    else if (keep === "every-answer") live.add(found);
++    return found;
++  };
++}
++
++function isQueued(comments: readonly Comment[], node: NodeRead): boolean {
+   const queue = queueThreadOf(comments);
+-  const standing = { head: node.headRefOid ?? "", base: node.baseRefName ?? "", turnTakenAt: queue.turnTakenAt };
++  const standing = { head: node.head, base: node.base, turnTakenAt: queue.turnTakenAt };
+   return approvalOn(queue.records, standing) !== undefined;
+ }
+ 
+@@ -242,14 +382,20 @@ function runsSince(repo: string, number: number, at: string): RunRecord[] {
+ }
+ 
+ /** The sub-issues, linked pull requests and awaited issues. A pull request has only the last. */
+-function children(repo: string, number: number, isPullRequest: boolean, listed: Comment[]): ChildNode[] {
++function children(
++  repo: string,
++  number: number,
++  isPullRequest: boolean,
++  listed: Comment[],
++  known: IssueLinks | undefined,
++): ChildNode[] {
+   const awaited = awaitedOn(repo, number, () => listed).map((issue): ChildNode => {
+     const state = readTargetState(issue, repo);
+     if (!state.known) throw new Error(`awaited issue #${issue} could not be read: ${state.why}`);
+     return { number: issue, open: state.state === "open" };
+   });
+   if (isPullRequest) return awaited;
+-  const links = issueLinks(repo, number);
++  const links = known ?? issueLinks(repo, number);
+   if (links.unavailable !== undefined) throw new Error(links.unavailable);
+   const linked = [...links.children, ...links.pullRequests].map((child): ChildNode => ({
+     number: child.number,
