@@ -4,7 +4,7 @@
  */
 
 import { TypedOutputsStep } from "../actions/base.ts";
-import { installAtomaCliStep } from "../actions/atoma-cli.ts";
+import { installAtomaCliSteps } from "../actions/atoma-cli.ts";
 import { TOOL_USER } from "../../domain/machinery/machinery-layout.ts";
 import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs } from "../actions/script-call.ts";
 import { ref as resolveRerankerRef } from "../../entrypoints/machinery/resolve-reranker.ts";
@@ -175,7 +175,7 @@ export const claimTurnStep = new TypedOutputsStep(
 
 export const toolSecretsStep = secretNamesStep(EXPORTED_MACHINERY);
 
-export const installAtomaCli = installAtomaCliStep("${{ inputs.atoma_version }}");
+export const installAtomaCli = installAtomaCliSteps("${{ inputs.atoma_version }}");
 
 /**
  * The one step that holds this run's credentials, and it exits before the agent

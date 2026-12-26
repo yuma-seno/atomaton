@@ -7,7 +7,7 @@ import { WORKTREE_MACHINERY, machineryPath, machineryRoot, scriptCommandWithArgs
 import { dataCheckout, defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { DownloadArtifactAction, UploadArtifactAction } from "./actions/third-party.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
-import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+import { ATOMA_DEFAULT_VERSION, installAtomaCliSteps } from "./actions/atoma-cli.ts";
 import { RUN_DIR_EXPR } from "./runner/paths.ts";
 import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
 import { ref as reportValidationFailureRef } from "../entrypoints/machinery/report-validation-failure.ts";
@@ -98,7 +98,7 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
  * Where the update-overwrite check writes what it found, before the deliverable check
  * is either run or skipped.
  *
- * Two files, both written on every path the check reaches, for the reason the two above
+ * Three files, all written on every path the check reaches, for the reason the two above
  * are files: one of them is a list of paths, and an absent file means the step did not
  * run. They are handed to `validate-pull-request.ts`, which is what turns them into
  * failing checks and a comment — so the step that writes them must not be the step that
@@ -106,6 +106,7 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
  */
 const UPDATE_REPORT = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
 const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
+const UPDATE_UNFETCHED = "${RUNNER_TEMP}/atomaton-update-unfetched.txt";
 /**
  * Where the release's program is extracted, by the job that downloaded the asset, and where
  * the job that runs it receives it as an artifact.
@@ -167,19 +168,23 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
     number: "${{ inputs.number }}",
     report: UPDATE_REPORT,
     exempt: UPDATE_EXEMPT,
+    unfetched: UPDATE_UNFETCHED,
   })} || STATUS=\$?
-if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ]; then
+if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ] && [ ! -s "${UPDATE_UNFETCHED}" ]; then
   echo "::error::the update overwrite check did not run and gave no reason; see the log above"
   exit 1
 fi
-if [ -s "${UPDATE_EXEMPT}" ] || [ -s "${UPDATE_REPORT}" ]; then
+if [ -s "${UPDATE_UNFETCHED}" ]; then
+  echo "unfetched=true" >> "\$GITHUB_OUTPUT"
+fi
+if [ -s "${UPDATE_EXEMPT}" ] || [ -s "${UPDATE_REPORT}" ] || [ -s "${UPDATE_UNFETCHED}" ]; then
   echo "deliverable=false" >> "\$GITHUB_OUTPUT"
 else
   echo "deliverable=true" >> "\$GITHUB_OUTPUT"
 fi
 `,
   },
-  ["deliverable"] as const,
+  ["deliverable", "unfetched"] as const,
 );
 
 /**
@@ -295,6 +300,22 @@ echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
 );
 
 /**
+ * Fail the `machinery` job where its comparison could not fetch what it compares.
+ *
+ * Left green, the job publishes no exemption and `definitions` is skipped — and the verdict
+ * job, whose own fetch may answer, would exempt a tree whose definitions nobody judged.
+ * The step's name is one of `delivery/unfetched.ts`'s fetches, so the report says so.
+ */
+const unfetchedStep = new TypedOutputsStep({
+  name: "Stop where the fetch for the update check did not finish",
+  shell: "bash",
+  if: `${overwriteStep.rawOutputs.unfetched} == 'true'`,
+  run: `cat "${UPDATE_UNFETCHED}"
+exit 1
+`,
+});
+
+/**
  * Hand the extracted release to the job that runs it.
  *
  * Only where the tree was exempted: a refusal publishes no entry, and the job below never
@@ -359,6 +380,7 @@ const machineryJob = new DefinedJob(
     }),
     ...setupBunSteps(),
     overwriteStep,
+    unfetchedStep,
     entryStep,
     uploadReleaseStep,
   ],
@@ -395,9 +417,6 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyFollowedDefinitionsRef, {
   "release-dir": RELEASE_DIR,
   report: DEFINITIONS_REPORT,
 })} || STATUS=\$?
-if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$STATUS" -ne 0 ]; then
-  printf '%s\\n' "the release's own check did not run: see the log above" > "${DEFINITIONS_REPORT}"
-fi
 echo "problems=\$(base64 -w0 < "${DEFINITIONS_REPORT}")" >> "\$GITHUB_OUTPUT"
 exit \$STATUS
 `,
@@ -441,29 +460,18 @@ const definitionsJob = new DefinedJob(
       with: { name: RELEASE_ARTIFACT, path: RELEASE_DIR_EXPRESSION },
     }),
     ...setupBunSteps(),
-    installAtomaCliStep(ATOMA_DEFAULT_VERSION),
+    ...installAtomaCliSteps(ATOMA_DEFAULT_VERSION),
     definitionsStep,
   ],
 );
 
 /**
- * The shell that puts the two jobs' answers where the verdict reads them.
+ * The shell that puts the second stage's problems where the verdict reads them.
  *
- * Written before the script runs rather than exported as a flag, because a file is what this
- * script reads for every other check and because the absent/empty distinction is the whole of
- * what keeps "did not run" apart from "found nothing". Two of the paths below are failures of
- * the machinery rather than verdicts about the tree, and both say so in the file the verdict
- * renders instead of failing the job: a job that dies here writes no check run and leaves the
- * pull request with a required context that never moves.
+ * A file, as for every other check, and only what the stage itself found: a stage that did
+ * not finish is told to the script by the two results, never written here as a problem.
  */
-const DEFINITIONS_SHELL = `if [ "\$MACHINERY_RESULT" != "success" ]; then
-  printf '%s\\n' "the release's definitions were not judged: the step that establishes which program judges them did not finish (\$MACHINERY_RESULT)" > "${DEFINITIONS_REPORT}"
-else
-  printf '%s' "\$DEFINITIONS_PROBLEMS" | base64 -d > "${DEFINITIONS_REPORT}"
-  if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$DEFINITIONS_RESULT" != "success" ] && [ "\$DEFINITIONS_RESULT" != "skipped" ]; then
-    printf '%s\\n' "the release's own check did not complete (\$DEFINITIONS_RESULT): see the run's log" > "${DEFINITIONS_REPORT}"
-  fi
-fi
+const DEFINITIONS_SHELL = `printf '%s' "\$DEFINITIONS_PROBLEMS" | base64 -d > "${DEFINITIONS_REPORT}"
 `;
 
 const validateStep = new TypedOutputsStep(
@@ -473,11 +481,7 @@ const validateStep = new TypedOutputsStep(
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",
-      // The two jobs ahead of this one, as the three strings a runner boundary can carry: a
-      // result each (so "passed with nothing to judge" and "never got there" stay apart) and
-      // the encoded problem list, empty when the stage that would have written it was skipped.
-      MACHINERY_RESULT: `\${{ ${machineryJob.rawResult} }}`,
-      DEFINITIONS_RESULT: `\${{ ${definitionsJob.rawResult} }}`,
+      // The encoded problem list, empty when the stage that would have written it was skipped.
       DEFINITIONS_PROBLEMS: definitionsJob.outputs.problems,
     },
     run: `${DEFINITIONS_SHELL}${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {
@@ -498,6 +502,8 @@ const validateStep = new TypedOutputsStep(
       // request a body-only pull request carries is read off the thread (#1230).
       ask: "${{ inputs.ask }}",
       "ci-run": "${{ inputs.ci_run }}",
+      "machinery-result": `\${{ ${machineryJob.rawResult} }}`,
+      "definitions-result": `\${{ ${definitionsJob.rawResult} }}`,
       "deliverable-report": DELIVERABLE_REPORT,
       // Why the check could not be performed, when it could not: a verdict of its own,
       // and the one that stops a person's command being left with nothing behind it.
@@ -514,6 +520,7 @@ const validateStep = new TypedOutputsStep(
       "definitions-report": DEFINITIONS_REPORT,
       "update-report": UPDATE_REPORT,
       "update-exempt": UPDATE_EXEMPT,
+      "update-unfetched": UPDATE_UNFETCHED,
     })}\n`,
   },
   // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
@@ -701,20 +708,19 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
     },
     [
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-      // With its history, unlike every other data checkout: the overwrite check reads
-      // the commit that wrote this tree out of the branch's log, and a shallow clone
-      // would answer "no such commit" about every genuine update.
+      // Shallow: the full history of every branch costs minutes on a slow runner, and only
+      // a tree naming another release than the default branch's needs any of it. The
+      // overwrite check fetches it then.
       dataCheckout("Checkout the pull request's own tree, as data", {
         ref: "${{ inputs.branch }}",
         path: PR_HEAD_DIR,
-        "fetch-depth": 0,
       }),
       ...setupBunSteps(),
       // The version the runner would install by default. A dispatch that overrides
       // `atoma_version` for a RUN is not reflected here, so the validation reads the
       // deliverable as the default-version binary does — which is what a repository
       // that never overrides it gets, and what an adopter's next run will use.
-      installAtomaCliStep(ATOMA_DEFAULT_VERSION),
+      ...installAtomaCliSteps(ATOMA_DEFAULT_VERSION),
       overwriteStep,
       runsOnWarningsStep,
       deliverableStep,

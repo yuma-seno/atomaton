@@ -8,6 +8,7 @@
  */
 import { ghRead } from "../github/gh.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+import type { RunJob } from "../../domain/delivery/unfetched.ts";
 import { ciRunJudged, isPassingCheckRun } from "../../domain/delivery/standing-verdict.ts";
 
 export interface RunRef {
@@ -252,5 +253,28 @@ export function readVerdictJob(repo: string, id: number): { conclusion: string }
     return job.status === "completed" ? { conclusion: job.conclusion ?? "" } : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** A run's jobs with their steps; empty when the read did not answer. */
+export function readRunJobs(repo: string, id: number): RunJob[] {
+  const read = ghRead(
+    "api",
+    "--paginate",
+    `repos/${repo}/actions/runs/${id}/jobs?per_page=100`,
+    "--jq",
+    ".jobs[] | {name, conclusion, steps: [.steps[]? | {name, conclusion}]}",
+  );
+  if (read.code) return [];
+  try {
+    return read.stdout
+      .split("\n")
+      .filter((line) => line.trim() !== "")
+      .map((line) => {
+        const job = JSON.parse(line) as Omit<RunJob, "steps"> & Partial<Pick<RunJob, "steps">>;
+        return { ...job, steps: job.steps ?? [] };
+      });
+  } catch {
+    return [];
   }
 }
