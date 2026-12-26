@@ -136713,29 +136713,32 @@
     {
       "path": "sessions/issue-2374/atomaton.json",
       "agent": "atomaton",
-      "messages": 54,
-      "calls": 23,
-      "failed": 0,
+      "messages": 65,
+      "calls": 27,
+      "failed": 3,
       "refused": 0,
       "skills": [
         "conventions",
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 2,
         "get_issue": 2,
-        "bash": 10,
+        "bash": 12,
         "read": 2,
         "get_issue_comments": 1,
         "create_sub_issue": 3,
         "launch_sub_agent": 2,
-        "get_issue_family": 1
+        "get_issue_family": 1,
+        "merge_base_into_branch": 1,
+        "create_pr": 1
       },
       "acts": {
-        "other": 1,
+        "other": 2,
         "open": 6,
-        "search": 3
+        "search": 3,
+        "edit": 1
       },
       "runs": [
         {
@@ -136779,6 +136782,25 @@
             "github": {
               "get_issue": 1,
               "get_issue_family": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T17:10:28Z",
+          "ended": "2026-12-26T17:23:59Z",
+          "seconds": 811,
+          "ended_because": "completed",
+          "messages": 65,
+          "compactions": 0,
+          "iterations": 5,
+          "server_calls": {
+            "github": {
+              "create_pr": 1,
+              "merge_base_into_branch": 1
+            },
+            "shell": {
+              "bash": 2
             }
           },
           "loop_recoveries": 0
@@ -137667,6 +137689,53 @@
             },
             "shell": {
               "bash": 4
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2381/reviewer.json",
+      "agent": "reviewer",
+      "messages": 67,
+      "calls": 28,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "object-design",
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_pr_diff": 1,
+        "load_skill": 4,
+        "get_pr_reviews": 1,
+        "grep": 5,
+        "read": 16,
+        "check_merge_readiness": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T17:22:57Z",
+          "ended": "2026-12-26T17:23:44Z",
+          "seconds": 47,
+          "ended_because": "completed",
+          "messages": 67,
+          "compactions": 0,
+          "iterations": 9,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 5,
+              "read": 16
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 1
             }
           },
           "loop_recoveries": 0
