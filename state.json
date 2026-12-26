@@ -21730,7 +21730,7 @@
     {
       "lastHumanComment": {
         "login": "yuma-seno",
-        "at": "2026-12-26T14:03:18Z"
+        "at": "2026-12-26T16:48:40Z"
       },
       "number": 2319,
       "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
