@@ -1,0 +1,1514 @@
+diff --git a/docs/runtime.md b/docs/runtime.md
+index 26baa354..e5b504ce 100644
+--- a/docs/runtime.md
++++ b/docs/runtime.md
+@@ -150,7 +150,13 @@ prompt at or above 80% of it (or, before the first inference of a resumed sessio
+ session's estimated size does), Atoma compacts the session: older messages are replaced by a summary
+ (one extra summarizing inference; `before_compaction` hooks from the tools file run
+ first), logged as `ATOMA_COMPACTION: N of M messages replaced by a summary`, and
+-counted in `compactions`. When compaction is not possible — only one exchange in the session,
++counted in `compactions`. Skills the agent loaded in the replaced messages are not
++summarized: they follow the summary verbatim, as the same `load_skill` exchange, so the
++agent need not load them again. They are paid from the share of the window kept for
++recent turns, up to half of it; a skill too large for that is summarized like any other
++message. Thinking an ACP executor streams is given to the summarizing inference along
++with the messages it preceded, the newest first, within what the request leaves below the
++compaction trigger (counted at a token and a half a non-ASCII character), and is never sent back to the model otherwise. When compaction is not possible — only one exchange in the session,
+ the result would still not fit, or the summarizing inference failed — and the prompt is at or past
+ the limit itself, the run stops with `Session exceeded its context limit (N of M tokens) and could not be
+ compacted; the session on disk is intact and resumable` (`ended_because:
+diff --git a/src/application/runner/acp.rs b/src/application/runner/acp.rs
+index adb9401b..1e4a14f7 100644
+--- a/src/application/runner/acp.rs
++++ b/src/application/runner/acp.rs
+@@ -133,6 +133,10 @@ struct PolicyHostState {
+     /// next delta arrives, not when the round starts: no text may follow, and an atoma tool
+     /// call may take `pending_text` in between, leaving nothing to separate.
+     round_break: bool,
++    /// The thinking the executor streamed since the last message the turn recorded. It
++    /// rides on the next one (see `Message::thought`); thinking after which the turn
++    /// records nothing is dropped with the turn.
++    pending_thought: String,
+     recorded_messages: Vec<Message>,
+     server_calls: Vec<(Option<String>, String)>,
+     call_seq: u64,
+@@ -182,6 +186,7 @@ impl AcpPolicyHost {
+             state: Mutex::new(PolicyHostState {
+                 pending_text: String::new(),
+                 round_break: false,
++                pending_thought: String::new(),
+                 recorded_messages: Vec::new(),
+                 server_calls: Vec::new(),
+                 call_seq: 0,
+@@ -226,6 +231,7 @@ impl AcpPolicyHost {
+         let mut state = self.state.lock().unwrap();
+         state.pending_stop = None;
+         state.pending_text.clear();
++        state.pending_thought.clear();
+         state.tools_called_this_turn = 0;
+         let next_iter = state.iterations + 1;
+         if let Some(max) = self.max_iterations {
+@@ -264,11 +270,25 @@ impl AcpPolicyHost {
+         self.state.lock().unwrap().pending_text = text;
+     }
+ 
++    /// The thinking streamed since the last recorded message, taken out of the host;
++    /// `None` when there was none.
++    fn take_pending_thought(&self) -> Option<String> {
++        take_thought(&mut self.state.lock().unwrap())
++    }
++
++    fn restore_pending_thought(&self, thought: Option<String>) {
++        self.state.lock().unwrap().pending_thought = thought.unwrap_or_default();
++    }
++
+     fn flush_partial_text(&self, session: &mut Session) {
+         let mut state = self.state.lock().unwrap();
+         let text = std::mem::take(&mut state.pending_text);
++        let thought = take_thought(&mut state);
+         if !text.trim().is_empty() {
+-            session.messages.push(Message::assistant(Some(&text), None));
++            session.messages.push(Message {
++                thought,
++                ..Message::assistant(Some(&text), None)
++            });
+         }
+     }
+ 
+@@ -309,18 +329,22 @@ impl AcpToolHost for AcpPolicyHost {
+             let t = std::mem::take(&mut state.pending_text);
+             (!t.is_empty()).then_some(t)
+         };
+-
+-        let assistant_msg = Message::assistant(
+-            pending_text.as_deref(),
+-            Some(vec![ToolCall {
+-                id: call_id.clone(),
+-                type_: "function".to_string(),
+-                function: ToolCallFunction {
+-                    name: canonical_name.to_string(),
+-                    arguments: canonical_args,
+-                },
+-            }]),
+-        );
++        let thought = take_thought(&mut state);
++
++        let assistant_msg = Message {
++            thought,
++            ..Message::assistant(
++                pending_text.as_deref(),
++                Some(vec![ToolCall {
++                    id: call_id.clone(),
++                    type_: "function".to_string(),
++                    function: ToolCallFunction {
++                        name: canonical_name.to_string(),
++                        arguments: canonical_args,
++                    },
++                }]),
++            )
++        };
+         state.tools_called_this_turn += 1;
+ 
+         match call_outcome {
+@@ -481,6 +505,18 @@ impl AcpTurnObserver for TurnObserver<'_> {
+         AcpPolicyHost::set_stop_if_higher(&mut state, PendingStop::ContextBudget(exceeded));
+     }
+ 
++    fn on_thought_delta(&mut self, delta: &str) {
++        if self.host.session_ended() {
++            return;
++        }
++        self.host
++            .state
++            .lock()
++            .unwrap()
++            .pending_thought
++            .push_str(delta);
++    }
++
+     fn on_model_round_started(&mut self) {
+         let mut state = self.host.state.lock().unwrap();
+         state.round_break = true;
+@@ -496,6 +532,12 @@ impl AcpTurnObserver for TurnObserver<'_> {
+     }
+ }
+ 
++/// The pending thinking, taken; `None` when it is only whitespace.
++fn take_thought(state: &mut PolicyHostState) -> Option<String> {
++    let thought = std::mem::take(&mut state.pending_thought);
++    (!thought.trim().is_empty()).then_some(thought)
++}
++
+ fn extract_blocks_and_text(msg: &Message) -> Vec<AcpPromptBlock> {
+     if let Some(blocks) = content_blocks(msg) {
+         let mut out = Vec::new();
+@@ -1067,11 +1109,13 @@ async fn drive_acp_turns(
+                 // summary covers it. A refusal takes it back out: the session is then as
+                 // it was, and the turn's text is still the turn's to answer or resume.
+                 let turn_text = host.take_pending_text();
++                let turn_thought = host.take_pending_thought();
+                 let recorded = !turn_text.trim().is_empty();
+                 if recorded {
+-                    session
+-                        .messages
+-                        .push(Message::assistant(Some(&turn_text), None));
++                    session.messages.push(Message {
++                        thought: turn_thought.clone(),
++                        ..Message::assistant(Some(&turn_text), None)
++                    });
+                 }
+                 match compact_session(
+                     session,
+@@ -1109,6 +1153,7 @@ async fn drive_acp_turns(
+                             session.messages.pop();
+                         }
+                         host.restore_pending_text(turn_text);
++                        host.restore_pending_thought(turn_thought);
+                         compacted_without_progress = false;
+                         compaction_refused = true;
+                         if interrupted {
+@@ -1149,6 +1194,7 @@ async fn drive_acp_turns(
+             let mut st = host.state.lock().unwrap();
+             std::mem::take(&mut st.pending_text)
+         };
++        let trailing_thought = host.take_pending_thought();
+         let answer_text = if host.tools_called_this_turn() > 0 {
+             trailing_text
+         } else {
+@@ -1184,6 +1230,7 @@ async fn drive_acp_turns(
+             consecutive_intros += 1;
+             session.messages.push(Message {
+                 finish_reason: Some(finish_reason),
++                thought: trailing_thought.clone(),
+                 ..Message::assistant(Some(&answer_text), None)
+             });
+             let nudge = "You ended with an introductory statement without completing the work. Please proceed and finish the task.";
+@@ -1194,6 +1241,7 @@ async fn drive_acp_turns(
+ 
+         session.messages.push(Message {
+             finish_reason: Some(finish_reason),
++            thought: trailing_thought,
+             ..Message::assistant(Some(&answer_text), None)
+         });
+ 
+@@ -1207,3 +1255,31 @@ async fn drive_acp_turns(
+         });
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// The transcript a restarted ACP session is sent carries the calls and the answers,
++    /// never the thinking kept for the summary.
++    #[test]
++    fn the_restart_transcript_leaves_the_thinking_out() {
++        let messages = vec![
++            Message::user("review the PR"),
++            Message {
++                thought: Some("NOTE: f1 is read".into()),
++                ..Message::assistant(Some("reading f2"), None)
++            },
++            Message::user("go on"),
++        ];
++        let text: String = format_prompt_from_slice(&messages, false)
++            .into_iter()
++            .filter_map(|block| match block {
++                AcpPromptBlock::Text(text) => Some(text),
++                _ => None,
++            })
++            .collect();
++        assert!(text.contains("reading f2"), "{text}");
++        assert!(!text.contains("NOTE: f1 is read"), "{text}");
++    }
++}
+diff --git a/src/application/runner/execution.rs b/src/application/runner/execution.rs
+index 56e01a17..824418dd 100644
+--- a/src/application/runner/execution.rs
++++ b/src/application/runner/execution.rs
+@@ -614,9 +614,10 @@ async fn summarize_and_replace(
+     if let Some(system) = selection.system() {
+         summary_request.push(system.clone());
+     }
+-    summary_request.extend(selection.replaced().iter().cloned());
++    summary_request.extend(selection.replaced_for_summary());
+     summary_request.push(Message::user(&context_budget::summary_prompt(
+         selection.kept_messages(),
++        &selection.carried_skills(),
+     )));
+     let mut detector = RepetitionDetector::new();
+     let mut on_delta = |delta: &str| -> Result<()> {
+@@ -1465,6 +1466,7 @@ mod tests {
+             provider_items: None,
+             reasoning_content: None,
+             finish_reason: None,
++            thought: None,
+         }
+     }
+ 
+@@ -1563,6 +1565,7 @@ mod tests {
+             provider_items: None,
+             reasoning_content: None,
+             finish_reason: None,
++            thought: None,
+         };
+         let messages = [anthropic];
+         let sent = messages_for_provider(&messages, false);
+diff --git a/src/application/tools.rs b/src/application/tools.rs
+index 580e34c6..61eb9c64 100644
+--- a/src/application/tools.rs
++++ b/src/application/tools.rs
+@@ -3,7 +3,7 @@ use async_trait::async_trait;
+ use serde_json::Value;
+ 
+ use crate::domain::ports::{ToolCallResult, ToolPort};
+-use crate::domain::skill::{skill_called_as_tool_message, SkillCatalog};
++use crate::domain::skill::{loaded_skill_text, skill_called_as_tool_message, SkillCatalog};
+ 
+ pub use crate::domain::skill::{LOAD_SKILL_ARGUMENT, LOAD_SKILL_TOOL};
+ const BUILTIN_PREFIX: &str = "builtin__";
+@@ -228,7 +228,7 @@ impl ToolPort for RuntimeTools {
+                 .get(skill_name)
+                 .ok_or_else(|| anyhow::anyhow!(unknown_skill_message(skill_name, &available)))?;
+             return Ok(ToolCallResult {
+-                content: format!("# Skill: {}\n\n{}", skill.metadata.name, skill.instructions),
++                content: loaded_skill_text(&skill.metadata.name, &skill.instructions),
+                 ..Default::default()
+             });
+         }
+diff --git a/src/domain/context_budget.rs b/src/domain/context_budget.rs
+index 41c3b8f0..b198104e 100644
+--- a/src/domain/context_budget.rs
++++ b/src/domain/context_budget.rs
+@@ -27,6 +27,17 @@
+ //! without its report contract and dispatch rules (#436). It stays at the head of
+ //! the replacement, and the summary is told it is preserved.
+ //!
++//! Nor are the skills the run loaded. A skill is a rule the agent was told to follow,
++//! loaded once with `load_skill`, and its answer sat in the history like any tool
++//! result -- so a compaction summarized it away, and the run went on without the rule
++//! unless it thought to load it again. Measured on one review: five skills, loaded
++//! again after each of four compactions. Each skill the replaced part loaded, and the
++//! kept part did not, follows the summary as the call and the answer that loaded it,
++//! verbatim -- the same shape, so the next compaction finds it again. The carried
++//! skills are paid from the recent-turns budget (up to half of it, never into the
++//! newest batch's share), so a compacted session is no larger than one without them;
++//! a skill that does not fit is left to the summary like any replaced message.
++//!
+ //! # Turn boundaries only
+ //!
+ //! The check runs at the top of the inference loop's iteration, beside the three
+@@ -53,9 +64,12 @@
+ //! A compaction starts at [`TRIGGER_SHARE`] of the window, not at the window's edge.
+ //! At the edge the summary request itself is the prompt that overflows, and a
+ //! session with a single large exchange has nothing to shed but that exchange.
++use std::collections::{HashMap, HashSet};
++
+ use serde_json::Value;
+ 
+-use crate::domain::session::Message;
++use crate::domain::session::{Message, ToolCall, ToolCallFunction};
++use crate::domain::skill::{LOADED_SKILL_HEADING, LOAD_SKILL_ARGUMENT, LOAD_SKILL_TOOL};
+ 
+ /// Four ASCII characters to a token -- the estimate the delivery template
+ /// measured with, and the scale a message's size is measured on.
+@@ -160,11 +174,23 @@ pub fn compaction_notice(dropped_messages: usize, kept_messages: usize) -> Strin
+ /// prompt survives (so it need not restate the role) and the final `kept_messages`
+ /// are carried verbatim (so it need not summarize them). The number is measured by
+ /// [`select`] before this is asked, which is why the request can say it exactly.
+-pub fn summary_prompt(kept_messages: usize) -> String {
++///
++/// The skills it loaded are carried over too ([`Selection::carried_skills`]), and the
++/// request names them, so the summary does not spend words restating them either.
++pub fn summary_prompt(kept_messages: usize, carried_skills: &[&str]) -> String {
++    let skills = if carried_skills.is_empty() {
++        String::new()
++    } else {
++        format!(
++            " The skills it loaded ({}) are carried verbatim after your summary as well, \
++             so do not restate them.",
++            carried_skills.join(", ")
++        )
++    };
+     format!(
+         "The conversation above is about to be compacted: everything before your answer \
+          will be replaced by your summary, and the run continues from it. The agent's \
+-         system prompt is preserved, so do not restate the role or its instructions. \
++         system prompt is preserved, so do not restate the role or its instructions.{skills} \
+          The final {kept_messages} messages are not shown here; they continue verbatim \
+          after your summary. Write the state of the work: what the work is, what has \
+          been decided and why, what is done, what is still open, and anything a \
+@@ -173,6 +199,113 @@ pub fn summary_prompt(kept_messages: usize) -> String {
+     )
+ }
+ 
++/// What the summary message adds when skills follow it.
++fn carried_skills_note(names: &[&str]) -> String {
++    format!(
++        "[the skills loaded before this compaction follow, as they were loaded: {}. \
++         They are still in force; there is no need to load them again.]",
++        names.join(", ")
++    )
++}
++
++/// A skill a compaction carries over: its name and the answer that loaded it.
++struct CarriedSkill<'a> {
++    name: String,
++    text: &'a str,
++}
++
++/// The skills `messages` loaded, in the order they were answered: each `load_skill`
++/// call whose answer is a loaded skill. An answer that is an error loaded nothing.
++fn loaded_skills(messages: &[Message]) -> Vec<CarriedSkill<'_>> {
++    skill_loads(messages)
++        .into_iter()
++        .map(|(_, skill)| skill)
++        .collect()
++}
++
++/// [`loaded_skills`], each with the index of the answer that loaded it.
++fn skill_loads(messages: &[Message]) -> Vec<(usize, CarriedSkill<'_>)> {
++    let mut called: HashMap<&str, String> = HashMap::new();
++    let mut loaded = Vec::new();
++    for (index, message) in messages.iter().enumerate() {
++        for call in message.tool_calls.iter().flatten() {
++            if call.function.name != LOAD_SKILL_TOOL {
++                continue;
++            }
++            let name = serde_json::from_str::<Value>(&call.function.arguments)
++                .ok()
++                .and_then(|args| Some(args.get(LOAD_SKILL_ARGUMENT)?.as_str()?.to_string()));
++            if let Some(name) = name {
++                called.insert(call.id.as_str(), name);
++            }
++        }
++        let (Some(id), Some(Value::String(text))) = (&message.tool_call_id, &message.content)
++        else {
++            continue;
++        };
++        if message.role != "tool" || !text.starts_with(LOADED_SKILL_HEADING) {
++            continue;
++        }
++        if let Some(name) = called.get(id.as_str()) {
++            loaded.push((
++                index,
++                CarriedSkill {
++                    name: name.clone(),
++                    text,
++                },
++            ));
++        }
++    }
++    loaded
++}
++
++/// The skills a compaction carries over: those the replaced part loaded and the kept
++/// part does not, each once with its latest answer, in the order of those answers.
++fn skills_in_force<'a>(replaced: &'a [Message], kept: &[Message]) -> Vec<CarriedSkill<'a>> {
++    let in_kept: HashSet<String> = loaded_skills(kept).into_iter().map(|s| s.name).collect();
++    let mut carried: Vec<CarriedSkill<'a>> = Vec::new();
++    for skill in loaded_skills(replaced) {
++        if in_kept.contains(&skill.name) {
++            continue;
++        }
++        carried.retain(|c| c.name != skill.name);
++        carried.push(skill);
++    }
++    carried
++}
++
++/// The carried skills as the call and the answers that load them.
++///
++/// The shape a run produces when it loads them itself, so a model reads them as loaded,
++/// and the next compaction finds them by the same rule as any other load. The ids are
++/// this compaction's own: the calls they would collide with are the replaced ones.
++fn carried_skill_messages(skills: &[CarriedSkill<'_>]) -> Vec<Message> {
++    if skills.is_empty() {
++        return Vec::new();
++    }
++    let id = |i: usize| format!("carried_skill_{i}");
++    let calls = skills
++        .iter()
++        .enumerate()
++        .map(|(i, skill)| ToolCall {
++            id: id(i),
++            type_: "function".to_string(),
++            function: ToolCallFunction {
++                name: LOAD_SKILL_TOOL.to_string(),
++                arguments: serde_json::json!({ LOAD_SKILL_ARGUMENT: skill.name }).to_string(),
++            },
++        })
++        .collect();
++    let mut out = vec![Message::assistant(None, Some(calls))];
++    out.extend(
++        skills
++            .iter()
++            .enumerate()
++            .map(|(i, skill)| Message::tool(&id(i), skill.text)),
++    );
++    out
++}
++
+ /// One compacted session, ready to save over the old one.
+ #[derive(Debug)]
+ pub struct Compacted {
+@@ -196,6 +329,12 @@ pub struct Selection<'a> {
+     kept: &'a [Message],
+     /// The kept tail's size, in the units [`message_units`] counts.
+     kept_units: usize,
++    /// The skills the replaced part loaded that must survive it.
++    skills: Vec<CarriedSkill<'a>>,
++    /// What the summary request leaves below the trigger share of the window, in the
++    /// same units and counted at the dense end: the room for the thinking the replaced
++    /// messages carry.
++    thinking_room: usize,
+ }
+ 
+ impl<'a> Selection<'a> {
+@@ -220,6 +359,39 @@ impl<'a> Selection<'a> {
+     pub fn dropped_messages(&self) -> usize {
+         self.replaced.len()
+     }
++
++    /// The names of the skills that follow the summary, loaded as they were.
++    pub fn carried_skills(&self) -> Vec<&str> {
++        self.skills.iter().map(|s| s.name.as_str()).collect()
++    }
++
++    /// The replaced messages as the summary request carries them.
++    ///
++    /// Their thinking is counted in no prompt size, so it is held to the room the
++    /// request leaves below the trigger: the newest first, because it is where a model
++    /// that thinks silently noted how far the work had got. The newest thinking that
++    /// does not fit whole keeps its end; any older is dropped.
++    pub fn replaced_for_summary(&self) -> Vec<Message> {
++        let mut out = self.replaced.to_vec();
++        let mut room = self.thinking_room;
++        for message in out.iter_mut().rev() {
++            let Some(thought) = message.thought.take() else {
++                continue;
++            };
++            let units = text_units(&thought);
++            if units <= room {
++                room -= units;
++                message.thought = Some(thought);
++                continue;
++            }
++            let tail = tail_within(&thought, room);
++            room = 0;
++            if !tail.trim().is_empty() {
++                message.thought = Some(tail.to_string());
++            }
++        }
++        out
++    }
+ }
+ 
+ /// Choose the recent turns a compaction keeps, before any summary is asked for.
+@@ -259,8 +431,25 @@ pub fn select(
+     // estimate ran below the provider's count. Never grown: keeping less is safe.
+     let estimated = estimated_prompt_tokens(messages);
+     let scale = (estimated as f64 / prompt_tokens.max(1) as f64).min(1.0);
++    let window_units = (limit_units as f64 * scale) as usize;
+     let budget_units = (limit_units as f64 * RECENT_SHARE * scale) as usize;
+ 
++    // The skills the summary will not restate are spent from the same budget, so a
++    // compacted session is no larger than one without them and does not reach the
++    // trigger again at once. They come first, up to half of it and never into what
++    // the newest batch needs: a skill that does not fit is left to the summary, as
++    // any other replaced message. Only the skills a keep would carry are spent: one
++    // the kept turns load is there already, and counted as part of them.
++    let newest_units: usize = match body.len() {
++        0 => 0,
++        n => body[batch_start(body, n - 1)..]
++            .iter()
++            .map(message_units)
++            .sum(),
++    };
++    let skill_budget = (budget_units / 2).min(budget_units.saturating_sub(newest_units));
++    let loads = skill_loads(body);
++
+     let mut keep_from = body.len();
+     let mut kept_units = 0usize;
+     let mut batches = 0usize;
+@@ -271,7 +460,8 @@ pub fn select(
+         // exchange alone exceeds the budget has no smaller selection to offer.
+         // Whether that selection can be compacted at all is the fit check in
+         // `assemble`, not a reason to walk further back.
+-        if batches > 0 && kept_units + batch_units > budget_units {
++        let (_, skill_units) = carried_within(&loads, start, skill_budget);
++        if batches > 0 && kept_units + batch_units + skill_units > budget_units {
+             break;
+         }
+         keep_from = start;
+@@ -297,19 +487,83 @@ pub fn select(
+         return None;
+     }
+ 
++    let replaced = &body[..keep_from];
++    let kept = &body[keep_from..];
++    let (carriable, _) = carried_within(&loads, keep_from, skill_budget);
++    let mut skills = skills_in_force(replaced, kept);
++    skills.retain(|skill| carriable.contains(&skill.name));
++    // The thinking the summary request carries is counted in no prompt size, so its
++    // room is what the request leaves below the trigger share of the window -- the
++    // rest is the summary's own output -- and it is measured at the dense end of a
++    // Japanese character, a token and a half (see `text_units`), so that thinking
++    // the estimate undercounts still leaves the request within that share.
++    let names: Vec<&str> = skills.iter().map(|s| s.name.as_str()).collect();
++    let request_units = system.map(message_units).unwrap_or(0)
++        + replaced.iter().map(message_units).sum::<usize>()
++        + text_units(&summary_prompt(kept.len(), &names));
++    let request_ceiling = (window_units as f64 * TRIGGER_SHARE) as usize;
+     Some(Selection {
+         system,
+-        replaced: &body[..keep_from],
+-        kept: &body[keep_from..],
++        replaced,
++        kept,
+         kept_units,
++        skills,
++        thinking_room: request_ceiling.saturating_sub(request_units) * 2 / 3,
+     })
+ }
+ 
++/// The skills a keep of `body[keep_from..]` would carry within `budget`, and what
++/// carrying them costs: the ones `loads` answered before `keep_from` and not again
++/// after it, each as last loaded, the most recently loaded first.
++fn carried_within(
++    loads: &[(usize, CarriedSkill<'_>)],
++    keep_from: usize,
++    budget: usize,
++) -> (HashSet<String>, usize) {
++    let mut seen = HashSet::new();
++    let mut chosen = HashSet::new();
++    let mut used = 0usize;
++    for (index, skill) in loads.iter().rev() {
++        // The newest load of a name is the one that counts; if the kept turns hold
++        // it, the skill is there verbatim and nothing is carried.
++        if !seen.insert(skill.name.as_str()) || *index >= keep_from {
++            continue;
++        }
++        let units = carried_skill_units(skill);
++        if used + units <= budget {
++            used += units;
++            chosen.insert(skill.name.clone());
++        }
++    }
++    (chosen, used)
++}
++
++/// What one carried skill adds to the session: its call's arguments and its text.
++fn carried_skill_units(skill: &CarriedSkill<'_>) -> usize {
++    text_units(&serde_json::json!({ LOAD_SKILL_ARGUMENT: skill.name }).to_string())
++        + text_units(skill.text)
++}
++
++/// The end of `text` that fits `room` units: the part nearest what came next.
++fn tail_within(text: &str, room: usize) -> &str {
++    let mut used = 0usize;
++    let mut start = text.len();
++    for (index, c) in text.char_indices().rev() {
++        let units = if c.is_ascii() { 1 } else { CHARS_PER_TOKEN };
++        if used + units > room {
++            break;
++        }
++        used += units;
++        start = index;
++    }
++    &text[start..]
++}
++
+ /// Build the replacement session around `summary`.
+ ///
+ /// `selection` was chosen before the summary was asked for. The replacement keeps
+-/// the system prompt at its head, then the notice and the summary, then the kept
+-/// tail verbatim.
++/// the system prompt at its head, then the notice and the summary, then the skills
++/// the replaced part loaded, then the kept tail verbatim.
+ ///
+ /// Returns `None` when the replacement would not fit the window: the summary is
+ /// the model's output, so its size is not ours to assume, and a summary paid for
+@@ -330,22 +584,27 @@ pub fn assemble(selection: Selection<'_>, summary: &str, context_limit: u64) ->
+     // and a summary written in Japanese cost a token a character too, and a fit
+     // check that judged them by their characters would be the looser of two
+     // measurements of one window.
++    // The carried skills count the same way: they are part of the replacement.
+     const NOTICE_JOINER: &str = "\n\n---\n\n";
+-    if system_units
+-        + text_units(&notice)
+-        + text_units(summary)
+-        + text_units(NOTICE_JOINER)
+-        + selection.kept_units
+-        > limit_units
++    let mut summary_text = format!("{notice}{NOTICE_JOINER}{summary}");
++    if !selection.skills.is_empty() {
++        let note = carried_skills_note(&selection.carried_skills());
++        summary_text.push_str(NOTICE_JOINER);
++        summary_text.push_str(&note);
++    }
++    let carried = carried_skill_messages(&selection.skills);
++    let carried_units: usize = carried.iter().map(message_units).sum();
++    if system_units + text_units(&summary_text) + carried_units + selection.kept_units > limit_units
+     {
+         return None;
+     }
+ 
+-    let mut out = Vec::with_capacity(kept.len() + 2);
++    let mut out = Vec::with_capacity(kept.len() + carried.len() + 2);
+     if let Some(system) = selection.system {
+         out.push(system.clone());
+     }
+-    out.push(Message::user(&format!("{notice}{NOTICE_JOINER}{summary}")));
++    out.push(Message::user(&summary_text));
++    out.extend(carried);
+     out.extend(kept.iter().cloned());
+     Some(Compacted {
+         messages: out,
+@@ -607,11 +866,295 @@ mod tests {
+         assert!(notice.contains("the work so far"));
+     }
+ 
++    /// One `load_skill` exchange: the call and its answer.
++    fn load(id: &str, name: &str, answer: &str) -> Vec<Message> {
++        vec![
++            Message::assistant(
++                None,
++                Some(vec![crate::domain::session::ToolCall {
++                    id: id.to_string(),
++                    type_: "function".to_string(),
++                    function: ToolCallFunction {
++                        name: LOAD_SKILL_TOOL.to_string(),
++                        arguments: format!("{{\"{LOAD_SKILL_ARGUMENT}\":\"{name}\"}}"),
++                    },
++                }]),
++            ),
++            tool(id, answer),
++        ]
++    }
++
++    fn skill(name: &str, rule: &str) -> String {
++        crate::domain::skill::loaded_skill_text(name, rule)
++    }
++
++    /// A session that loads `early` skills first and then works long enough that
++    /// a 100k-token compaction replaces them: 100 turns of 2,000 characters.
++    fn session_loading(early: &[Vec<Message>]) -> Vec<Message> {
++        let mut messages = vec![Message::system("the role"), user("the task")];
++        for exchange in early {
++            messages.extend(exchange.iter().cloned());
++        }
++        for i in 0..100 {
++            messages.extend(turn(i, 2_000));
++        }
++        messages
++    }
++
++    /// The skill answers that follow a compacted session's summary, in order.
++    fn carried_answers(compacted: &Compacted) -> Vec<String> {
++        let after_summary = &compacted.messages[2..];
++        let Some(call) = after_summary.first().and_then(|m| m.tool_calls.as_ref()) else {
++            return Vec::new();
++        };
++        assert!(call.iter().all(|c| c.function.name == LOAD_SKILL_TOOL));
++        after_summary[1..=call.len()]
++            .iter()
++            .map(|m| m.content.as_ref().unwrap().as_str().unwrap().to_string())
++            .collect()
++    }
++
++    /// A skill is a rule the agent must keep following, so a compaction does not
++    /// summarize it away: it follows the summary as the call and the answer that
++    /// loaded it, and the summary says so.
++    #[test]
++    fn a_skill_loaded_before_the_cut_follows_the_summary_verbatim() {
++        let messages =
++            session_loading(&[load("s1", "conventions", &skill("conventions", "RULE-1"))]);
++        let out = compact(&messages, "the work so far", 100_000).expect("compacts");
++
++        assert_eq!(out.messages[0].role, "system");
++        let summary = out.messages[1].content.as_ref().unwrap().as_str().unwrap();
++        assert!(summary.contains("the skills loaded before this compaction follow"));
++        assert!(summary.contains("conventions"));
++        assert_eq!(carried_answers(&out), vec![skill("conventions", "RULE-1")]);
++        let call = &out.messages[2].tool_calls.as_ref().unwrap()[0];
++        assert_eq!(call.function.arguments, r#"{"skill_name":"conventions"}"#);
++        assert_eq!(
++            out.messages[3].tool_call_id.as_deref(),
++            Some(call.id.as_str())
++        );
++    }
++
++    /// A skill loaded twice is carried once, as it was last loaded.
++    #[test]
++    fn a_skill_loaded_twice_is_carried_once_as_last_loaded() {
++        let messages = session_loading(&[
++            load("s1", "conventions", &skill("conventions", "OLD")),
++            load("s2", "testing", &skill("testing", "T")),
++            load("s3", "conventions", &skill("conventions", "NEW")),
++        ]);
++        let out = compact(&messages, "summary", 100_000).expect("compacts");
++
++        assert_eq!(
++            carried_answers(&out),
++            vec![skill("testing", "T"), skill("conventions", "NEW")]
++        );
++    }
++
++    /// A skill the kept turns loaded is already there verbatim; an answer that is
++    /// an error loaded nothing. Neither is carried.
++    #[test]
++    fn a_skill_still_in_the_kept_turns_or_never_loaded_is_not_carried() {
++        let mut messages = session_loading(&[
++            load("s1", "conventions", &skill("conventions", "RULE-1")),
++            load("s2", "missing", "Error: unknown skill 'missing'"),
++        ]);
++        messages.extend(load("s3", "conventions", &skill("conventions", "RULE-1")));
++        let out = compact(&messages, "summary", 100_000).expect("compacts");
++
++        assert!(
++            carried_answers(&out).is_empty(),
++            "{:?}",
++            carried_answers(&out)
++        );
++        let summary = out.messages[1].content.as_ref().unwrap().as_str().unwrap();
++        assert!(!summary.contains("the skills loaded before this compaction"));
++    }
++
++    /// A carried skill survives the next compaction too: it has the shape of a load.
++    #[test]
++    fn a_carried_skill_survives_the_next_compaction() {
++        let messages =
++            session_loading(&[load("s1", "conventions", &skill("conventions", "RULE-1"))]);
++        let mut once = compact(&messages, "first", 100_000)
++            .expect("compacts")
++            .messages;
++        for i in 100..200 {
++            once.extend(turn(i, 2_000));
++        }
++        let twice = compact(&once, "second", 100_000).expect("compacts again");
++
++        assert_eq!(
++            carried_answers(&twice),
++            vec![skill("conventions", "RULE-1")]
++        );
++    }
++
++    /// A carried skill is spent from the recent-turns budget, so the compacted session
++    /// is no larger than one that carried none and is not at the trigger again at once
++    /// (a 40k-character skill against a 100k-token window).
++    #[test]
++    fn carried_skills_shrink_the_kept_tail() {
++        let rule = "r".repeat(40_000);
++        let messages = session_loading(&[load("s1", "big", &skill("big", &rule))]);
++        let without = session_loading(&[]);
++        let selection = select(&messages, 100_000, 0).expect("selects");
++        let plain = select(&without, 100_000, 0).expect("selects");
++        assert_eq!(selection.carried_skills(), vec!["big"]);
++        let budget = (100_000 * CHARS_PER_TOKEN) as f64 * RECENT_SHARE;
++        let skill_units: usize = selection.skills.iter().map(carried_skill_units).sum();
++        assert!((selection.kept_units + skill_units) as f64 <= budget);
++        assert!(selection.kept_units + skill_units <= plain.kept_units);
++
++        let out = assemble(selection, "summary", 100_000).expect("fits");
++        assert!(
++            (estimated_prompt_tokens(&out.messages) as f64) < 100_000.0 * TRIGGER_SHARE,
++            "the compacted session must not ask for the next compaction at once"
++        );
++    }
++
++    /// A skill larger than half the recent-turns budget is not carried: the summary
++    /// covers it as any other replaced message, and the compaction goes ahead instead
++    /// of being refused for not fitting.
++    #[test]
++    fn a_skill_too_large_to_carry_is_left_to_the_summary() {
++        let messages = session_loading(&[load("s1", "big", &skill("big", &"r".repeat(100_000)))]);
++        let selection = select(&messages, 100_000, 0).expect("selects");
++        assert!(selection.carried_skills().is_empty());
++        let out = assemble(selection, "summary", 100_000).expect("compacts");
++        assert!(carried_answers(&out).is_empty());
++        let summary = out.messages[1].content.as_ref().unwrap().as_str().unwrap();
++        assert!(!summary.contains("the skills loaded before this compaction follow"));
++    }
++
++    /// The newest batch is kept whatever it costs; a skill is not carried into the room
++    /// that batch already takes.
++    #[test]
++    fn no_skill_is_carried_into_the_newest_batchs_room() {
++        let mut messages =
++            session_loading(&[load("s1", "conventions", &skill("conventions", "RULE-1"))]);
++        messages.extend(turn(999, 140_000));
++        let selection = select(&messages, 100_000, 0).expect("selects");
++        assert!(selection.carried_skills().is_empty());
++    }
++
++    /// The thinking the summary request carries is held to the room the request leaves
++    /// of the window: the newest whole, the next cut to its end, older dropped.
++    #[test]
++    fn the_summary_request_holds_thinking_to_the_room_newest_first() {
++        let mut messages = session_loading(&[]);
++        let thoughts = [
++            (3, format!("OLDEST{}", "a".repeat(200_000))),
++            (6, format!("{}MIDDLE-END", "b".repeat(200_000))),
++            (9, format!("{}NEWEST", "c".repeat(150_000))),
++        ];
++        for (index, thought) in &thoughts {
++            assert!(messages[*index].tool_calls.is_some());
++            messages[*index].thought = Some(thought.clone());
++        }
++        let selection = select(&messages, 100_000, 0).expect("selects");
++        let room = selection.thinking_room;
++        assert!(room > 150_006 && room < 350_000, "room {room}");
++        let request = selection.replaced_for_summary();
++        let carried: usize = request
++            .iter()
++            .filter_map(|m| m.thought.as_deref())
++            .map(text_units)
++            .sum();
++        assert!(carried <= room);
++        assert_eq!(
++            request[9 - 1].thought.as_deref(),
++            Some(thoughts[2].1.as_str())
++        );
++        let middle = request[6 - 1].thought.as_deref().expect("cut, not dropped");
++        assert!(middle.ends_with("MIDDLE-END") && middle.len() < thoughts[1].1.len());
++        assert_eq!(request[3 - 1].thought, None);
++    }
++
++    /// The room for thinking ends where the request, thinking counted at a token and a
++    /// half a character, reaches the trigger share: a thought of exactly the room is
++    /// carried whole, one character more is cut, and even Japanese thinking leaves the
++    /// summary's output its share of the window.
++    #[test]
++    fn the_thinking_room_stops_the_request_at_the_trigger() {
++        let messages = session_loading(&[]);
++        let selection = select(&messages, 100_000, 0).expect("selects");
++        let request_units = message_units(&messages[0])
++            + selection.replaced.iter().map(message_units).sum::<usize>()
++            + text_units(&summary_prompt(selection.kept.len(), &[]));
++        let ceiling = (100_000.0 * CHARS_PER_TOKEN as f64 * TRIGGER_SHARE) as usize;
++        let room = selection.thinking_room;
++        assert_eq!(room, (ceiling - request_units) * 2 / 3);
++
++        let carried = |thought: String| {
++            let mut messages = messages.clone();
++            messages[3].thought = Some(thought);
++            let selection = select(&messages, 100_000, 0).expect("selects");
++            selection.replaced_for_summary()[3 - 1]
++                .thought
++                .clone()
++                .unwrap_or_default()
++        };
++        assert_eq!(carried("t".repeat(room)).len(), room);
++        assert_eq!(carried(format!("X{}", "t".repeat(room))), "t".repeat(room));
++
++        let japanese = carried("読".repeat(room));
++        let japanese_tokens = japanese.chars().count() as f64 * 1.5;
++        let request_tokens = request_units as f64 / CHARS_PER_TOKEN as f64 + japanese_tokens;
++        assert!(
++            request_tokens <= 100_000.0 * TRIGGER_SHARE,
++            "request {request_tokens}"
++        );
++    }
++
++    /// A skill the kept turns load takes nothing from the budget for carried skills:
++    /// it is counted once, as part of the turns that hold it, and the kept tail fills
++    /// the recent-turns share to within one turn.
++    #[test]
++    fn a_skill_in_the_kept_turns_is_not_counted_twice() {
++        let mut messages = session_loading(&[]);
++        messages.extend(load("s1", "big", &skill("big", &"r".repeat(40_000))));
++        messages.extend(turn(200, 2_000));
++        let selection = select(&messages, 100_000, 0).expect("selects");
++        assert!(selection.carried_skills().is_empty());
++        assert!(
++            selection
++                .kept
++                .iter()
++                .any(|m| m.tool_call_id.as_deref() == Some("s1")),
++            "the load is kept"
++        );
++        let budget = ((100_000 * CHARS_PER_TOKEN) as f64 * RECENT_SHARE) as usize;
++        let one_turn: usize = turn(0, 2_000).iter().map(message_units).sum();
++        assert!(
++            selection.kept_units + one_turn > budget,
++            "kept {} of {budget}",
++            selection.kept_units
++        );
++    }
++
++    /// The end of a thought kept within a room counts a non-ASCII character as a token.
++    #[test]
++    fn a_thoughts_end_is_measured_like_the_window() {
++        assert_eq!(tail_within("abc読了def", 3), "def");
++        assert_eq!(tail_within("abc読了def", 7), "了def");
++        assert_eq!(tail_within("abc", 0), "");
++    }
++
++    /// The summary request names the carried skills, so the summary does not restate them.
++    #[test]
++    fn the_summary_prompt_names_the_carried_skills() {
++        let prompt = summary_prompt(3, &["conventions", "testing"]);
++        assert!(prompt.contains("(conventions, testing) are carried verbatim"));
++        assert!(!summary_prompt(3, &[]).contains("carried verbatim"));
++    }
++
+     /// The summary prompt names the kept count, which is only knowable because the
+     /// selection is made before the summary is asked for (#436).
+     #[test]
+     fn the_summary_prompt_names_the_kept_count() {
+-        let prompt = summary_prompt(7);
++        let prompt = summary_prompt(7, &[]);
+         assert!(prompt.contains("The final 7 messages"));
+         assert!(prompt.contains("system prompt is preserved"));
+     }
+diff --git a/src/domain/ports.rs b/src/domain/ports.rs
+index 4237c368..eb9190ef 100644
+--- a/src/domain/ports.rs
++++ b/src/domain/ports.rs
+@@ -478,6 +478,9 @@ pub trait AcpTurnObserver: Send {
+     fn on_text_delta(&mut self, delta: &str) -> std::ops::ControlFlow<()>;
+     fn on_context_usage(&mut self, used_prompt_tokens: u64);
+     fn on_model_round_started(&mut self);
++    /// A piece of the thinking the executor streamed apart from its answer. Only some
++    /// executors send any; the default ignores it.
++    fn on_thought_delta(&mut self, _delta: &str) {}
+ }
+ 
+ /// Result of one ACP `session/prompt` turn.
+diff --git a/src/domain/session.rs b/src/domain/session.rs
+index f713b3f9..1f1ce7be 100644
+--- a/src/domain/session.rs
++++ b/src/domain/session.rs
+@@ -82,6 +82,17 @@ pub struct Message {
+     /// only a continuation stitched on after a dropped stream.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub finish_reason: Option<FinishReason>,
++    /// What an executor streamed as its thinking before this message, kept for the
++    /// summary of a compaction and for nothing else.
++    ///
++    /// An ACP executor can send its thinking apart from its answer, and some send
++    /// nearly everything there: a model told to think silently writes its notes on
++    /// what it has read and what is next as thinking, not as text. Dropping it left a
++    /// compaction's summary without those notes, and the run read again what it had
++    /// already read. Never sent to a provider -- unlike `reasoning_content`, no API
++    /// asked for it back -- and not counted in a prompt's size for the same reason.
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    pub thought: Option<String>,
+ }
+ 
+ /// The key an item in [`Message::provider_items`] uses to say which provider wrote it.
+@@ -149,6 +160,7 @@ impl Message {
+             provider_items: None,
+             reasoning_content: None,
+             finish_reason: None,
++            thought: None,
+         }
+     }
+ 
+@@ -163,6 +175,7 @@ impl Message {
+             provider_items: None,
+             reasoning_content: None,
+             finish_reason: None,
++            thought: None,
+         }
+     }
+ 
+@@ -177,6 +190,7 @@ impl Message {
+             provider_items: None,
+             reasoning_content: None,
+             finish_reason: None,
++            thought: None,
+         }
+     }
+ 
+@@ -202,6 +216,7 @@ impl Message {
+             provider_items: None,
+             reasoning_content: None,
+             finish_reason: None,
++            thought: None,
+         }
+     }
+ 
+@@ -224,6 +239,7 @@ impl Message {
+             provider_items: None,
+             reasoning_content: None,
+             finish_reason: None,
++            thought: None,
+         }
+     }
+ 
+@@ -267,6 +283,7 @@ impl Message {
+         if let Some(obj) = val.as_object_mut() {
+             obj.remove("atoma_metadata");
+             obj.remove("finish_reason");
++            obj.remove("thought");
+             if let Some(items) = obj.get_mut("provider_items").and_then(Value::as_array_mut) {
+                 items.retain(|item| provider_item_owner(item).is_none());
+                 if items.is_empty() {
+@@ -384,6 +401,20 @@ impl Session {
+ mod tests {
+     use super::*;
+ 
++    /// An executor's thinking is kept for the compaction summary only: the message
++    /// sent to a provider does not carry it.
++    #[test]
++    fn thinking_is_never_sent_to_a_provider() {
++        let message = Message {
++            thought: Some("NOTE: f1 is read".into()),
++            ..Message::assistant(Some("reading f2"), None)
++        };
++        let sent = message.to_llm_value();
++        assert!(sent.get("thought").is_none(), "{sent}");
++        assert!(!sent.to_string().contains("NOTE: f1 is read"));
++        assert_eq!(sent["content"], "reading f2");
++    }
++
+     fn call(id: &str) -> ToolCall {
+         ToolCall {
+             id: id.to_string(),
+diff --git a/src/domain/skill.rs b/src/domain/skill.rs
+index 0f6cb307..e1688176 100644
+--- a/src/domain/skill.rs
++++ b/src/domain/skill.rs
+@@ -31,6 +31,20 @@ pub const LOAD_SKILL_TOOL: &str = "load_skill";
+ /// the skill, never the key. One constant is what makes the two agree.
+ pub const LOAD_SKILL_ARGUMENT: &str = "skill_name";
+ 
++/// The start of the answer that loads a skill: this, the skill's name, then its
++/// instructions ([`loaded_skill_text`]).
++///
++/// Here rather than in `application` because a compaction reads it back
++/// (`domain::context_budget`): the skills a session has loaded are found there by their
++/// call and an answer of this shape, and an error answer -- a name the catalog does not
++/// have, a missing argument -- does not have it.
++pub const LOADED_SKILL_HEADING: &str = "# Skill: ";
++
++/// The answer that loads a skill.
++pub fn loaded_skill_text(name: &str, instructions: &str) -> String {
++    format!("{LOADED_SKILL_HEADING}{name}\n\n{instructions}")
++}
++
+ /// What to say when a tool call names a skill instead of a tool.
+ ///
+ /// A reviewer called a skill as a tool and was told only "Invalid tool name format
+diff --git a/src/infra/acp.rs b/src/infra/acp.rs
+index 4dd575d2..2ce3f306 100644
+--- a/src/infra/acp.rs
++++ b/src/infra/acp.rs
+@@ -235,9 +235,16 @@ fn summary_text(content: &Value) -> String {
+ }
+ 
+ /// The whole summary request as one text block.
++///
++/// A message's thinking comes before its content, in the order the executor sent
++/// them: it is where a model that thinks silently keeps its notes on what it has done
++/// and what is next, which is what the summary is asked to keep (`Message::thought`).
+ fn summary_prompt_text(messages: &[Message]) -> String {
+     let mut prompt_text = String::new();
+     for msg in messages {
++        if let Some(thought) = msg.thought.as_deref().filter(|t| !t.trim().is_empty()) {
++            prompt_text.push_str(&format!("[{} thinking]\n{}\n\n", msg.role, thought));
++        }
+         if let Some(content) = &msg.content {
+             let body = summary_text(content);
+             if !body.trim().is_empty() {
+@@ -521,6 +528,7 @@ impl ChildProcess {
+ 
+ enum TurnStreamEvent {
+     TextDelta(String),
++    ThoughtDelta(String),
+     ContextUsage(u64),
+     ModelRoundStarted,
+ }
+@@ -582,6 +590,9 @@ impl AcpSessionHandle for LiveAcpSession {
+                                 let _ = combined_cancel_tx.send(true);
+                             }
+                         }
++                        Some(TurnStreamEvent::ThoughtDelta(chunk)) => {
++                            observer.on_thought_delta(&chunk);
++                        }
+                         Some(TurnStreamEvent::ContextUsage(used)) => {
+                             observer.on_context_usage(used);
+                         }
+@@ -607,6 +618,9 @@ impl AcpSessionHandle for LiveAcpSession {
+                             TurnStreamEvent::TextDelta(chunk) => {
+                                 let _ = observer.on_text_delta(&chunk);
+                             }
++                            TurnStreamEvent::ThoughtDelta(chunk) => {
++                                observer.on_thought_delta(&chunk);
++                            }
+                             TurnStreamEvent::ContextUsage(used) => {
+                                 observer.on_context_usage(used);
+                             }
+@@ -1047,12 +1061,17 @@ async fn execute_prompt_turn(
+                                 text.push_str(&t.text);
+                                 let _ = event_tx.send(TurnStreamEvent::TextDelta(t.text));
+                             }
+-                            SessionUpdate::AgentThoughtChunk(_)
+-                                if saw_tool_activity_since_round =>
+-                            {
+-                                saw_tool_activity_since_round = false;
+-                                round_break = true;
+-                                let _ = event_tx.send(TurnStreamEvent::ModelRoundStarted);
++                            SessionUpdate::AgentThoughtChunk(ContentChunk { content, .. }) => {
++                                if saw_tool_activity_since_round {
++                                    saw_tool_activity_since_round = false;
++                                    round_break = true;
++                                    let _ = event_tx.send(TurnStreamEvent::ModelRoundStarted);
++                                }
++                                // Not the answer, so not `text`; handed on for the
++                                // compaction summary (see `Message::thought`).
++                                if let ContentBlock::Text(t) = content {
++                                    let _ = event_tx.send(TurnStreamEvent::ThoughtDelta(t.text));
++                                }
+                             }
+                             SessionUpdate::ToolCall(tc) => {
+                                 called_tool = true;
+@@ -1376,6 +1395,27 @@ pub(crate) mod tests {
+         assert!(text.contains("look at this"));
+     }
+ 
++    /// A message's thinking is in the summary request, before its content: a model
++    /// that thinks silently keeps its notes on what it has read there.
++    #[test]
++    fn summary_prompt_carries_thinking_before_the_content() {
++        let messages = vec![
++            Message::user("review the PR"),
++            Message {
++                thought: Some("f1 is read; f2 is next".into()),
++                ..Message::assistant(Some("reading f2"), None)
++            },
++        ];
++        let text = summary_prompt_text(&messages);
++        let thinking = text
++            .find("[assistant thinking]\nf1 is read; f2 is next")
++            .expect("the thinking is in the request");
++        let content = text
++            .find("[assistant]\nreading f2")
++            .expect("so is the content");
++        assert!(thinking < content, "{text}");
++    }
++
+     #[test]
+     fn summary_prompt_has_no_long_base64_run() {
+         let big = "A".repeat(200_000);
+@@ -1681,6 +1721,7 @@ pub(crate) mod tests {
+ 
+     pub(crate) struct StubObserver {
+         pub(crate) deltas: Vec<String>,
++        thoughts: Vec<String>,
+         rounds: usize,
+         last_context: Option<u64>,
+     }
+@@ -1696,6 +1737,9 @@ pub(crate) mod tests {
+         fn on_model_round_started(&mut self) {
+             self.rounds += 1;
+         }
++        fn on_thought_delta(&mut self, delta: &str) {
++            self.thoughts.push(delta.to_string());
++        }
+     }
+ 
+     /// Runs one prompt against a mock agent that streams `updates` in order, then ends the turn
+@@ -1798,6 +1842,7 @@ pub(crate) mod tests {
+         let (_cancel_tx, cancel_rx) = watch::channel(false);
+         let mut observer = StubObserver {
+             deltas: vec![],
++            thoughts: vec![],
+             rounds: 0,
+             last_context: None,
+         };
+@@ -1845,6 +1890,44 @@ pub(crate) mod tests {
+         SessionUpdate::AgentMessageChunk(ContentChunk::new(ContentBlock::from(text)))
+     }
+ 
++    fn thought_chunk(text: &str) -> SessionUpdate {
++        SessionUpdate::AgentThoughtChunk(ContentChunk::new(ContentBlock::from(text)))
++    }
++
++    /// Thinking is handed on apart from the answer: it is not the turn's text, and it is
++    /// not dropped either, because a compaction's summary needs it (`Message::thought`).
++    #[tokio::test]
++    async fn thinking_is_handed_on_apart_from_the_answer() {
++        let (outcome, observer) = run_prompt_on_mock(vec![
++            thought_chunk("f1 is read; "),
++            thought_chunk("f2 is next"),
++            text_chunk("answer"),
++        ])
++        .await;
++
++        match outcome {
++            AcpTurnOutcome::Completed { text, .. } => assert_eq!(text, "answer"),
++            other => panic!("unexpected outcome: {other:?}"),
++        }
++        assert_eq!(observer.thoughts, vec!["f1 is read; ", "f2 is next"]);
++        assert_eq!(observer.deltas, vec!["answer"]);
++    }
++
++    /// Thinking after a tool call still starts a new model round, as it did when the
++    /// thinking itself was dropped.
++    #[tokio::test]
++    async fn thinking_after_a_tool_call_starts_a_round() {
++        let (_outcome, observer) = run_prompt_on_mock(vec![
++            text_chunk("before"),
++            finished_tool_call(),
++            thought_chunk("next"),
++        ])
++        .await;
++
++        assert_eq!(observer.rounds, 1);
++        assert_eq!(observer.thoughts, vec!["next"]);
++    }
++
+     const FAILURE_PREFIX: &str = "! agent failed:";
+     const FAILURE_REPORTING: TurnFailureReporting = TurnFailureReporting::MessageText {
+         prefixes: &[FAILURE_PREFIX],
+@@ -2090,6 +2173,7 @@ pub(crate) mod tests {
+         let (_cancel_tx, cancel_rx) = watch::channel(false);
+         let mut observer = StubObserver {
+             deltas: vec![],
++            thoughts: vec![],
+             rounds: 0,
+             last_context: None,
+         };
+diff --git a/tests/common/mock_llm.rs b/tests/common/mock_llm.rs
+index 09ceab13..d8a1bb6e 100644
+--- a/tests/common/mock_llm.rs
++++ b/tests/common/mock_llm.rs
+@@ -68,6 +68,7 @@ impl MockLlmClient {
+             provider_items: None,
+             reasoning_content: None,
+             finish_reason: None,
++            thought: None,
+         };
+         let response = LlmResponse {
+             session_ended: false,
+diff --git a/tests/context_budget_test.rs b/tests/context_budget_test.rs
+index 579c2fb7..805b6bf7 100644
+--- a/tests/context_budget_test.rs
++++ b/tests/context_budget_test.rs
+@@ -377,6 +377,7 @@ async fn a_tools_file_hook_runs_before_the_session_is_replaced() {
+                     provider_items: None,
+                     reasoning_content: None,
+                     finish_reason: None,
++                    thought: None,
+                 }
+             } else {
+                 Message::assistant(Some("work continues"), None)
+@@ -1416,3 +1417,214 @@ async fn an_acp_turn_that_stays_past_the_trigger_after_compaction_is_the_context
+     assert!(is_soft_stop(&error), "{error:#}");
+     assert_eq!(facts.compactions, 1);
+ }
++
++// ── An executor's thinking reaches the compaction summary ────────────────────
++
++/// Thinks before each of two tool calls, then reports a prompt past the trigger; the
++/// next turn answers. Each tool answers with more than the recent-turns window, so
++/// only the newest call is kept and the first one is summarized.
++#[derive(Clone, Default)]
++struct ThinkingAcp {
++    turns: Arc<Mutex<u32>>,
++    summary_requests: Arc<Mutex<Vec<Vec<Message>>>>,
++    /// Think, answer and pass the trigger in one turn, and refuse the summary.
++    refuse_summary: bool,
++}
++
++struct ThinkingAcpSession {
++    agent: ThinkingAcp,
++    host: Arc<dyn AcpToolHost>,
++}
++
++#[async_trait]
++impl AcpSessionHandle for ThinkingAcpSession {
++    fn did_resume(&self) -> bool {
++        false
++    }
++
++    async fn run_prompt(
++        &mut self,
++        _prompt: Vec<AcpPromptBlock>,
++        observer: &mut dyn AcpTurnObserver,
++        _cancel_rx: tokio::sync::watch::Receiver<bool>,
++    ) -> Result<AcpTurnOutcome> {
++        let turn = {
++            let mut turns = self.agent.turns.lock().unwrap();
++            *turns += 1;
++            *turns
++        };
++        if turn == 1 && self.agent.refuse_summary {
++            observer.on_thought_delta("NOTE-C: the answer is ready");
++            let _ = observer.on_text_delta("ANSWER");
++            observer.on_context_usage(33_000);
++            return Ok(AcpTurnOutcome::Completed {
++                text: "ANSWER".to_string(),
++                finish_reason: FinishReason::Stop,
++                usage: None,
++            });
++        }
++        if turn == 1 {
++            for note in ["NOTE-A: f1 is read, f2 is next", "NOTE-B: f2 is read"] {
++                observer.on_thought_delta(note);
++                self.host
++                    .call_tool("stub__read", &serde_json::json!({}))
++                    .await;
++            }
++            observer.on_context_usage(33_000);
++        }
++        Ok(AcpTurnOutcome::Completed {
++            text: "done".to_string(),
++            finish_reason: FinishReason::Stop,
++            usage: None,
++        })
++    }
++
++    async fn shutdown(self: Box<Self>, _covered: usize) -> Option<ProviderSession> {
++        None
++    }
++}
++
++#[async_trait]
++impl AcpAgentPort for ThinkingAcp {
++    fn provider_name(&self) -> &'static str {
++        "thinking"
++    }
++
++    async fn start_session(
++        &self,
++        _spec: AcpSessionSpec,
++        host: Arc<dyn AcpToolHost>,
++    ) -> Result<Box<dyn AcpSessionHandle>> {
++        Ok(Box::new(ThinkingAcpSession {
++            agent: self.clone(),
++            host,
++        }))
++    }
++
++    async fn summarize_compaction(
++        &self,
++        _model: &str,
++        _messages: &[Message],
++    ) -> Result<LlmResponse> {
++        unreachable!("the runner summarizes through the LLM port")
++    }
++}
++
++#[async_trait]
++impl LlmPort for ThinkingAcp {
++    async fn chat_completion(
++        &self,
++        _model: &str,
++        messages: &[Message],
++        _tools: Option<&[serde_json::Value]>,
++        _extra_body: &HashMap<String, serde_json::Value>,
++    ) -> Result<LlmResponse> {
++        self.summary_requests
++            .lock()
++            .unwrap()
++            .push(messages.to_vec());
++        if self.refuse_summary {
++            anyhow::bail!("the provider refused the summary request");
++        }
++        Ok(LlmResponse {
++            session_ended: false,
++            choices: vec![LlmChoice {
++                message: Message::assistant(Some("THE-SUMMARY"), None),
++                finish_reason: Some(FinishReason::Stop),
++            }],
++            usage: None,
++            request_id: None,
++        })
++    }
++
++    fn as_acp_agent(&self) -> Option<&dyn AcpAgentPort> {
++        Some(self)
++    }
++}
++
++struct BigReadMcpFactory;
++#[async_trait::async_trait]
++impl McpFactory for BigReadMcpFactory {
++    async fn build(&self, _defs: &[ToolDef]) -> Result<Box<dyn ToolPort>> {
++        Ok(Box::new(
++            MockMcpRegistry::new()
++                .with_tool("stub__read", "read")
++                .with_response("stub__read", &"y".repeat(60_000)),
++        ))
++    }
++}
++
++/// A model told to think silently keeps its notes on what it has read in its thinking.
++/// The thinking before a tool call rides on that call's message, so the summary of the
++/// part a compaction replaces is asked with the notes, and the resumed run does not
++/// read again what it had read.
++#[tokio::test]
++async fn an_acp_executors_thinking_is_in_the_summary_request() {
++    let dir = ::tempfile::tempdir().unwrap();
++    let llm = ThinkingAcp::default();
++    let mut facts = RunFacts::default();
++    let outcome = run_with_tools(
++        &llm,
++        &SeededSessionPort::default(),
++        &BigReadMcpFactory,
++        40_000,
++        &dir,
++        &mut facts,
++    )
++    .await
++    .expect("the compaction made progress");
++
++    assert!(matches!(outcome, RunOutcome::Completed { .. }));
++    assert_eq!(facts.compactions, 1);
++    let requests = llm.summary_requests.lock().unwrap();
++    assert_eq!(requests.len(), 1, "one summary was asked");
++    let summarized = requests[0]
++        .iter()
++        .find(|m| m.thought.is_some())
++        .expect("a message the summary replaces carries its thinking");
++    assert_eq!(
++        summarized.thought.as_deref(),
++        Some("NOTE-A: f1 is read, f2 is next")
++    );
++    assert!(
++        summarized.tool_calls.is_some(),
++        "the thinking rides on the call it came before"
++    );
++}
++
++/// A refused summary gives the session back as it was, and the turn's thinking with
++/// it: the answer the turn then records still carries the thinking that came before it.
++#[tokio::test]
++async fn a_refused_summary_gives_the_thinking_back_to_the_turn() {
++    let dir = ::tempfile::tempdir().unwrap();
++    let llm = ThinkingAcp {
++        refuse_summary: true,
++        ..Default::default()
++    };
++    let session = SeededSessionPort::default();
++    let mut facts = RunFacts::default();
++    let outcome = run_with_tools(&llm, &session, &BigReadMcpFactory, 40_000, &dir, &mut facts)
++        .await
++        .expect("a refused compaction below the window does not end the run");
++
++    assert!(
++        matches!(outcome, RunOutcome::Completed { .. }),
++        "{outcome:?}"
++    );
++    assert_eq!(
++        llm.summary_requests.lock().unwrap().len(),
++        1,
++        "asked and refused"
++    );
++    assert_eq!(facts.compactions, 0);
++    let saved = session.saved.lock().unwrap();
++    let last = saved
++        .last()
++        .and_then(|messages| messages.iter().rev().find(|m| m.role == "assistant"))
++        .expect("the run recorded an answer");
++    assert_eq!(
++        last.content.as_ref().and_then(|c| c.as_str()),
++        Some("ANSWER")
++    );
++    assert_eq!(last.thought.as_deref(), Some("NOTE-C: the answer is ready"));
++}
