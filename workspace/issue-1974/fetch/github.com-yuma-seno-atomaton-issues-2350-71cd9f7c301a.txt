@@ -1,0 +1,1045 @@
+[Skip to content](#start-of-content)
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+-
+-
+-
+-
+
+## Navigation Menu
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Fissues%2F2350)
+
+[Sign in](/login?return_to=https%3A%2F%2Fgithub.com%2Fyuma-seno%2Fatomaton%2Fissues%2F2350)
+
+[Sign up](/signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Fvoltron%2Fissues_fragments%2Fissue_layout&source=header-repo&source_repo=yuma-seno%2Fatomaton)Appearance settings
+
+ You signed in with another tab or window. Reload to refresh your session.
+ You signed out in another tab or window. Reload to refresh your session.
+ You switched accounts on another tab or window. Reload to refresh your session.
+
+ Dismiss alert
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Repository navigation
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+-
+-
+
+# 段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch） #2350
+
+[New issue](/login?return_to=https://github.com/yuma-seno/atomaton/issues/2350)
+
+Copy link
+
+[New issue](/login?return_to=https://github.com/yuma-seno/atomaton/issues/2350)
+
+Copy link
+
+Backlog
+
+6 / 76 of 7 issues completed
+
+Backlog
+
+[段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch）](/yuma-seno/atomaton/issues/2350#top)#2350
+
+6 / 76 of 7 issues completed
+
+Copy link
+
+Labels
+
+[atomaton/in-progress](https://github.com/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent[atomaton/launched](https://github.com/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Flaunched%22)Atomaton has dispatched an agent for this sub-task[atomaton/sub-issue](https://github.com/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fsub-issue%22)Child delivery task managed by Atomaton
+
+## Description
+
+[github-actions](https://github.com/apps/github-actions)
+
+botopened [on Dec 25, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issue-7274453945)
+
+Issue body actions
+
+**Sub-issue of:** [#1974](https://github.com/yuma-seno/atomaton/issues/1974)
+
+## 目的
+
+「誰の番か」を決めるのを `standNode` だけにする。答えは「機械の番・人の番・子の番」。guard・`!stop`・close・prune・巡回・Run Watch・dispatch・ラベルは、この結果だけを読み、解釈を足さない。
+
+## 決まっていること（オーナー、2026-12-26）
+
+- guard は「機械の番で、CI 待ちでなければ消す」。CI だけを待つ間の人のコマンドは受け付ける。
+
+- 書き込みを預かって後で渡す仕組みは作らない。[誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む #1974](https://github.com/yuma-seno/atomaton/issues/1974) の architect の決定 5 章は取り消し。
+
+- API の都合の状態を判定の答えに入れない。回数は読み込みの側で減らす。
+
+## 進め方
+
+- 土台と guard（[段 2-B2: standRun を作り、pending / deliver を消して、close と prune を移す #2369](https://github.com/yuma-seno/atomaton/issues/2369)）
+
+- `!stop`・close・prune・PR を閉じたときの停止
+
+- 並行: 巡回／終了処理と Run Watch／dispatch
+
+- ラベル、ダッシュボード、古い判定の削除
+
+## 制約
+
+- `Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除は段 3。
+
+- 「W6/L5 の本来の直し」は内容が不明なので実装しない。
+
+## 受け入れ条件
+
+- 上の読み手が `standNode` の結果だけから番を判断する。`threadStandingOn` の判断、`runInFlight`、`lockAbandoned`、`closedNodeRun` などの別の判定が残っていない。
+
+- 試験: run 中と未開始の間の人の書き込みは guard が消す。CI だけを待つ間の人のコマンドは消えず、指定した agent が 1 回だけ起動する（[fix: request_close_issue を github サーバーへ移す #2227](https://github.com/yuma-seno/atomaton/pull/2227) の形を含む）。
+
+- 試験: 同じスレッドに対して `!stop` と guard が同じ番を読む。
+
+- 試験: [atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正） #2096](https://github.com/yuma-seno/atomaton/pull/2096) と [1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037) #2061](https://github.com/yuma-seno/atomaton/pull/2061) の形のノードを `!close_with_remove_branch` が閉じられる。
+
+- 読み手がラベルを判断の入力にしていない。
+
+- run ごとの API 呼び出し回数が増えていない。[全 run の GitHub API 呼び出しを数え、run ごと・1 時間ごとの内訳を metrics に出す #1960](https://github.com/yuma-seno/atomaton/issues/1960) の数え方で、場面ごとの前後を PR 本文に書く。
+
+- run 名の読み解きが 1 か所にある（[run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする #1967](https://github.com/yuma-seno/atomaton/issues/1967)、[GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる #1839](https://github.com/yuma-seno/atomaton/issues/1839)）。
+
+- lint と試験が通る。
+
+## 閉じる条件
+
+子の PR がすべてこの issue のブランチに入り、この issue の PR が `atomaton/issue-1974` にマージされ、その head で 1〜8 が満たされ CI が緑であること。
+
+## Sub-issues
+
+## Collapse Sub-issuesSub-issues
+
+6 of 76 of 7 Issues completed
+
+Loading 7 sub-issues
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+-
+
+## Activity
+
+[Next](/yuma-seno/atomaton/issues/2350?timeline_page=1)
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/sub-issue](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fsub-issue%22)Child delivery task managed by Atomaton
+
+ [on Dec 25, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40712281332)
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a parent issue [on Dec 25, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40712284027)
+
+- [誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む #1974](/yuma-seno/atomaton/issues/1974)
+
+-
+
+### github-actions commented on Dec 25, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 25, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8071518285) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: `atomaton` starting on this issue.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/launched](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Flaunched%22)Atomaton has dispatched an agent for this sub-task
+
+ [atomaton/in-progress](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 25, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40713178491)
+
+-
+
+[github-actions](/apps/github-actions)
+
+added sub-issues [on Dec 25, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40713613801)
+
+- [段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す #2352](/yuma-seno/atomaton/issues/2352)
+
+- [段 2-B: !close_with_remove_branch と prune が生きた run だけを「動いている」と読む（#2096・#2061） #2353](/yuma-seno/atomaton/issues/2353)
+
+- [段 2-C: patrol・Run Watch・通知・終わりの判定を standNode に移し、run 名の読み解きを 1 か所にする #2354](/yuma-seno/atomaton/issues/2354)
+
+- [段 2-D: dispatch 側の読みを standNode に移す #2355](/yuma-seno/atomaton/issues/2355)
+
+- [段 2-E: ラベルは結果を写すだけにし、どの処理もラベルを読まない（ダッシュボードを含む） #2356](/yuma-seno/atomaton/issues/2356)
+
+-
+
+### github-actions commented on Dec 25, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 25, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8071656795) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: Launched sub-agent(s):
+
+- [段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す #2352](https://github.com/yuma-seno/atomaton/issues/2352)→engineer
+
+- [段 2-B: !close_with_remove_branch と prune が生きた run だけを「動いている」と読む（#2096・#2061） #2353](https://github.com/yuma-seno/atomaton/issues/2353)→engineer
+
+---
+
+*run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51817140147) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)*
+
+-
+
+[github-actions](/apps/github-actions)
+
+deleted a comment from [yuma-seno](/yuma-seno) [on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40763703852)
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8086378467) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+[@yuma-seno](https://github.com/yuma-seno) Your comment was removed because this issue's run is waiting for the sub-issues and pull requests under it to close. Nothing here reaches anyone while it waits, and it may not start again by itself: a sub-issue nobody has started has to be started on its own thread. To take the turn back yourself, comment `!stop`.
+
+Your comment, as you wrote it
+
+```
+/architect
+
+オーナーの決定（2026-12-26）で、#1974 の条件 6 を書き換えました。
+
+- run が動いている間の人の書き込みは、今までどおり guard が消す。
+- CI 待ちの間（run は動いていない）の人のコマンドは、受け付ける（#2227 の型を直す）。
+- 書き込みを預かって run の終了後に渡す仕組み（`pending` / `deliver-pending`）は作らない。
+
+この段の計画は、上の「guard: 人の書き込みを消さず、`pending` として扱い…」を前提にしているので、段 2 の分け方と各子の範囲を見直してください。
+
+- PR #2359（#2352）は、預かって渡す仕組みが中心なので、今の形ではマージしません。残すところ（`!stop` などが `standNode` を読む部分）があれば、それを切り出す形で進め方を決めてください。
+- #2353 と #2359 で出ている受け入れ条件（run ごとの API の回数を増やさない）は、緩めません。動いている run の一覧は、run の中で 1 回だけ読んで使い回すなど、回数を増やさない作りにしてください。
+
+```
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8086397477) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: stop requested.
+
+-
+
+[github-actions](/apps/github-actions)
+
+deleted a comment from [yuma-seno](/yuma-seno) [on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40763789197)
+
+-
+
+### 18 remaining items
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087032842) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: stopped. Nothing is running here now. Comment `/atomaton` to start it again.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/waiting-for-person](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+ and removed [atomaton/in-progress](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ [on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40765785056)
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087034369) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+-
+
+### yuma-seno commented on Dec 26, 2026
+
+[yuma-seno](/yuma-seno)
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087034750)
+
+Owner
+
+More actions
+
+/architect
+
+オーナーの決定（2026-12-26）：直前の計画（`standRun` を `standNode` から切り出す案）は採らない。判定は 1 つのまま、作り直す。
+
+- 「誰の番か」を決めるのは `standNode` だけにする。答えは「機械の番・人の番・子の番」。guard・`!stop`・close・prune・巡回・dispatch は、すべてこの結果だけを読む。API の都合の状態（「run の生死は見ていない」など）を、判定の答えに入れない。
+
+- guard は「機械の番で、CI 待ちでなければ消す」の 1 行にする。CI だけを待っている間の人のコマンドは受け付ける。預かって渡す仕組みは作らない（[誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む #1974](https://github.com/yuma-seno/atomaton/issues/1974) の条件 6）。
+
+- API の回数は、判定を分けて減らすのではなく、読み込みの側で減らす。たとえば、run の一覧を全部読まずにスレッドの claim が指す run だけを読む、1 回の処理の中では 1 回だけ読んで使い回す、など。
+
+- 受け入れ条件（run ごとの API の回数を増やさない）は緩めない。計画には、主な場面（コマンド 1 つのコメント、空きのとき・実行中のとき／コマンドのないコメント／PR を閉じたとき／run の終わり）ごとに、今と計画後の回数の見込みを表で入れる。
+
+[#2369](https://github.com/yuma-seno/atomaton/issues/2369)（`standRun` が土台）、[#2352](https://github.com/yuma-seno/atomaton/issues/2352)、[#2353](https://github.com/yuma-seno/atomaton/issues/2353)、PR [#2359](https://github.com/yuma-seno/atomaton/pull/2359) を閉じるかどうかを含めて、子の分け方を出し直してください。[#2350](https://github.com/yuma-seno/atomaton/issues/2350) の本文の書き換えも、この決定に合わせてください。
+
+-
+
+[github-actions](/apps/github-actions)
+
+added 2 commits that reference this issue [on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40765809971)[dashboard: a comment on #2350](https://github.com/yuma-seno/atomaton/commit/ecdbcb3bc06f66f1025e101c9c04cd6346223d92)
+
+[ecdbcb3](https://github.com/yuma-seno/atomaton/commit/ecdbcb3bc06f66f1025e101c9c04cd6346223d92)
+
+[dashboard: a comment on #2350](https://github.com/yuma-seno/atomaton/commit/e5c0e1df2d7b02c7be90d7433704d18eb151a84a)
+
+[e5c0e1d](https://github.com/yuma-seno/atomaton/commit/e5c0e1df2d7b02c7be90d7433704d18eb151a84a)
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087102980) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: claimed this turn.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added [atomaton/in-progress](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent
+
+ and removed [atomaton/waiting-for-person](/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fwaiting-for-person%22)The turn is with a person on this issue or pull request
+
+ [on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40766050942)
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087261721) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+段 2 は、判定を `standNode` 1 つにしたまま、API の回数も増やさずに組み直せる見込みです。土台は [#2369](https://github.com/yuma-seno/atomaton/issues/2369) の本文を書き換えて使い、**PR [#2359](https://github.com/yuma-seno/atomaton/pull/2359)・[#2352](https://github.com/yuma-seno/atomaton/issues/2352)・[#2353](https://github.com/yuma-seno/atomaton/issues/2353) は閉じます**。前回の私の案（`standRun`）は取り消します。
+
+回数はコードを読んで数えた見込みで、実測していません。
+
+## 決定 1: `standNode` の答えは 3 つ
+
+番
+条件
+
+**機械** `on: "run"`
+閉じていない claim があり、その run が生きている
+
+**機械** `on: "start"`
+頼んだ run がまだ始まっていない。または子がすべて閉じ、親の再開を待っている
+
+**機械** `on: "checks"`
+CI かマージ待ちの列だけを待っている
+
+**子**
+子に預けた記録が最新の依頼で、開いた子がある
+
+**人**
+どれでもない
+
+- 閉じたノードは、生きた run があるときだけ機械の番です。残った依頼は無視します（[atoma の指定版を v0.12.5 に上げる（再開した claude-code で組み込みツールが出る不具合の修正） #2096](https://github.com/yuma-seno/atomaton/pull/2096)、[1 回の判断の中の読みを共有し、Issue オブジェクトの読み口を 1 つにする (#2037) #2061](https://github.com/yuma-seno/atomaton/pull/2061)）。
+
+- PR への依頼は必ず CI を通るので、起動の印が付くまでは `checks` です。
+
+- 期限を過ぎて run が来ない依頼は人の番とし、`due` に再起動を残して巡回が実行します。
+
+- 子に預けた記録があるのに子がなければ人の番とし、`due` で不具合を知らせます（[release.yml の apply-to-self を prerelease の昇格まで待たせる #1946](https://github.com/yuma-seno/atomaton/issues/1946) の形）。
+
+- 事実を読めなければ、番を答えず `unreadable` を返します。
+
+## 決定 2: guard の規則は 1 行
+
+```
+const remove = turn.holder === "machine" && turn.on !== "checks";
+```
+
+今の動きから、次の 3 点が変わります。
+
+- **CI 待ち:** コマンドを受け付けます（[fix: request_close_issue を github サーバーへ移す #2227](https://github.com/yuma-seno/atomaton/pull/2227)）。
+
+- **子の番:** 今は消していますが、この規則では受け付けます。[誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む #1974](https://github.com/yuma-seno/atomaton/issues/1974) の条件 d は「消してよい」場合を定めたもので、反しません。
+
+- **run の生死を読めないとき:** 今は消しますが、消さずに失敗で終わり、agent も起動しません。
+
+## 決定 3: 回数は読み込みの側で減らす
+
+`standNode` に渡す事実を「必要になったら読み、同じ処理の中では使い回す」形にします。読み手ごとの指定は作りません。
+
+- ノードの状態・本文・スレッドを、1 回の GraphQL でまとめて読む。
+
+- claim があれば、その run だけを読む。複数あれば、実行中の run の一覧 1 回で確かめる。
+
+- 未開始の依頼が 30 秒を過ぎたときだけ、依頼の時刻以降の run を 1 回で読む（今の一覧は 4 回）。
+
+- 子のつながりは、子に預けた記録が最新のときだけ読む。
+
+- 書き込み権限は、人のコマンドが最新の依頼のときだけ確かめる。
+
+場面
+数えた範囲
+今
+計画後
+
+コマンド 1 つ、空き
+guard 全体
+7
+7
+
+コマンド 1 つ、実行中
+guard 全体
+16
+8
+
+コマンドなし、空き
+guard 全体
+1
+1
+
+コマンドなし、実行中
+guard 全体
+16
+8
+
+PR を閉じた、run なし
+停止の判定
+1
+1
+
+PR を閉じた、run あり
+停止の処理全体
+3〜5
+3〜5
+
+run の正常終了（Issue）
+番の判定、3 工程の合計
+約 21
+約 6
+
+run の正常終了後の Run Watch
+番の判定
+4
+1〜2
+
+`!close_with_remove_branch`、実行中の Issue 1 件
+状態と番の判定
+2
+2
+
+prune、閉じた K 件
+番の判定
+2K
+最大 2K
+
+数え方と、選ばなかった案
+
+- guard の「今」は PR [段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す #2359](https://github.com/yuma-seno/atomaton/pull/2359) 本文の計測値です。実行中の 16 のうち 12 が判定 2 回分（コメント 1、一覧 4、claim の run 1）で、計画後は 2 回分で 4 になります。残りの 4 は変えません。
+
+- PR を閉じたときは claim の run の読みが 1 回増えます。代わりに、依頼者を調べる最初の読み（`notify.ts:95`）を、まとめて読んだ本文で済ませます。
+
+- run の終わりの約 21 は、`post-result-comment.ts` 9、`decide-turn-ending.ts` 9、ラベルの返却 3 です。つながりの履歴の追加読みと、待つ Issue ごとの読みは含みません。
+
+- prune は、生死の確認を削除直前の 1 回にまとめます。
+
+**選ばなかった案**
+
+- **`standRun` を切り出す:** 判定が 2 つになり、「生死は見ていない」という API の都合が答えに混ざります。
+
+- **全部の事実を先に読む（今の `readNodeSnapshot`）:** 空きのコメントでも一覧 4 回とつながりを読み、回数が増えます。
+
+- **PR [段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す #2359](https://github.com/yuma-seno/atomaton/pull/2359) を削って使う:** 31 ファイルが預かる仕組みを前提にしています。残す候補だけでも、空きのコマンドが 7→9、PR を閉じたときが 3〜5→9 に増えます。
+
+## 確かめられていないこと
+
+- **まとめ読みの GraphQL:** 今のコメント一覧と同じ事実（書き手の種類、ID、100 件を超える続き）が取れるかは未確認です。取れなければ PR を閉じたときなどの回数が 1 増えるため、最初の子で先に確かめ、だめなら止めて報告します。
+
+- **PR の run の終わり:** マージ判定の読みの内訳を数えていません。担当の子が先に測ります。
+
+- **受け付けた後の動き:** PR では CI が最初からやり直しになり、最後のコマンドの agent だけが動く見込みです。子の起動が CI 待ちの Issue では、コマンドの agent と子の両方が動く可能性があります。どちらも試験で確かめます。
+
+/atomaton
+
+段 2 を次の順で組み直してください。道具でできない操作は、`@yuma-seno` への 1 回の依頼にまとめてください。
+
+- PR [段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す #2359](https://github.com/yuma-seno/atomaton/pull/2359) をマージせずに閉じ、[段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す #2352](https://github.com/yuma-seno/atomaton/issues/2352) と [段 2-B: !close_with_remove_branch と prune が生きた run だけを「動いている」と読む（#2096・#2061） #2353](https://github.com/yuma-seno/atomaton/issues/2353) を「not planned」で閉じる。
+
+- [段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch） #2350](https://github.com/yuma-seno/atomaton/issues/2350) の本文を、下の全文に置き換える。
+
+- [段 2-B2: standRun を作り、pending / deliver を消して、close と prune を移す #2369](https://github.com/yuma-seno/atomaton/issues/2369) の題名と本文を下の「子 1」に書き換え、`engineer` を起動する。
+
+- 子 1 のマージ後に子 2 を、子 2 のマージ後に子 3〜5 を並行で、最後に子 6 を作って起動する。
+
+[#2350](https://github.com/yuma-seno/atomaton/issues/2350) の新しい本文（全文）
+
+```
+<!-- atomaton:notify=yuma-seno -->
+**Sub-issue of:** #1974
+
+## 目的
+「誰の番か」を決めるのを `standNode` だけにする。答えは「機械の番・人の番・子の番」。guard・`!stop`・close・prune・巡回・Run Watch・dispatch・ラベルは、この結果だけを読み、解釈を足さない。
+
+## 決まっていること（オーナー、2026-12-26）
+- guard は「機械の番で、CI 待ちでなければ消す」。CI だけを待つ間の人のコマンドは受け付ける。
+- 書き込みを預かって後で渡す仕組みは作らない。#1974 の architect の決定 5 章は取り消し。
+- API の都合の状態を判定の答えに入れない。回数は読み込みの側で減らす。
+
+## 進め方
+1. 土台と guard（#2369）
+2. `!stop`・close・prune・PR を閉じたときの停止
+3. 並行: 巡回／終了処理と Run Watch／dispatch
+4. ラベル、ダッシュボード、古い判定の削除
+
+## 制約
+- `Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除は段 3。
+- 「W6/L5 の本来の直し」は内容が不明なので実装しない。
+
+## 受け入れ条件
+1. 上の読み手が `standNode` の結果だけから番を判断する。`threadStandingOn` の判断、`runInFlight`、`lockAbandoned`、`closedNodeRun` などの別の判定が残っていない。
+2. 試験: run 中と未開始の間の人の書き込みは guard が消す。CI だけを待つ間の人のコマンドは消えず、指定した agent が 1 回だけ起動する（#2227 の形を含む）。
+3. 試験: 同じスレッドに対して `!stop` と guard が同じ番を読む。
+4. 試験: #2096 と #2061 の形のノードを `!close_with_remove_branch` が閉じられる。
+5. 読み手がラベルを判断の入力にしていない。
+6. run ごとの API 呼び出し回数が増えていない。#1960 の数え方で、場面ごとの前後を PR 本文に書く。
+7. run 名の読み解きが 1 か所にある（#1967、#1839）。
+8. lint と試験が通る。
+
+## 閉じる条件
+子の PR がすべてこの issue のブランチに入り、この issue の PR が `atomaton/issue-1974` にマージされ、その head で 1〜8 が満たされ CI が緑であること。
+```
+
+子 1〜6 の範囲と受け入れ条件
+**全員に共通の条件**
+
+- 番は `standNode` の結果だけから判断し、ラベルを使わない。
+
+- API の回数をどの場面でも増やさない。同じ計測で前後を PR 本文に書く。増える形になったら、実装を止めて報告する。
+
+- 段 3 の作業をしない。lint と試験が通る。
+
+**子 1（[#2369](https://github.com/yuma-seno/atomaton/issues/2369)）: `standNode` を 3 つの番にし、guard を移す**
+
+- 最初に、まとめ読みの GraphQL が今のコメント一覧と同じ事実を返すか確かめる。返せなければ止めて報告する。
+
+- `node-standing.ts` の答えを決定 1 に合わせる。`pendingOf`、`PendingRequest`、`deliver`、`settled.pending` を消す。
+
+- `two-runs` は番の答えから外し、巡回が使う別の検査にする。`launched-nothing` は人の番と `due` の知らせにする。
+
+- `node-snapshot.ts` を決定 3 の読み方にする。`restand` も同じ読み込みを使う。
+
+- 終わりの印を書いた後の片付け中の run は、番を持たない。
+
+- 未開始の依頼は、30 秒と 60 分の今の猶予を保つ。親の再開待ちは 30 分を過ぎたら人の番とし、`due: resume` を残す。
+
+- マージ待ちの列は、スレッドの記録だけで判断できるか確かめる。
+
+- guard は決定 2 の 1 行にする。判定は対象のコメントより前のスレッドで行う（[エージェント起動時のコメント削除機構がおかしい #206](https://github.com/yuma-seno/atomaton/issues/206)）。通知直前の読み直し（[実行中ガードの削除通知が、読み→投稿の窓で古くなった現在形の保持者主張を投稿する #1050](https://github.com/yuma-seno/atomaton/issues/1050)）と、2 コマンドの拒否（[エージェントがメンションをしてくれない #217](https://github.com/yuma-seno/atomaton/issues/217)）は変えない。
+
+- `guard-comment-during-run.test.ts` で CI 待ちと子待ちを「消す」と固定している試験は、中身を確かめて逆にする。
+
+- 試験: 決定 1 の各行、[fix: request_close_issue を github サーバーへ移す #2227](https://github.com/yuma-seno/atomaton/pull/2227) と [release.yml の apply-to-self を prerelease の昇格まで待たせる #1946](https://github.com/yuma-seno/atomaton/issues/1946) の形。CI 待ちの PR でコマンドを受けると、その agent が 1 回だけ起動すること。子の番と、子の起動が CI 待ちの Issue でコマンドを受けたときの動き。
+
+**子 2: `!stop`・close・prune・PR を閉じたときの停止**
+
+- `work-tree.ts` は木を読み終えてから番を判定し、読み済みのつながりを渡す。子のスレッドはまとめて読む。
+
+- `!close_with_remove_branch` は、木の中に機械の番のノードがあれば断る。`checks` も含む。読めないときも断る。
+
+- prune は、機械の番か読めないときは消さない。push の再試行では、終わったと分かった run を読み直さない。
+
+- `request-stop.ts` の `readWaits` は、3 回のコメント読みを 1 回にまとめる。
+
+- `stop-on-pr-close.ts` は `on: "run"` のときだけ停止を頼む。停止の重複の確認は、同じスレッドの読みから行う。マージした reviewer 自身の run にも停止が届くことを試験する。
+
+- `runInFlight`、`closedNodeRun`、`openClaimStopState` を消す。
+
+- 試験: [段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch） #2350](https://github.com/yuma-seno/atomaton/issues/2350) の条件 3 と 4。生きた run があれば close は断り、prune は消さない。
+
+**子 3: 巡回**
+
+- `patrol-turns.ts` を移す。run の一覧は 1 回だけ読み、全ノードで使い回す。
+
+- 先に、`skipped` の run が再起動を止めるかを試験で確かめ、止めるなら `runsOf` を直す。
+
+- 再起動の直前に、生きた run がないことを一覧で確かめる。
+
+- `patrol-turns.test.ts` 2533 行付近の、[誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む #1974](https://github.com/yuma-seno/atomaton/issues/1974) に回した行を含める。
+
+**子 4: 終了処理と Run Watch**
+
+- 着手前に、Issue と PR それぞれの今の回数を測る。
+
+- `reconcile-run-ending.ts`、`decide-turn-ending.ts`、`decide-reask.ts`、`post-result-comment.ts`、`expire-checks-wait.ts`、`lib/validation-failure.ts`、`notify-*`、`report-*` を移す。
+
+- 終わる run 自身は、生きた run に数えない。開いた子とマージの可否は、番の判定ではなく終わりの印を決める事実として、同じ読み込みから取る。
+
+- run 名の読み解きを 1 か所にする（[run の名前の作り方と読み方を 1 つの出入口にし、PR 上の Manual Comment の run を patrol から見えるようにする #1967](https://github.com/yuma-seno/atomaton/issues/1967)、[GitHub の一時的なエラーで run が依頼を取る前に止まると、依頼が消えて人待ちになる #1839](https://github.com/yuma-seno/atomaton/issues/1839)）。
+
+**子 5: dispatch**
+
+- `dispatch.ts:1058`、`dispatch-agent.ts:425`、`busy-descendants.ts`、`sibling-check.ts`、`resume-waiting-issue.ts`、`validate-pull-request.ts` を移す。
+
+- 自分が書いたばかりの起動の印を、依頼として数えない（[人のコメントが死んだ ask の上でも効く（guard が取り下げない・dispatch が先へ進む） #986](https://github.com/yuma-seno/atomaton/issues/986)）。
+
+**子 6: ラベルと片付け**
+
+- `manage-turn-labels.ts` は結果を写すだけにする。
+
+- ダッシュボードの入力をラベルから番に替える。先に、回数を増やさず読めるか確かめ、読めなければ止めて報告する。
+
+- 残った `threadStandingOn` の判断と `node-lock.ts` の判定を消す。
+
+---
+
+*Tokens: 603187 total (571082 prompt + 32105 completion, 355585 of the prompt cached)*
+
+*run by [architect](https://github.com/yuma-seno/atomaton/actions/runs/51911992569) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)*
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087277874) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: `atomaton` starting on this issue.
+
+-
+
+[github-actions](/apps/github-actions)
+
+added a sub-issue [on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#event-40766968276)
+
+- [段 2 子 1: standNode の答えを機械・子・人の 3 つの番にし、guard を移す #2370](/yuma-seno/atomaton/issues/2370)
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087391291) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+[@yuma-seno](https://github.com/yuma-seno) 段 2 を判定 1 つの計画に組み直し、最初の子 [#2370](https://github.com/yuma-seno/atomaton/issues/2370) を作りました。[#2369](https://github.com/yuma-seno/atomaton/issues/2369) は題名も変わるので閉じました。残りは私の道具ではできないため、次の操作をお願いします。
+
+- PR [段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す #2359](https://github.com/yuma-seno/atomaton/pull/2359) をマージせずに閉じます。
+
+- [段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す #2352](https://github.com/yuma-seno/atomaton/issues/2352) と [段 2-B: !close_with_remove_branch と prune が生きた run だけを「動いている」と読む（#2096・#2061） #2353](https://github.com/yuma-seno/atomaton/issues/2353) を「not planned」で閉じます。
+
+- [段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch） #2350](https://github.com/yuma-seno/atomaton/issues/2350) の本文を、[architect の決定](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087261721)にある「[段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch） #2350](https://github.com/yuma-seno/atomaton/issues/2350) の新しい本文（全文）」に置き換えます。
+
+- [段 2 子 1: standNode の答えを機械・子・人の 3 つの番にし、guard を移す #2370](https://github.com/yuma-seno/atomaton/issues/2370) に `/engineer` とコメントします。これで子 1 が始まります。
+
+[#2352](https://github.com/yuma-seno/atomaton/issues/2352) か [#2353](https://github.com/yuma-seno/atomaton/issues/2353) が開いたままだと、[#2370](https://github.com/yuma-seno/atomaton/issues/2370) が終わっても私が呼び直されず、段 2 が先に進みません。
+
+私から [#2370](https://github.com/yuma-seno/atomaton/issues/2370) を起動しなかったのは、起動するとその場で私の run が終わり、上の依頼を伝えられないためです。子 2 以降は、決定の順番どおりに、前の段がマージされた後で作ります。
+
+API の回数が増えないという見込みは、コードを読んで数えたもので、実測していません。[#2370](https://github.com/yuma-seno/atomaton/issues/2370) では最初に、まとめ読みの GraphQL が今のコメント一覧と同じ事実を返すかを確かめ、返せなければ実装を止めて報告します。
+
+---
+
+*Tokens: 552784 total (548838 prompt + 3946 completion, 526060 of the prompt cached)*
+
+*run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51913463288) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)*
+
+-
+
+### github-actions commented on Dec 26, 2026
+
+[github-actions](/apps/github-actions)Bot
+
+[on Dec 26, 2026](https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087471434) – with [GitHub Actions](https://help.github.com/en/actions)
+
+ContributorAuthor
+
+More actions
+
+Atomaton: [#2352](https://github.com/yuma-seno/atomaton/issues/2352) completed, but `atomaton` was not started on [#2350](https://github.com/yuma-seno/atomaton/issues/2350) because work under it is still running. If nothing wakes it when that finishes, comment `/atomaton` here (`!stop` stops the work first).
+
+[Sign up for free](/signup?return_to=https://github.com/yuma-seno/atomaton/issues/2350)** to join this conversation on GitHub.** Already have an account? [Sign in to comment](/login?return_to=https://github.com/yuma-seno/atomaton/issues/2350)
+
+## Metadata
+
+## Metadata
+
+### Assignees
+
+No one assigned
+
+### Labels
+
+[atomaton/in-progress](https://github.com/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fin-progress%22)Issue is being worked on by an Atomaton agent[atomaton/launched](https://github.com/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Flaunched%22)Atomaton has dispatched an agent for this sub-task[atomaton/sub-issue](https://github.com/yuma-seno/atomaton/issues?q=state%3Aopen%20label%3A%22atomaton%2Fsub-issue%22)Child delivery task managed by Atomaton
+
+### Type
+
+No type
+
+### Projects
+
+No projects
+
+### Milestone
+
+No milestone
+
+### Relationships
+
+None yet
+
+### Development
+
+No branches or pull requests
+
+## Issue actions
+
+-
+
+ You can’t perform that action at this time.
