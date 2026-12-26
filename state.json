@@ -22494,7 +22494,10 @@
       "parentNumber": 2350
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T21:22:09Z"
+      },
       "number": 2398,
       "title": "段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す",
       "labels": [
