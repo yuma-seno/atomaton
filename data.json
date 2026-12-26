@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:46:46.857Z",
+  "generatedAt": "2026-12-26T14:47:48.106Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
-  "runNumber": "4574",
+  "runNumber": "4579",
   "truncated": [],
   "issues": [
     {
@@ -69,9 +69,10 @@
           "number": 2377,
           "title": "取得の取り消し・失敗を「定義の不整合」と報告しない",
           "url": "https://github.com/yuma-seno/atomaton/issues/2377",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -87,7 +88,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T14:44:04Z",
+          "updatedAt": "2026-12-26T14:47:26Z",
           "prs": []
         },
         {
@@ -289,7 +290,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T14:43:51Z",
+              "updatedAt": "2026-12-26T14:47:40Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -536,7 +537,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T14:46:13Z",
+                  "updatedAt": "2026-12-26T14:46:59Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
