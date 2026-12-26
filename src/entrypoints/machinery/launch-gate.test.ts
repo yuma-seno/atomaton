@@ -149,6 +149,12 @@ describe("settleLaunchGate", () => {
     expect(w.launched).toEqual([]);
   });
 
+  test("a child whose launch is already running is reported as already started, not as failed", () => {
+    const w = world([held()], { launch: (task) => (task.issue === 11 ? "already-started" : undefined) });
+    const outcome = settleLaunchGate(RUN("success"), w.deps);
+    expect(outcome).toEqual({ kind: "launched", launched: [12], skipped: [11] });
+  });
+
   test("a child that cannot be started is reported with the ones that were", () => {
     const w = world([held()], {
       launch: (task) => {

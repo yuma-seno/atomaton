@@ -18,7 +18,7 @@ import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, runComing } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
-import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { DISPATCH_TAG, HOLD_TAG, TOOK_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
 import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 
@@ -7950,6 +7950,107 @@ describe("mcp/atomaton.ts", () => {
   });
 
   /**
+   * A child with a run already working on it gets no second one (#2319). A parent whose
+   * call timed out after the dispatch calls again with the same tasks, and both runs of
+   * the second call used to start behind the first.
+   */
+  describe("launch_sub_agent on a child that already has a run", () => {
+    const comment = (id: number, body: string, type = "Bot") => ({
+      id, body, created_at: new Date().toISOString(), user: { type, login: type === "Bot" ? "bot" : "someone" },
+    });
+    const marker = comment(555, "<!-- atomaton:dispatch=engineer -->");
+    const command = comment(555, "/engineer", "User");
+    const took = comment(556, TOOK_TAG.write({ ask: 555, run: 4242 }));
+    const liveRunnerRun = [{ databaseId: 4242, displayTitle: "engineer on #7", status: "in_progress", conclusion: "", createdAt: new Date().toISOString() }];
+
+    async function launch(child: {
+      thread: unknown[];
+      /** What the runner's run listing shows; `null` is a listing that cannot be read. */
+      runs?: unknown[] | null;
+      /** The status of the run the thread's claim names. */
+      claimRun?: string;
+    }) {
+      const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-running-"));
+      const log = join(dir, "gh.log");
+      try {
+        const runs = child.runs === undefined ? [] : child.runs;
+        const r = await sendRequest(
+          "atomaton.ts",
+          {
+            jsonrpc: "2.0", id: 80, method: "tools/call",
+            params: { name: "launch_sub_agent", arguments: { tasks: [{ issue: 7, agent: "engineer" }] } },
+          },
+          {
+            ...fakeGhSeam(),
+            NUMBER: "3",
+            FAKE_GH_LOG: log,
+            FAKE_GH_RESPONSES: JSON.stringify([
+              nothingUnder(7),
+              ...launchableParent(3),
+              ...parentChain(7, 3),
+              runs === null
+                ? { match: ["run", "list"], code: 1, stderr: "gh: Resource not accessible by integration (HTTP 403)" }
+                : { match: ["run", "list"], stdout: JSON.stringify(runs) },
+              { match: ["api", "actions/runs/4242"], stdout: JSON.stringify({ status: child.claimRun ?? "in_progress" }) },
+              { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
+              // The fake cannot add this launch's own marker as it is posted, so its id is listed
+              // from the start, ahead of the earlier records where it changes no judgement.
+              { match: ["api", "issues/7/comments"], stdout: JSON.stringify([comment(900, "<!-- atomaton:dispatch=engineer -->"), ...child.thread]) },
+              { match: ["label", "create"] },
+              { match: ["issue", "edit"] },
+              { match: ["issue", "comment"] },
+              { match: ["workflow", "run"] },
+              { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
+            ]),
+          },
+          process.cwd(),
+          [],
+          20_000,
+        );
+        const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+        return {
+          result: r.result,
+          text: r.result.content[0].text as string,
+          started: calls.some((c) => c[0] === "workflow" && c[1] === "run"),
+        };
+      } finally {
+        removeTemp(dir);
+      }
+    }
+
+    test("calling again after the child's run took its turn starts nothing and succeeds", async () => {
+      const again = await launch({ thread: [marker, took], runs: liveRunnerRun });
+      expect(again.started).toBe(false);
+      expect(again.result.isError).toBe(false);
+      expect(again.result._meta?.session_ends).toBe(true);
+      expect(again.text).toContain("already started");
+    });
+
+    test("a launch whose run is not listed yet is not started twice either", async () => {
+      const again = await launch({ thread: [marker] });
+      expect(again.started).toBe(false);
+      expect(again.result.isError).toBe(false);
+    });
+
+    test.each([
+      ["a person's command took the turn", { thread: [command, took] }],
+      ["a runner run is listed for it", { thread: [command], runs: liveRunnerRun }],
+    ])("a run no launch started is refused with the reason: %s", async (_, child) => {
+      const refused = await launch(child);
+      expect(refused.started).toBe(false);
+      expect(refused.result.isError).toBe(true);
+      expect(refused.text).toContain("already working");
+    });
+
+    test("nothing is started when whether a run is working cannot be read", async () => {
+      const refused = await launch({ thread: [marker, took], runs: null });
+      expect(refused.started).toBe(false);
+      expect(refused.result.isError).toBe(true);
+      expect(refused.text).toContain("could not be read");
+    });
+  });
+
+  /**
    * #1283, the parent end of the ordering: a parent that has finished does not start a
    * child.
    *
@@ -8228,6 +8329,7 @@ describe("mcp/atomaton.ts", () => {
           ...fakeGhSeam(),
           FAKE_GH_LOG: log,
           FAKE_GH_RESPONSES: JSON.stringify([
+            { match: ["run", "list"], stdout: "[]" },
             ...issueLinksGraphql(7),
             // The dispatch marker, posted first, and the thread read that follows it.
             // Listed before the state rule, whose `["api", "issues"]` is a substring

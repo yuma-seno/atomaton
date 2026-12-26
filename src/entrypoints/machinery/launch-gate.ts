@@ -83,7 +83,7 @@ export interface GateDeps {
   /** Whether a machinery dispatch marker newer than `since` is on the child. */
   readonly dispatchedSince: (issue: number, since: string | undefined) => boolean;
   /** Starts one child. Throws with the reason when it cannot. */
-  readonly launch: (task: { issue: number; agent: string }, by: string) => void;
+  readonly launch: (task: { issue: number; agent: string }, by: string) => "already-started" | void;
   readonly post: (body: string) => void;
   /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */
   readonly startAgent: (agent: string, text: string) => boolean;
