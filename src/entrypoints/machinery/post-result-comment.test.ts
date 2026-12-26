@@ -2971,6 +2971,32 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list")).toHaveLength(0);
   });
 
+  /** A live claim is a newer word than the ending run's, whatever turn it makes the node. */
+  test("another run's live claim posts nothing", () => {
+    const r = run(PERSON_ARGS, [
+      listing([askCommand, { id: 801, body: "<!-- atomaton:took=800 run=99 -->", created_at: minutesAt(10), user: { type: "Bot" } }]),
+      { match: ["api", "repos/owner/repo/actions/runs/99"], stdout: '{"status":"in_progress"}' },
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post).toHaveLength(0);
+    expect(r.stderr).toContain("stands down");
+  });
+
+  test("a turn that cannot be read, on a thread that can, posts the report and mentions nobody", () => {
+    const r = run(PERSON_ARGS, [
+      listing([{ id: 800, body: "<!-- atomaton:dispatch=engineer -->", created_at: minutesAt(0), user: { type: "Bot" } }]),
+      { match: ["actions/runs?created="], code: 1, stderr: "boom" },
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post).toHaveLength(1);
+    expect(r.body).not.toContain("@octocat");
+    expect(r.ghCalls.some((call) => call.join(" ").includes("actions/runs?created="))).toBe(true);
+  });
+
   /**
    * #1195: every stand-down above costs the whole comment, and on a closed node that was
    * the wrong trade — the run's report, its `atomaton:ended` tag and its footer are the

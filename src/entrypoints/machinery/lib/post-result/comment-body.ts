@@ -196,6 +196,7 @@ export function endingHere(
     directive: word.directive,
     selfCall: word.directive !== undefined && addresseeName(word.directive) === word.agent,
     isPullRequest: word.isPullRequest,
+    turn: word.turn,
   }).ending;
 }
 
@@ -245,6 +246,7 @@ export function makesCompletionMention(
     reported: word.reported === true,
     directive: word.directive,
     isPullRequest: word.isPullRequest,
+    turn: word.turn,
   });
   return shouldMentionOnCompletion({
     ending: derived.ending,

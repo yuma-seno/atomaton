@@ -66,10 +66,10 @@ export function standingOf(options: StandingOptions = {}): ThreadStanding {
   });
 }
 
-/** A run is queued or going for this node — the second half of "a dispatch is coming". */
 /** `standNode`'s answer while a run this turn started is on its way. */
 export const MACHINE_TURN: Standing = { kind: "settled", turn: { holder: "machine", on: "start" }, due: { kind: "nothing" } };
 
+/** A run is queued or going for this node — the second half of "a dispatch is coming". */
 export const RUN_COMING: RunLiveness = {
   source: "run-infrastructure",
   node: { read: true, live: true },

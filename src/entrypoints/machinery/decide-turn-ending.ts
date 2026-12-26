@@ -73,7 +73,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
 import { isTrue } from "./lib/flags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
-import { recordStandingOn } from "./lib/thread-standing.ts";
+import { recordAndTurnOn } from "./lib/thread-standing.ts";
 
 export interface DecideTurnEndingArgs {
   outcome: string;
@@ -147,18 +147,20 @@ function main(): void {
 
   const isPullRequest = values.type === "pr";
   const runId = Number(values["run-id"] ?? 0) || 0;
-  // One read, at the decision (#1066): the thread, the run listing it is judged against,
+  // One read, at the decision (#1066): the thread, whose turn it makes the node,
   // the node's closure, the head's checks on a pull request, and the issue tree under
   // anything else. A node whose number was not passed cannot be judged, and the read is
   // then the empty thread — which decides nothing, and leaves the labels to
   // what the thread already says (the projection, not this step).
-  const standing = recordStandingOn({
-    repo: process.env.GITHUB_REPOSITORY ?? "",
-    number: values.number ?? "",
-    runLiveness: true,
-    siblings: !isPullRequest,
-    mergeSignals: isPullRequest,
-  });
+  const { standing, turn } = recordAndTurnOn(
+    {
+      repo: process.env.GITHUB_REPOSITORY ?? "",
+      number: values.number ?? "",
+      siblings: !isPullRequest,
+      mergeSignals: isPullRequest,
+    },
+    runId,
+  );
 
   const decided = endingFromStanding(standing, {
     succeeded: values.outcome === "success",
@@ -166,6 +168,7 @@ function main(): void {
     loopLimitReached: isTrue(values["loop-limit-reached"]),
     reported: isTrue(values.reported),
     isPullRequest,
+    turn,
     // Read off the comment this run wrote, not passed beside it (#1122). A failed or
     // stopped run's comment carries no `next` — its closing message was not a hand-off —
     // so failure and interruption still outrank any name its text contained.

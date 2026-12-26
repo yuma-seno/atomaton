@@ -33,7 +33,8 @@
  */
 import { awaitedOpenOn } from "../../../adapters/github/awaited-issues.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
-import { readNodeSnapshot } from "../../../adapters/github/node-snapshot.ts";
+import type { Standing } from "../../../domain/work/node-standing.ts";
+import { readNodeSnapshot, standFound, type NodeSnapshotRead } from "../../../adapters/github/node-snapshot.ts";
 import { gatherMergeSignals } from "../../../adapters/github/merge-signals.ts";
 import { runLivenessOn } from "../../../adapters/github/node-lock.ts";
 import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
@@ -118,7 +119,20 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
  * queue is the machinery's turn, and a run stopped on it still has its own claim to close.
  */
 export function recordStandingOn(source: ThreadStandingSource): ThreadStanding {
+  return recordFrom(source, readNodeSnapshot(source.repo, Number(source.number)));
+}
+
+/**
+ * `recordStandingOn`, and whose turn the node is by `standNode`, from the one query. For a
+ * run writing its own ending: `endingRun` counts as over, not as a run that is coming.
+ */
+export function recordAndTurnOn(source: ThreadStandingSource, endingRun: number): { standing: ThreadStanding; turn: Standing } {
   const read = readNodeSnapshot(source.repo, Number(source.number));
+  const turn = standFound(source.repo, read.read ? read.found : { why: read.why }, { endingRun });
+  return { standing: recordFrom(source, read), turn };
+}
+
+function recordFrom(source: ThreadStandingSource, read: NodeSnapshotRead): ThreadStanding {
   const thread = () =>
     threadOrUnreadable(source.repo, source.number, () => {
       if (!read.read) throw new Error(read.why);

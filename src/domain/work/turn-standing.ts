@@ -120,26 +120,11 @@ export interface StandingEnding {
 /** Whether a run this turn started is still on its way, and whether that could be read. */
 type DispatchComing = "coming" | "gone" | "unknown";
 
-/**
- * Whether the thread asks for a run that has not taken it up yet (#1105, #1122).
- *
- * The thread half is `holder`: `machine` means the newest word is a request nothing has
- * claimed — the machinery's own ask, or a person's command, and in either case a run is
- * what answers it. What decides whether one is really coming is the run listing: a live
- * run for the node is the dispatch arriving. Neither "not yet registered" nor "died
- * before it started" is readable from the thread, so an unreadable listing holds.
- */
-function dispatchComing(standing: ThreadStanding): DispatchComing {
-  // A thread nobody could read names no request and no absence of one.
-  if (!standing.readable) return "unknown";
-  // Somebody has taken it up (a claim is open), or nothing asks at all.
-  if (standing.holder !== "machine") return "gone";
-  const liveness = standing.runLiveness;
-  // A path that did not ask: "nothing is coming" is the documented answer for it, and it
-  // is the direction that hands the node back rather than holding it on a read nobody made.
-  if (liveness === undefined) return "gone";
-  if (!liveness.node.read) return "unknown";
-  return liveness.node.live ? "coming" : "gone";
+/** The machine holding the node is what a run this turn started reads as (#1105). */
+function dispatchComing(turn: Standing | undefined): DispatchComing {
+  if (turn === undefined) return "gone";
+  if (turn.kind === "unreadable") return "unknown";
+  return turn.turn.holder === "machine" ? "coming" : "gone";
 }
 
 /**
@@ -212,7 +197,7 @@ function standingFor(checks: readonly CheckStanding[], context: string): CheckSt
  * what the two step-output readings could not guarantee (#1105).
  */
 export function endingFromStanding(standing: ThreadStanding, word: RunWord): StandingEnding {
-  const dispatch = dispatchComing(standing);
+  const dispatch = dispatchComing(word.turn);
   const openUnder = openUnderOf(standing);
   const checks = checksStanding(standing, word.isPullRequest);
   return {
