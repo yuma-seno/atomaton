@@ -17,7 +17,7 @@ import { atomatonRunner } from "./atomaton-runner.wac.ts";
  * tool server could notice from inside its own process.
  */
 
-type GeneratedStep = { name?: string; run?: string };
+type GeneratedStep = { name?: string; run?: string; env?: Record<string, string> };
 
 /** The steps of the agent's job, as the generator emits them. */
 function runnerSteps(): GeneratedStep[] {
@@ -62,6 +62,13 @@ describe("the runner's two users and the one privilege between them", () => {
     expect(run).toContain(
       `printf '[engine]\\ncgroup_manager = "cgroupfs"\\n' | sudo tee /etc/containers/containers.conf.d/50-atomaton-cgroupfs.conf`,
     );
+  });
+
+  test("the untrusted user's bun cache is in a directory only it owns, outside the shared tool cache", () => {
+    const run = runOf("Put the tool servers on users without sudo");
+    expect(run).toContain(`sudo install -d -o "${UNTRUSTED_USER}" -m 0700 "\${RUNNER_TEMP}/atomaton-shell-cache"`);
+    const step = runnerSteps().find((s) => s.name === "Run agent");
+    expect(step?.env?.["ATOMATON_UNTRUSTED_BUN_CACHE"]).toBe("${{ runner.temp }}/atomaton-shell-cache/bun");
   });
 
   test("there is one sudoers rule, and it reaches downward only", () => {
