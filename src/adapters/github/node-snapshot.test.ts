@@ -116,6 +116,23 @@ describe("restand", () => {
     expect(calls).toHaveLength(3);
   });
 
+  test("a skipped run does not stand in the way of a restart", () => {
+    const skipped = (id: number, workflow: string) => ({
+      id,
+      display_title: "#7",
+      status: "completed",
+      conclusion: "skipped",
+      created_at: ago(1),
+      path: `.github/workflows/${workflow}`,
+    });
+    const { standing } = restandWith([
+      nodeThreadRule(7, [person(1, "/engineer", 120)]),
+      canWrite,
+      runsSince(skipped(8, "atomaton-manual-comment.yml"), skipped(9, "atomaton-entry.yml")),
+    ]);
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
+  });
+
   test("a queued run since the request is coming", () => {
     const { standing } = restandWith([
       nodeThreadRule(7, [person(1, "/engineer", 120)]),
