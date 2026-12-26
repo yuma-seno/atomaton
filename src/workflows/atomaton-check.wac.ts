@@ -13,7 +13,7 @@ import { waveFallbackRun } from "./actions/wave-fallback.ts";
 import { EXPORTED_MACHINERY, scriptCommand, scriptCommandWithArgs, WORKTREE_MACHINERY } from "./actions/script-call.ts";
 import { dataCheckout, defaultBranchCheckout, machinerySteps } from "./actions/machinery-checkout.ts";
 import { scriptArrivalRun } from "./actions/script-arrival.ts";
-import { ATOMA_DEFAULT_VERSION, installAtomaCliStep } from "./actions/atoma-cli.ts";
+import { ATOMA_DEFAULT_VERSION, installAtomaCliSteps } from "./actions/atoma-cli.ts";
 import { renameSecretSlots } from "./actions/secret-slots.ts";
 import { PR_TREE_VAR } from "../domain/delivery/declared-secrets.ts";
 import { CHECK_JOB_NAME } from "../domain/delivery/required-check.ts";
@@ -460,7 +460,7 @@ const toolsJob = new DefinedJob<{ degraded: string }>(
     ...machinerySteps({ persistCredentials: false }),
     ...setupBunSteps(),
     ...environmentSetupSteps(EXPORTED_MACHINERY, {}, { restoreOnly: true }),
-    installAtomaCliStep(ATOMA_DEFAULT_VERSION),
+    ...installAtomaCliSteps(ATOMA_DEFAULT_VERSION, { restoreOnly: true }),
     new TypedOutputsStep<"degraded">(
       {
         name: "Check the tool servers against their guards",

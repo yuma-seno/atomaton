@@ -69,7 +69,10 @@
  * The list of paths comes from THAT RELEASE and from this script, never from the tree being
  * judged: a tree that chose which of its files are compared would choose none.
  *
- * This script only reads the tree through git. Keeping later jobs from running the tree's
+ * This script reads the tree through git, and writes to its clone in one case: the validate
+ * job checks the tree out one commit deep, so where the tree's manifest and the default
+ * branch's do not name the same release, the history is fetched before anything reads it.
+ * The working tree is not touched. Keeping later jobs from running the tree's
  * scripts is the workflow's: the second stage runs the release's program out of a directory
  * extracted from the asset (`release-verify-entry.ts`), so conditions 2 and 3 are not what
  * stands between the pull request and its own judge.
@@ -77,9 +80,10 @@
  * ## Nothing here can end in green by not knowing
  *
  * A claimed release that is not newer than the base's (or whose tag cannot be ordered), a
- * history that cannot be read, an asset that cannot be downloaded, a manifest that names
+ * history that cannot be read, an asset that is not there, a manifest that names
  * another tag, an asset with no machinery paths in it, a path its manifest names and its
- * archive does not carry: each is a refusal carrying its reason. The one direction this
+ * archive does not carry: each is a refusal carrying its reason. A history or an asset
+ * whose fetch did not finish is `unfetched` instead, which is not a pass either. The one direction this
  * check may never take is "could not establish, so pass".
  *
  * The release the branch was cut from is the one read here that may fail without being a
@@ -89,16 +93,17 @@
  * ## Usage
  *
  *   verify-update-overwrite.ts --root pr-head --base . --repo owner/name --number N \
- *                              --report FILE --exempt FILE
+ *                              --report FILE --exempt FILE --unfetched FILE
  *
- * Exit 0 means the question was answered: either an ordinary pull request (both files
+ * Exit 0 means the question was answered: either an ordinary pull request (all files
  * empty, the deliverable check runs as always) or an exempted one (`--exempt` carries
  * the sentence, and the deliverable check does not run). Exit 1 means refused, with
- * one problem per line in `--report`.
+ * one problem per line in `--report`, or not judged, with the fetch that did not finish in
+ * `--unfetched`.
  *
- * Both files are written on both exits and on the "could not read the base's own
+ * All three files are written on both exits and on the "could not read the base's own
  * manifest" path too: an absent file means the step never ran, which the caller reads
- * as a broken job rather than as a verdict. A non-zero exit WITH an empty report is
+ * as a broken job rather than as a verdict. A non-zero exit with nothing written is
  * that same case — the script failed without saying why — and the caller fails the job
  * on it instead of posting a wordless red.
  */
@@ -112,7 +117,13 @@ import { REFUSED_WORKFLOW } from "../../domain/work/pr-validation.ts";
 import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
 import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
 import { git, gitOrFail } from "./lib/git-read.ts";
-import { readLocalManifest, releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./lib/release-files.ts";
+import {
+  readLocalManifest,
+  releaseFiles,
+  type ReleaseFailure,
+  type ReleaseFiles,
+  type ReleaseLookup,
+} from "./lib/release-files.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface VerifyUpdateOverwriteArgs {
@@ -137,6 +148,8 @@ export interface VerifyUpdateOverwriteArgs {
   report?: string;
   /** Where to write why the deliverable check does not apply. Written empty when it does. */
   exempt?: string;
+  /** Where to write which fetch did not finish. Written empty when every one did. */
+  unfetched?: string;
 }
 
 export const ref = defineScript<VerifyUpdateOverwriteArgs>(import.meta.url);
@@ -154,19 +167,21 @@ export type { ReleaseLookup } from "./lib/release-files.ts";
  * files it belongs to, which is a distinction the one caller here does not need: this
  * reads both, or refuses.
  */
-function downloadRelease(tag: string): ReleaseFiles | { why: string } {
+function downloadRelease(tag: string): ReleaseFiles | ReleaseFailure {
   const read = releaseFiles(tag);
   return "why" in read ? read : read.files;
 }
 
-/** What this check decided, and never a fourth thing. */
+/** What this check decided, and never a fifth thing. */
 export type OverwriteVerdict =
   /** An ordinary pull request: same release as the base, so the deliverable check runs. */
   | { readonly kind: "ordinary"; readonly version: string }
   /** An update whose head holds the release's machinery exactly: the check does not apply. */
   | { readonly kind: "exempted"; readonly tag: string; readonly commit: string; readonly paths: number }
   /** Refused, with the paths or the reason there is nothing to compare. */
-  | { readonly kind: "refused"; readonly problems: readonly string[] };
+  | { readonly kind: "refused"; readonly problems: readonly string[] }
+  /** A fetch did not finish, so the tree was not judged: no defect of it, and no pass. */
+  | { readonly kind: "unfetched"; readonly why: string };
 
 /**
  * A refusal, naming every path that differs and never a sample of them.
@@ -229,10 +244,8 @@ export type CutFromLookup = () => { version: string } | { why: string };
  * Where two histories part, as GitHub computes it.
  *
  * Asked of the API rather than of git, because the base branch's recent commits are not
- * in the pull request's clone — `actions/checkout` fetches the one ref it was told to, at
- * full depth — and a `git fetch` here would write into a tree this module only reads.
- * The answer is also the reason no fetch is needed: a merge base is an ancestor of the
- * head by definition, so the commit is already in the clone the checkout brought.
+ * necessarily in the pull request's clone. No fetch of the base is needed: a merge base is an
+ * ancestor of the head by definition, so the head's history ([`fetchHistory`]) holds it.
  */
 function mergeBaseOf(repo: string, base: string, head: string): { sha: string } | { why: string } {
   const what = `gh api repos/${repo}/compare/${base}...${head} (their merge base)`;
@@ -248,7 +261,7 @@ function mergeBaseOf(repo: string, base: string, head: string): { sha: string } 
  * the branch it is based on.
  *
  * `gh` names the base commit; `gh` then names where the two histories part; git reads the
- * manifest out of that commit, which the clone already holds. Every step answers `why`
+ * manifest out of that commit, which the head's history holds. Every step answers `why`
  * rather than a guess — a base branch that was deleted, a fork's base, a history that does
  * not reach the commit all end here as a reason the caller logs and falls back on.
  */
@@ -275,6 +288,24 @@ function cutFromRelease(root: string, repo: string, number: string): { version: 
     return { why: `${at} could not be read: ${shown.stderr.trim() || `git exited ${shown.code}`}` };
   }
   return versionIn(shown.text, at);
+}
+
+/**
+ * Bring in the head's history when the clone is shallow. A complete clone is left alone:
+ * git refuses `--unshallow` on one.
+ */
+function fetchHistory(root: string): { why: string } | undefined {
+  const shallow = gitOrFail(root, ["rev-parse", "--is-shallow-repository"], "tell whether the pull request's clone is shallow");
+  if ("why" in shallow) return shallow;
+  if (shallow.stdout.trim() !== "true") return undefined;
+  const head = gitOrFail(root, ["rev-parse", "HEAD"], "read the pull request's head");
+  if ("why" in head) return head;
+  const fetched = gitOrFail(
+    root,
+    ["fetch", "--unshallow", "--no-tags", "origin", head.stdout.trim()],
+    "fetch the pull request's history",
+  );
+  return "why" in fetched ? fetched : undefined;
 }
 
 /**
@@ -376,7 +407,7 @@ export interface VerifyOverwriteInput {
  * Decide what this pull request's tree is, and whether the deliverable check applies.
  *
  * `root` is data throughout: nothing under it is executed, and the paths compared are
- * the release's. `git` reads its objects; nothing writes to it.
+ * the release's. `git` reads its objects; the one write is [`fetchHistory`]'s.
  */
 export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
   const release = input.release ?? downloadRelease;
@@ -384,6 +415,12 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
   const claimed = versionOf(input.root);
   if ("why" in claimed) return refused([claimed.why]);
   if (claimed.version === input.baseVersion) return { kind: "ordinary", version: claimed.version };
+
+  // The answer above needs no history. The cut-from read below does, and so does the
+  // follow-up issue an exemption leads to. A failed fetch ends here: falling through would
+  // refuse an ordinary branch as a downgrade, and refusing would call the tree at fault.
+  const history = fetchHistory(input.root);
+  if (history) return { kind: "unfetched", why: history.why };
 
   // The release the branch was cut from: a tree that still names it changed nothing about
   // which release it is, however far behind the default branch the branch itself is.
@@ -411,7 +448,7 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
   }
 
   const assets = release(tag);
-  if ("why" in assets) return refused([assets.why]);
+  if ("why" in assets) return assets.unfetched ? { kind: "unfetched", why: assets.why } : refused([assets.why]);
   // The manifest inside the asset is the only copy that cannot lag, and it is what
   // binds the bytes to the tag they were downloaded by. An asset naming another release
   // is not a weaker answer, it is no answer.
@@ -516,16 +553,18 @@ export function exemptionSentence(verdict: { tag: string; commit: string; paths:
 }
 
 /**
- * The two files this check writes, from its verdict.
+ * The three files this check writes, from its verdict.
  *
- * Kept apart from the writing so the contract the caller reads — empty report and empty
- * exemption mean the deliverable check runs, and only a refusal fills the report — is
- * stated once, in a form a test can read.
+ * Kept apart from the writing so the contract the caller reads — three empty files mean the
+ * deliverable check runs, only a refusal fills the report, and only a fetch that did not
+ * finish fills `unfetched` — is stated once, in a form a test can read.
  */
-export function reportsFor(verdict: OverwriteVerdict): { problems: string[]; exempt: string[] } {
-  if (verdict.kind === "refused") return { problems: [...verdict.problems], exempt: [] };
-  if (verdict.kind === "ordinary") return { problems: [], exempt: [] };
-  return { problems: [], exempt: [exemptionSentence(verdict)] };
+export function reportsFor(verdict: OverwriteVerdict): { problems: string[]; exempt: string[]; unfetched: string[] } {
+  const none = { problems: [], exempt: [], unfetched: [] };
+  if (verdict.kind === "refused") return { ...none, problems: [...verdict.problems] };
+  if (verdict.kind === "unfetched") return { ...none, unfetched: [verdict.why.replace(/\s+/g, " ")] };
+  if (verdict.kind === "ordinary") return none;
+  return { ...none, exempt: [exemptionSentence(verdict)] };
 }
 
 function main(): void {
@@ -538,6 +577,7 @@ function main(): void {
       number: { type: "string" },
       report: { type: "string" },
       exempt: { type: "string" },
+      unfetched: { type: "string" },
     },
   });
   const root = values.root?.trim() || ".";
@@ -559,13 +599,18 @@ function main(): void {
       ...(repo && number ? { cutFrom: () => cutFromRelease(root, repo, number) } : {}),
     });
 
-  const { problems, exempt } = reportsFor(verdict);
+  const { problems, exempt, unfetched } = reportsFor(verdict);
   writeReport(values.report, problems);
   writeReport(values.exempt, exempt);
+  writeReport(values.unfetched, unfetched);
 
   if (verdict.kind === "refused") {
     log(`refused (${verdict.problems.length} problem(s))`);
     for (const problem of verdict.problems) log(`  ${problem}`);
+    process.exit(1);
+  }
+  if (verdict.kind === "unfetched") {
+    log(`not judged, a fetch did not finish: ${verdict.why}`);
     process.exit(1);
   }
   if (verdict.kind === "ordinary") {

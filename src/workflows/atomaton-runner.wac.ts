@@ -19,6 +19,7 @@ import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { CacheAction } from "./actions/cache.ts";
 import { environmentSetupSteps } from "./actions/environment-setup.ts";
+import { fontSteps } from "./runner/fonts.ts";
 import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
 import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
@@ -308,7 +309,7 @@ ${ghEtagStoreCommand()}
   // building before that install. GitHub's own images carry a toolchain, which is
   // what `source` has always rested on.
   checkoutAtomaSourceStep,
-  installAtomaCli,
+  ...installAtomaCli,
   // Before the setup, and before anything a run's provider would be needed by.
   // The one thing this costs when it is wrong is a dispatch, and the one it costs
   // when it is absent is a whole runner: see the module comment.
@@ -565,6 +566,9 @@ fi
   // needs no package.json/node_modules/bun install at all.
   //
   ...environmentSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
+  // After the environment setup, so a font a project installs itself is seen before
+  // the run is told it is missing.
+  ...fontSteps,
   // The repositories `defaults.yaml` declares, cloned before the agent starts.
   //
   // The list is read from the MACHINERY tree and not from this job's checkout --

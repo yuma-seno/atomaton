@@ -306,7 +306,7 @@ describe("a machinery that is not the release's", () => {
     expect(verdict.problems[0]).toContain(".github/atomaton-runtime/scripts/aggregate-sub-issues.ts");
     expect(verdict.problems[0]).toContain(UPDATE);
     // And the same refusal is what the caller writes into `--report`.
-    expect(reportsFor(verdict)).toEqual({ problems: [...verdict.problems], exempt: [] });
+    expect(reportsFor(verdict)).toEqual({ problems: [...verdict.problems], exempt: [], unfetched: [] });
   });
 
   test("a path the release ships and the overwrite did not write is refused, and named", () => {
@@ -406,7 +406,7 @@ describe("an ordinary pull request", () => {
     // Nothing about a release was fetched: the question was answered by the two
     // manifests alone, and an ordinary pull request costs no network call at all.
     expect(looked).toBe(false);
-    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [] });
+    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [], unfetched: [] });
   });
 
   /**
@@ -427,7 +427,7 @@ describe("an ordinary pull request", () => {
     });
     expect(verdict).toEqual({ kind: "ordinary", version: BASE });
     expect(looked).toBe(false);
-    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [] });
+    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [], unfetched: [] });
   });
 
   /**
@@ -481,6 +481,83 @@ describe("which paths are compared", () => {
     // A root is not a file, and a directory that merely begins with its name is not it.
     expect(isMachineryCodePath(".github/atomaton-runtime")).toBe(false);
     expect(isMachineryCodePath(".github/atomaton-runtime-evil/x.ts")).toBe(false);
+  });
+});
+
+/** What `actions/checkout` leaves at its default depth: `dir`'s head branch, one commit deep. */
+function shallowCheckoutOf(dir: string): string {
+  const shallow = temp("update-overwrite-shallow-");
+  const head = gitIn(dir, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+  gitIn(shallow, ["clone", "-q", "--depth=1", "--branch", head, `file://${dir}`, "."]);
+  return shallow;
+}
+
+function isShallow(dir: string): boolean {
+  return gitIn(dir, ["rev-parse", "--is-shallow-repository"]).trim() === "true";
+}
+
+/**
+ * The validate job checks the tree out one commit deep. Where the two manifests alone do
+ * not answer, the history is brought in before anything reads it.
+ */
+describe("a shallow checkout of the pull request's tree", () => {
+  /**
+   * One test for both sides: history is fetched only where the answer needs it. The
+   * follow-up issue reads the overwrite commit and its parent out of the same clone.
+   */
+  test("gets its history for an update, and not for a pull request naming the base's release", () => {
+    const ordinary = branch({ version: BASE });
+    const ordinaryRoot = shallowCheckoutOf(ordinary.root);
+    expect(verifyOf({ root: ordinaryRoot, base: ordinary.base })).toEqual({ kind: "ordinary", version: BASE });
+    expect(isShallow(ordinaryRoot)).toBe(true);
+
+    const update = branch({ followUp: { "notes.md": "follow the release\n" } });
+    const root = shallowCheckoutOf(update.root);
+    const verdict = verifyOf({ root, base: update.base }, { release: () => releaseOf(UPDATE, { ...machineryOf(UPDATE), ...DATA }) });
+
+    expect(verdict.kind).toBe("exempted");
+    expect(gitIn(root, ["log", "-1", "--format=%s", "--", ".github/atomaton-release.json"]).trim()).toBe(
+      "overwrite the delivery tree",
+    );
+  });
+
+  test("of an ordinary branch behind the newest release is still answered ordinary", () => {
+    const at = branchCutBeforeTheNewestRelease();
+    const root = shallowCheckoutOf(at.root);
+
+    const run = runWithFakeGh(
+      join(import.meta.dir, "verify-update-overwrite.ts"),
+      [
+        "--root", root,
+        "--base", at.advanced,
+        "--repo", "yuma-seno/atomaton",
+        "--number", "1420",
+        "--report", join(temp("update-overwrite-report-"), "problems.txt"),
+        "--exempt", join(temp("update-overwrite-exempt-"), "exempt.txt"),
+      ],
+      {
+        cwd: at.advanced,
+        rules: [
+          { match: ["pr", "view"], stdout: JSON.stringify({ baseRefOid: at.cut }) },
+          { match: ["compare"], stdout: `${at.cut}\n` },
+        ],
+      },
+    );
+
+    expect(run.stderr).toContain(`ordinary pull request at ${BASE}`);
+    expect(run.status).toBe(0);
+  });
+
+  test("whose history cannot be fetched is not judged, rather than refused", () => {
+    const at = branchCutBeforeTheNewestRelease();
+    const root = shallowCheckoutOf(at.root);
+    gitIn(root, ["remote", "set-url", "origin", `file://${join(root, "gone")}`]);
+
+    const verdict = verifyOf({ root, base: at.advanced }, { baseVersion: UPDATE, cutFrom: () => ({ version: BASE }) });
+
+    expect(verdict.kind).toBe("unfetched");
+    expect(reportsFor(verdict).unfetched.join("\n")).toContain("fetch the pull request's history");
+    expect(reportsFor(verdict).problems).toEqual([]);
   });
 });
 
@@ -543,6 +620,23 @@ describe("the script", () => {
     expect(run.status).toBe(1);
     expect(readFileSync(report, "utf8")).toContain("HTTP 404");
     expect(readFileSync(exempt, "utf8")).toBe("");
+  });
+
+  test("writes a download that did not finish apart from a refusal", () => {
+    const at = branch();
+    const out = temp("update-overwrite-unfetched-");
+    const [report, exempt, unfetched] = ["problems.txt", "exempt.txt", "unfetched.txt"].map((name) => join(out, name));
+
+    const run = runWithFakeGh(
+      join(import.meta.dir, "verify-update-overwrite.ts"),
+      ["--root", at.root, "--base", at.base, "--report", report!, "--exempt", exempt!, "--unfetched", unfetched!],
+      { cwd: at.base, rules: [{ match: ["release", "download"], code: 1, stderr: "read tcp: broken pipe" }] },
+    );
+
+    expect(run.status).toBe(1);
+    expect(readFileSync(unfetched!, "utf8")).toContain("broken pipe");
+    expect(readFileSync(report!, "utf8")).toBe("");
+    expect(readFileSync(exempt!, "utf8")).toBe("");
   });
 
   /**
