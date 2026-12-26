@@ -43,7 +43,7 @@
  *
  * `--atoma` (default: `atoma` on PATH) is used only when its `--version` is the one this
  * release pins (`ATOMA_DEFAULT_VERSION`). Otherwise the pinned release binary is downloaded
- * to a temp directory, with the retries `installAtomaCliStep` uses, and that one validates:
+ * to a temp directory, with the retries `installAtomaCliSteps` uses, and that one validates:
  * a PATH atoma older than the release rejects flags such as `--skills-dir`. A download that
  * fails is exit 2, never a pass.
  *
@@ -373,7 +373,7 @@ export interface DownloadAttempt {
   status: string;
 }
 
-/** Waits between the four attempts, as in `installAtomaCliStep`. */
+/** Waits between the four attempts, as in `installAtomaCliSteps`. */
 const RETRY_WAITS_SECONDS = [15, 60, 180] as const;
 
 function curlAttempt(url: string, dest: string): DownloadAttempt {
@@ -386,7 +386,7 @@ function curlAttempt(url: string, dest: string): DownloadAttempt {
 }
 
 /**
- * Download the pinned atoma to `dest`, with the retry policy `installAtomaCliStep` documents
+ * Download the pinned atoma to `dest`, with the retry policy `installAtomaCliSteps` documents
  * (618 and a connection that never completed are asked again; a 4xx other than 408/429 is
  * final; an attempt is good only when curl exits 0 and the answer is 200).
  *
