@@ -24,7 +24,13 @@ import { buildFooter } from "./lib/post-result/footer.ts";
 import { lastAgentText } from "./lib/post-result/run-facts.ts";
 import type { Session } from "../../domain/work/session.ts";
 import { type FailureCause, failureCause, failureLines, logExcerpt } from "./lib/failure-notice.ts";
-import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes } from "./testing/harness.ts";
+import { linkHistoryRule, parentChain, parseGithubOutput, postedBody, runWithFakeGh, scriptPath, type FakeGhRule, threadReadPrecedes, withNodeThread } from "./testing/harness.ts";
+
+/** `runWithFakeGh`, with the one-query read of the node answered from the same rules. */
+const runOnThread = (script: string, args: string[], opts: NonNullable<Parameters<typeof runWithFakeGh>[2]> = {}) => {
+  const number = Number(args[args.indexOf("--number") + 1]);
+  return runWithFakeGh(script, args, { ...opts, rules: withNodeThread(number, opts.rules ?? []) });
+};
 
 /**
  * The body over the thread these tests mean, with the read defaulted to "says nothing".
@@ -849,7 +855,7 @@ describe("post-result-comment.ts main", () => {
     try {
       // A file the old relative read would have found and posted from.
       writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--agent", "engineer", "--run-url", "http://example.com/run/1"],
         { cwd: dir, rules: [{ match: ["comments", "POST"] }] },
@@ -905,7 +911,7 @@ describe("post-result-comment.ts main", () => {
           ],
         }),
       );
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -938,7 +944,7 @@ describe("post-result-comment.ts main", () => {
           atoma_runs: [{ ended_because: "failed" }],
         }),
       );
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -962,7 +968,7 @@ describe("post-result-comment.ts main", () => {
       try {
         writeFileSync(join(dir, "atomaton_output.txt"), stdout);
         if (session !== undefined) writeFileSync(join(dir, "session.json"), JSON.stringify(session));
-        const r = runWithFakeGh(
+        const r = runOnThread(
           scriptPath("post-result-comment.ts"),
           [
             "--number", "610", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -1013,7 +1019,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "831", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -1045,7 +1051,7 @@ describe("post-result-comment.ts main", () => {
   test("posts a no-report notice when the output file is missing", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
@@ -1062,7 +1068,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "   \n");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
@@ -1103,7 +1109,7 @@ describe("post-result-comment.ts main", () => {
       }),
     );
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "194", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
@@ -1128,7 +1134,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "186", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--run-url", "http://example.com/run/1",
@@ -1149,7 +1155,7 @@ describe("post-result-comment.ts main", () => {
     writeFileSync(join(dir, "atomaton_output.txt"), "");
     writeFileSync(join(dir, "session.json"), "not a session at all");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
@@ -1191,7 +1197,7 @@ describe("post-result-comment.ts main", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages }));
       try {
-        const r = runWithFakeGh(
+        const r = runOnThread(
           scriptPath("post-result-comment.ts"),
           // prettier-ignore
           ["--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat", "--run-url", "http://example.com/run/1",
@@ -1229,7 +1235,7 @@ describe("post-result-comment.ts main", () => {
         ],
       }));
       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
@@ -1273,7 +1279,7 @@ describe("post-result-comment.ts main", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [] }));
       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "5" }));
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--type", "issue", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
@@ -1317,7 +1323,7 @@ describe("post-result-comment.ts main", () => {
       }),
     );
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
@@ -1345,7 +1351,7 @@ describe("post-result-comment.ts main", () => {
       JSON.stringify({ messages: [{ role: "user", content: "begin" }] }),
     );
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
@@ -1364,7 +1370,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "5", "--agent", "atomaton", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
@@ -1408,7 +1414,7 @@ describe("post-result-comment.ts main", () => {
       }),
     );
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "240", "--agent", "reviewer", "--run-url", "http://example.com/run/1",
@@ -1432,7 +1438,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "Merged and closed.");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--reported", "true", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
@@ -1468,7 +1474,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "Work in progress.");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         // prettier-ignore
         ["--number", "5", "--type", "issue", "--agent", "engineer", "--notify", "octocat", "--ended-because", "failed", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
@@ -1504,7 +1510,7 @@ describe("post-result-comment.ts main", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-post-result-"));
     writeFileSync(join(dir, "atomaton_output.txt"), "Reviewed.");
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--number", "7", "--type", "pr", "--agent", "reviewer", "--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt")],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: [{ match: ["comments", "POST"], stdout: "42" }] },
@@ -1792,7 +1798,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
         ],
       }));
       writeFileSync(join(dir, "atomaton_logs.txt"), "starting up\nATOMA_LLM_ERROR: label=x code=400 type=invalid_request Session exceeded its context limit (200430 of 200000 tokens)\n");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "12", "--type", "issue", "--agent", "atomaton", "--notify", "octocat",
@@ -1825,7 +1831,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "12", "--type", "issue", "--agent", "engineer", "--notify", "octocat",
@@ -1857,7 +1863,7 @@ describe("post-result-comment.ts for a failed run with nothing to show", () => {
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "12" }));
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "12", "--type", "issue", "--agent", "atomaton", "--ended-because", "failed",
@@ -2127,7 +2133,7 @@ describe("post-result-comment.ts on a closing message", () => {
 
   function post(dir: string, args: string[]) {
     writeFileSync(join(dir, "callees.json"), PEOPLE);
-    const r = runWithFakeGh(
+    const r = runOnThread(
       scriptPath("post-result-comment.ts"),
       [
         "--number", "9", "--type", "issue", "--agent", "engineer",
@@ -2213,7 +2219,7 @@ describe("post-result-comment.ts on a run that reached its limit", () => {
       const githubOutput = join(dir, "github_output");
       writeFileSync(output, "I was part-way through the callers.");
       if (session !== undefined) writeFileSync(join(dir, "session.json"), session);
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--agent", "engineer", "--ended-because", "runtime",
@@ -2470,7 +2476,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("posts exactly one comment, and it is the did-not-finish notice", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2510,7 +2516,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("leaves the run green when the failure was atoma's own and the notice landed", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2532,7 +2538,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("leaves the run red when the failure was the machinery's, having still healed the thread", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), machineryFailureArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), machineryFailureArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2556,7 +2562,7 @@ describe("post-result-comment.ts on a hard crash", () => {
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "");
       writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [{ role: "user", content: "go" }, { role: "assistant", content: "I checked the config and found 13 keys." }] }));
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--messages-before", "1"]), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir, ["--messages-before", "1"]), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2580,7 +2586,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("posts for a crash on a run that claimed no ask, with the ids reading 0", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "461", "--agent", "atomaton", "--run-url", "http://example.com/run/1",
@@ -2610,7 +2616,7 @@ describe("post-result-comment.ts on a hard crash", () => {
     const dir = crashDir();
     try {
       writeFileSync(join(dir, "ending-comment.json"), JSON.stringify({ commentId: "42", node: "461" }));
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules("43"),
@@ -2631,7 +2637,7 @@ describe("post-result-comment.ts on a hard crash", () => {
     const dir = crashDir("all fine\nnothing to report\n");
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "All done.");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--type", "issue", "--agent", "engineer", "--run-url", "http://example.com/run/1",
@@ -2656,7 +2662,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("exits non-zero when the comment itself cannot be posted", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         // The thread listing the judgment reads (#998) first — an empty page, which
@@ -2691,7 +2697,7 @@ describe("post-result-comment.ts on a hard crash", () => {
         "\u001b[2matoma::runner\u001b[0m: Run failed: timed out\n",
     );
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: crashRules(),
@@ -2715,7 +2721,7 @@ describe("post-result-comment.ts on a hard crash", () => {
   test("exits non-zero when the posted comment does not read back as written", () => {
     const dir = crashDir();
     try {
-      const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+      const r = runOnThread(scriptPath("post-result-comment.ts"), crashArgs(dir), {
         cwd: dir,
         env: { GITHUB_REPOSITORY: "owner/repo" },
         rules: [
@@ -2752,7 +2758,7 @@ describe("post-result-comment.ts on a hard crash", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         [
           "--number", "5", "--type", "issue", "--agent", "atomaton", "--notify", "octocat",
@@ -2833,7 +2839,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
       writeFileSync(join(dir, "atomaton_output.txt"), "Done.");
       const output = join(dir, "github-output");
       writeFileSync(output, "");
-      const r = runWithFakeGh(
+      const r = runOnThread(
         scriptPath("post-result-comment.ts"),
         ["--run-url", "http://example.com/run/1", "--output", join(dir, "atomaton_output.txt"), ...args],
         { cwd: dir, env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: output }, rules },
@@ -2865,13 +2871,15 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   const post = { match: ["comments", "POST"], stdout: "42" };
   /**
    * The node's state reads, in the order they were made: `nodeFacts`'s (the mention
-   * decision) and the judgment's (#1066). The comments listing is a different path and
-   * carries `--paginate`, so it is not one of these.
+   * decision) and the judgment's (#1066), which comes with the thread.
    */
   const stateReads = (r: { ghCalls: string[][] }) =>
     r.ghCalls
       .map((call, index) => ({ call, index }))
-      .filter(({ call }) => call.length === 2 && call[0] === "api" && call[1] === "repos/owner/repo/issues/700")
+      .filter(
+        ({ call }) =>
+          (call.length === 2 && call[0] === "api" && call[1] === "repos/owner/repo/issues/700") || call.join(" ").includes("query NodeThread"),
+      )
       .map(({ index }) => index);
   const postedAt = (r: { ghCalls: string[][] }) =>
     r.ghCalls.findIndex((call) => call.includes("--method") && call.includes("POST"));
@@ -2894,7 +2902,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
   test("the node's state is read again at the judgment, not taken from the facts read", () => {
     // The mention decision reads the node once (`nodeFacts` → `readTargetState`) and then
     // its parent over GraphQL; the judgment reads the node again through
-    // `threadStandingOn` (#1066). So there are TWO state reads, and the second sits after
+    // `recordStandingOn` (#1066). So there are TWO state reads, and the second sits after
     // the parent read — the position a standing reused from `facts`, or one hoisted above
     // `nodeFacts` to take its place, cannot produce. (`attempt` rules cannot tell the two
     // apart: the GraphQL and comments calls match the same needles, so their counters
@@ -2903,7 +2911,7 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.status, r.stderr).toBe(0);
     const states = stateReads(r);
     expect(states).toHaveLength(2);
-    const parentAt = r.ghCalls.findIndex((call) => call.includes("graphql"));
+    const parentAt = r.ghCalls.findIndex((call) => call.includes("graphql") && !call.join(" ").includes("query NodeThread"));
     expect(parentAt).toBeGreaterThan(states[0]!);
     expect(states[1]!).toBeGreaterThan(parentAt);
     expect(states[1]!).toBeLessThan(postedAt(r));
