@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:33:59.299Z",
+  "generatedAt": "2026-12-26T15:35:53.557Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4597",
+  "runNumber": "2276",
   "truncated": [],
   "issues": [
     {
@@ -73,6 +73,39 @@
       "prs": []
     },
     {
+      "number": 1915,
+      "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1915",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T15:21:56Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T15:35:23Z",
+      "prs": []
+    },
+    {
       "number": 2381,
       "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2381",
@@ -131,7 +164,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -203,38 +236,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-26T15:30:43Z",
-      "prs": []
-    },
-    {
-      "number": 1915,
-      "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1915",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T15:21:56Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:26:14Z",
       "prs": []
     },
     {
@@ -409,11 +410,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "FAILURE",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T15:31:31Z",
+          "updatedAt": "2026-12-26T15:34:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50276,6 +50277,24 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2399,
+      "title": "release: v0.45.49",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2399",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [],
+      "updatedAt": "2026-12-26T15:34:40Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
       "number": 2387,
       "title": "Raise the Atoma pin to v0.12.16",
       "url": "https://github.com/yuma-seno/atomaton/pull/2387",
@@ -50312,24 +50331,6 @@
       "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-26T15:32:05Z",
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 2399,
-      "title": "release: v0.45.49",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2399",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-26T15:31:07Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
