@@ -133551,6 +133551,60 @@
       ]
     },
     {
+      "path": "sessions/issue-2350/architect.json",
+      "agent": "architect",
+      "messages": 75,
+      "calls": 36,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "read": 20,
+        "grep": 7,
+        "delegate_readonly_large": 2,
+        "read_public_thread": 7
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T06:24:23Z",
+          "ended": "2026-12-26T06:35:26Z",
+          "seconds": 663,
+          "ended_because": "completed",
+          "messages": 75,
+          "compactions": 1,
+          "iterations": 19,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 2
+            },
+            "files_readonly": {
+              "grep": 10,
+              "read": 29
+            },
+            "github_public": {
+              "read_public_thread": 19
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2350/archive/architect-1.json",
+      "agent": "architect",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
       "path": "sessions/issue-2350/atomaton.json",
       "agent": "atomaton",
       "messages": 49,
