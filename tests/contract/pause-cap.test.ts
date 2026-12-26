@@ -16,6 +16,8 @@ test("a script under test is given the cap, and no generated file that runs in p
     const script = join(dir, "print.ts");
     writeFileSync(script, `process.stdout.write(process.env.${PAUSE_CAP_VAR} ?? "unset");\n`);
     expect(runWithFakeGh(script).stdout).toBe("1");
+    // A test that wants the production lengths says so, and is heard.
+    expect(runWithFakeGh(script, [], { env: { [PAUSE_CAP_VAR]: "" } }).stdout).toBe("");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
