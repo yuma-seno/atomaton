@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:13:50.257Z",
+  "generatedAt": "2026-12-26T16:16:28.293Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4608",
+  "runNumber": "4613",
   "truncated": [],
   "issues": [
     {
@@ -96,7 +96,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T16:13:29Z",
+              "updatedAt": "2026-12-26T16:16:09Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -309,7 +309,7 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-26T16:13:09Z",
+      "updatedAt": "2026-12-26T16:16:25Z",
       "prs": []
     },
     {
@@ -484,11 +484,11 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T16:13:12Z",
+          "updatedAt": "2026-12-26T16:13:59Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -755,8 +755,29 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T16:08:09Z",
-              "prs": []
+              "updatedAt": "2026-12-26T16:16:28Z",
+              "prs": [
+                {
+                  "number": 2407,
+                  "title": "fix: 親の完了後に人が指示したら子を起動できるようにし、手番の読みを standNode に寄せる",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2407",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T16:16:27Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2398
+                  ]
+                }
+              ]
             },
             {
               "number": 2396,
@@ -841,11 +862,11 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "FAILURE",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T16:13:21Z",
+                  "updatedAt": "2026-12-26T16:14:50Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50453,12 +50474,14 @@
       "number": 2399,
       "title": "release: v0.45.49",
       "url": "https://github.com/yuma-seno/atomaton/pull/2399",
-      "state": "OPEN",
-      "turnState": "open",
+      "state": "MERGED",
+      "turnState": "done",
       "draft": false,
-      "checks": "PENDING",
-      "labels": [],
-      "updatedAt": "2026-12-26T16:13:49Z",
+      "checks": "SUCCESS",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-26T16:15:28Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
