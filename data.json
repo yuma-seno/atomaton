@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T22:03:28.018Z",
+  "generatedAt": "2026-12-26T22:06:09.610Z",
   "fullReadAt": "2026-12-26T21:10:14.414Z",
   "runNumber": "4698",
   "truncated": [],
@@ -354,26 +354,25 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-26T21:42:11Z",
+      "updatedAt": "2026-12-26T22:05:09Z",
       "prs": [
         {
           "number": 2429,
           "title": "一時的な provider の失敗を session の記録で判定し、patrol が再開する（#1915）",
           "url": "https://github.com/yuma-seno/atomaton/pull/2429",
-          "state": "OPEN",
-          "turnState": "running",
+          "state": "MERGED",
+          "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T22:03:08Z",
+          "labels": [],
+          "updatedAt": "2026-12-26T22:06:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             1915
           ]
@@ -676,7 +675,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T22:02:52Z",
+              "updatedAt": "2026-12-26T22:05:36Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -686,7 +685,7 @@
                 "login": "yuma-seno",
                 "at": "2026-12-26T21:20:43Z"
               },
-              "agent": "engineer",
+              "agent": "reviewer",
               "issues": [
                 2423
               ]
@@ -806,11 +805,11 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "FAILURE",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T21:48:11Z",
+                  "updatedAt": "2026-12-26T22:05:07Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
