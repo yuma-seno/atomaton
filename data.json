@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:41:34.426Z",
+  "generatedAt": "2026-12-26T14:43:40.396Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
   "runNumber": "4576",
   "truncated": [],
@@ -288,13 +288,14 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T14:41:13Z",
+              "updatedAt": "2026-12-26T14:43:09Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "reviewer",
               "issues": [
                 2385
               ]
@@ -50062,6 +50063,32 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2387,
+      "title": "Raise the Atoma pin to v0.12.16",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2387",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T14:42:57Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T14:42:57Z"
+      },
+      "issues": []
+    },
+    {
       "number": 2389,
       "title": "release: v0.45.48",
       "url": "https://github.com/yuma-seno/atomaton/pull/2389",
@@ -50076,29 +50103,6 @@
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
       },
       "commenters": [],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 2387,
-      "title": "Raise the Atoma pin to v0.12.15",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2387",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-26T14:20:44Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
       "lastHumanComment": null,
       "issues": []
     },
