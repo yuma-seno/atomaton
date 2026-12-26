@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:25:52.822Z",
+  "generatedAt": "2026-12-26T16:28:37.503Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4618",
+  "runNumber": "4619",
   "truncated": [],
   "issues": [
     {
@@ -207,6 +207,7 @@
         "login": "yuma-seno",
         "at": "2026-12-26T13:50:09Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -310,8 +311,29 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-26T16:16:25Z",
-      "prs": []
+      "updatedAt": "2026-12-26T16:28:20Z",
+      "prs": [
+        {
+          "number": 2408,
+          "title": "PR の CI を短くする：テストを 8 ジョブに分け、テスト内の固定待ちを消す (#2380)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2408",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-26T16:28:17Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2380
+          ]
+        }
+      ]
     },
     {
       "number": 2381,
@@ -817,7 +839,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T16:23:39Z",
+                  "updatedAt": "2026-12-26T16:27:57Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
