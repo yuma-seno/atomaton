@@ -79,7 +79,7 @@ describe("restand", () => {
       nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]),
       runStatus(7, "completed"),
     ]);
-    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
   });
 
   test("a claim's run that cannot be read is unreadable", () => {
@@ -199,7 +199,7 @@ describe("restand for a run that is ending", () => {
       { endingRun: 7 },
       7,
     );
-    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
     expect(calls).toHaveLength(1);
   });
 
@@ -209,7 +209,7 @@ describe("restand for a run that is ending", () => {
       { endingRun: 7 },
       7,
     );
-    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
     expect(calls).toHaveLength(3);
   });
 
@@ -219,7 +219,7 @@ describe("restand for a run that is ending", () => {
       { endingRun: 7 },
       7,
     );
-    expect(standing).toEqual(settled({ holder: "person" }));
+    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
   });
 
   test("a request written as the ending run finishes still waits for its own run", () => {

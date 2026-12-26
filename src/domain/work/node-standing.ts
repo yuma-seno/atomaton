@@ -110,6 +110,8 @@ interface Judged {
 
 const NOTHING: Due = { kind: "nothing" };
 const PERSON: Judged = { turn: { holder: "person" }, due: NOTHING };
+/** No run is answering the request and nothing ended it. Whether to start it again is `restartDecision`'s. */
+const stranded = (ask: number): Judged => ({ turn: PERSON.turn, due: { kind: "redispatch", ask } });
 const machine = (on: "run" | "start" | "checks"): Judged => ({ turn: { holder: "machine", on }, due: NOTHING });
 
 function judge(node: NodeSnapshot, nowMs: number): Judged {
@@ -125,7 +127,19 @@ function judge(node: NodeSnapshot, nowMs: number): Judged {
   // Before the children: a launch that waits for CI has none yet.
   if (node.heldLaunch !== undefined || node.queued) return machine("checks");
   if (request?.to === "subtree" && request.state === "waiting") return judgeHandover(node, comments, request, nowMs);
+  // The open claim's run is over, or the request was closed by a record that answers for none.
+  const last = comments.findLast((c) => c.tookAsk !== undefined && c.tookRun !== undefined);
+  if (last !== undefined && claimed.includes(last.tookRun!) && (request === undefined || request.state === "handed-over")) {
+    return stranded(last.tookAsk!);
+  }
+  if (request?.to === "agent" && wrappedOnly(comments, request.ask)) return stranded(request.ask);
   return PERSON;
+}
+
+/** Closed by a `wrapped-up` record alone: no run claimed the request and none reported on it. */
+function wrappedOnly(comments: readonly NodeComment[], ask: number): boolean {
+  const later = comments.slice(comments.findIndex((c) => c.id === ask) + 1);
+  return later.some((c) => c.wrappedAsk === ask) && !later.some((c) => c.tookAsk === ask || c.ended !== undefined);
 }
 
 /**
@@ -210,11 +224,10 @@ function judgeAsk(node: NodeSnapshot, ask: Ask, nowMs: number): Judged {
   if (young && !runs.some((run) => run.id === node.endingRun && run.workflow === "agent")) return waiting;
   const live = runs.filter((run) => run.live);
   if (live.length > 0) return live.some((run) => run.workflow === "agent") ? machine("start") : waiting;
-  // A run that ended without taking the request up is not started again: a person cancelled
-  // it, or it failed in a way a second one repeats (#1956). A comment's router that succeeded
-  // without a claim only passed the comment on.
-  if (runs.some((run) => run.workflow === "agent" || (run.workflow === "router" && run.unsuccessful))) return PERSON;
-  return askExpired(ask.at, nowMs) ? { turn: PERSON.turn, due: { kind: "redispatch", ask: ask.id } } : waiting;
+  // A run that ended without taking the request up leaves nobody working on it. A comment's
+  // router that succeeded without a claim only passed the comment on.
+  if (runs.some((run) => run.workflow === "agent" || (run.workflow === "router" && run.unsuccessful))) return stranded(ask.id);
+  return askExpired(ask.at, nowMs) ? stranded(ask.id) : waiting;
 }
 
 /** The node was handed to its children: theirs while one is open, then the parent resumes. */

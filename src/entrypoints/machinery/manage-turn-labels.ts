@@ -64,7 +64,7 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
 import { projectTurnLabels, type TurnLabelAct } from "../../domain/work/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { restartFactsForAsk } from "./patrol-turns.ts";
+import { restartFactsForAsk } from "./lib/stranded-retry.ts";
 
 export interface ManageTurnLabelsArgs {
   act: TurnLabelAct;

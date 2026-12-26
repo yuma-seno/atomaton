@@ -18,6 +18,7 @@ import {
   type Standing,
 } from "../../domain/work/node-standing.ts";
 import type { IssueLinks } from "../../domain/work/issue-links.ts";
+import type { LiveRunListing } from "./run-status.ts";
 import { parseRunTitle } from "../../domain/work/run-title.ts";
 import { actorOfUserType } from "./actor.ts";
 import { authorCanWrite } from "./author-can-write.ts";
@@ -51,6 +52,8 @@ export interface SnapshotOptions {
   readonly before?: number;
   /** Leave this comment out: one being taken down, which asks for nothing. */
   readonly without?: number;
+  /** This node's runs since `at`, when the caller already holds a listing. */
+  readonly runsSince?: (at: string) => readonly RunRecord[];
   /** The reading of runs to use, when the caller shares one (`rememberingRuns`). */
   readonly liveRun?: LiveRun;
   /** GitHub's links of this node, when the caller has already read them. */
@@ -276,7 +279,7 @@ function snapshotOf(repo: string, found: NodeRead, options: SnapshotOptions = {}
       const others = runs.filter((run) => run !== endingRun);
       return others.length === 0 ? undefined : live(others);
     },
-    runsSince: (at) => runsSince(repo, number, at, endingRun),
+    runsSince: options.runsSince ?? ((at) => runsSince(repo, number, at, endingRun)),
     children: () => children(repo, number, isPullRequest, listed, links),
     canWrite: (login) => authorCanWrite(repo, login),
   };
@@ -347,6 +350,56 @@ function readJson<T>(path: string, ...flags: string[]): T[] {
   const read = ghRead("api", path, ...flags);
   if (read.code !== 0) throw new Error(`${path} could not be read: ${(read.stderr || read.stdout).trim()}`);
   return splitConcatenatedJson(read.stdout) as T[];
+}
+
+/**
+ * `runsSince` and `liveRun` answered from the one listing a pass shares. The listing holds only
+ * the newest runs of each workflow, so a run it does not carry is asked about itself and never
+ * read as finished. An unreadable listing throws, which makes the standing unreadable.
+ */
+export function runsFromListing(
+  repo: string,
+  number: number,
+  listing: () => LiveRunListing,
+  remembered: LiveRun,
+): Required<Pick<SnapshotOptions, "runsSince" | "liveRun">> {
+  const read = () => {
+    const listed = listing();
+    if (!listed.read) throw new Error(`the run listing did not answer: ${listed.why}`);
+    return listed;
+  };
+  return {
+    liveRun: (runs) => {
+      const { runs: live, ended } = read();
+      const going = runs.find((id) => live.some((run) => run.id === id));
+      if (going !== undefined) return going;
+      const unlisted = runs.filter((id) => !ended.some((run) => run.id === id));
+      return unlisted.length === 0 ? undefined : remembered(unlisted);
+    },
+    runsSince: (at) => {
+      const { runs: live, ended } = read();
+      // The listing dates a run to the second.
+      const since = Math.floor(Date.parse(at) / 1000) * 1000;
+      const mine = (run: { number: number | undefined; createdAt: string }) => run.number === number && Date.parse(run.createdAt) >= since;
+      return [
+        ...live.filter(mine).map((run): RunRecord => ({
+          id: run.id,
+          workflow: WORKFLOWS[run.workflow]!,
+          live: true,
+          running: run.status === "in_progress",
+          createdAt: run.createdAt,
+        })),
+        ...ended.filter((run) => mine(run) && run.conclusion !== "skipped").map((run): RunRecord => ({
+          id: run.id,
+          workflow: WORKFLOWS[run.workflow]!,
+          live: false,
+          running: false,
+          createdAt: run.createdAt,
+          ...(run.conclusion === "success" ? {} : { unsuccessful: true as const }),
+        })),
+      ];
+    },
+  };
 }
 
 /** One of `runs` that is not over. One run is asked about itself; several share one listing. */

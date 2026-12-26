@@ -261,7 +261,10 @@ export function commitCiStranded(repo: string, sha: string, nowMs: number = Date
  */
 export const VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
 export const RUNNER_WORKFLOW = "atomaton-runner.yml";
-const TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW] as const;
+/** The workflow that passes a comment on to the agent it calls. */
+export const ROUTER_WORKFLOW = "atomaton-manual-comment.yml";
+
+const TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", ROUTER_WORKFLOW, VALIDATION_WORKFLOW] as const;
 
 /**
  * The run making this read, from `GITHUB_RUN_ID`, so `liveRunForNode` does not count the
@@ -472,6 +475,7 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
       if (typeof run.displayTitle !== "string" || typeof run.status !== "string") continue;
       if (runFinished(run.status)) {
         ended.push({
+          ...(typeof run.databaseId === "number" ? { id: run.databaseId } : {}),
           workflow,
           number: parseRunTitle(run.displayTitle)?.number,
           createdAt: typeof run.createdAt === "string" ? run.createdAt : "",
@@ -505,7 +509,10 @@ export function listLiveRuns(repo: string, workflows: readonly string[] = TURN_W
 export function runOutcomeFor(listing: LiveRunListing, number: number, sinceMs: number): RunOutcome | undefined {
   if (!listing.read) return undefined;
   return runOutcomeSince(
-    listing.ended.filter((run) => run.workflow !== VALIDATION_WORKFLOW),
+    // A router that succeeded only passed a comment on: it was never going to claim.
+    listing.ended.filter(
+      (run) => run.workflow !== VALIDATION_WORKFLOW && !(run.workflow === ROUTER_WORKFLOW && run.conclusion === "success"),
+    ),
     number,
     sinceMs,
     RUNNER_WORKFLOW,

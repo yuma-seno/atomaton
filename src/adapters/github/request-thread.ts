@@ -20,7 +20,7 @@ export function requestEntryOf(comment: Comment): RequestEntry {
   return entryOfComment(comment);
 }
 
-function entryOfComment(comment: Comment, repo?: string): RequestEntry {
+export function entryOfComment(comment: Comment, repo?: string): RequestEntry {
   const isHuman = actorOfUserType(comment.user?.type) === "person";
   return requestEntryOfBody(comment.id, comment.body ?? "", isHuman, comment.user?.login, repo);
 }

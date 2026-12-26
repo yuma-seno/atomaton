@@ -7,7 +7,7 @@
  * reads the event back from what is linked to the issue and runs the job's own judgement, so
  * stops, holds, working children and double wakes are decided in one place.
  *
- * Only an event AFTER the park and older than `ASK_RUN_GRACE_MINUTES` counts: an earlier one
+ * Only an event AFTER the park and older than `PARK_COLLECTION_MINUTES` counts: an earlier one
  * the parking run could see, and a younger one may still have its job running. An awaited
  * issue is not compared with the park, because the waiter is parked on it until it is settled.
  */
@@ -24,16 +24,19 @@ import { agentResolver } from "../../../adapters/runner/agent-definitions.ts";
 import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
 import { decidePostMergeHandoff } from "../../../domain/work/handoff.ts";
 import type { IssueLinks } from "../../../domain/work/issue-links.ts";
-import { ASK_RUN_GRACE_MINUTES } from "../../../domain/work/stale-lock.ts";
+import { PARK_COLLECTION_MINUTES } from "../../../domain/work/stale-lock.ts";
 import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
 import { settleWaiter } from "../resume-waiting-issue.ts";
 
-/** What the pass did, in the patrol's words; `undefined` when no wake-up was lost. */
-export type LostWake = "redispatched" | "escalated" | "refused" | undefined;
+/**
+ * What the pass did, in the patrol's words. `"nothing"`: judged, and no event would wake it.
+ * `undefined`: not now, or it could not be judged.
+ */
+export type LostWake = "redispatched" | "escalated" | "refused" | "nothing" | undefined;
 
 const settledSince = (at: string | undefined, after: number): boolean => {
   const time = Date.parse(at ?? "");
-  return time > after && Date.now() - time >= ASK_RUN_GRACE_MINUTES * 60_000;
+  return time > after && Date.now() - time >= PARK_COLLECTION_MINUTES * 60_000;
 };
 
 /** Work the dispatch would refuse to start over; unreadable counts, as it does there. */
@@ -56,13 +59,13 @@ function fromAwaited(repo: string, number: number): LostWake | "open" {
     if (settled === "handed-over") return "escalated";
     if (settled === "failed") return "refused";
   }
-  return open ? "open" : undefined;
+  return open ? "open" : "nothing";
 }
 
 /** A pull request of this issue's that merged: the agent that opened it judges the merge. */
 function fromMerge(repo: string, number: number, links: IssueLinks, parkedAt: number): LostWake {
   const merged = links.pullRequests.find((pr) => settledSince(pr.mergedAt, parkedAt));
-  if (merged === undefined) return undefined;
+  if (merged === undefined) return "nothing";
   const word = mergedNodeOn(repo, merged.number, (why) => {
     throw new Error(`could not read merged pull request #${merged.number}: ${why}`);
   });
@@ -71,7 +74,7 @@ function fromMerge(repo: string, number: number, links: IssueLinks, parkedAt: nu
     parentAlreadyClosed: false,
     originAgent: acceptedAddressee(agentResolver()(word.originAgent ?? "")),
   });
-  if (handoff.kind !== "reinvoke-origin-agent" || handoff.parentIssue !== number) return undefined;
+  if (handoff.kind !== "reinvoke-origin-agent" || handoff.parentIssue !== number) return "nothing";
   // Both are asked before anything is posted: the dispatch refuses either one only after
   // writing its directive, and every pass would write it again. Neither covers the other.
   if (workingChildren(repo, number).length > 0 || busyUnder(repo, number)) return undefined;
@@ -90,7 +93,7 @@ function fromChildren(repo: string, number: number, links: IssueLinks, parkedAt:
     if (kind === "dispatched") return "redispatched";
     return kind === "dispatch-failed" ? "refused" : undefined;
   }
-  return undefined;
+  return "nothing";
 }
 
 /**
@@ -102,13 +105,16 @@ export function patrolLostWake(repo: string, number: number, standing: ReadableS
   if (park?.event !== "waiting" || standing.standingStop !== undefined) return undefined;
   try {
     const awaited = fromAwaited(repo, number);
-    if (awaited !== undefined) return awaited === "open" ? undefined : awaited;
+    if (awaited !== "nothing") return awaited === "open" ? undefined : awaited;
 
     const parkedAt = Date.parse(listComments(repo, number).find((comment) => comment.id === park.id)?.created_at ?? "");
     if (!Number.isFinite(parkedAt)) return undefined;
     const links = issueLinks(repo, number);
     if (links.unavailable !== undefined) return undefined;
-    return fromMerge(repo, number, links, parkedAt) ?? fromChildren(repo, number, links, parkedAt);
+    const merged = fromMerge(repo, number, links, parkedAt);
+    if (merged !== undefined && merged !== "nothing") return merged;
+    const child = fromChildren(repo, number, links, parkedAt);
+    return merged === undefined && child === "nothing" ? undefined : child;
   } catch (error) {
     console.error(`[patrol-turns] #${number}: a lost wake-up was not judged, left for the next pass: ${(error as Error).message}`);
     return undefined;
