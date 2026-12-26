@@ -1,0 +1,896 @@
+bun test v1.4.2 (744846f84)
+
+src/entrypoints/tools/lib/conclude-issue.calls.test.ts:
+(pass) request_close_issue's GitHub calls > the parent's last sub-issue: closed, reported and the parent dispatched [317.78ms]
+(pass) request_close_issue's GitHub calls > a sibling still open: waiting for a lagging close asks only for its state [12213.22ms]
+(pass) request_close_issue's GitHub calls > a sibling that reads closed during the wait is counted again in full [12344.05ms]
+(pass) request_close_issue's GitHub calls > an issue a person opened: they are asked to close it [127.45ms]
+
+src/entrypoints/tools/lib/harden.test.ts:
+(pass) what a failure of the startup hardening does > a process that cannot become unreadable is reported and still serves [0.85ms]
+(pass) what a failure of the startup hardening does > nothing safe to narrow to refuses the server instead of serving [0.26ms]
+(pass) what a failure of the startup hardening does > a PATH nothing can be inspected from refuses, and does not call it writable [0.14ms]
+(pass) what a failure of the startup hardening does > a PATH with something safe left is narrowed and serves [0.13ms]
+
+src/entrypoints/tools/lib/hold-launch.test.ts:
+(pass) holdLaunchForCi > a parent with no branch on origin launches now and writes nothing [0.12ms]
+(pass) holdLaunchForCi > a head that already has a green run launches now and writes nothing [0.24ms]
+(pass) holdLaunchForCi > otherwise the record goes down before CI is looked for again, then CI is started [0.10ms]
+(pass) holdLaunchForCi > a run that is still going is left to find the record, and CI is not started again [0.06ms]
+(pass) holdLaunchForCi > a run that finished while the record was being written may have missed it, so CI is started [0.03ms]
+(pass) holdLaunchForCi > a refused CI dispatch leaves the record and says why [0.06ms]
+(pass) holdLaunchForCi > the same plan after a red carries its count [0.06ms]
+
+src/entrypoints/tools/lib/shared-load.test.ts:
+(pass) sharedLoad > a load far longer than 45s is waited for by the first search [0.37ms]
+(pass) sharedLoad > calls arriving during the load wait for that same load [0.15ms]
+(pass) sharedLoad > a load that never finishes is given up at the deadline, not before [0.15ms]
+(pass) sharedLoad > a failed load is tried again by the next call [0.12ms]
+
+src/entrypoints/tools/mcp/mcp.test.ts:
+(pass) the serve boundary and the hardening record > a server that never hardened itself answers nothing, and names the call it owes [102.57ms]
+(pass) the serve boundary and the hardening record > the same server answers once it has hardened itself [104.75ms]
+(pass) mcp/github.ts > initialize returns server info [140.03ms]
+(pass) mcp/github.ts > tools/list exposes the expected tool set [141.27ms]
+(pass) mcp/github.ts > get_pr_diff saves the diff and answers with its path > the result is the path and the counts, and the diff is on disk [268.31ms]
+(pass) mcp/github.ts > get_pr_diff saves the diff and answers with its path > a second call overwrites the file with the diff as it is then [306.47ms]
+(pass) mcp/github.ts > get_pr_diff saves the diff and answers with its path > a pull request with no change is an empty file and zeroes [150.10ms]
+(pass) mcp/github.ts > get_pr_diff saves the diff and answers with its path > a refusal that is not the size ceiling is the tool error it always was [151.05ms]
+To /tmp/atomaton-sync-branch-uigizT/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-uigizT/work'...
+done.
+To /tmp/atomaton-sync-branch-uigizT/remote.git
+   28d8f1c..4e373ed  atomaton/issue-1 -> atomaton/issue-1
+(pass) mcp/github.ts > sync_branch fast-forwards a clean branch from origin [236.87ms]
+To /tmp/atomaton-sync-branch-oEkhDM/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-oEkhDM/work'...
+done.
+Switched to a new branch 'atomaton/issue-2'
+(pass) mcp/github.ts > sync_branch reports a missing remote branch without counts it did not measure [193.53ms]
+To /tmp/atomaton-sync-branch-6AZ5aj/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-6AZ5aj/work'...
+done.
+To /tmp/atomaton-sync-branch-6AZ5aj/remote.git
+   28d8f1c..4e373ed  atomaton/issue-1 -> atomaton/issue-1
+(pass) mcp/github.ts > create_pr rejects an unsynchronized HEAD without pushing [214.33ms]
+To /tmp/atomaton-sync-branch-7wyMpj/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-7wyMpj/work'...
+done.
+To /tmp/atomaton-sync-branch-7wyMpj/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-7wyMpj/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr aims a sub-issue's pull request at its parent's branch [417.65ms]
+To /tmp/atomaton-sync-branch-enbURq/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-enbURq/work'...
+done.
+To /tmp/atomaton-sync-branch-enbURq/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-enbURq/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr writes the agent that opened it into the pull request body [413.62ms]
+To /tmp/atomaton-sync-branch-5M1FlX/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-5M1FlX/work'...
+done.
+To /tmp/atomaton-sync-branch-5M1FlX/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-5M1FlX/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr records the comment it ends the run on, and only when the session ends [417.54ms]
+To /tmp/atomaton-sync-branch-ojaceR/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-ojaceR/work'...
+done.
+To /tmp/atomaton-sync-branch-ojaceR/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-ojaceR/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr records nothing when validation did not dispatch [375.01ms]
+To /tmp/atomaton-sync-branch-OMcOc3/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-OMcOc3/work'...
+done.
+To /tmp/atomaton-sync-branch-OMcOc3/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-OMcOc3/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr's validation dispatch is retried by dispatchPrValidation before it gives up [1392.96ms]
+To /tmp/atomaton-sync-branch-t637fc/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-t637fc/work'...
+done.
+To /tmp/atomaton-sync-branch-t637fc/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-t637fc/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr parks the turn on the validation it dispatched [377.77ms]
+To /tmp/atomaton-sync-branch-AB0B1p/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-AB0B1p/work'...
+done.
+To /tmp/atomaton-sync-branch-AB0B1p/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-AB0B1p/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr answers red when the validation hold cannot be posted [325.09ms]
+To /tmp/atomaton-sync-branch-4a5U42/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-4a5U42/work'...
+done.
+To /tmp/atomaton-sync-branch-4a5U42/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-4a5U42/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr answers red when the unattended notice cannot be posted [3852.05ms]
+To /tmp/atomaton-sync-branch-hsWMXt/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-hsWMXt/work'...
+done.
+To /tmp/atomaton-sync-branch-hsWMXt/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-hsWMXt/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr writes no park when validation was not dispatched [312.16ms]
+To /tmp/atomaton-sync-branch-aVaSgT/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-aVaSgT/work'...
+done.
+To /tmp/atomaton-sync-branch-aVaSgT/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+From /tmp/atomaton-sync-branch-aVaSgT/remote
+ * [new branch]      atomaton/issue-12 -> origin/atomaton/issue-12
+(pass) mcp/github.ts > create_pr dispatches no validation when its waiting comment could not be posted [304.57ms]
+(pass) mcp/github.ts > create_pr refuses a base argument [144.49ms]
+(pass) mcp/github.ts > create_pr refuses a call that leaves the reviewer out [143.69ms]
+To /tmp/atomaton-sync-branch-w7Eo5z/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-w7Eo5z/work'...
+done.
+(pass) mcp/github.ts > create_pr accepts reviewer: "" as the deliberate hand-over to a person [365.25ms]
+To /tmp/atomaton-sync-branch-GRgI1C/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-GRgI1C/work'...
+done.
+HEAD is now at 536beba initial
+(pass) mcp/github.ts > commit_and_push on a detached HEAD refuses before committing [202.93ms]
+To /tmp/atomaton-sync-branch-6RrAlO/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-6RrAlO/work'...
+done.
+HEAD is now at 1e8613c initial
+(pass) mcp/github.ts > create_pr on an issue run with a detached HEAD says to commit first [211.44ms]
+To /tmp/atomaton-sync-branch-wcgGPG/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-wcgGPG/work'...
+done.
+(pass) mcp/github.ts > create_pr refuses a body carrying a command on its own line [186.02ms]
+(pass) mcp/github.ts > create_pr refuses a reviewer with no agent definition [142.70ms]
+(pass) mcp/github.ts > create_pr accepts a reviewer that has an agent definition [150.07ms]
+(pass) mcp/github.ts > open_base_edit_pr refuses a reviewer with no agent definition [142.94ms]
+(pass) mcp/github.ts > create_pr refuses on a pull request run [142.76ms]
+(pass) mcp/github.ts > update_pr > replaces the prose and keeps every line the machinery wrote [186.30ms]
+(pass) mcp/github.ts > update_pr > writes only the caller's text when the existing body carries no machinery [184.53ms]
+(pass) mcp/github.ts > update_pr > does not copy a tag the existing body only quotes in a fence [185.01ms]
+(pass) mcp/github.ts > update_pr > refuses a closing keyword in the new body [143.20ms]
+(pass) mcp/github.ts > update_pr > refuses a command line in the new body [140.49ms]
+(pass) mcp/github.ts > update_pr > refuses a parent-issue tag in the new body [142.34ms]
+(pass) mcp/github.ts > update_pr > refuses a notify tag in the new body [147.90ms]
+(pass) mcp/github.ts > update_pr > refuses an origin-agent tag in the new body [141.47ms]
+(pass) mcp/github.ts > update_pr > refuses a `Part of #N` line in the new body [143.06ms]
+(pass) mcp/github.ts > update_pr > refuses an `Opened by` footnote in the new body [143.43ms]
+(pass) mcp/github.ts > update_pr > requires the pull request's number [139.93ms]
+To /tmp/atomaton-sync-branch-JEAIyT/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-JEAIyT/work'...
+done.
+Switched to a new branch 'main'
+(pass) mcp/github.ts > an issue run still creates its branch and opens a pull request from it [569.14ms]
+To /tmp/atomaton-sync-branch-g6tCiI/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-g6tCiI/work'...
+done.
+(pass) mcp/github.ts > a permanently refused push takes this call's commit back off the branch [222.80ms]
+To /tmp/atomaton-sync-branch-yMtufy/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-yMtufy/work'...
+done.
+To /tmp/atomaton-sync-branch-yMtufy/remote.git
+   6a73f8d..68d6971  atomaton/issue-1 -> atomaton/issue-1
+(pass) mcp/github.ts > a non-fast-forward push leaves the commit on the branch [226.95ms]
+To /tmp/atomaton-sync-branch-XTlZMo/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-XTlZMo/work'...
+done.
+(pass) mcp/github.ts > a failed `gh pr list` after the push is reported, not skipped (#917) [226.14ms]
+To /tmp/atomaton-sync-branch-L9nsfd/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-L9nsfd/work'...
+done.
+(pass) mcp/github.ts > a refused validation dispatch after the push is reported, not accepted silently (#917) [275.71ms]
+To /tmp/atomaton-sync-branch-66zNg2/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-66zNg2/work'...
+done.
+(pass) mcp/github.ts > a fork's same-named branch's pull request is not read as this push's pull request (#1216) [224.22ms]
+To /tmp/atomaton-sync-branch-jlF62r/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-jlF62r/work'...
+done.
+(pass) mcp/github.ts > a failed push comment carries gh's error in the warning, and the ask-less dispatch still goes out [295.36ms]
+To /tmp/atomaton-stacked-run-SksVRi/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-SksVRi/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-SksVRi/remote.git
+   28d489c..cdad04a  main -> main
+Cloning into '/tmp/atomaton-stacked-run-SksVRi/work'...
+From file:///tmp/atomaton-stacked-run-SksVRi/remote
+ * [new branch]      atomaton/issue-1 -> origin/atomaton/issue-1
+(pass) mcp/github.ts > a stacked run's work is carried onto the parent's branch, and a real conflict is named [960.59ms]
+To /tmp/atomaton-stacked-run-cAmKQk/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-cAmKQk/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-cAmKQk/remote.git
+   1b27196..6ac320e  main -> main
+Cloning into '/tmp/atomaton-stacked-run-cAmKQk/work'...
+From file:///tmp/atomaton-stacked-run-cAmKQk/remote
+ * [new branch]      atomaton/issue-149 -> origin/atomaton/issue-149
+HEAD is now at 8736850 the parent's work
+Switched to branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-cAmKQk/remote.git
+   8736850..38b4fdc  atomaton/issue-149 -> atomaton/issue-149
+(pass) mcp/github.ts > a stacked run with nothing to commit gets its branch, then takes the parent's later work in [637.74ms]
+To /tmp/atomaton-stacked-run-M8n3dH/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-M8n3dH/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-M8n3dH/remote.git
+   e23e0d4..68808d1  main -> main
+Cloning into '/tmp/atomaton-stacked-run-M8n3dH/work'...
+From file:///tmp/atomaton-stacked-run-M8n3dH/remote
+ * [new branch]      atomaton/issue-149 -> origin/atomaton/issue-149
+HEAD is now at e18fe15 the parent's work
+Switched to branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-M8n3dH/remote.git
+   e18fe15..6a8d2d6  atomaton/issue-149 -> atomaton/issue-149
+(pass) mcp/github.ts > merge_base_into_branch on a stacked run with no branch of its own > detached on the parent's tip: the parent's later work arrives on the child's branch [453.71ms]
+To /tmp/atomaton-stacked-run-kNcM3H/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-kNcM3H/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-kNcM3H/remote.git
+   e23e0d4..68808d1  main -> main
+Cloning into '/tmp/atomaton-stacked-run-kNcM3H/work'...
+To /tmp/atomaton-stacked-run-kNcM3H/remote.git
+   68808d1..3158caa  main -> main
+From file:///tmp/atomaton-stacked-run-kNcM3H/remote
+ * branch            main       -> FETCH_HEAD
+ + 68808d1...3158caa main       -> origin/main  (forced update)
+(pass) mcp/github.ts > merge_base_into_branch on a stacked run with no branch of its own > on the base branch: the base branch does not move [455.39ms]
+To /tmp/atomaton-stacked-run-2dqooM/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-2dqooM/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-2dqooM/remote.git
+   9596403..6fe1821  main -> main
+Cloning into '/tmp/atomaton-stacked-run-2dqooM/work'...
+To /tmp/atomaton-stacked-run-2dqooM/remote.git
+   6fe1821..ed43f06  main -> main
+From file:///tmp/atomaton-stacked-run-2dqooM/remote
+ * branch            main       -> FETCH_HEAD
+ + 6fe1821...ed43f06 main       -> origin/main  (forced update)
+HEAD is now at ed43f06 main reverts
+(pass) mcp/github.ts > merge_base_into_branch on a stacked run with no branch of its own > detached at the base branch's tip: the base branch does not move [446.34ms]
+To /tmp/atomaton-stacked-run-WvoPyb/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-WvoPyb/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-WvoPyb/remote.git
+   9596403..6fe1821  main -> main
+Cloning into '/tmp/atomaton-stacked-run-WvoPyb/work'...
+From file:///tmp/atomaton-stacked-run-WvoPyb/remote
+ * [new branch]      atomaton/issue-149 -> origin/atomaton/issue-149
+HEAD is now at d7d4de7 the parent's work
+(pass) mcp/github.ts > merge_base_into_branch on a stacked run with no branch of its own > uncommitted work is refused before any branch is made [254.68ms]
+To /tmp/atomaton-stacked-run-JABXz8/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-JABXz8/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-JABXz8/remote.git
+   9596403..7719cb6  main -> main
+Cloning into '/tmp/atomaton-stacked-run-JABXz8/work'...
+From file:///tmp/atomaton-stacked-run-JABXz8/remote
+ * [new branch]      atomaton/issue-1 -> origin/atomaton/issue-1
+(pass) mcp/github.ts > a binary both sides changed is refused by name, not committed as the other side's bytes [703.54ms]
+To /tmp/atomaton-stacked-run-XLGVUg/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-XLGVUg/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-XLGVUg/remote.git
+   6b9245c..d834c12  main -> main
+Cloning into '/tmp/atomaton-stacked-run-XLGVUg/work'...
+(pass) mcp/github.ts > a file the run created that the parent's branch already has is a conflict, not a silent loss [329.76ms]
+To /tmp/atomaton-stacked-run-ioqjzi/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-149'
+To /tmp/atomaton-stacked-run-ioqjzi/remote.git
+ * [new branch]      atomaton/issue-149 -> atomaton/issue-149
+Switched to branch 'main'
+To /tmp/atomaton-stacked-run-ioqjzi/remote.git
+   6b9245c..064e763  main -> main
+Cloning into '/tmp/atomaton-stacked-run-ioqjzi/work'...
+From file:///tmp/atomaton-stacked-run-ioqjzi/remote
+ * [new branch]      atomaton/issue-1 -> origin/atomaton/issue-1
+(pass) mcp/github.ts > a run whose files the parent's branch did not move commits onto it unchanged [367.73ms]
+To /tmp/atomaton-sync-branch-Jjy2LJ/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-Jjy2LJ/work'...
+done.
+To /tmp/atomaton-sync-branch-Jjy2LJ/remote.git
+   c6f2afb..0d3cb91  atomaton/issue-1 -> atomaton/issue-1
+(pass) mcp/github.ts > sync_branch reports divergence without rewriting local history [252.26ms]
+To /tmp/atomaton-merge-base-VWiuBs/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-VWiuBs/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-VWiuBs/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Already on 'main'
+To /tmp/atomaton-merge-base-VWiuBs/remote.git
+   d202cb5..d59e158  main -> main
+(pass) mcp/github.ts > merge_base_into_branch merges the base in and pushes the merge commit [314.60ms]
+To /tmp/atomaton-merge-base-IyEM2s/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-IyEM2s/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-IyEM2s/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Already on 'main'
+To /tmp/atomaton-merge-base-IyEM2s/remote.git
+   d202cb5..d59e158  main -> main
+(pass) mcp/github.ts > a permanently refused push takes the merge commit back off the branch [304.10ms]
+To /tmp/atomaton-shallow-merge-0JROAG/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-shallow-merge-0JROAG/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-shallow-merge-0JROAG/work'...
+Switched to branch 'main'
+To /tmp/atomaton-shallow-merge-0JROAG/remote.git
+   64cebf3..61d0859  main -> main
+Switched to a new branch 'atomaton/issue-9'
+To /tmp/atomaton-shallow-merge-0JROAG/remote.git
+ * [new branch]      atomaton/issue-9 -> atomaton/issue-9
+fatal: Needed a single revision
+(pass) mcp/github.ts > merge_base_into_branch deepens a depth-1 checkout rather than reporting unrelated histories [346.77ms]
+To /tmp/atomaton-shallow-merge-LPBr5R/remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-shallow-merge-LPBr5R/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-shallow-merge-LPBr5R/work'...
+(pass) mcp/github.ts > merge_base_into_branch sees a base that is already an ancestor on a depth-1 checkout [281.77ms]
+To /tmp/atomaton-merge-base-ZoW3UT/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-ZoW3UT/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-ZoW3UT/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+(pass) mcp/github.ts > merge_base_into_branch dispatches validation for the head it leaves > up to date with no validation for the head: the hold is posted and one run dispatched [346.93ms]
+To /tmp/atomaton-merge-base-jyNZTJ/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-jyNZTJ/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-jyNZTJ/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+(pass) mcp/github.ts > merge_base_into_branch dispatches validation for the head it leaves > up to date with a hold already naming the head: nothing is posted or dispatched [271.69ms]
+To /tmp/atomaton-merge-base-AHf16H/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-AHf16H/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-AHf16H/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Already on 'main'
+To /tmp/atomaton-merge-base-AHf16H/remote.git
+   f4ed506..f661741  main -> main
+(pass) mcp/github.ts > merge_base_into_branch dispatches validation for the head it leaves > a merge that moved the remote dispatches exactly once [391.79ms]
+To /tmp/atomaton-merge-base-oCMoNU/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-oCMoNU/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-oCMoNU/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Switched to a new branch 'rewritten'
+To /tmp/atomaton-merge-base-oCMoNU/remote.git
+ + f4ed506...f7a8b1c rewritten -> main (forced update)
+(pass) mcp/github.ts > merge_base_into_branch names a genuinely missing merge base and merges nothing [273.26ms]
+To /tmp/atomaton-merge-base-xrTkcY/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-xrTkcY/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-xrTkcY/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+(pass) mcp/github.ts > merge_base_into_branch reports a base that is already an ancestor [272.22ms]
+To /tmp/atomaton-merge-base-yMtxDd/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-yMtxDd/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-yMtxDd/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Already on 'main'
+To /tmp/atomaton-merge-base-yMtxDd/remote.git
+   805d25e..55f3e05  main -> main
+From /tmp/atomaton-merge-base-yMtxDd/remote
+   805d25e..55f3e05  main       -> origin/main
+(pass) mcp/github.ts > merge_base_into_branch pushes a merge an earlier, cut-off call left unpushed [322.69ms]
+To /tmp/atomaton-merge-base-37oIQL/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-37oIQL/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-37oIQL/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Switched to a new branch 'atomaton/issue-12'
+To /tmp/atomaton-merge-base-37oIQL/remote.git
+ * [new branch]      atomaton/issue-12 -> atomaton/issue-12
+(pass) mcp/github.ts > a pull request run brings in the base its own pull request aims at [293.10ms]
+To /tmp/atomaton-merge-base-DXgI7w/remote.git
+ * [new branch]      main -> main
+Cloning into '/tmp/atomaton-merge-base-DXgI7w/work'...
+done.
+Switched to a new branch 'atomaton/issue-1'
+To /tmp/atomaton-merge-base-DXgI7w/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+To /tmp/atomaton-merge-base-DXgI7w/remote.git
+   59cd301..7280828  atomaton/issue-1 -> atomaton/issue-1
+Already on 'main'
+To /tmp/atomaton-merge-base-DXgI7w/remote.git
+   aca5a9d..84a0587  main -> main
+(pass) mcp/github.ts > a conflict is left in the worktree, committed by nobody but the agent [653.65ms]
+(pass) mcp/github.ts > create_sub_issue rejects malformed gh output [181.98ms]
+(pass) mcp/github.ts > create_root_issue rejects malformed gh output [156.41ms]
+(pass) mcp/github.ts > create_sub_issue refuses a body that is omitted, and creates nothing [141.79ms]
+(pass) mcp/github.ts > create_sub_issue refuses a body that is empty, and creates nothing [138.53ms]
+(pass) mcp/github.ts > create_sub_issue refuses a body that is whitespace only, and creates nothing [144.58ms]
+(pass) mcp/github.ts > create_root_issue refuses a body that is omitted, and creates nothing [141.00ms]
+(pass) mcp/github.ts > create_root_issue refuses a body that is empty, and creates nothing [143.77ms]
+(pass) mcp/github.ts > create_root_issue refuses a body that is whitespace only, and creates nothing [146.67ms]
+(pass) mcp/github.ts > a body an agent writes escapes a mention it cannot vouch for [221.16ms]
+(pass) mcp/github.ts > create_sub_issue refuses a body that already names who to notify [142.03ms]
+(pass) mcp/github.ts > create_sub_issue refuses a body carrying a command on its own line [140.70ms]
+(pass) mcp/github.ts > create_sub_issue allows a command mentioned inside a sentence [204.01ms]
+(pass) mcp/github.ts > create_sub_issue refuses on a pull request run [144.79ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > edit_sub_issue_body refuses a child of another issue and changes nothing [160.61ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > edit_sub_issue_body refuses a root issue and changes nothing [166.29ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > edit_sub_issue_body refuses a pull request run and changes nothing [138.58ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > edit_sub_issue_body refuses an unreadable parent and changes nothing [155.95ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > edit_sub_issue_body refuses a closed child and changes nothing [165.27ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > edit_sub_issue_body refuses a launched child and changes nothing [176.64ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > edit_sub_issue_body refuses an unreadable thread and changes nothing [174.69ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > edit_sub_issue_body acts on a child that has not been launched [207.85ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > close_sub_issue refuses a child of another issue and changes nothing [161.46ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > close_sub_issue refuses a root issue and changes nothing [148.38ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > close_sub_issue refuses a pull request run and changes nothing [136.89ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > close_sub_issue refuses an unreadable parent and changes nothing [150.09ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > close_sub_issue refuses a closed child and changes nothing [175.37ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > close_sub_issue refuses a launched child and changes nothing [176.06ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > close_sub_issue refuses an unreadable thread and changes nothing [174.39ms]
+(pass) mcp/github.ts > edit_sub_issue_body and close_sub_issue > close_sub_issue acts on a child that has not been launched [211.66ms]
+(pass) mcp/github.ts > create_sub_issue provisions the sub-issue label before creating a child [219.58ms]
+(pass) mcp/github.ts > create_sub_issue does not file a second issue under a title an open one carries [214.59ms]
+(pass) mcp/github.ts > create_sub_issue refuses to link an existing issue that has already started [190.58ms]
+(pass) mcp/github.ts > create_sub_issue refuses to link an existing issue that sits under another parent [205.12ms]
+(pass) mcp/github.ts > create_sub_issue refuses when this run has no issue to link under [136.90ms]
+(pass) mcp/github.ts > create_root_issue creates an unlabelled, unlinked issue on an issue run [198.33ms]
+(pass) mcp/github.ts > create_root_issue creates an unlabelled, unlinked issue on a pr run [195.80ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > .github/atomaton-runtime/tools/mcp/shell.ts is refused, and the run's issue gets the text and the mark [218.10ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > ./.github/atomaton-runtime/tools/mcp/shell.ts:42 is refused, and the run's issue gets the text and the mark [222.53ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > <checkout>/.github/atomaton-runtime/tools/mcp/shell.ts is refused, and the run's issue gets the text and the mark [218.82ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > .github/workflows/atomaton-check.yml is refused, and the run's issue gets the text and the mark [221.79ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > a copy named under the machinery tree is refused [217.94ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > a copy named behind the machinery variable with a default is refused [221.59ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > a copy named behind the bare machinery variable is refused [221.80ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > a mark that could not be set is said in the refusal, with why [216.02ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > a definition a project edits is filed in the run's own repository [188.60ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > a workflow the release did not ship is filed in the run's own repository [186.59ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > no file is filed in the run's own repository [182.41ms]
+(pass) mcp/github.ts > create_root_issue and a delivered copy > a run in upstream itself is filed in the run's own repository [187.99ms]
+(pass) mcp/github.ts > create_root_issue inside a work tree > create_root_issue still files a parentless issue from inside a tree, for a defect in the environment [196.38ms]
+(pass) mcp/github.ts > create_root_issue inside a work tree > no tool reports to the tree's owner, and create_root_issue says where a tree defect goes [141.47ms]
+(pass) mcp/github.ts > create_root_issue refuses the sub-issue label [143.61ms]
+(pass) mcp/github.ts > create_root_issue refuses atomaton/in-progress [166.20ms]
+(pass) mcp/github.ts > create_root_issue refuses atomaton/waiting-for-person [161.06ms]
+(pass) mcp/github.ts > create_sub_issue refuses atomaton/in-progress [162.26ms]
+(pass) mcp/github.ts > create_sub_issue refuses atomaton/waiting-for-person [165.22ms]
+(pass) mcp/github.ts > create_root_issue refuses a turn label under the name this project gave it [143.79ms]
+(pass) mcp/github.ts > create_root_issue still accepts an ordinary project label [175.06ms]
+(pass) mcp/github.ts > create_root_issue refuses a body that already names who to notify [140.62ms]
+(pass) mcp/github.ts > create_root_issue refuses a body carrying a command on its own line [141.91ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > `off` files the issue and starts nobody [191.19ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > `waiting_issue` is written into the new issue's body as a tag, and its absence leaves the body alone [380.92ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > `waiting_issue` parks the run's issue and ends the session, for a new filing and for a duplicate title [570.11ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a configured agent is started on the new issue, told where it came from [274.69ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a dispatch failure does not undo the filing [202.53ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a title an open issue already carries is linked there instead of filed [271.20ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a duplicate report promises no run, so a failed dispatch leaves nothing to correct [267.50ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a duplicate report onto an issue with a working sub-issue starts nothing [300.94ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a duplicate report quoting the claim form is re-posted without it [185.80ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a duplicate whose report could not be posted says so instead of claiming it landed [174.42ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > an unreadable duplicate search files the issue anyway, and says so [172.69ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > a second report under another title is a comment on the first: no issue, no run [190.81ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > another kind files a new issue [201.67ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > another source files a new issue [201.18ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > no key files a new issue [197.80ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > a key only quoted in the existing body files a new issue [201.80ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > the key is written on the new issue's first line, where the next report reads it [205.48ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > a waiting issue is carried onto the comment [194.96ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > a run whose own issue carries the key is refused rather than left waiting for itself [179.50ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > a comment that could not be posted is reported [183.91ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > an unreadable listing files the issue and says the check did not run [203.60ms]
+(pass) mcp/github.ts > create_root_issue starting the agent that acts on it > a defect report matched by its key > a source the machinery does not know is refused, naming the ones it does [167.66ms]
+(pass) mcp/github.ts > create_root_issue escapes a mention it cannot vouch for [191.02ms]
+(pass) mcp/github.ts > projections > check_merge_readiness says a stacked merge skipped the delivery checks [230.39ms]
+(pass) mcp/github.ts > projections > a stacked head nothing was ever started for is validation-not-started, and readiness starts nothing [232.08ms]
+(pass) mcp/github.ts > projections > check_merge_readiness reads an unrecognised merge.policy as manual [399.16ms]
+(pass) mcp/github.ts > projections > a required context that has not registered yet is pending, and dispatches nothing [222.56ms]
+(pass) mcp/github.ts > projections > a readiness read that fails is recorded as its own fact before it is raised [161.33ms]
+(pass) mcp/github.ts > projections > get_check_runs keeps what a reader acts on and drops the rest [150.70ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > list_workflow_runs asks for the filter it was given and keeps eight fields [153.51ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > list_workflow_runs says when the list is a page of a larger set, and when it cut runs to fit [303.88ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > list_workflow_runs refuses a limit above its maximum [139.74ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_workflow_run lists jobs with their steps and names the failing step [163.15ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_workflow_run returns the failed job of a large run, even when GitHub lists it last [160.86ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_workflow_run names the call that reads the jobs that did not fit, across pages of GitHub's listing [318.80ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_job_log keeps the end of the log and names the call that reads the part before it [298.16ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_job_log returns a short log whole, without a cut marker [149.33ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_job_log strips terminal escape sequences [144.15ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > an API error comes back as a tool error carrying GitHub's reason [300.58ms]
+(pass) mcp/github.ts > projections > get_branch answers the question without the head commit object [147.84ms]
+(pass) mcp/github.ts > projections > a branch that does not exist is an answer, not an error [149.46ms]
+(pass) mcp/github.ts > projections > a server error is still an error, not a missing branch [148.47ms]
+(pass) mcp/github.ts > projections > merge_pr on an issue run is refused, with the node named [137.72ms]
+(pass) mcp/github.ts > projections > merge_pr on a pull request run asks about the run's own pull request [161.01ms]
+(pass) mcp/github.ts > projections > merge_pr and the merge queue > merge_pr queues a pull request that is only behind its base, and ends the session [259.21ms]
+(pass) mcp/github.ts > projections > merge_pr and the merge queue > merge_pr refuses a conflicting pull request and does not queue it [239.80ms]
+(pass) mcp/github.ts > projections > merge_pr and the merge queue > merge_pr names a red check that `behind` hides, and does not queue it [241.20ms]
+(pass) mcp/github.ts > projections > merge_pr and the merge queue > merge_pr errors and starts no queue when the record cannot be posted [246.72ms]
+(pass) mcp/github.ts > projections > merge_pr's post-merge restart is recorded as the chain continuing [426.27ms]
+(pass) mcp/github.ts > projections > merge_pr neither wakes nor closes a delivered issue whose sub-issue is still working [473.68ms]
+(pass) mcp/github.ts > projections > merge_pr leaves the delivered issue open while work under it is running, and says why there [539.65ms]
+(pass) mcp/github.ts > projections > merge_pr leaves the delivered issue open when its state cannot be read, and says so there [369.92ms]
+(pass) mcp/github.ts > projections > merge_pr leaves the delivered issue open when the request comment cannot be posted, and says so there [356.58ms]
+(pass) mcp/github.ts > projections > merge_pr leaves the delivered issue open when GitHub rejects the start, and says so there [455.06ms]
+(pass) mcp/github.ts > projections > merge_pr's close-directly leaves a report on the delivered issue's parent [431.15ms]
+(pass) mcp/github.ts > projections > merge_pr's close-directly does not close an issue whose branch is still on the remote [293.92ms]
+(pass) mcp/github.ts > projections > merge_pr says the branch remains when deleting it fails, and the merge stands [386.03ms]
+(pass) mcp/github.ts > projections > merge_pr's close asks nobody to close a parent issue that is already closed [335.03ms]
+(pass) mcp/github.ts > projections > a rate-limited search waits out the limit instead of failing [176.60ms]
+(pass) mcp/github.ts > projections > get_pr_reviews drops the fields nothing decides on [149.99ms]
+(pass) mcp/github.ts > projections > list_pr_review_comments keeps where it is and what it says [150.63ms]
+(pass) mcp/github.ts > projections > list_pr_review_comments reads every page, not just the first [151.46ms]
+(pass) mcp/github.ts > projections > get_issue_comments caps one oversized comment [165.64ms]
+(pass) mcp/github.ts > projections > get_issue_comments gives one comment the whole budget [165.51ms]
+(pass) mcp/github.ts > projections > a cut comment's named body_offset reads it to the end [327.56ms]
+(pass) mcp/github.ts > projections > a multi-comment read splits the budget, and each cut names its own comment [164.84ms]
+(pass) mcp/github.ts > projections > body_offset is refused on a range that selects more than one comment [154.90ms]
+(pass) mcp/github.ts > projections > body_offset past a comment's end is refused with its length [154.93ms]
+(pass) mcp/github.ts > projections > get_issue_comments carries children beside parent and pull requests [177.47ms]
+(pass) mcp/github.ts > projections > a thread longer than one page is read from its end, and counted whole [163.55ms]
+(pass) mcp/github.ts > projections > a range past the first page is read from the next one, not reported absent [180.91ms]
+(pass) mcp/github.ts > projections > get_issue counts every comment, and reads none of them [170.38ms]
+(pass) mcp/github.ts > tools/list advertises precise argument schemas [139.38ms]
+(pass) mcp/github.ts > get_issue accepts a stringified number [163.62ms]
+(pass) mcp/github.ts > get_issue falls back to the run's issue when number is omitted [161.61ms]
+(pass) mcp/github.ts > get_issue with no arguments on a pull request run returns that pull request, and says so [159.27ms]
+(pass) mcp/github.ts > get_pr with no arguments on an issue run is refused, not defaulted [139.43ms]
+(pass) mcp/github.ts > request_close_issue asking a person to close ends the turn, so their reply survives [204.61ms]
+(pass) mcp/github.ts > request_close_issue on a person's already-closed issue asks for nothing and says so [222.35ms]
+(pass) mcp/github.ts > request_close_issue says the state could not be read instead of asking to close [200.60ms]
+(pass) mcp/github.ts > list_issues accepts a bare string for labels [149.24ms]
+(pass) mcp/github.ts > list_issues names the filters it applied and counts the filter, not the page [158.59ms]
+(pass) mcp/github.ts > list_issues keeps the list and says why when the count cannot be read [158.09ms]
+(pass) mcp/github.ts > list_prs names the filters it applied and counts the filter, not the page [158.66ms]
+(pass) mcp/github.ts > list_prs counts merged pull requests under closed, which is what gh's closed means [159.51ms]
+(pass) mcp/shell.ts > executes a foreground command and returns its output [261.35ms]
+(pass) mcp/shell.ts > keeps a credential in its output from reaching the caller [264.78ms]
+(pass) mcp/shell.ts > terminates commands that exceed their timeout [1114.16ms]
+(pass) mcp/shell.ts > kills a command that ignores SIGTERM, and never reports it as a success [6114.38ms]
+(pass) mcp/shell.ts > reports the KILL when only a descendant of the shell had to be killed [4116.56ms]
+(pass) mcp/shell.ts > returns after a timeout when a descendant outside the process group holds the pipes, and kills it [2130.38ms]
+(pass) mcp/shell.ts > stops waiting for pipes a background process holds after the shell exited [3271.68ms]
+(pass) mcp/shell.ts > reports a command that outlives its deadline and then ends on its own as a timeout [2264.52ms]
+(pass) mcp/shell.ts > names the directory the command actually ran in [530.29ms]
+(pass) mcp/atomaton.ts > initialize returns server info [122.57ms]
+(pass) mcp/atomaton.ts > launch_sub_agent schema requires issue and agent [122.29ms]
+(pass) mcp/atomaton.ts > launch_sub_agent rejects empty tasks [125.72ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses on a pull request run [121.06ms]
+(pass) mcp/atomaton.ts > request_close_issue refuses on a pull request run [142.66ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses an issue that is not a child of this one [164.33ms]
+(pass) mcp/atomaton.ts > launch_sub_agent posts no comment when nothing was dispatched [164.90ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses an issue that is a child of a different parent [159.73ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses when the parent could not be read [150.33ms]
+(pass) mcp/atomaton.ts > launch_sub_agent dispatches a genuine child of this issue [322.31ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses when its own issue is closed [134.15ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses after its own issue concluded [143.68ms]
+(pass) mcp/atomaton.ts > launch_sub_agent still launches when a person asked for a new round after the conclusion [325.10ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses when its own issue's thread cannot be read [142.21ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses an agent with no agent definition [171.62ms]
+(pass) mcp/atomaton.ts > launch_sub_agent dispatches the names it has and refuses the rest [333.85ms]
+(pass) mcp/atomaton.ts > launch_sub_agent refuses when an agent was already asked for on the sub-issue [234.01ms]
+(pass) mcp/atomaton.ts > launch_sub_agent dispatches when the sub-issue has no agent asked for [226.85ms]
+(pass) mcp/atomaton.ts > launch_sub_agent's dispatch comment ends the turn as `waiting` [317.78ms]
+(pass) mcp/atomaton.ts > request_close_issue records the comment it ends the run on [191.21ms]
+(pass) mcp/atomaton.ts > request_close_issue resumes the issue that was waiting for the closed one [332.02ms]
+(pass) mcp/atomaton.ts > request_close_issue records nothing when the aggregation gate stalls [236.75ms]
+(pass) mcp/atomaton.ts > request_close_issue puts the child's report on its parent's thread [227.65ms]
+(pass) mcp/atomaton.ts > the session-ending schemas carry no reporting-only argument [255.00ms]
+(pass) mcp/atomaton.ts > request_close_issue is served by github and not by atomaton [252.96ms]
+(pass) mcp/atomaton.ts > request_close_issue is for delivered work, and names the exit it is not [137.40ms]
+(pass) mcp/atomaton.ts > request_close_issue explains the retired `reason` argument [137.82ms]
+(pass) mcp/atomaton.ts > launch_sub_agent explains the retired `summary` argument [120.95ms]
+(pass) mcp/atomaton.ts > request_close_issue refuses while a sub-issue it never started is open [227.03ms]
+(pass) mcp/atomaton.ts > request_close_issue closes over a sub-issue that was started [244.61ms]
+(pass) mcp/atomaton.ts > request_close_issue refuses over an unlabelled sub-issue nobody started [203.67ms]
+(pass) mcp/atomaton.ts > request_close_issue refuses over a sub-issue a person started that is still open [209.63ms]
+(pass) mcp/atomaton.ts > request_close_issue stops rather than closing when the sub-issues cannot be read [160.55ms]
+(pass) mcp/atomaton.ts > request_close_issue refuses a bot's issue while its branch is still on the remote [158.66ms]
+(pass) mcp/atomaton.ts > request_close_issue refuses a person's issue while its branch is still on the remote, and asks nobody to close it [158.41ms]
+(pass) mcp/atomaton.ts > request_close_issue closes once the issue's branch is gone [201.32ms]
+(pass) mcp/atomaton.ts > request_close_issue with force does not close either; it asks a person [183.82ms]
+(pass) mcp/atomaton.ts > request_close_issue stops rather than closing when the branch list cannot be read [154.60ms]
+(pass) mcp/atomaton.ts > a reload whose dispatch is refused takes its hand-off comment back [199.73ms]
+(pass) mcp/atomaton.ts > a reload whose target state cannot be read says so rather than calling it closed [180.66ms]
+(pass) mcp/delegate.ts > initialize returns server info [116.62ms]
+(pass) mcp/delegate.ts > advertises one tool per folder the roster names, taking task and context [115.76ms]
+(pass) mcp/delegate.ts > each roster key offers only its own folders [118.16ms]
+(pass) mcp/delegate.ts > the read-only entry's description says it cannot change anything [114.87ms]
+(pass) mcp/delegate.ts > the command promise follows the shell, and the rosters do not share it [237.62ms]
+(pass) mcp/delegate.ts > the delegate description names the four reads worth delegating, and the boundary [118.60ms]
+(pass) mcp/delegate.ts > the shared task description promises neither a change nor a command [231.58ms]
+(pass) mcp/delegate.ts > the tier a caller is told about comes from the model, not from the name [226.82ms]
+(pass) mcp/delegate.ts > paid delegates do not tell callers to try a free delegate when the roster has none [234.44ms]
+(pass) mcp/delegate.ts > refuses to start when the roster names no folders for this server [82.02ms]
+(pass) mcp/delegate.ts > refuses to start when a listed folder is missing its tools file [85.72ms]
+(pass) mcp/delegate.ts > refuses to start with no --roster [84.93ms]
+(pass) mcp/delegate.ts > the read-only delegate's sub-run is given files_readonly, both ways the path resolves [273.34ms]
+(pass) mcp/delegate.ts > the writing delegate's shell guard is resolved to an absolute path [175.51ms]
+(pass) mcp/delegate.ts > a sub-run's servers must be a subset of the caller's, checked when it is called [565.19ms]
+(pass) mcp/web.ts > initializes and advertises fetch [216.96ms]
+(pass) mcp/web.ts > an unreachable host is an error, not a result [108.07ms]
+(pass) mcp/web.ts > a misspelled argument is refused rather than dropped [110.55ms]
+(pass) mcp/web.ts > refuses a file:// URL, which would make this a local-file read [329.91ms]
+(pass) mcp/web.ts > a response over the budget is saved as it arrived, and reading from the position it names continues it [225.40ms]
+(pass) mcp/web.ts > a one-line body is saved byte for byte, with no break added [112.36ms]
+(pass) mcp/web.ts > a cut that lands on a line break names a position read accepts [235.42ms]
+(pass) mcp/web.ts > a response past the workspace's file ceiling names what was saved and what was not [160.57ms]
+(pass) mcp/web.ts > a response that fits is returned as it is, and writes no file [108.06ms]
+(pass) mcp/web.ts > an SVG announced as image/svg+xml comes back as text, raw or not [221.89ms]
+(pass) mcp/web.ts > an SVG that opens with a doctype and no XML declaration is returned whole [220.83ms]
+(pass) mcp/web.ts > an image the sniffer names is still returned as an image block [113.02ms]
+(pass) mcp/web.ts > an image/* whose bytes are not an image is still an error [107.82ms]
+(pass) mcp/files.ts > a start that does not name a mode refuses to start [84.41ms]
+(pass) mcp/files.ts > a mode it does not have, and a mode given twice, both refuse [175.46ms]
+(pass) mcp/files.ts > readwrite offers all six, and readonly the four that read [221.37ms]
+(pass) mcp/files.ts > a write is refused in readonly mode, and nothing is written [224.76ms]
+(pass) mcp/files.ts > a truncated read names the offset to continue from [111.94ms]
+(pass) mcp/files.ts > a read takes its range from the path, so one argument is enough [222.40ms]
+(pass) mcp/files.ts > an open-ended range stops where one read stops, and names what continues it [116.59ms]
+(pass) mcp/files.ts > an offset and limit passed as arguments still win over the range in the path [110.75ms]
+(pass) mcp/files.ts > a line wider than one result comes back in character windows that advance [461.52ms]
+(pass) mcp/files.ts > a character position past the end of its line is named, not silently emptied [110.25ms]
+(pass) mcp/files.ts > a file whose name holds a colon is read as named, not as a range [113.50ms]
+(pass) mcp/files.ts > a range that ends before it starts is an error naming the range [113.18ms]
+(pass) mcp/files.ts > a read that reaches the end says nothing about continuing [112.95ms]
+(pass) mcp/files.ts > an offset past the end is an error, not an empty result [112.40ms]
+(pass) mcp/files.ts > grep returns file and line, and says when it stopped early [343.56ms]
+(pass) mcp/files.ts > a first match wider than the budget is shown cut, and the count counts the matches [348.37ms]
+(pass) mcp/files.ts > a search that comes down to one file still names the file [227.88ms]
+(pass) mcp/files.ts > a pattern that matches nothing says so rather than failing [116.41ms]
+(pass) mcp/files.ts > grep names the case rule it applied, on a match and on a miss [350.96ms]
+(pass) mcp/files.ts > grep returns the lines around a match when context says so [114.41ms]
+(pass) mcp/files.ts > a grep that names no place is refused, and the refusal says to pass path [114.85ms]
+(pass) mcp/files.ts > grep advertises path as required [113.70ms]
+(pass) mcp/files.ts > a whole-tree search is `path: "."`: node_modules and .git skipped, named, and a way back [460.74ms]
+(pass) mcp/files.ts > grep accepts several places, spelled as an array or as its JSON text [346.79ms]
+(pass) mcp/files.ts > an operand contained in another operand is searched once, not twice over [460.41ms]
+(pass) mcp/files.ts > glob finds files by path and grep finds them by content [110.95ms]
+(pass) mcp/files.ts > a glob with a path in it matches whole paths, the way glob does [347.27ms]
+(pass) mcp/files.ts > a name glob with braces searches every alternative and nothing else [115.46ms]
+(pass) mcp/files.ts > an exclude with braces leaves out every alternative, files and directories alike [120.23ms]
+(pass) mcp/files.ts > a wildcard reaches hidden directories, and .git is filtered out of every answer [568.39ms]
+(pass) mcp/files.ts > a path-shaped glob reaches hidden trees, under the same skips as the name branch [346.89ms]
+(pass) mcp/files.ts > an empty file filter says the glob is the empty part, not the pattern [227.92ms]
+(pass) mcp/files.ts > edit refuses text that appears more than once [223.05ms]
+(pass) mcp/files.ts > edit refuses text that is not there [114.03ms]
+(pass) mcp/files.ts > edit keeps the replacement patterns in new_string literal [112.95ms]
+(pass) mcp/files.ts > replace_all keeps the same sequences literal too [111.57ms]
+(pass) mcp/files.ts > write creates the directories above the file [112.21ms]
+(pass) mcp/files.ts > a path outside the roots is refused and says what is allowed [110.45ms]
+(pass) mcp/files.ts > a symlink inside the tree cannot read a file outside it [113.69ms]
+(pass) mcp/files.ts > a symlink inside the tree cannot edit a file outside it [112.61ms]
+(pass) mcp/files.ts > a symlink inside the tree cannot write a new file outside it [113.21ms]
+(pass) mcp/files.ts > a symlink that points inside the tree still reads [114.49ms]
+(pass) mcp/files.ts > a dangling symlink inside the tree cannot write the file outside it names [230.61ms]
+(pass) mcp/search.ts > starts without loading the reranker, and advertises both searches [116.46ms]
+(pass) mcp/search.ts > initialize answers within seconds while the model host never responds [118.21ms]
+(pass) mcp/search.ts > search_issues advertises the limit it actually enforces [118.78ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > saves the index when the remote takes it, and reports nothing [404.75ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > names the git call that failed when the index cannot be pushed [186.45ms]
+(pass) mcp/search.ts > a git ls-files that fails is an error, not a repository with nothing in it [121.91ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > a tracked set the index keeps nothing from is an error, not absent source [142.79ms]
+(pass) mcp/search.ts > a server with no repository configured is an error, not an empty result [135.21ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > an issue index that holds nothing is an error, not a repository with no issues [182.90ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > a search that ran is an ordinary answer, not an error [148.24ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > a repository with no reranker configured never loads one [149.13ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > search_code waits past 45s for the model, and a second call shares that load [1156.90ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > search_issues waits past 45s for the model, and a second call shares that load [1277.82ms]
+To /tmp/atomaton-sync-branch-bIjSzw/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-bIjSzw/work'...
+done.
+(pass) mcp/attachments.ts > a GitHub refusal is quoted, and is not reported as a race [189.29ms]
+To /tmp/atomaton-sync-branch-mK2Esw/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-mK2Esw/work'...
+done.
+(pass) mcp/attachments.ts > a fast-forward refusal is still reported as a race, with git's words quoted [188.67ms]
+(pass) mcp/github-public.ts > initialize names the server, and it is not the github one [112.53ms]
+(pass) mcp/github-public.ts > tools/list offers the two reads and nothing that writes [117.28ms]
+(pass) mcp/github-public.ts > a keyword search answers with number, title, kind, state and url [125.43ms]
+(pass) mcp/github-public.ts > the search is scoped to the named repository [123.28ms]
+(pass) mcp/github-public.ts > a thread read answers the body and the conversation, and says which comments it showed [133.68ms]
+(pass) mcp/github-public.ts > a pull request's thread carries its reviews and whether it was merged [141.63ms]
+(pass) mcp/github-public.ts > a long thread is cut at the budget and says so [135.88ms]
+(pass) mcp/github-public.ts > `to` alone reads the window ending at that comment, not the thread from 1 [131.81ms]
+(pass) mcp/github-public.ts > a long comment carries the offset that reads the rest [270.30ms]
+(pass) mcp/github-public.ts > `microsoft` is not a repository to read [117.96ms]
+(pass) mcp/github-public.ts > `microsoft/TypeScript/../..` is not a repository to read [114.61ms]
+(pass) mcp/github-public.ts > `../TypeScript` is not a repository to read [114.62ms]
+(pass) mcp/github-public.ts > `microsoft/.` is not a repository to read [117.87ms]
+(pass) mcp/github-public.ts > `microsoft/..` is not a repository to read [115.68ms]
+(pass) mcp/github-public.ts > `micro soft/TypeScript` is not a repository to read [114.72ms]
+(pass) mcp/github-public.ts > `microsoft/TypeScript?x=1` is not a repository to read [117.95ms]
+(pass) mcp/github-public.ts > `microsoft/...` is a repository to read [126.86ms]
+(pass) mcp/github-public.ts > `microsoft/.github` is a repository to read [127.92ms]
+(pass) mcp/github-public.ts > the boundary that makes it read-only > every call the two tools make is a REST read, with no flag that could carry a write [261.46ms]
+(pass) mcp/github-public.ts > the boundary that makes it read-only > the argv check refuses a method, a field, and an input [69.64ms]
+
+src/entrypoints/tools/mcp/svg-tool.test.ts:
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/mark.svg → /tmp/atomaton-svg-out-Lw8kMt/mark-48.png at 48×24, 70 bytes
+(pass) render: the picture a run looks at > paints at the requested width and names the file for the SVG and the width [3.98ms]
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/lockup.svg → /tmp/atomaton-svg-out-Lw8kMt/lockup-24.png at 24×12, 70 bytes
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/lockup.svg → /tmp/atomaton-svg-out-Lw8kMt/lockup-512.png at 512×256, 70 bytes
+(pass) render: the picture a run looks at > keeps one file per width, so the shipped size and the judged size both exist [0.69ms]
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/iter.svg → /tmp/atomaton-svg-out-Lw8kMt/iter-96.png at 96×48, 70 bytes
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/iter.svg → /tmp/atomaton-svg-out-Lw8kMt/iter-96.png at 96×48, 70 bytes
+(pass) render: the picture a run looks at > re-rendering the same width overwrites, because the SVG is the source [0.52ms]
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/マーク.svg → /tmp/atomaton-svg-out-Lw8kMt/マーク-48.png at 48×24, 70 bytes
+(pass) render: the picture a run looks at > a name keeps its Unicode, so a file can be found under the name it was given [0.31ms]
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/huge.svg → /tmp/atomaton-svg-out-Lw8kMt/huge-1024.png at 1024×512, 3000001 bytes
+(pass) render: the picture a run looks at > a picture too large to show inline is still saved, and the text says so [6.50ms]
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/sized.svg → /tmp/atomaton-svg-out-Lw8kMt/sized-80.png at 80×40, 70 bytes
+[atomaton-svg] render: /tmp/atomaton-svg-in-noeWFm/wordmark.svg → /tmp/atomaton-svg-out-Lw8kMt/wordmark-96.png at 96×48, 70 bytes
+(pass) render: what it refuses, and why > warns about the two shapes that render and still make a bad deliverable [1.52ms]
+(pass) render: what it refuses, and why > a missing file, a non-SVG path and a file with no <svg> each name the fix [0.66ms]
+(pass) render: what it refuses, and why > a bad argument names the field rather than only the value [1.08ms]
+
+src/entrypoints/tools/mcp/shell-orphan.test.ts:
+(pass) a command still running when atoma is stopped > ends when a stop kills atoma [306.33ms]
+(pass) a command still running when atoma is stopped > ends when the launch ceiling stops atoma [8026.64ms]
+
+src/entrypoints/tools/mcp/lib/fetch-body.test.ts:
+(pass) saving a fetched body > the file is the response itself, and the position named holds the very next character [1.57ms]
+(pass) saving a fetched body > a body with no line breaks at all is saved as the one line it is [0.96ms]
+(pass) saving a fetched body > a head that reaches a line start names the line alone [0.22ms]
+(pass) saving a fetched body > a cut that lands on a line break names the next line, not a column past the end [0.18ms]
+(pass) saving a fetched body > a head that reaches the end of the file names nothing to continue [0.20ms]
+(pass) saving a fetched body > a cut is never made through a character [1.03ms]
+(pass) saving a fetched body > a second call overwrites the same file, and a different request gets its own [0.31ms]
+(pass) saving a fetched body > past the workspace's file ceiling the file stops and says what it dropped [3.04ms]
+(pass) saving a fetched body > a body the file holds says the response is there in full, and one past the ceiling does not [0.49ms]
+
+src/entrypoints/tools/mcp/lib/github/pr-diff.test.ts:
+(pass) counting a diff > files, insertions and deletions are counted from the lines [0.08ms]
+(pass) counting a diff > no change at all is zero of everything [0.02ms]
+(pass) saving a diff > a diff that fits is the file, whole, and the counts describe it [0.28ms]
+(pass) saving a diff > a second call for the same pull request overwrites the file [0.10ms]
+(pass) saving a diff > a pull request with no change is an empty file and zeroes [0.07ms]
+(pass) saving a diff > a diff past the budget keeps its beginning and says what it dropped [17.81ms]
+
+src/entrypoints/tools/mcp/lib/github/family.test.ts:
+(pass) get_issue_family > returns the parent, siblings, self and children with their pull requests [28.15ms]
+(pass) get_issue_family > a pull request run starts from the issue holding that pull request [26.13ms]
+(pass) get_issue_family > what the data lacks is said to be missing from it [59.22ms]
+(pass) get_issue_family > shows when everything was last read beside when the data was written [44.31ms]
+(pass) get_issue_family > reads the newest commit on the branch, on every call [43.55ms]
+(pass) get_issue_family > says why when the data cannot be had [47.51ms]
+
+src/entrypoints/tools/hooks/shell-guard.test.ts:
+(pass) shell-guard.ts > searching without opening anything > an ordinary amount of searching is allowed [77.09ms]
+(pass) shell-guard.ts > searching without opening anything > at the limit the search is refused, and the run is not [141.93ms]
+(pass) shell-guard.ts > searching without opening anything > opening a file clears the count [150.34ms]
+(pass) shell-guard.ts > searching without opening anything > another run's searching does not count against this one [148.71ms]
+(pass) shell-guard.ts > searching without opening anything > no run directory means no rule [185.49ms]
+(pass) shell-guard.ts > searching without opening anything > work that is not searching neither climbs nor clears the count [153.14ms]
+(pass) shell-guard.ts > searching without opening anything > past the limit, work that is not searching is still allowed [209.66ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > names the replacement for each disabled CLI [54.66ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > a path that merely contains a routed name is not the program [47.10ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > the routed programs are still refused where they are run [53.70ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > the claude CLI and claude-agent-acp are refused, naming the provider they belong to [53.71ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > the antigravity CLI is refused, naming the provider it belongs to [44.70ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > the codex CLI and codex-acp are refused, naming the provider they belong to [53.23ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > the claude CLI named rather than run is allowed [27.82ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > the antigravity CLI named rather than run is allowed [18.88ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > the codex CLI named rather than run is allowed [28.39ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > a routed program is refused whatever shell construct invokes it [145.65ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > a routed name in a loop header or an argument is still just a name [64.79ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > a substitution inside double quotes still runs [8.94ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > a separator inside quotes is a pattern, not another command [66.10ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > a separator outside quotes still starts another command [62.40ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > an unbalanced quote is read the way it was before [8.86ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > an escaped separator outside quotes is not a command split [9.58ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > a heredoc body is data, and a command after it is still a command [37.46ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > allows safe commands [9.21ms]
+(pass) shell-guard.ts > routing to the MCP tool that does the job > no longer inspects interpreters, eval, or obfuscated spellings [65.48ms]
+(pass) shell-guard.ts > raw Git mutations > are routed to the github tools [43.54ms]
+(pass) shell-guard.ts > raw Git mutations > a merge names the tool that brings a base into a branch [8.72ms]
+(pass) shell-guard.ts > raw Git mutations > a read-only spelling of a mutating subcommand is allowed [65.98ms]
+(pass) shell-guard.ts > raw Git mutations > the write spellings of those same subcommands stay refused [68.02ms]
+(pass) shell-guard.ts > raw Git mutations > a mutating git command inside a substitution is refused [26.95ms]
+(pass) shell-guard.ts > raw Git mutations > read-only Git inspection stays allowed [37.71ms]
+(pass) shell-guard.ts > reading another process's environment > is refused whatever reads it [44.02ms]
+(pass) shell-guard.ts > reading another process's environment > leaves the rest of /proc alone [27.59ms]
+(pass) shell-guard.ts > reading another process's environment > does not catch the word environment [9.53ms]
+(pass) shell-guard.ts > working_directory > outside the repository is refused [8.08ms]
+(pass) shell-guard.ts > working_directory > inside the repository is fine [9.37ms]
+(pass) shell-guard.ts > the arguments the guard no longer inspects > declared variables and stdin text are passed through [28.01ms]
+(pass) shell-guard.ts > a delegated sub-run's shell > raw git changes are refused, and the files tools and the caller are named [36.16ms]
+(pass) shell-guard.ts > a delegated sub-run's shell > the routing refusals name no tool the sub-run lacks [84.48ms]
+(pass) shell-guard.ts > a delegated sub-run's shell > read-only Git inspection stays allowed [28.10ms]
+(pass) shell-guard.ts > a delegated sub-run's shell > searching is not counted, and leaves nothing on disk [189.45ms]
+(pass) shell-guard.ts > a delegated sub-run's shell > the rules that are not routing still hold [27.07ms]
+(pass) shell-guard.ts > unparseable input is refused [8.45ms]
+
+ 464 pass
+ 0 fail
+ 2078 expect() calls
+Ran 464 tests across 11 files. [139.53s]

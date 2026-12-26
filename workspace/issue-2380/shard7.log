@@ -1,0 +1,220 @@
+$ bun run synth
+$ bun run src/synth-workflows.ts && bun run src/build-dist.ts
+[github-actions-workflow-ts] wac.config.ts config file found in root dir
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-check.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-deploy.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-manual-comment.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-merge-queue.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-new-release.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-patrol.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-closed.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-pr-entry.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-run-watch.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-runner.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-sub-issue-closed.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-update.yml:
+[github-actions-workflow-ts] Writing to dist/.github/workflows/atomaton-validate-pr.yml:
+synth-workflows: generated 15 workflow file(s) from 15 source(s) in src/workflows/
+build-dist: bundled 102 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/machinery -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/scripts
+build-dist: bundled 1 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/local -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/local-scripts
+build-dist: bundled 15 script(s): /home/runner/work/atomaton/atomaton/src/entrypoints/tools -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton-runtime/tools
+build-dist: copied static content: /home/runner/work/atomaton/atomaton/src/content -> /home/runner/work/atomaton/atomaton/dist/.github/atomaton
+build-dist: wrote .github/atomaton-runtime/config-declaration.json for v0.45.47
+build-dist: wrote .github/atomaton-release.json for v0.45.47 (197 files)
+$ ATOMATON_GH_CALLS_FILE= bun test ./src/domain ./src/shared ./src/adapters ./src/workflows ./src/entrypoints/machinery ./src/entrypoints/local ./tests/contract ./src/entrypoints/tools/lib ./src/entrypoints/tools/mcp ./src/entrypoints/tools/hooks "--timings=tests/test-timings.json" "--shard=7/8"
+bun test v1.4.2 (744846f84)
+--shard=7/8: running 8/378 test files
+
+src/entrypoints/tools/lib/conclude-issue.calls.test.ts:
+(pass) request_close_issue's GitHub calls > the parent's last sub-issue: closed, reported and the parent dispatched [307.77ms]
+(pass) request_close_issue's GitHub calls > a sibling still open: waiting for a lagging close asks only for its state [12208.82ms]
+(pass) request_close_issue's GitHub calls > a sibling that reads closed during the wait is counted again in full [12343.94ms]
+(pass) request_close_issue's GitHub calls > an issue a person opened: they are asked to close it [125.48ms]
+
+src/entrypoints/tools/lib/harden.test.ts:
+(pass) what a failure of the startup hardening does > a process that cannot become unreadable is reported and still serves [0.84ms]
+(pass) what a failure of the startup hardening does > nothing safe to narrow to refuses the server instead of serving [0.23ms]
+(pass) what a failure of the startup hardening does > a PATH nothing can be inspected from refuses, and does not call it writable [0.20ms]
+(pass) what a failure of the startup hardening does > a PATH with something safe left is narrowed and serves [0.13ms]
+
+src/entrypoints/tools/lib/hold-launch.test.ts:
+(pass) holdLaunchForCi > a parent with no branch on origin launches now and writes nothing [0.12ms]
+(pass) holdLaunchForCi > a head that already has a green run launches now and writes nothing [0.28ms]
+(pass) holdLaunchForCi > otherwise the record goes down before CI is looked for again, then CI is started [0.10ms]
+(pass) holdLaunchForCi > a run that is still going is left to find the record, and CI is not started again [0.06ms]
+(pass) holdLaunchForCi > a run that finished while the record was being written may have missed it, so CI is started [0.03ms]
+(pass) holdLaunchForCi > a refused CI dispatch leaves the record and says why [0.04ms]
+(pass) holdLaunchForCi > the same plan after a red carries its count [0.07ms]
+
+src/entrypoints/tools/lib/shared-load.test.ts:
+(pass) sharedLoad > a load far longer than 45s is waited for by the first search [0.38ms]
+(pass) sharedLoad > calls arriving during the load wait for that same load [0.12ms]
+(pass) sharedLoad > a load that never finishes is given up at the deadline, not before [0.15ms]
+(pass) sharedLoad > a failed load is tried again by the next call [0.10ms]
+
+src/entrypoints/tools/mcp/lib/fetch-body.test.ts:
+(pass) saving a fetched body > the file is the response itself, and the position named holds the very next character [1.74ms]
+(pass) saving a fetched body > a body with no line breaks at all is saved as the one line it is [0.92ms]
+(pass) saving a fetched body > a head that reaches a line start names the line alone [0.21ms]
+(pass) saving a fetched body > a cut that lands on a line break names the next line, not a column past the end [0.14ms]
+(pass) saving a fetched body > a head that reaches the end of the file names nothing to continue [0.16ms]
+(pass) saving a fetched body > a cut is never made through a character [1.01ms]
+(pass) saving a fetched body > a second call overwrites the same file, and a different request gets its own [0.34ms]
+(pass) saving a fetched body > past the workspace's file ceiling the file stops and says what it dropped [2.98ms]
+(pass) saving a fetched body > a body the file holds says the response is there in full, and one past the ceiling does not [0.47ms]
+
+src/entrypoints/tools/mcp/lib/github/family.test.ts:
+(pass) get_issue_family > returns the parent, siblings, self and children with their pull requests [28.08ms]
+(pass) get_issue_family > a pull request run starts from the issue holding that pull request [25.70ms]
+(pass) get_issue_family > what the data lacks is said to be missing from it [57.44ms]
+(pass) get_issue_family > shows when everything was last read beside when the data was written [43.76ms]
+(pass) get_issue_family > reads the newest commit on the branch, on every call [43.02ms]
+(pass) get_issue_family > says why when the data cannot be had [46.37ms]
+
+src/entrypoints/tools/mcp/lib/github/pr-diff.test.ts:
+(pass) counting a diff > files, insertions and deletions are counted from the lines [0.12ms]
+(pass) counting a diff > no change at all is zero of everything [0.02ms]
+(pass) saving a diff > a diff that fits is the file, whole, and the counts describe it [0.28ms]
+(pass) saving a diff > a second call for the same pull request overwrites the file [0.08ms]
+(pass) saving a diff > a pull request with no change is an empty file and zeroes [0.06ms]
+(pass) saving a diff > a diff past the budget keeps its beginning and says what it dropped [18.36ms]
+
+src/entrypoints/tools/mcp/mcp-servers.test.ts:
+(pass) mcp/shell.ts > executes a foreground command and returns its output [260.36ms]
+(pass) mcp/shell.ts > keeps a credential in its output from reaching the caller [255.07ms]
+(pass) mcp/shell.ts > terminates commands that exceed their timeout [1112.63ms]
+(pass) mcp/shell.ts > kills a command that ignores SIGTERM, and never reports it as a success [6115.25ms]
+(pass) mcp/shell.ts > reports the KILL when only a descendant of the shell had to be killed [4115.49ms]
+(pass) mcp/shell.ts > returns after a timeout when a descendant outside the process group holds the pipes, and kills it [2126.56ms]
+(pass) mcp/shell.ts > stops waiting for pipes a background process holds after the shell exited [3270.78ms]
+(pass) mcp/shell.ts > reports a command that outlives its deadline and then ends on its own as a timeout [2289.33ms]
+(pass) mcp/shell.ts > names the directory the command actually ran in [513.45ms]
+(pass) mcp/delegate.ts > initialize returns server info [113.80ms]
+(pass) mcp/delegate.ts > advertises one tool per folder the roster names, taking task and context [118.69ms]
+(pass) mcp/delegate.ts > each roster key offers only its own folders [109.81ms]
+(pass) mcp/delegate.ts > the read-only entry's description says it cannot change anything [113.29ms]
+(pass) mcp/delegate.ts > the command promise follows the shell, and the rosters do not share it [222.78ms]
+(pass) mcp/delegate.ts > the delegate description names the four reads worth delegating, and the boundary [112.37ms]
+(pass) mcp/delegate.ts > the shared task description promises neither a change nor a command [220.56ms]
+(pass) mcp/delegate.ts > the tier a caller is told about comes from the model, not from the name [220.71ms]
+(pass) mcp/delegate.ts > paid delegates do not tell callers to try a free delegate when the roster has none [221.81ms]
+(pass) mcp/delegate.ts > refuses to start when the roster names no folders for this server [83.58ms]
+(pass) mcp/delegate.ts > refuses to start when a listed folder is missing its tools file [84.88ms]
+(pass) mcp/delegate.ts > refuses to start with no --roster [81.98ms]
+(pass) mcp/delegate.ts > the read-only delegate's sub-run is given files_readonly, both ways the path resolves [266.74ms]
+(pass) mcp/delegate.ts > the writing delegate's shell guard is resolved to an absolute path [183.33ms]
+(pass) mcp/delegate.ts > a sub-run's servers must be a subset of the caller's, checked when it is called [556.24ms]
+(pass) mcp/web.ts > initializes and advertises fetch [207.30ms]
+(pass) mcp/web.ts > an unreachable host is an error, not a result [105.70ms]
+(pass) mcp/web.ts > a misspelled argument is refused rather than dropped [107.26ms]
+(pass) mcp/web.ts > refuses a file:// URL, which would make this a local-file read [322.02ms]
+(pass) mcp/web.ts > a response over the budget is saved as it arrived, and reading from the position it names continues it [222.86ms]
+(pass) mcp/web.ts > a one-line body is saved byte for byte, with no break added [112.12ms]
+(pass) mcp/web.ts > a cut that lands on a line break names a position read accepts [232.35ms]
+(pass) mcp/web.ts > a response past the workspace's file ceiling names what was saved and what was not [193.15ms]
+(pass) mcp/web.ts > a response that fits is returned as it is, and writes no file [108.22ms]
+(pass) mcp/web.ts > an SVG announced as image/svg+xml comes back as text, raw or not [218.41ms]
+(pass) mcp/web.ts > an SVG that opens with a doctype and no XML declaration is returned whole [217.33ms]
+(pass) mcp/web.ts > an image the sniffer names is still returned as an image block [108.93ms]
+(pass) mcp/web.ts > an image/* whose bytes are not an image is still an error [109.66ms]
+(pass) mcp/files.ts > a start that does not name a mode refuses to start [88.03ms]
+(pass) mcp/files.ts > a mode it does not have, and a mode given twice, both refuse [173.92ms]
+(pass) mcp/files.ts > readwrite offers all six, and readonly the four that read [218.18ms]
+(pass) mcp/files.ts > a write is refused in readonly mode, and nothing is written [223.77ms]
+(pass) mcp/files.ts > a truncated read names the offset to continue from [107.87ms]
+(pass) mcp/files.ts > a read takes its range from the path, so one argument is enough [222.61ms]
+(pass) mcp/files.ts > an open-ended range stops where one read stops, and names what continues it [110.67ms]
+(pass) mcp/files.ts > an offset and limit passed as arguments still win over the range in the path [112.78ms]
+(pass) mcp/files.ts > a line wider than one result comes back in character windows that advance [442.54ms]
+(pass) mcp/files.ts > a character position past the end of its line is named, not silently emptied [111.24ms]
+(pass) mcp/files.ts > a file whose name holds a colon is read as named, not as a range [110.02ms]
+(pass) mcp/files.ts > a range that ends before it starts is an error naming the range [112.15ms]
+(pass) mcp/files.ts > a read that reaches the end says nothing about continuing [113.22ms]
+(pass) mcp/files.ts > an offset past the end is an error, not an empty result [117.22ms]
+(pass) mcp/files.ts > grep returns file and line, and says when it stopped early [346.95ms]
+(pass) mcp/files.ts > a first match wider than the budget is shown cut, and the count counts the matches [335.22ms]
+(pass) mcp/files.ts > a search that comes down to one file still names the file [233.17ms]
+(pass) mcp/files.ts > a pattern that matches nothing says so rather than failing [112.48ms]
+(pass) mcp/files.ts > grep names the case rule it applied, on a match and on a miss [345.84ms]
+(pass) mcp/files.ts > grep returns the lines around a match when context says so [114.91ms]
+(pass) mcp/files.ts > a grep that names no place is refused, and the refusal says to pass path [107.20ms]
+(pass) mcp/files.ts > grep advertises path as required [113.40ms]
+(pass) mcp/files.ts > a whole-tree search is `path: "."`: node_modules and .git skipped, named, and a way back [465.40ms]
+(pass) mcp/files.ts > grep accepts several places, spelled as an array or as its JSON text [343.73ms]
+(pass) mcp/files.ts > an operand contained in another operand is searched once, not twice over [461.31ms]
+(pass) mcp/files.ts > glob finds files by path and grep finds them by content [112.37ms]
+(pass) mcp/files.ts > a glob with a path in it matches whole paths, the way glob does [340.42ms]
+(pass) mcp/files.ts > a name glob with braces searches every alternative and nothing else [116.85ms]
+(pass) mcp/files.ts > an exclude with braces leaves out every alternative, files and directories alike [112.97ms]
+(pass) mcp/files.ts > a wildcard reaches hidden directories, and .git is filtered out of every answer [552.36ms]
+(pass) mcp/files.ts > a path-shaped glob reaches hidden trees, under the same skips as the name branch [342.22ms]
+(pass) mcp/files.ts > an empty file filter says the glob is the empty part, not the pattern [219.90ms]
+(pass) mcp/files.ts > edit refuses text that appears more than once [220.14ms]
+(pass) mcp/files.ts > edit refuses text that is not there [115.44ms]
+(pass) mcp/files.ts > edit keeps the replacement patterns in new_string literal [112.86ms]
+(pass) mcp/files.ts > replace_all keeps the same sequences literal too [107.47ms]
+(pass) mcp/files.ts > write creates the directories above the file [109.10ms]
+(pass) mcp/files.ts > a path outside the roots is refused and says what is allowed [109.96ms]
+(pass) mcp/files.ts > a symlink inside the tree cannot read a file outside it [114.55ms]
+(pass) mcp/files.ts > a symlink inside the tree cannot edit a file outside it [110.75ms]
+(pass) mcp/files.ts > a symlink inside the tree cannot write a new file outside it [110.78ms]
+(pass) mcp/files.ts > a symlink that points inside the tree still reads [111.21ms]
+(pass) mcp/files.ts > a dangling symlink inside the tree cannot write the file outside it names [224.12ms]
+(pass) mcp/search.ts > starts without loading the reranker, and advertises both searches [111.91ms]
+(pass) mcp/search.ts > initialize answers within seconds while the model host never responds [119.81ms]
+(pass) mcp/search.ts > search_issues advertises the limit it actually enforces [116.33ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > saves the index when the remote takes it, and reports nothing [393.47ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > names the git call that failed when the index cannot be pushed [181.35ms]
+(pass) mcp/search.ts > a git ls-files that fails is an error, not a repository with nothing in it [122.94ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > a tracked set the index keeps nothing from is an error, not absent source [141.67ms]
+(pass) mcp/search.ts > a server with no repository configured is an error, not an empty result [120.24ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > an issue index that holds nothing is an error, not a repository with no issues [180.67ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > a search that ran is an ordinary answer, not an error [148.47ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > a repository with no reranker configured never loads one [142.29ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > search_code waits past 45s for the model, and a second call shares that load [1151.39ms]
+warning: You appear to have cloned an empty repository.
+(pass) mcp/search.ts > search_issues waits past 45s for the model, and a second call shares that load [1269.00ms]
+To /tmp/atomaton-sync-branch-lhAeAB/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-lhAeAB/work'...
+done.
+(pass) mcp/attachments.ts > a GitHub refusal is quoted, and is not reported as a race [190.77ms]
+To /tmp/atomaton-sync-branch-Bq2fyh/remote.git
+ * [new branch]      atomaton/issue-1 -> atomaton/issue-1
+Cloning into '/tmp/atomaton-sync-branch-Bq2fyh/work'...
+done.
+(pass) mcp/attachments.ts > a fast-forward refusal is still reported as a race, with git's words quoted [188.03ms]
+(pass) mcp/github-public.ts > initialize names the server, and it is not the github one [109.25ms]
+(pass) mcp/github-public.ts > tools/list offers the two reads and nothing that writes [113.21ms]
+(pass) mcp/github-public.ts > a keyword search answers with number, title, kind, state and url [121.81ms]
+(pass) mcp/github-public.ts > the search is scoped to the named repository [123.33ms]
+(pass) mcp/github-public.ts > a thread read answers the body and the conversation, and says which comments it showed [132.37ms]
+(pass) mcp/github-public.ts > a pull request's thread carries its reviews and whether it was merged [140.55ms]
+(pass) mcp/github-public.ts > a long thread is cut at the budget and says so [136.61ms]
+(pass) mcp/github-public.ts > `to` alone reads the window ending at that comment, not the thread from 1 [132.94ms]
+(pass) mcp/github-public.ts > a long comment carries the offset that reads the rest [266.11ms]
+(pass) mcp/github-public.ts > `microsoft` is not a repository to read [113.10ms]
+(pass) mcp/github-public.ts > `microsoft/TypeScript/../..` is not a repository to read [113.94ms]
+(pass) mcp/github-public.ts > `../TypeScript` is not a repository to read [114.16ms]
+(pass) mcp/github-public.ts > `microsoft/.` is not a repository to read [113.47ms]
+(pass) mcp/github-public.ts > `microsoft/..` is not a repository to read [116.57ms]
+(pass) mcp/github-public.ts > `micro soft/TypeScript` is not a repository to read [113.89ms]
+(pass) mcp/github-public.ts > `microsoft/TypeScript?x=1` is not a repository to read [112.63ms]
+(pass) mcp/github-public.ts > `microsoft/...` is a repository to read [124.33ms]
+(pass) mcp/github-public.ts > `microsoft/.github` is a repository to read [124.54ms]
+(pass) mcp/github-public.ts > the boundary that makes it read-only > every call the two tools make is a REST read, with no flag that could carry a write [254.60ms]
+(pass) mcp/github-public.ts > the boundary that makes it read-only > the argv check refuses a method, a field, and an input [71.45ms]
+
+ 155 pass
+ 0 fail
+ 617 expect() calls
+Ran 155 tests across 8 files. [66.05s]
