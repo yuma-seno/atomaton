@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:09:16.516Z",
+  "generatedAt": "2026-12-26T14:11:48.756Z",
   "fullReadAt": "2026-12-26T13:10:18.105Z",
-  "runNumber": "4565",
+  "runNumber": "4568",
   "truncated": [],
   "issues": [
     {
@@ -40,6 +40,39 @@
       "prs": []
     },
     {
+      "number": 2319,
+      "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2319",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T14:03:18Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T14:11:42Z",
+      "prs": []
+    },
+    {
       "number": 2381,
       "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2381",
@@ -66,6 +99,32 @@
       "parent": null,
       "children": [
         {
+          "number": 2384,
+          "title": "エージェントの run に、版を固定した Noto フォントを入れる段を足す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2384",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2381,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T14:11:32Z",
+          "prs": []
+        },
+        {
           "number": 2385,
           "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
           "url": "https://github.com/yuma-seno/atomaton/issues/2385",
@@ -89,31 +148,6 @@
           },
           "updatedAt": "2026-12-26T14:08:40Z",
           "prs": []
-        },
-        {
-          "number": 2384,
-          "title": "エージェントの run に、版を固定した Noto フォントを入れる段を足す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2384",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2381,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T14:08:31Z",
-          "prs": []
         }
       ],
       "progress": {
@@ -121,38 +155,6 @@
         "total": 2
       },
       "updatedAt": "2026-12-26T14:08:44Z",
-      "prs": []
-    },
-    {
-      "number": 2319,
-      "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2319",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T14:03:18Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T14:07:17Z",
       "prs": []
     },
     {
@@ -291,20 +293,20 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T12:36:38Z",
+          "updatedAt": "2026-12-26T14:11:03Z",
           "prs": [
             {
               "number": 2379,
               "title": "更新 PR でない PR の validate job は浅い checkout にする",
               "url": "https://github.com/yuma-seno/atomaton/pull/2379",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T14:08:58Z",
+              "updatedAt": "2026-12-26T14:11:02Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
