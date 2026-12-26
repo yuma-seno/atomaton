@@ -131266,6 +131266,47 @@
       ]
     },
     {
+      "path": "sessions/issue-2319/reviewer.json",
+      "agent": "reviewer",
+      "messages": 67,
+      "calls": 32,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "get_job_log": 17,
+        "grep": 4,
+        "read": 10,
+        "check_merge_readiness": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T15:24:32Z",
+          "ended": "2026-12-26T15:26:30Z",
+          "seconds": 118,
+          "ended_because": "completed",
+          "messages": 67,
+          "compactions": 1,
+          "iterations": 18,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 7,
+              "read": 19
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_job_log": 22,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-232/atomaton.json",
       "agent": "atomaton",
       "messages": 107,
@@ -136611,6 +136652,47 @@
             },
             "shell": {
               "bash": 38
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2377/reviewer.json",
+      "agent": "reviewer",
+      "messages": 73,
+      "calls": 35,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": true,
+      "tools": {
+        "get_job_log": 29,
+        "grep": 2,
+        "read": 3,
+        "check_merge_readiness": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T15:23:13Z",
+          "ended": "2026-12-26T15:26:49Z",
+          "seconds": 216,
+          "ended_because": "completed",
+          "messages": 73,
+          "compactions": 2,
+          "iterations": 25,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 6,
+              "read": 13
+            },
+            "github": {
+              "check_merge_readiness": 2,
+              "get_job_log": 59,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
             }
           },
           "loop_recoveries": 0
