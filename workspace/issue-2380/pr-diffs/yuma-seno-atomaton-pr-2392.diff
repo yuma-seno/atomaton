@@ -1,0 +1,407 @@
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index a5db558d18..d3de6537d6 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -57,6 +57,7 @@ import type { LockVerdict, StandingAsk } from "../../domain/work/stale-lock.ts";
+ import type { RequestClaim } from "../../domain/work/thread.ts";
+ import { handoverRecordBody } from "../github/handover-record.ts";
+ import { closeAsk, type Closing } from "../github/removed-comment.ts";
++import { pause } from "../runner/pause.ts";
+ 
+ /**
+  * The reusable workflow every agent run enters through.
+@@ -984,7 +985,7 @@ function refuseOutstandingRequest(
+     const delay = delays[attempt];
+     if (delay === undefined) break;
+     log(`${d.context}: the dispatch marker on #${d.number} is not visible yet; waiting ${delay}ms and reading again`);
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ 
+   if (check === undefined || !check.markerVisible) {
+@@ -1229,7 +1230,7 @@ function verifyCommentClaim(d: RunnerDispatch, askId: number): "superseded" | un
+       `${d.context}: the comment this dispatch answers on #${d.number} is not visible yet; ` +
+         `waiting ${delay}ms and reading again`,
+     );
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ 
+   if (read === undefined || (d.freshnessProbeId !== undefined && !read.probeVisible)) {
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index aaa626612f..33d7ca2bf3 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -54,6 +54,7 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
+ import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
+ import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
+ import { mentionPrefix } from "../domain/work/mention.ts";
++import { pause } from "./runner/pause.ts";
+ 
+ /**
+  * The agent that was working on the parent issue, read from its own thread.
+@@ -337,7 +338,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+     remaining = counted.remaining;
+     if (opts.retry) {
+       for (let attempt = 1; remaining > 0 && attempt < 4; attempt++) {
+-        Bun.sleepSync(2000 * attempt);
++        pause(2000 * attempt);
+         // The wait is for a close GitHub has not shown yet. While every counted child
+         // still reads open there is none, and a full count would read all of it again.
+         if (counted.held === 0 && allStillOpen(opts.repo, counted.open)) continue;
+diff --git a/src/adapters/github/comments.ts b/src/adapters/github/comments.ts
+index 8a1dc39f4b..21fffa1760 100644
+--- a/src/adapters/github/comments.ts
++++ b/src/adapters/github/comments.ts
+@@ -31,6 +31,7 @@
+  * only want to post a comment were pulling that whole graph into their bundle.
+  */
+ import { gh, ghRead, type RunResult } from "./gh.ts";
++import { pause } from "../runner/pause.ts";
+ 
+ /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
+ export function commentOn(repo: string, number: number | string, body: string): boolean {
+@@ -219,7 +220,7 @@ export function commentOnVerified(repo: string, number: number | string, body: s
+     }
+     const delay = READ_BACK_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+   return {
+     code: 1,
+diff --git a/src/adapters/github/gh.ts b/src/adapters/github/gh.ts
+index d37c62468c..13d49671e1 100644
+--- a/src/adapters/github/gh.ts
++++ b/src/adapters/github/gh.ts
+@@ -31,6 +31,7 @@ import { GH_CALLS_FILE_ENV, ghCallLine, limitReadings } from "../../domain/recor
+ import { appendGhCallLine, currentTool } from "./gh-call-file.ts";
+ import { openStore, planRead, settleRead, type ReadStore } from "./gh-conditional.ts";
+ import type { UpdateToken } from "./update-token.ts";
++import { pause } from "../runner/pause.ts";
+ 
+ export interface RunResult {
+   code: number;
+@@ -383,7 +384,7 @@ function retryRead(argv: readonly string[], attempt: () => RunResult): RunResult
+     console.error(
+       `::warning::gh ${argv.slice(0, 2).join(" ")} failed transiently, retrying: ${result.stderr || result.stdout}`,
+     );
+-    Bun.sleepSync(delay);
++    pause(delay);
+     result = attempt();
+   }
+   return result;
+@@ -819,6 +820,6 @@ export function dispatchWorkflowRetrying(
+       return { started: false, cause: call.error, attempts: attempt, rejection };
+     }
+     log(`${context}: the dispatch was refused transiently (attempt ${attempt} of ${attempts}), waiting ${delay}ms and trying again`);
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ }
+diff --git a/src/adapters/github/merge-signals.ts b/src/adapters/github/merge-signals.ts
+index c26ce13ee7..0632ed7394 100644
+--- a/src/adapters/github/merge-signals.ts
++++ b/src/adapters/github/merge-signals.ts
+@@ -56,6 +56,7 @@ import {
+   type FileStatus,
+   type MergeGateMatch,
+ } from "../../domain/delivery/merge-gates.ts";
++import { pause } from "../runner/pause.ts";
+ 
+ export interface PullRequestRefs {
+   headRefName: string;
+@@ -602,7 +603,7 @@ export function gatherMergeSignals(
+     view.mergeStateStatus === undefined ? readMergeState() : { known: true, value: view };
+   for (const delay of MERGE_STATE_RETRY_DELAY_MS) {
+     if (view.state !== "OPEN" || !mergeState.known || mergeState.value.mergeStateStatus !== "UNKNOWN") break;
+-    Bun.sleepSync(delay);
++    pause(delay);
+     mergeState = readMergeState();
+   }
+   if (!mergeState.known) log(`WARN ${mergeState.why}`);
+diff --git a/src/adapters/runner/pause.test.ts b/src/adapters/runner/pause.test.ts
+new file mode 100644
+index 0000000000..9c90953668
+--- /dev/null
++++ b/src/adapters/runner/pause.test.ts
+@@ -0,0 +1,29 @@
++import { afterEach, beforeEach, describe, expect, test } from "bun:test";
++
++import { capped, PAUSE_CAP_VAR } from "./pause.ts";
++
++describe("how long a pause between retries is", () => {
++  let before: string | undefined;
++  beforeEach(() => {
++    before = process.env[PAUSE_CAP_VAR];
++    delete process.env[PAUSE_CAP_VAR];
++  });
++  afterEach(() => {
++    if (before === undefined) delete process.env[PAUSE_CAP_VAR];
++    else process.env[PAUSE_CAP_VAR] = before;
++  });
++
++  test("with no cap set, it is the length the caller asked for", () => {
++    expect(capped(6_000)).toBe(6_000);
++  });
++
++  test("a cap holds a longer pause to it and leaves a shorter one alone", () => {
++    process.env[PAUSE_CAP_VAR] = "5";
++    expect([capped(6_000), capped(2)]).toEqual([5, 2]);
++  });
++
++  test.each(["", "  ", "fast", "-1"])("a value that is not a length (%p) is no cap", (value) => {
++    process.env[PAUSE_CAP_VAR] = value;
++    expect(capped(6_000)).toBe(6_000);
++  });
++});
+diff --git a/src/adapters/runner/pause.ts b/src/adapters/runner/pause.ts
+new file mode 100644
+index 0000000000..ff4d4323eb
+--- /dev/null
++++ b/src/adapters/runner/pause.ts
+@@ -0,0 +1,24 @@
++/**
++ * pause.ts — the wait between a retry and the next attempt.
++ *
++ * One place, so a test run can shorten every such wait with one variable and the number
++ * of attempts stays what production makes. Not for a wait that IS the behaviour (a
++ * timeout, a kill grace), and not for the random back-off between pushes to the data
++ * branch: shortening that one lets the writers collide until the attempts run out.
++ */
++export const PAUSE_CAP_VAR = "ATOMATON_PAUSE_CAP_MS";
++
++/** `ms`, held to the cap when one is set. Unset, empty or not a number >= 0 is no cap. */
++export function capped(ms: number): number {
++  const raw = (process.env[PAUSE_CAP_VAR] ?? "").trim();
++  const cap = raw === "" ? NaN : Number(raw);
++  return cap >= 0 ? Math.min(ms, cap) : ms;
++}
++
++export function pause(ms: number): void {
++  Bun.sleepSync(capped(ms));
++}
++
++export async function pauseAsync(ms: number): Promise<void> {
++  await Bun.sleep(capped(ms));
++}
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 9145e55e49..57bd556fd9 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -132,6 +132,7 @@ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { closeAsk } from "../../adapters/github/removed-comment.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
++import { pauseAsync } from "../../adapters/runner/pause.ts";
+ 
+ export interface ClaimTurnArgs {
+   number: string | number;
+@@ -523,7 +524,7 @@ async function main(): Promise<void> {
+       if (delay === undefined) {
+         throw new Error(`the minted marker on #${number} never became visible, so the race check cannot be trusted`);
+       }
+-      await Bun.sleep(delay);
++      await pauseAsync(delay);
+     }
+   }
+ 
+@@ -609,7 +610,7 @@ async function main(): Promise<void> {
+       }
+       const delay = READ_DELAYS_MS[attempt];
+       if (delay === undefined) break;
+-      await Bun.sleep(delay);
++      await pauseAsync(delay);
+     }
+     if (held === undefined) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
+     if (!held) {
+@@ -656,7 +657,7 @@ async function main(): Promise<void> {
+     }
+     const delay = READ_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+-    await Bun.sleep(delay);
++    await pauseAsync(delay);
+   }
+   if (!visible) throw new Error(`the claim on #${number} never became visible, so the race check cannot be trusted`);
+ 
+diff --git a/src/entrypoints/machinery/dispatch-agent.ts b/src/entrypoints/machinery/dispatch-agent.ts
+index 33c8201aa9..724a22e9cb 100644
+--- a/src/entrypoints/machinery/dispatch-agent.ts
++++ b/src/entrypoints/machinery/dispatch-agent.ts
+@@ -58,6 +58,7 @@ import { defineScript } from "./lib/script-ref.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
+ import { readTargetState } from "../../adapters/github/target-state.ts";
++import { pause } from "../../adapters/runner/pause.ts";
+ 
+ export interface DispatchAgentArgs {
+   /** The agent to start. Validated here, because it usually comes from another agent's output. */
+@@ -222,7 +223,7 @@ function refusalHandover(repo: string, number: number, refusal: { answers: numbe
+     }
+     const delay = READ_DELAYS_MS[attempt];
+     if (delay === undefined) return { ask: refusal.answers, run: refusal.run };
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ }
+ 
+diff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts
+index e0e6ee9c25..2e8a539e48 100644
+--- a/src/entrypoints/machinery/lib/turn-labels.ts
++++ b/src/entrypoints/machinery/lib/turn-labels.ts
+@@ -91,6 +91,7 @@ import { getLabel } from "../../../adapters/runner/config.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
+ import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
+ import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
++import { pause } from "../../../adapters/runner/pause.ts";
+ 
+ /**
+  * How long the read-back waits, before each further attempt, for the move to be
+@@ -286,7 +287,7 @@ export function applyTurnLabels(
+     const delay = VERIFY_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+     console.error(`::warning::${why}; trying the move again`);
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+ 
+   // Somebody has to be told: the node is left wearing a state no reader can act on,
+diff --git a/src/entrypoints/machinery/save-agent-session.ts b/src/entrypoints/machinery/save-agent-session.ts
+index c94eee46e7..eb05c359db 100644
+--- a/src/entrypoints/machinery/save-agent-session.ts
++++ b/src/entrypoints/machinery/save-agent-session.ts
+@@ -38,6 +38,7 @@ import { ghRead } from "../../adapters/github/gh.ts";
+ import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+ import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+ import { defineScript } from "./lib/script-ref.ts";
++import { pause } from "../../adapters/runner/pause.ts";
+ 
+ export interface SaveAgentSessionArgs {
+   session: string;
+@@ -112,7 +113,7 @@ function postNotice(repo: string, number: string, body: string): void {
+     if (read.code === 0 && SESSION_UNSAVED_TAG.hasProse(read.stdout ?? "")) return;
+     const delay = READ_DELAYS_MS[attempt];
+     if (delay === undefined) break;
+-    Bun.sleepSync(delay);
++    pause(delay);
+   }
+   throw new Error(
+     `the notice that this run's session was not saved (comment ${commentId} on #${number}) did not read back after ${READ_DELAYS_MS.length + 1} reads. Check whether the comment exists; the session is not saved`,
+diff --git a/src/entrypoints/machinery/testing/fake-gh-env.ts b/src/entrypoints/machinery/testing/fake-gh-env.ts
+index a7c9d76a45..a09b553130 100644
+--- a/src/entrypoints/machinery/testing/fake-gh-env.ts
++++ b/src/entrypoints/machinery/testing/fake-gh-env.ts
+@@ -40,6 +40,7 @@
+ import { chmodSync, writeFileSync } from "node:fs";
+ import { delimiter, dirname, join } from "node:path";
+ import { fileURLToPath } from "node:url";
++import { PAUSE_CAP_VAR } from "../../../adapters/runner/pause.ts";
+ 
+ const HERE = dirname(fileURLToPath(import.meta.url));
+ 
+@@ -50,12 +51,14 @@ export const FAKE_GH_IMPL = join(HERE, "bin", "gh");
+  * The environment that points a child process — and everything it spawns — at the fake.
+  *
+  * `binDir` is the caller's own temp directory, used for `gh`'s config so the real CLI
+- * has nothing of the developer's to read even if it is somehow reached.
++ * has nothing of the developer's to read even if it is somehow reached. `pauseCapMs` is the
++ * cap on the child's retry pauses; `""` leaves them at their production length.
+  */
+ export function fakeGhEnv(
+   binDir: string,
+   rules: unknown,
+   logPath: string,
++  pauseCapMs = "1",
+ ): Record<string, string> {
+   return {
+     // Named, not resolved. See `ghCommand` in `adapters/github/gh.ts`: PATH cannot carry this on
+@@ -69,5 +72,10 @@ export function fakeGhEnv(
+     GH_TOKEN: "fake-gh-must-be-used",
+     GITHUB_TOKEN: "fake-gh-must-be-used",
+     GH_CONFIG_DIR: binDir,
++    // Not about `gh`: a process talking to a fake has nothing to wait out, so its retries
++    // keep their count and stop costing their production seconds. Here rather than in
++    // `runWithFakeGh` alone, because tests that spawn their own script or MCP server come
++    // through this function and not through that one.
++    [PAUSE_CAP_VAR]: pauseCapMs,
+   };
+ }
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index cfbee76342..b1d3bd5bd2 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
+ import { CONFIG_FILE } from "../../../domain/machinery/machinery-layout.ts";
+ 
+ import { fakeGhEnv } from "./fake-gh-env.ts";
++import { PAUSE_CAP_VAR } from "../../../adapters/runner/pause.ts";
+ 
+ export interface FakeGhRule {
+   /** Every one of these substrings must appear in at least one argv element for this rule to match. */
+@@ -207,7 +208,7 @@ export function runWithFakeGh(
+       env: {
+         ...hermeticEnv(),
+         ...opts.env,
+-        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath),
++        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath, opts.env?.[PAUSE_CAP_VAR]),
+       },
+     });
+     const ghCalls = readFileSync(logPath, "utf8")
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index c67f2fcc59..ea78909fc7 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -209,6 +209,7 @@ import {
+   pendingMirrorOutput,
+   type CheckRunFields,
+ } from "../../adapters/github/mirror-checks.ts";
++import { capped } from "../../adapters/runner/pause.ts";
+ 
+ export interface ValidatePullRequestArgs {
+   repo: string;
+@@ -1167,7 +1168,10 @@ function runCiAndWait(
+   while (Date.now() < deadline) {
+     // Capped at the time left, so the last read is not slept past the deadline.
+     const interval = lateConclusionReads > 0 ? LATE_CONCLUSION_POLL_SECONDS : ownCiPollSeconds();
+-    Bun.sleepSync(Math.max(0, Math.min(interval * 1000, deadline - Date.now())));
++    // Only the re-read of a late conclusion is a retry. The ordinary poll is not capped:
++    // it asks until the deadline, so a shorter interval is that many more calls.
++    const intervalMs = lateConclusionReads > 0 ? capped(interval * 1000) : interval * 1000;
++    Bun.sleepSync(Math.max(0, Math.min(intervalMs, deadline - Date.now())));
+     // A run that was already going is matched by id, not by `since`: it started
+     // before this validation did, so `pickDispatchedRun`'s start-time filter would
+     // never see it.
+diff --git a/tests/contract/pause-cap.test.ts b/tests/contract/pause-cap.test.ts
+new file mode 100644
+index 0000000000..1d4ffb3dbb
+--- /dev/null
++++ b/tests/contract/pause-cap.test.ts
+@@ -0,0 +1,28 @@
++/**
++ * The cap on retry pauses is for tests: a script run by `runWithFakeGh` has it, and no
++ * generated workflow sets it, so production waits what it says it waits.
++ */
++import { expect, test } from "bun:test";
++import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++
++import { PAUSE_CAP_VAR } from "../../src/adapters/runner/pause.ts";
++import { runWithFakeGh } from "../../src/entrypoints/machinery/testing/harness.ts";
++
++test("a script under test is given the cap, and no generated file that runs in production sets it", () => {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-pause-"));
++  try {
++    const script = join(dir, "print.ts");
++    writeFileSync(script, `process.stdout.write(process.env.${PAUSE_CAP_VAR} ?? "unset");\n`);
++    expect(runWithFakeGh(script).stdout).toBe("1");
++    // A test that wants the production lengths says so, and is heard.
++    expect(runWithFakeGh(script, [], { env: { [PAUSE_CAP_VAR]: "" } }).stdout).toBe("");
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++
++  const generated = (readdirSync("dist/.github", { recursive: true }) as string[]).filter((name) => /\.ya?ml$/.test(name));
++  expect(generated.length).toBeGreaterThan(0);
++  expect(generated.filter((name) => readFileSync(join("dist/.github", name), "utf8").includes(PAUSE_CAP_VAR))).toEqual([]);
++});
