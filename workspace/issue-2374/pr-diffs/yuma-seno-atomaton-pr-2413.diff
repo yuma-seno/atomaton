@@ -39,10 +39,10 @@ index 7f9d1d6baa..96fd54c161 100644
 +}
 diff --git a/src/domain/delivery/unfetched.ts b/src/domain/delivery/unfetched.ts
 new file mode 100644
-index 0000000000..3af8338b7f
+index 0000000000..9bc5712848
 --- /dev/null
 +++ b/src/domain/delivery/unfetched.ts
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,81 @@
 +/**
 + * unfetched.ts — telling a job that stopped while fetching what it runs on from any
 + * other job that did not finish.
@@ -67,6 +67,7 @@ index 0000000000..3af8338b7f
 +  "Install Atoma CLI",
 +  "Restore the environment extras' cache",
 +  "Receive the release's program, extracted from its asset",
++  "Stop where the fetch for the update check did not finish",
 +]);
 +
 +export function isFetchStep(name: string): boolean {
@@ -87,6 +88,11 @@ index 0000000000..3af8338b7f
 +
 +const unfetched = (stop: string, rerun: string): string =>
 +  `CI did not run. The fetch did not finish: ${stop}. ${rerun} is expected to fix it`;
++
++/** Why this validation judged nothing, for a fetch a step reported itself. No full stop at the end. */
++export function reportedStopWhy(stop: string): string {
++  return unfetched(stop, "Re-running this validation");
++}
 +
 +/** Why the job named `job` of this validation did not finish. No full stop at the end. */
 +export function ownStopWhy(job: string, jobs: readonly RunJob[]): string | undefined {
@@ -160,6 +166,48 @@ index e06a30c85f..633099a5bf 100644
   *
   * Nothing here writes to the tree, and nothing under it is executed.
   */
+diff --git a/src/entrypoints/machinery/lib/release-files.ts b/src/entrypoints/machinery/lib/release-files.ts
+index c348b89e29..d74763ccc1 100644
+--- a/src/entrypoints/machinery/lib/release-files.ts
++++ b/src/entrypoints/machinery/lib/release-files.ts
+@@ -59,7 +59,13 @@ export const ASSET_NAME = "atomaton-delivery.zip";
+  * The seam a test passes in place of the network. It lives here because the download it
+  * stands in for does.
+  */
+-export type ReleaseLookup = (tag: string) => ReleaseFiles | { why: string };
++export type ReleaseLookup = (tag: string) => ReleaseFiles | ReleaseFailure;
++
++/** `unfetched` marks a download that did not finish: nothing is known about the release. */
++export type ReleaseFailure = { why: string; unfetched?: boolean };
++
++/** `gh`'s answers that say the release or its asset is not there, so asking again changes nothing. */
++const NO_SUCH_ASSET = /release not found|no assets match|HTTP 404/i;
+ 
+ /** The manifest plus every file the release ships, as contents. */
+ export interface ReleaseFiles {
+@@ -89,18 +95,19 @@ export interface ReleaseFiles {
+  * before the publish and holds that copy against the tag and against the archive it
+  * travels in.
+  */
+-export function releaseFiles(tag: string): { files: ReleaseFiles } | { why: string } {
++export function releaseFiles(tag: string): { files: ReleaseFiles } | ReleaseFailure {
+   const dir = mkdtempSync(join(tmpdir(), "atomaton-release-"));
+   try {
+     const downloaded = ghRead(
+       "release", "download", tag, "-R", UPSTREAM_REPOSITORY, "-p", ASSET_NAME, "-D", dir,
+     );
+     if (downloaded.code !== 0) {
+-      return { why: `could not download ${tag}'s ${ASSET_NAME}: ${downloaded.stderr.trim() || `gh exited ${downloaded.code}`}` };
++      const said = downloaded.stderr.trim() || `gh exited ${downloaded.code}`;
++      return { why: `could not download ${tag}'s ${ASSET_NAME}: ${said}`, unfetched: !NO_SUCH_ASSET.test(said) };
+     }
+     const asset = join(dir, ASSET_NAME);
+     if (!existsSync(asset)) {
+-      return { why: `${tag}'s download reported success but left no ${ASSET_NAME}` };
++      return { why: `${tag}'s download reported success but left no ${ASSET_NAME}`, unfetched: true };
+     }
+ 
+     const read = zipEntries(asset);
 diff --git a/src/entrypoints/machinery/report-validation-failure.test.ts b/src/entrypoints/machinery/report-validation-failure.test.ts
 index d3267f9a4f..8baa5563e4 100644
 --- a/src/entrypoints/machinery/report-validation-failure.test.ts
@@ -209,6 +257,28 @@ index baaa53cfd9..240a477d6a 100644
      cause: "The step did not report its reason; the run's log has it.",
    });
    if (!reported) process.exit(1);
+diff --git a/src/entrypoints/machinery/request-path.test.ts b/src/entrypoints/machinery/request-path.test.ts
+index 8af5f40626..b7a68b907a 100644
+--- a/src/entrypoints/machinery/request-path.test.ts
++++ b/src/entrypoints/machinery/request-path.test.ts
+@@ -202,7 +202,7 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
+   try {
+     // The producer's own answers: nothing to report about the deliverable, definitions or update.
+     const files = Object.fromEntries(
+-      ["deliverable-report", "deliverable-cannot-check", "definitions-report", "update-overwrite-problems", "update-exempt"].map((name) => [name, join(dir, name)]),
++      ["deliverable-report", "deliverable-cannot-check", "definitions-report", "update-overwrite-problems", "update-exempt", "update-unfetched"].map((name) => [name, join(dir, name)]),
+     );
+     for (const file of Object.values(files)) writeFileSync(file, "");
+     const defDir = join(dir, "agent-definitions");
+@@ -218,7 +218,7 @@ function validate(thread: Thread, conclusion: "success" | "failure"): Verdict {
+         "--repo", REPO, "--number", PR, "--branch", "atomaton/issue-7", "--def-dir", defDir,
+         "--deliverable-report", files["deliverable-report"]!, "--cannot-check", files["deliverable-cannot-check"]!,
+         "--head-tree", headTree, "--definitions-report", files["definitions-report"]!,
+-        "--update-report", files["update-overwrite-problems"]!, "--update-exempt", files["update-exempt"]!,
++        "--update-report", files["update-overwrite-problems"]!, "--update-exempt", files["update-exempt"]!, "--update-unfetched", files["update-unfetched"]!,
+         "--asked-by-person", "true", "--timeout-seconds", "1",
+         // CI's last job names its run; a red run nobody names is run again instead of judged.
+         "--ci-run", "4242",
 diff --git a/src/entrypoints/machinery/validate-deliverable.ts b/src/entrypoints/machinery/validate-deliverable.ts
 index 40df948c1f..2658ba53bf 100644
 --- a/src/entrypoints/machinery/validate-deliverable.ts
@@ -241,9 +311,18 @@ index 40df948c1f..2658ba53bf 100644
   * final; an attempt is good only when curl exits 0 and the answer is 200).
   *
 diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
-index fa2bdd6938..e3fc90dbb9 100644
+index fa2bdd6938..989fd47225 100644
 --- a/src/entrypoints/machinery/validate-pull-request.test.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -6,7 +6,7 @@ import { askStanding, latestRequest } from "../../domain/work/thread.ts";
+ import { requestEntryOfBody } from "../../adapters/github/request-thread.ts";
+ import { requestOf } from "../../domain/work/request.ts";
+ import { spawnSync } from "node:child_process";
+-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { dirname, join } from "node:path";
+ import { tmpdir } from "node:os";
+ import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
 @@ -24,6 +24,7 @@ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts"
  import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
  import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
@@ -288,6 +367,15 @@ index fa2bdd6938..e3fc90dbb9 100644
      /**
       * What `verify-update-overwrite.ts` wrote, in place of the ordinary pull request's two
       * empty files: a refusal naming the paths that differ, or an exemption saying why the
+@@ -449,7 +472,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+      * or not `produced` is set — which is the state the script has to read as a decision
+      * rather than as a step that died.
+      */
+-    update?: { report?: string; exempt?: string };
++    update?: { report?: string; exempt?: string; unfetched?: string };
+     /**
+      * The CI wait's own ceiling, in seconds. The default is 1 — "there is no wait" — so
+      * every test here reaches the read past the wait; a test about the wait's loop itself
 @@ -504,6 +527,8 @@ describe("notifyCiWaiting, through the whole script", () => {
      const rules = [
        // A test's own answers come first: first-match-wins, so an override of one of the
@@ -297,7 +385,16 @@ index fa2bdd6938..e3fc90dbb9 100644
        ...(resumed
          ? [
              {
-@@ -650,6 +675,8 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -601,6 +626,8 @@ describe("notifyCiWaiting, through the whole script", () => {
+       // ordinary pull request whose deliverable check has not been skipped.
+       writeFileSync(updateReport, options.update?.report ?? "");
+       writeFileSync(updateExempt, options.update?.exempt ?? "");
++      const updateUnfetched = join(dir, "update-unfetched");
++      writeFileSync(updateUnfetched, options.update?.unfetched ?? "");
+       if (options.produced === undefined && options.update === undefined) {
+         writeFileSync(report, "");
+         // The other answer the same check gives: empty is "it ran", and a sentence is why it
+@@ -650,8 +677,11 @@ describe("notifyCiWaiting, through the whole script", () => {
            "--cannot-check", cannotCheck,
            "--head-tree", history ?? headTreeDir,
            "--definitions-report", definitionsReport,
@@ -305,8 +402,11 @@ index fa2bdd6938..e3fc90dbb9 100644
 +          ...(options.results?.definitions === undefined ? [] : ["--definitions-result", options.results.definitions]),
            "--update-report", updateReport,
            "--update-exempt", updateExempt,
++          "--update-unfetched", updateUnfetched,
            "--asked-by-person", asked ? "true" : "false",
-@@ -660,7 +687,7 @@ describe("notifyCiWaiting, through the whole script", () => {
+           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
+           "--timeout-seconds", options.timeoutSeconds ?? "1",
+@@ -660,7 +690,7 @@ describe("notifyCiWaiting, through the whole script", () => {
          {
            rules,
            // Three retries of a failed check write, none of them waited for.
@@ -315,7 +415,7 @@ index fa2bdd6938..e3fc90dbb9 100644
          },
        );
        if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
-@@ -839,6 +866,22 @@ describe("notifyCiWaiting, through the whole script", () => {
+@@ -839,6 +869,34 @@ describe("notifyCiWaiting, through the whole script", () => {
      30_000,
    );
  
@@ -335,10 +435,22 @@ index fa2bdd6938..e3fc90dbb9 100644
 +    expect(v.out.next_agent).toBe("");
 +  }, 30_000);
 +
++  test("a queued head that nothing judged, for a fetch, leaves the queue for a person", () => {
++    const v = runValidation({
++      asked: false,
++      thread: queuedThread,
++      extraRules: [...approvedRules, { match: ["issue", "comment", "--body"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" }],
++      update: { unfetched: "fetch the pull request's history: timed out" },
++    });
++    expect(startedQueue(v.ghCalls)).toBe(false);
++    expect(v.ghCalls.some((call) => call.join(" ").includes("atomaton:queue=left"))).toBe(true);
++    expect(v.out.next_agent).toBe("");
++  }, 30_000);
++
    // The validation hold is given back with a record that calls the turn a person's, which a
    // queued head's is not.
    test("a queued head's validation hold is not given back to a person", () => {
-@@ -1342,6 +1385,97 @@ jobs:
+@@ -1342,6 +1400,188 @@ jobs:
      expect(v.out.summary).toContain(`The deliverable check did not run: ${exempt}.`);
    }, WAIT);
  
@@ -410,6 +522,97 @@ index fa2bdd6938..e3fc90dbb9 100644
 +
 +  });
 +
++  /**
++   * The update check's own fetches, from the failed fetch through to what the pull request is
++   * told: the machinery was never compared, so nothing may say that it differs.
++   */
++  describe("an update check whose fetch did not finish", () => {
++    const manifestAt = ".github/atomaton-release.json";
++
++    /** A one-commit-deep clone, naming another release than the base's, whose origin is gone. */
++    function unreachableShallowClone(): { root: string; remove: () => void } {
++      const origin = mkdtempSync(join(tmpdir(), "atomaton-unfetched-origin-"));
++      const root = mkdtempSync(join(tmpdir(), "atomaton-unfetched-"));
++      const git = (cwd: string, ...args: string[]) =>
++        expect(spawnSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.test", ...args], { cwd, env: hermeticEnv() }).status).toBe(0);
++      git(origin, "init", "-q", "-b", "main");
++      mkdirSync(join(origin, ".github"));
++      writeFileSync(join(origin, manifestAt), JSON.stringify({ version: "v2.0.0", files: [] }));
++      git(origin, "add", "-A");
++      git(origin, "commit", "-q", "-m", "one");
++      git(origin, "commit", "-q", "--allow-empty", "-m", "two");
++      git(root, "clone", "-q", "--depth=1", `file://${origin}`, ".");
++      git(root, "remote", "set-url", "origin", `file://${join(origin, "gone")}`);
++      return {
++        root,
++        remove: () => {
++          for (const dir of [origin, root]) rmSync(dir, { recursive: true, force: true });
++        },
++      };
++    }
++
++    const cases = [
++      {
++        what: "the history",
++        verdict: () => {
++          const clone = unreachableShallowClone();
++          try {
++            return verifyOverwrite({ root: clone.root, baseRoot: clone.root, baseVersion: "v1.0.0" });
++          } finally {
++            clone.remove();
++          }
++        },
++        said: "fetch the pull request's history",
++      },
++      {
++        what: "the release asset",
++        verdict: () => {
++          const clone = unreachableShallowClone();
++          try {
++            // A complete clone needs no history, so the asset is the first fetch.
++            rmSync(join(clone.root, ".git", "shallow"));
++            return verifyOverwrite({
++              root: clone.root,
++              baseRoot: clone.root,
++              baseVersion: "v1.0.0",
++              release: () => ({ why: "could not download v2.0.0's asset: i/o timeout", unfetched: true }),
++            });
++          } finally {
++            clone.remove();
++          }
++        },
++        said: "i/o timeout",
++      },
++    ];
++
++    for (const { what, verdict, said } of cases) {
++      test(`${what}: reported as a fetch, with nobody started and the check failing`, () => {
++        const reports = reportsFor(verdict());
++        const v = runValidation({
++          asked: false,
++          agents: ["reviewer", "engineer"],
++          thread: requestWaiting(),
++          existing: ciActionRun("completed", "success"),
++          update: {
++            report: reports.problems.join("\n"),
++            exempt: reports.exempt.join("\n"),
++            unfetched: reports.unfetched.join("\n"),
++          },
++        });
++        const said_ = v.comments.join("\n");
++        expect(said_).toContain("CI did not run. The fetch did not finish");
++        expect(said_).toContain(said);
++        expect(said_).toContain("Re-running this validation");
++        expect(said_).not.toContain("is not the release");
++        expect(said_).not.toContain("/engineer");
++        expect(v.out.next_agent).toBe("");
++        expect(v.out.cannot_check).toBe("true");
++        expect(dispatchedCi(v.ghCalls)).toBe(false);
++        expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
++      }, WAIT);
++    }
++  });
++
 +  describe("a CI run that stopped while fetching", () => {
 +    test("is reported as a fetch that did not finish, and starts nobody", () => {
 +      const v = runValidation({
@@ -437,9 +640,18 @@ index fa2bdd6938..e3fc90dbb9 100644
      const v = runValidation({
        asked: false,
 diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
-index c67f2fcc59..9ecbe61342 100644
+index c67f2fcc59..0db3ec8dcc 100644
 --- a/src/entrypoints/machinery/validate-pull-request.ts
 +++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -135,7 +135,7 @@
+  * Usage:
+  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
+  *     --def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR
+- *     --update-report FILE --update-exempt FILE --definitions-report FILE
++ *     --update-report FILE --update-exempt FILE --update-unfetched FILE --definitions-report FILE
+  *     [--asked-by-person true] [--ask ID] [--timeout-seconds SECONDS]
+  */
+ import { existsSync, readFileSync } from "node:fs";
 @@ -153,7 +153,7 @@ import {
  } from "../../domain/work/pr-validation.ts";
  import { mentionPrefix } from "../../domain/work/mention.ts";
@@ -457,21 +669,23 @@ index c67f2fcc59..9ecbe61342 100644
    readVerdictJob,
    type RunRef,
  } from "../../adapters/actions/ci-run.ts";
-+import { ciFetchStopWhy, ownStopWhy, unfinishedStage } from "../../domain/delivery/unfetched.ts";
++import { ciFetchStopWhy, ownStopWhy, reportedStopWhy, unfinishedStage } from "../../domain/delivery/unfetched.ts";
  import { ciWaitExpired, ciWaitSummary, pendingCiWait, readCiWaitSummary } from "../../domain/delivery/ci-wait.ts";
  
  // Kept importable from here: the validation's own tests and the update machinery name them here.
-@@ -293,6 +295,9 @@ export interface ValidatePullRequestArgs {
+@@ -293,6 +295,11 @@ export interface ValidatePullRequestArgs {
     * found nothing.
     */
    "definitions-report": string;
++  /** File `verify-update-overwrite.ts` wrote: which fetch kept it from judging the tree. */
++  "update-unfetched": string;
 +  /** `needs.machinery.result` and `needs.definitions.result`: what tells a stage that never ran from a pass. */
 +  "machinery-result": string;
 +  "definitions-result": string;
    /**
     * Whether a person asked for this run, rather than an agent.
     *
-@@ -1270,6 +1275,29 @@ function leaveUnstartedQueueToPerson(repo: string, number: string): void {
+@@ -1270,6 +1277,29 @@ function leaveUnstartedQueueToPerson(repo: string, number: string): void {
    if (!posted.ok) throw new Error(`could not hand #${number} to a person: ${posted.stderr}`);
  }
  
@@ -491,7 +705,7 @@ index c67f2fcc59..9ecbe61342 100644
 +      turnCommentBody({
 +        ended: "done",
 +        audience: "person",
-+        body: `${mention}Atomaton: this pull request left the merge queue, because the fetch did not finish. It is yours to take up.`,
++        body: `${mention}Atomaton: this pull request left the merge queue, because CI did not run. It is yours to take up.`,
 +      }),
 +    ),
 +  );
@@ -501,8 +715,11 @@ index c67f2fcc59..9ecbe61342 100644
  /**
   * Write off a `waiting` ending that a concluded verdict leaves with nobody coming (#1347):
   * a run that named nobody and ended before the checks did. Left standing, the thread says
-@@ -1356,6 +1384,8 @@ function main(): void {
+@@ -1354,8 +1384,11 @@ function main(): void {
+       "cannot-check": { type: "string" },
+       "update-report": { type: "string" },
        "update-exempt": { type: "string" },
++      "update-unfetched": { type: "string" },
        "head-tree": { type: "string" },
        "definitions-report": { type: "string" },
 +      "machinery-result": { type: "string" },
@@ -510,20 +727,58 @@ index c67f2fcc59..9ecbe61342 100644
        "asked-by-person": { type: "string" },
        ask: { type: "string" },
        "ci-run": { type: "string" },
-@@ -1543,6 +1573,20 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1391,7 +1424,7 @@ function validate(values: Record<string, string | undefined>): void {
+     console.error(
+       "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
+         "--def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR " +
+-        "--update-report FILE --update-exempt FILE --definitions-report FILE",
++        "--update-report FILE --update-exempt FILE --update-unfetched FILE --definitions-report FILE",
+     );
+     process.exit(1);
+   }
+@@ -1444,13 +1477,24 @@ function validate(values: Record<string, string | undefined>): void {
+   const updateExempt = readFileSync(updateExemptPath, "utf8").trim();
+   if (updateExempt !== "") log(`the deliverable check does not apply: ${updateExempt}`);
+ 
++  const updateUnfetchedPath = values["update-unfetched"] ?? "";
++  if (!updateUnfetchedPath) {
++    console.error("usage: validate-pull-request.ts ... --update-unfetched FILE");
++    process.exit(1);
++  }
++  if (!existsSync(updateUnfetchedPath)) {
++    log(`cannot validate: no update fetch report at ${updateUnfetchedPath}`);
++    process.exit(1);
++  }
++  const updateUnfetched = readFileSync(updateUnfetchedPath, "utf8").trim();
++
+   // Whether the deliverable step ran. It was skipped for an update pull request, and it
+-  // was skipped for one of the two answers above: exempted, where the machinery is a newer
++  // was skipped for one of the three answers above: not judged, exempted, where the machinery is a newer
+   // release's and so are the definitions this validator is too old to judge, or refused,
+   // where the differing paths are the verdict instead. Both of its files are absent BY
+   // DESIGN in either case, which is why their absence is an error only when this says the
+   // step should have run.
+-  const deliverableRan = machineryProblems.length === 0 && updateExempt === "";
++  const deliverableRan = machineryProblems.length === 0 && updateExempt === "" && updateUnfetched === "";
+ 
+   // Read before anything is decided, and an absent file stops the run. The step
+   // that writes it writes it unconditionally, including empty, so absence means the
+@@ -1543,6 +1587,22 @@ function validate(values: Record<string, string | undefined>): void {
      deliverableProblems.push(...definitionsProblems);
    }
  
-+  // A stage that did not finish judged nothing, which is not a problem with the tree.
++  // A fetch or a stage that did not finish judged nothing, which is not a problem with the tree.
 +  let unfinished = "";
 +  const stage = unfinishedStage(values["machinery-result"] ?? "", values["definitions-result"] ?? "");
-+  if (stage !== undefined && machineryProblems.length === 0 && deliverableProblems.length === 0) {
++  if ((updateUnfetched !== "" || stage !== undefined) && machineryProblems.length === 0 && deliverableProblems.length === 0) {
 +    const ownRun = Number(process.env.GITHUB_RUN_ID ?? "");
-+    const fetch = ownStopWhy(stage.job, readRunJobs(repo, ownRun));
-+    unfinished =
-+      fetch === undefined
-+        ? `CI did not run: the \`${stage.job}\` job did not finish (${stage.result}), so the release's definitions were not judged`
-+        : fetch;
++    if (updateUnfetched !== "") {
++      unfinished = reportedStopWhy(updateUnfetched);
++    } else if (stage !== undefined) {
++      unfinished =
++        ownStopWhy(stage.job, readRunJobs(repo, ownRun)) ??
++        `CI did not run: the \`${stage.job}\` job did not finish (${stage.result}), so the release's definitions were not judged`;
++    }
 +    unfinished += `. [This validation](https://github.com/${repo}/actions/runs/${ownRun}) has the log`;
 +    log(unfinished);
 +  }
@@ -531,7 +786,7 @@ index c67f2fcc59..9ecbe61342 100644
    // Two fields, and the fields are the question: the commit CI runs against and the
    // branch whose rules say what passing means. A failed read is NOT "no head SHA" —
    // this script mirrors one check run per required context and decides with `every()`,
-@@ -1609,7 +1653,7 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1609,7 +1669,7 @@ function validate(values: Record<string, string | undefined>): void {
    // verdict is decided either way: `decideValidationOutcome` reads the problems
    // first and never looks at a conclusion.
    const ci: CiWait =
@@ -540,16 +795,14 @@ index c67f2fcc59..9ecbe61342 100644
        ? { conclusion: "", runId: 0, runStatus: "", runUrl: "", refused: "" }
        : runCiAndWait(
            repo,
-@@ -1629,6 +1673,17 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1629,6 +1689,15 @@ function validate(values: Record<string, string | undefined>): void {
      return;
    }
    const { conclusion, runId, runStatus, runUrl } = ci;
 +  // A CI run whose every stopped job stopped at a fetch judged nothing either.
-+  let ciUnfetched = false;
 +  if (runId > 0 && conclusion !== "" && conclusion !== "success") {
 +    const why = ciFetchStopWhy(readRunJobs(repo, runId), CHECK_JOB_NAME);
 +    if (why !== undefined) {
-+      ciUnfetched = true;
 +      const validation = `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID ?? ""}`;
 +      unfinished = `${why}. [The CI run](${runUrl}), [this validation](${validation})`;
 +      log(unfinished);
@@ -558,7 +811,7 @@ index c67f2fcc59..9ecbe61342 100644
  
    // A no-conclusion with a URL to name is the wait that ran out against a run that never
    // reached one, which is a different sentence addressed at a different reader than the
-@@ -1705,6 +1760,7 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1705,6 +1774,7 @@ function validate(values: Record<string, string | undefined>): void {
      // approving a governed-path merge, or the agent dispatched next, reads.
      deliverableExempt: updateExempt,
      cannotCheck,
@@ -566,35 +819,36 @@ index c67f2fcc59..9ecbe61342 100644
      dispatchRefused: ci.refused,
      // Only the no-conclusion verdict reads this, and it reads it for the one thing the
      // empty conclusion cannot say: whether CI never started, was still going, or was not
-@@ -1720,10 +1776,14 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1720,10 +1790,14 @@ function validate(values: Record<string, string | undefined>): void {
    // A head the merge queue holds (#2190): the queue decides what follows, on green and on
    // red, so this run starts nobody and lifts no wait. A person's command still gets its own
    // answer, and a verdict with no conclusion is nothing the queue can act on.
 -  const queued =
-+  const approved =
-     conclusion !== "" &&
+-    conclusion !== "" &&
 -    !isTrue(values["asked-by-person"]) &&
-+    (ciUnfetched || !isTrue(values["asked-by-person"])) &&
++  const nothingJudged = unfinished !== "";
++  const approved =
++    (nothingJudged || (conclusion !== "" && !isTrue(values["asked-by-person"]))) &&
      queuedApproval(repo, Number(values.number), baseRef, headSha) !== undefined;
-+  const queued = approved && !ciUnfetched;
++  const queued = approved && !nothingJudged;
 +  // The queue sends a head with failing checks back to its author, whoever asked for this
-+  // run, so an unfetched one is taken out before the queue can read it.
-+  if (approved && ciUnfetched) leaveQueueUnfetched(repo, values.number ?? "");
++  // run, so one that nothing judged is taken out before the queue can read it.
++  if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
    let outcome = decideValidationOutcome(decisionInput);
    if (outcome.repair !== undefined && !queued) {
      const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
-@@ -1878,7 +1938,9 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1878,7 +1952,9 @@ function validate(values: Record<string, string | undefined>): void {
        repo,
        values.number ?? "",
        headSha,
 -      runUrl,
-+      // The sentence for an unfetched run links it itself; the brief's own lines would
++      // The sentence for an unjudged run links it itself; the brief's own lines would
 +      // call it a failing run and say re-running it is not the way.
-+      ciUnfetched ? "" : runUrl,
++      nothingJudged ? "" : runUrl,
        brief,
        [...machineryProblems, ...deliverableProblems],
        runLabel,
-@@ -1958,7 +2020,7 @@ function validate(values: Record<string, string | undefined>): void {
+@@ -1958,7 +2034,7 @@ function validate(values: Record<string, string | undefined>): void {
      // it to keep the no-conclusion hand-back away: `conclusion` is empty for this verdict
      // too, and that step's sentence — the checks this wait was for never concluded — is
      // about a run that never finished rather than a check that was never asked for.
@@ -604,9 +858,36 @@ index c67f2fcc59..9ecbe61342 100644
    });
  
 diff --git a/src/entrypoints/machinery/verify-update-overwrite.test.ts b/src/entrypoints/machinery/verify-update-overwrite.test.ts
-index 72432e802a..b5b18618b1 100644
+index 72432e802a..c0a164fb7a 100644
 --- a/src/entrypoints/machinery/verify-update-overwrite.test.ts
 +++ b/src/entrypoints/machinery/verify-update-overwrite.test.ts
+@@ -306,7 +306,7 @@ describe("a machinery that is not the release's", () => {
+     expect(verdict.problems[0]).toContain(".github/atomaton-runtime/scripts/aggregate-sub-issues.ts");
+     expect(verdict.problems[0]).toContain(UPDATE);
+     // And the same refusal is what the caller writes into `--report`.
+-    expect(reportsFor(verdict)).toEqual({ problems: [...verdict.problems], exempt: [] });
++    expect(reportsFor(verdict)).toEqual({ problems: [...verdict.problems], exempt: [], unfetched: [] });
+   });
+ 
+   test("a path the release ships and the overwrite did not write is refused, and named", () => {
+@@ -406,7 +406,7 @@ describe("an ordinary pull request", () => {
+     // Nothing about a release was fetched: the question was answered by the two
+     // manifests alone, and an ordinary pull request costs no network call at all.
+     expect(looked).toBe(false);
+-    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [] });
++    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [], unfetched: [] });
+   });
+ 
+   /**
+@@ -427,7 +427,7 @@ describe("an ordinary pull request", () => {
+     });
+     expect(verdict).toEqual({ kind: "ordinary", version: BASE });
+     expect(looked).toBe(false);
+-    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [] });
++    expect(reportsFor(verdict)).toEqual({ problems: [], exempt: [], unfetched: [] });
+   });
+ 
+   /**
 @@ -484,6 +484,83 @@ describe("which paths are compared", () => {
    });
  });
@@ -675,24 +956,48 @@ index 72432e802a..b5b18618b1 100644
 +    expect(run.status).toBe(0);
 +  });
 +
-+  test("whose history cannot be fetched is refused for that, not as a downgrade", () => {
++  test("whose history cannot be fetched is not judged, rather than refused", () => {
 +    const at = branchCutBeforeTheNewestRelease();
 +    const root = shallowCheckoutOf(at.root);
 +    gitIn(root, ["remote", "set-url", "origin", `file://${join(root, "gone")}`]);
 +
 +    const verdict = verifyOf({ root, base: at.advanced }, { baseVersion: UPDATE, cutFrom: () => ({ version: BASE }) });
 +
-+    expect(verdict.kind).toBe("refused");
-+    expect(reportsFor(verdict).problems.join("\n")).toContain("fetch the pull request's history");
-+    expect(reportsFor(verdict).problems.join("\n")).not.toContain("downgrade");
++    expect(verdict.kind).toBe("unfetched");
++    expect(reportsFor(verdict).unfetched.join("\n")).toContain("fetch the pull request's history");
++    expect(reportsFor(verdict).problems).toEqual([]);
 +  });
 +});
 +
  /**
   * A branch cut before the newest release, and the default branch that took the release
   * since.
+@@ -545,6 +622,23 @@ describe("the script", () => {
+     expect(readFileSync(exempt, "utf8")).toBe("");
+   });
+ 
++  test("writes a download that did not finish apart from a refusal", () => {
++    const at = branch();
++    const out = temp("update-overwrite-unfetched-");
++    const [report, exempt, unfetched] = ["problems.txt", "exempt.txt", "unfetched.txt"].map((name) => join(out, name));
++
++    const run = runWithFakeGh(
++      join(import.meta.dir, "verify-update-overwrite.ts"),
++      ["--root", at.root, "--base", at.base, "--report", report!, "--exempt", exempt!, "--unfetched", unfetched!],
++      { cwd: at.base, rules: [{ match: ["release", "download"], code: 1, stderr: "read tcp: broken pipe" }] },
++    );
++
++    expect(run.status).toBe(1);
++    expect(readFileSync(unfetched!, "utf8")).toContain("broken pipe");
++    expect(readFileSync(report!, "utf8")).toBe("");
++    expect(readFileSync(exempt!, "utf8")).toBe("");
++  });
++
+   /**
+    * The state the report behind this check was measured on: a tree naming the release it
+    * was cut from, a default branch that has taken a newer one since the cut, and no
 diff --git a/src/entrypoints/machinery/verify-update-overwrite.ts b/src/entrypoints/machinery/verify-update-overwrite.ts
-index 778f6a99b9..ed3a3428ce 100644
+index 778f6a99b9..012ab98477 100644
 --- a/src/entrypoints/machinery/verify-update-overwrite.ts
 +++ b/src/entrypoints/machinery/verify-update-overwrite.ts
 @@ -69,7 +69,10 @@
@@ -707,7 +1012,92 @@ index 778f6a99b9..ed3a3428ce 100644
   * scripts is the workflow's: the second stage runs the release's program out of a directory
   * extracted from the asset (`release-verify-entry.ts`), so conditions 2 and 3 are not what
   * stands between the pull request and its own judge.
-@@ -229,10 +232,8 @@ export type CutFromLookup = () => { version: string } | { why: string };
+@@ -77,9 +80,10 @@
+  * ## Nothing here can end in green by not knowing
+  *
+  * A claimed release that is not newer than the base's (or whose tag cannot be ordered), a
+- * history that cannot be read, an asset that cannot be downloaded, a manifest that names
++ * history that cannot be read, an asset that is not there, a manifest that names
+  * another tag, an asset with no machinery paths in it, a path its manifest names and its
+- * archive does not carry: each is a refusal carrying its reason. The one direction this
++ * archive does not carry: each is a refusal carrying its reason. A history or an asset
++ * whose fetch did not finish is `unfetched` instead, which is not a pass either. The one direction this
+  * check may never take is "could not establish, so pass".
+  *
+  * The release the branch was cut from is the one read here that may fail without being a
+@@ -89,16 +93,17 @@
+  * ## Usage
+  *
+  *   verify-update-overwrite.ts --root pr-head --base . --repo owner/name --number N \
+- *                              --report FILE --exempt FILE
++ *                              --report FILE --exempt FILE --unfetched FILE
+  *
+- * Exit 0 means the question was answered: either an ordinary pull request (both files
++ * Exit 0 means the question was answered: either an ordinary pull request (all files
+  * empty, the deliverable check runs as always) or an exempted one (`--exempt` carries
+  * the sentence, and the deliverable check does not run). Exit 1 means refused, with
+- * one problem per line in `--report`.
++ * one problem per line in `--report`, or not judged, with the fetch that did not finish in
++ * `--unfetched`.
+  *
+- * Both files are written on both exits and on the "could not read the base's own
++ * All three files are written on both exits and on the "could not read the base's own
+  * manifest" path too: an absent file means the step never ran, which the caller reads
+- * as a broken job rather than as a verdict. A non-zero exit WITH an empty report is
++ * as a broken job rather than as a verdict. A non-zero exit with nothing written is
+  * that same case — the script failed without saying why — and the caller fails the job
+  * on it instead of posting a wordless red.
+  */
+@@ -112,7 +117,13 @@ import { REFUSED_WORKFLOW } from "../../domain/work/pr-validation.ts";
+ import { MACHINERY_CODE_ROOTS, isMachineryCodePath } from "../../domain/machinery/machinery-code.ts";
+ import { RELEASE_MANIFEST, RUNTIME_ROOT } from "../../domain/machinery/machinery-layout.ts";
+ import { git, gitOrFail } from "./lib/git-read.ts";
+-import { readLocalManifest, releaseFiles, type ReleaseFiles, type ReleaseLookup } from "./lib/release-files.ts";
++import {
++  readLocalManifest,
++  releaseFiles,
++  type ReleaseFailure,
++  type ReleaseFiles,
++  type ReleaseLookup,
++} from "./lib/release-files.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export interface VerifyUpdateOverwriteArgs {
+@@ -137,6 +148,8 @@ export interface VerifyUpdateOverwriteArgs {
+   report?: string;
+   /** Where to write why the deliverable check does not apply. Written empty when it does. */
+   exempt?: string;
++  /** Where to write which fetch did not finish. Written empty when every one did. */
++  unfetched?: string;
+ }
+ 
+ export const ref = defineScript<VerifyUpdateOverwriteArgs>(import.meta.url);
+@@ -154,19 +167,21 @@ export type { ReleaseLookup } from "./lib/release-files.ts";
+  * files it belongs to, which is a distinction the one caller here does not need: this
+  * reads both, or refuses.
+  */
+-function downloadRelease(tag: string): ReleaseFiles | { why: string } {
++function downloadRelease(tag: string): ReleaseFiles | ReleaseFailure {
+   const read = releaseFiles(tag);
+   return "why" in read ? read : read.files;
+ }
+ 
+-/** What this check decided, and never a fourth thing. */
++/** What this check decided, and never a fifth thing. */
+ export type OverwriteVerdict =
+   /** An ordinary pull request: same release as the base, so the deliverable check runs. */
+   | { readonly kind: "ordinary"; readonly version: string }
+   /** An update whose head holds the release's machinery exactly: the check does not apply. */
+   | { readonly kind: "exempted"; readonly tag: string; readonly commit: string; readonly paths: number }
+   /** Refused, with the paths or the reason there is nothing to compare. */
+-  | { readonly kind: "refused"; readonly problems: readonly string[] };
++  | { readonly kind: "refused"; readonly problems: readonly string[] }
++  /** A fetch did not finish, so the tree was not judged: no defect of it, and no pass. */
++  | { readonly kind: "unfetched"; readonly why: string };
+ 
+ /**
+  * A refusal, naming every path that differs and never a sample of them.
+@@ -229,10 +244,8 @@ export type CutFromLookup = () => { version: string } | { why: string };
   * Where two histories part, as GitHub computes it.
   *
   * Asked of the API rather than of git, because the base branch's recent commits are not
@@ -720,7 +1110,7 @@ index 778f6a99b9..ed3a3428ce 100644
   */
  function mergeBaseOf(repo: string, base: string, head: string): { sha: string } | { why: string } {
    const what = `gh api repos/${repo}/compare/${base}...${head} (their merge base)`;
-@@ -248,7 +249,7 @@ function mergeBaseOf(repo: string, base: string, head: string): { sha: string }
+@@ -248,7 +261,7 @@ function mergeBaseOf(repo: string, base: string, head: string): { sha: string }
   * the branch it is based on.
   *
   * `gh` names the base commit; `gh` then names where the two histories part; git reads the
@@ -729,7 +1119,7 @@ index 778f6a99b9..ed3a3428ce 100644
   * rather than a guess — a base branch that was deleted, a fork's base, a history that does
   * not reach the commit all end here as a reason the caller logs and falls back on.
   */
-@@ -277,6 +278,24 @@ function cutFromRelease(root: string, repo: string, number: string): { version:
+@@ -277,6 +290,24 @@ function cutFromRelease(root: string, repo: string, number: string): { version:
    return versionIn(shown.text, at);
  }
  
@@ -754,7 +1144,7 @@ index 778f6a99b9..ed3a3428ce 100644
  /**
   * The newer-than comparison on two release tags, `vMAJOR.MINOR.PATCH` with an optional
   * `-prerelease`. Anything else cannot be ordered, and an order nobody can read is not
-@@ -376,7 +395,7 @@ export interface VerifyOverwriteInput {
+@@ -376,7 +407,7 @@ export interface VerifyOverwriteInput {
   * Decide what this pull request's tree is, and whether the deliverable check applies.
   *
   * `root` is data throughout: nothing under it is executed, and the paths compared are
@@ -763,19 +1153,85 @@ index 778f6a99b9..ed3a3428ce 100644
   */
  export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
    const release = input.release ?? downloadRelease;
-@@ -385,6 +404,12 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
+@@ -385,6 +416,12 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
    if ("why" in claimed) return refused([claimed.why]);
    if (claimed.version === input.baseVersion) return { kind: "ordinary", version: claimed.version };
  
 +  // The answer above needs no history. The cut-from read below does, and so does the
-+  // follow-up issue an exemption leads to. A failed fetch is its own refusal: falling
-+  // through would refuse an ordinary branch as a downgrade.
-+  const unfetched = fetchHistory(input.root);
-+  if (unfetched) return refused([unfetched.why]);
++  // follow-up issue an exemption leads to. A failed fetch ends here: falling through would
++  // refuse an ordinary branch as a downgrade, and refusing would call the tree at fault.
++  const history = fetchHistory(input.root);
++  if (history) return { kind: "unfetched", why: history.why };
 +
    // The release the branch was cut from: a tree that still names it changed nothing about
    // which release it is, however far behind the default branch the branch itself is.
    //
+@@ -411,7 +448,7 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
+   }
+ 
+   const assets = release(tag);
+-  if ("why" in assets) return refused([assets.why]);
++  if ("why" in assets) return assets.unfetched ? { kind: "unfetched", why: assets.why } : refused([assets.why]);
+   // The manifest inside the asset is the only copy that cannot lag, and it is what
+   // binds the bytes to the tag they were downloaded by. An asset naming another release
+   // is not a weaker answer, it is no answer.
+@@ -516,16 +553,18 @@ export function exemptionSentence(verdict: { tag: string; commit: string; paths:
+ }
+ 
+ /**
+- * The two files this check writes, from its verdict.
++ * The three files this check writes, from its verdict.
+  *
+- * Kept apart from the writing so the contract the caller reads — empty report and empty
+- * exemption mean the deliverable check runs, and only a refusal fills the report — is
+- * stated once, in a form a test can read.
++ * Kept apart from the writing so the contract the caller reads — three empty files mean the
++ * deliverable check runs, only a refusal fills the report, and only a fetch that did not
++ * finish fills `unfetched` — is stated once, in a form a test can read.
+  */
+-export function reportsFor(verdict: OverwriteVerdict): { problems: string[]; exempt: string[] } {
+-  if (verdict.kind === "refused") return { problems: [...verdict.problems], exempt: [] };
+-  if (verdict.kind === "ordinary") return { problems: [], exempt: [] };
+-  return { problems: [], exempt: [exemptionSentence(verdict)] };
++export function reportsFor(verdict: OverwriteVerdict): { problems: string[]; exempt: string[]; unfetched: string[] } {
++  const none = { problems: [], exempt: [], unfetched: [] };
++  if (verdict.kind === "refused") return { ...none, problems: [...verdict.problems] };
++  if (verdict.kind === "unfetched") return { ...none, unfetched: [verdict.why.replace(/\s+/g, " ")] };
++  if (verdict.kind === "ordinary") return none;
++  return { ...none, exempt: [exemptionSentence(verdict)] };
+ }
+ 
+ function main(): void {
+@@ -538,6 +577,7 @@ function main(): void {
+       number: { type: "string" },
+       report: { type: "string" },
+       exempt: { type: "string" },
++      unfetched: { type: "string" },
+     },
+   });
+   const root = values.root?.trim() || ".";
+@@ -559,15 +599,20 @@ function main(): void {
+       ...(repo && number ? { cutFrom: () => cutFromRelease(root, repo, number) } : {}),
+     });
+ 
+-  const { problems, exempt } = reportsFor(verdict);
++  const { problems, exempt, unfetched } = reportsFor(verdict);
+   writeReport(values.report, problems);
+   writeReport(values.exempt, exempt);
++  writeReport(values.unfetched, unfetched);
+ 
+   if (verdict.kind === "refused") {
+     log(`refused (${verdict.problems.length} problem(s))`);
+     for (const problem of verdict.problems) log(`  ${problem}`);
+     process.exit(1);
+   }
++  if (verdict.kind === "unfetched") {
++    log(`not judged, a fetch did not finish: ${verdict.why}`);
++    process.exit(1);
++  }
+   if (verdict.kind === "ordinary") {
+     log(`ordinary pull request at ${verdict.version}: the deliverable check applies`);
+     return;
 diff --git a/src/workflows/actions/atoma-cli.test.ts b/src/workflows/actions/atoma-cli.test.ts
 index 2f5ea7c608..a8bdefee0f 100644
 --- a/src/workflows/actions/atoma-cli.test.ts
@@ -1061,10 +1517,10 @@ index c896b5b1c6..0276e22459 100644
        {
          name: "Check the tool servers against their guards",
 diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
-index 0111b34a36..bc0c5743e2 100644
+index 1222659538..05745e572e 100644
 --- a/src/workflows/atomaton-runner.wac.ts
 +++ b/src/workflows/atomaton-runner.wac.ts
-@@ -308,7 +308,7 @@ ${ghEtagStoreCommand()}
+@@ -309,7 +309,7 @@ ${ghEtagStoreCommand()}
    // building before that install. GitHub's own images carry a toolchain, which is
    // what `source` has always rested on.
    checkoutAtomaSourceStep,
@@ -1074,7 +1530,7 @@ index 0111b34a36..bc0c5743e2 100644
    // The one thing this costs when it is wrong is a dispatch, and the one it costs
    // when it is absent is a whole runner: see the module comment.
 diff --git a/src/workflows/atomaton-validate-pr.wac.ts b/src/workflows/atomaton-validate-pr.wac.ts
-index 44d037a5d9..cdc1a73f29 100644
+index 44d037a5d9..4525815ab2 100644
 --- a/src/workflows/atomaton-validate-pr.wac.ts
 +++ b/src/workflows/atomaton-validate-pr.wac.ts
 @@ -7,7 +7,7 @@ import { WORKTREE_MACHINERY, machineryPath, machineryRoot, scriptCommandWithArgs
@@ -1086,7 +1542,82 @@ index 44d037a5d9..cdc1a73f29 100644
  import { RUN_DIR_EXPR } from "./runner/paths.ts";
  import { ref as expireChecksWaitRef } from "../entrypoints/machinery/expire-checks-wait.ts";
  import { ref as reportValidationFailureRef } from "../entrypoints/machinery/report-validation-failure.ts";
-@@ -395,9 +395,6 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyFollowedDefinitionsRef, {
+@@ -98,7 +98,7 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
+  * Where the update-overwrite check writes what it found, before the deliverable check
+  * is either run or skipped.
+  *
+- * Two files, both written on every path the check reaches, for the reason the two above
++ * Three files, all written on every path the check reaches, for the reason the two above
+  * are files: one of them is a list of paths, and an absent file means the step did not
+  * run. They are handed to `validate-pull-request.ts`, which is what turns them into
+  * failing checks and a comment — so the step that writes them must not be the step that
+@@ -106,6 +106,7 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
+  */
+ const UPDATE_REPORT = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
+ const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
++const UPDATE_UNFETCHED = "${RUNNER_TEMP}/atomaton-update-unfetched.txt";
+ /**
+  * Where the release's program is extracted, by the job that downloaded the asset, and where
+  * the job that runs it receives it as an artifact.
+@@ -167,19 +168,23 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
+     number: "${{ inputs.number }}",
+     report: UPDATE_REPORT,
+     exempt: UPDATE_EXEMPT,
++    unfetched: UPDATE_UNFETCHED,
+   })} || STATUS=\$?
+-if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ]; then
++if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ] && [ ! -s "${UPDATE_UNFETCHED}" ]; then
+   echo "::error::the update overwrite check did not run and gave no reason; see the log above"
+   exit 1
+ fi
+-if [ -s "${UPDATE_EXEMPT}" ] || [ -s "${UPDATE_REPORT}" ]; then
++if [ -s "${UPDATE_UNFETCHED}" ]; then
++  echo "unfetched=true" >> "\$GITHUB_OUTPUT"
++fi
++if [ -s "${UPDATE_EXEMPT}" ] || [ -s "${UPDATE_REPORT}" ] || [ -s "${UPDATE_UNFETCHED}" ]; then
+   echo "deliverable=false" >> "\$GITHUB_OUTPUT"
+ else
+   echo "deliverable=true" >> "\$GITHUB_OUTPUT"
+ fi
+ `,
+   },
+-  ["deliverable"] as const,
++  ["deliverable", "unfetched"] as const,
+ );
+ 
+ /**
+@@ -294,6 +299,22 @@ echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
+   ["exempt", "entry"] as const,
+ );
+ 
++/**
++ * Fail the `machinery` job where its comparison could not fetch what it compares.
++ *
++ * Left green, the job publishes no exemption and `definitions` is skipped — and the verdict
++ * job, whose own fetch may answer, would exempt a tree whose definitions nobody judged.
++ * The step's name is one of `delivery/unfetched.ts`'s fetches, so the report says so.
++ */
++const unfetchedStep = new TypedOutputsStep({
++  name: "Stop where the fetch for the update check did not finish",
++  shell: "bash",
++  if: `${overwriteStep.rawOutputs.unfetched} == 'true'`,
++  run: `cat "${UPDATE_UNFETCHED}"
++exit 1
++`,
++});
++
+ /**
+  * Hand the extracted release to the job that runs it.
+  *
+@@ -359,6 +380,7 @@ const machineryJob = new DefinedJob(
+     }),
+     ...setupBunSteps(),
+     overwriteStep,
++    unfetchedStep,
+     entryStep,
+     uploadReleaseStep,
+   ],
+@@ -395,9 +417,6 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyFollowedDefinitionsRef, {
    "release-dir": RELEASE_DIR,
    report: DEFINITIONS_REPORT,
  })} || STATUS=\$?
@@ -1096,7 +1627,7 @@ index 44d037a5d9..cdc1a73f29 100644
  echo "problems=\$(base64 -w0 < "${DEFINITIONS_REPORT}")" >> "\$GITHUB_OUTPUT"
  exit \$STATUS
  `,
-@@ -441,29 +438,18 @@ const definitionsJob = new DefinedJob(
+@@ -441,29 +460,18 @@ const definitionsJob = new DefinedJob(
        with: { name: RELEASE_ARTIFACT, path: RELEASE_DIR_EXPRESSION },
      }),
      ...setupBunSteps(),
@@ -1131,7 +1662,7 @@ index 44d037a5d9..cdc1a73f29 100644
  `;
  
  const validateStep = new TypedOutputsStep(
-@@ -473,11 +459,7 @@ const validateStep = new TypedOutputsStep(
+@@ -473,11 +481,7 @@ const validateStep = new TypedOutputsStep(
      shell: "bash",
      env: {
        GH_TOKEN: "${{ github.token }}",
@@ -1144,7 +1675,7 @@ index 44d037a5d9..cdc1a73f29 100644
        DEFINITIONS_PROBLEMS: definitionsJob.outputs.problems,
      },
      run: `${DEFINITIONS_SHELL}${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {
-@@ -498,6 +480,8 @@ const validateStep = new TypedOutputsStep(
+@@ -498,6 +502,8 @@ const validateStep = new TypedOutputsStep(
        // request a body-only pull request carries is read off the thread (#1230).
        ask: "${{ inputs.ask }}",
        "ci-run": "${{ inputs.ci_run }}",
@@ -1153,7 +1684,15 @@ index 44d037a5d9..cdc1a73f29 100644
        "deliverable-report": DELIVERABLE_REPORT,
        // Why the check could not be performed, when it could not: a verdict of its own,
        // and the one that stops a person's command being left with nothing behind it.
-@@ -701,20 +685,19 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
+@@ -514,6 +520,7 @@ const validateStep = new TypedOutputsStep(
+       "definitions-report": DEFINITIONS_REPORT,
+       "update-report": UPDATE_REPORT,
+       "update-exempt": UPDATE_EXEMPT,
++      "update-unfetched": UPDATE_UNFETCHED,
+     })}\n`,
+   },
+   // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
+@@ -701,20 +708,19 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
      },
      [
        defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
@@ -1488,7 +2027,7 @@ index 0000000000..e15821da05
 +  }
 +});
 diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
-index 8d80909af6..f28e08541b 100644
+index afaee338d8..a615aac11a 100644
 --- a/tests/contract/generated-workflows.test.ts
 +++ b/tests/contract/generated-workflows.test.ts
 @@ -671,9 +671,7 @@ describe("generated workflows", () => {
@@ -1513,7 +2052,38 @@ index 8d80909af6..f28e08541b 100644
      expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
      // The release the branch was cut from is a fact about the pull request, so the step is
      // told which one to ask about rather than which branch to believe (#1426).
-@@ -2408,7 +2402,9 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
+@@ -709,6 +703,9 @@ describe("generated workflows", () => {
+     const validate = steps.find((candidate) => scriptsOf(candidate).includes("validate-pull-request.ts"));
+     expect(argument(validate, "--update-report"), "the verdict reads the refusal").toBe(report);
+     expect(argument(validate, "--update-exempt"), "and the exemption").toBe(exempt);
++    expect(argument(validate, "--update-unfetched"), "and a fetch that did not finish").toBe(
++      argument(check, "--unfetched"),
++    );
+ 
+     // A refusal exits 1 and must not kill the job: the check run and the comment are
+     // written by the next step, and a job that dies leaves the context pending forever.
+@@ -720,6 +717,20 @@ describe("generated workflows", () => {
+     );
+   });
+ 
++  /**
++   * A comparison that could not fetch publishes no exemption, which alone reads as an
++   * ordinary pull request: `definitions` is skipped, and a verdict job whose own fetch
++   * answers would exempt a tree nobody judged.
++   */
++  test("the machinery job fails where its update check did not finish fetching", () => {
++    const steps = stepsIn("atomaton-validate-pr.yml", "machinery");
++    const stop = steps.findIndex((step) => step.if === "steps.overwrite.outputs.unfetched == 'true'");
++    expect(stop, "no step stops the job").toBeGreaterThan(-1);
++    expect(executed(steps[stop])).toContain("exit 1");
++    expect(stop).toBeLessThan(steps.findIndex((step) => step.id === "entry"));
++    expect(executed(steps.find((step) => step.id === "overwrite"))).toContain('echo "unfetched=true" >> "$GITHUB_OUTPUT"');
++  });
++
+   /**
+    * The overwrite check asks one question about the pull request itself — which branch it
+    * was cut from (#1426) — and the job that runs it holds nothing else.
+@@ -2408,7 +2419,9 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
      // The environment setup is where the pull request's code first runs. From there on no
      // step saves: `actions/cache` saves when the job ends, and `cache/save` where it stands.
      expect(
