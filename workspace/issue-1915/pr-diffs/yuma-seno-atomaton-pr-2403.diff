@@ -1,12 +1,21 @@
 diff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts
-index a8ba2ea513..a5ca1db8dc 100644
+index a8ba2ea513..064440886f 100644
 --- a/src/adapters/github/node-lock.ts
 +++ b/src/adapters/github/node-lock.ts
+@@ -32,7 +32,7 @@
+ import { openUnderOf } from "./issue-links.ts";
+ import { reopenedAfter } from "./reopened.ts";
+ import { awaitingChecksGraceMinutes } from "../runner/config.ts";
+-import { readers, readAskState, endingWalkReaders, threadLockOn, type AskComment, type ThreadLock } from "./thread.ts";
++import { askLeftForPatrol, readers, readAskState, endingWalkReaders, threadLockOn, type AskComment, type ThreadLock } from "./thread.ts";
+ import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
+ import { handoverOf } from "../../domain/work/handover.ts";
+ import { claimFreshness, lockVerdict, type LockVerdict, type RunPresenceRead, type StandingAsk } from "../../domain/work/stale-lock.ts";
 @@ -160,6 +160,7 @@ export function standingAskOn(
      // answered, which would leave it open to a later run's failure (#2141).
      answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
      settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
-+    leftForPatrol: false,
++    leftForPatrol: askLeftForPatrol(comments, ask.id),
      run: presence,
    };
  }
@@ -34,6 +43,39 @@ index 0591cb0978..31f223e559 100644
  /**
   * A pull request entering or leaving the merge queue (#2190). Read only off the first line of
   * the machinery's own comment (`merge-queue-thread.ts`): no text an agent writes can be there.
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index e056a84233..663673ce07 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -49,6 +49,7 @@ import {
+   proseOnly,
+   STOP_TAG,
+   SUPERSEDE_TAG,
++  LEFT_FOR_PATROL_TAG,
+   TOOK_TAG,
+   withoutTags,
+ } from "./tags.ts";
+@@ -107,6 +108,20 @@ function claimOf(body: string): { ask: number; run: number } | undefined {
+   return TOOK_TAG.readProse(body);
+ }
+ 
++/** Whether run `runId` left its ask for the patrol to resume (`atomaton:left-for-patrol`). */
++export function leftForPatrolBy(comments: readonly { readonly body: string }[], runId: number): boolean {
++  return comments.some((comment) => !isQuotation(comment.body) && LEFT_FOR_PATROL_TAG.readProse(comment.body)?.run === runId);
++}
++
++/** The same record, asked by ask: left by the run that holds the ask's newest claim. */
++export function askLeftForPatrol(comments: readonly { readonly body: string }[], ask: number): boolean {
++  const claim = comments
++    .filter((comment) => !isQuotation(comment.body))
++    .map((comment) => claimOf(comment.body))
++    .findLast((found) => found?.ask === ask);
++  return claim !== undefined && leftForPatrolBy(comments, claim.run);
++}
++
+ /**
+  * The readers, from the modules that own each format.
+  *
 diff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts
 index 1c4cb932f9..70a1bb2de2 100644
 --- a/src/domain/work/stale-lock.test.ts
@@ -62,7 +104,7 @@ index 1c4cb932f9..70a1bb2de2 100644
      // An unreadable answer is not "no run": `unknown` is not `stale`, the same rule the
      // claim path holds, and the readers act on neither.
 diff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts
-index e01a97ab07..17c99796fe 100644
+index e01a97ab07..780582a2c7 100644
 --- a/src/domain/work/stale-lock.ts
 +++ b/src/domain/work/stale-lock.ts
 @@ -312,6 +312,8 @@ export interface StandingAsk {
@@ -74,11 +116,83 @@ index e01a97ab07..17c99796fe 100644
    /**
     * What GitHub says about a run for this node — the `node` half of the canonical
     * `RunLiveness` (`thread-standing.ts`), never a status read for this judgement's sake.
+@@ -359,7 +361,7 @@ export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs:
+  * write the ending, so the ask is as stranded as one nobody took up.
+  *
+  * Only `failure`: a run that succeeded without an ending, or was cancelled or stopped, is not
+- * one a restart is known to fix. A run that cannot be dated after the ask is not this ask's.
++ * one a restart is known to fix (a run that left `leftForPatrol` is judged before this). A run that cannot be dated after the ask is not this ask's.
+  */
+ function runVanishedAfter(ask: StandingAsk): boolean {
+   if (!ask.run.read || ask.run.live) return false;
+@@ -391,6 +393,12 @@ function runVanishedAfter(ask: StandingAsk): boolean {
+  */
+ export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
+   if (ask.answered) return "fresh";
++  // The record is the run's own word that it is over with nothing answered, so its
++  // conclusion is not asked: it is `success` on purpose.
++  if (ask.leftForPatrol) {
++    if (!ask.run.read) return "unknown";
++    return ask.run.live ? "fresh" : "stale";
++  }
+   if (ask.claimed || ask.settled) {
+     if (runVanishedAfter(ask)) return "stale";
+     // Settled and never claimed, with no run at all after it: nobody is coming.
+diff --git a/src/entrypoints/machinery/lib/failure-notice.ts b/src/entrypoints/machinery/lib/failure-notice.ts
+index 5a02e5f637..d2395b8d07 100644
+--- a/src/entrypoints/machinery/lib/failure-notice.ts
++++ b/src/entrypoints/machinery/lib/failure-notice.ts
+@@ -174,6 +174,8 @@ export function failureLines(args: {
+   agent: string;
+   excerpt: string;
+   cause?: FailureCause;
++  /** The run is left for the patrol, which the notice then says. */
++  patrolResumes?: boolean;
+   notify?: string;
+   runUrl?: string;
+ }): string[] {
+@@ -191,7 +193,7 @@ export function failureLines(args: {
+     // got far enough to report anything at all.
+     ...recoveryLines(args.agent),
+   ];
+-  if (args.cause === "transient") {
++  if (args.patrolResumes === true) {
+     lines.push("", "Because the failure is temporary, the patrol will resume this run.");
+   }
+   if (args.runUrl) lines.push("", `Workflow logs: ${args.runUrl}`);
 diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-index 77204132b2..09fbe50d41 100644
+index 77204132b2..b14630ab8b 100644
 --- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
 +++ b/src/entrypoints/machinery/lib/post-result/comment-body.ts
-@@ -409,6 +409,8 @@ export function buildCommentBody(args: {
+@@ -6,7 +6,7 @@
+  * which lives in `footer.ts` because the comment a session-ending tool posted carries
+  * the same one.
+  */
+-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, NEXT_TAG, withoutTags } from "../../../../adapters/github/tags.ts";
++import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LEFT_FOR_PATROL_TAG, NEXT_TAG, withoutTags } from "../../../../adapters/github/tags.ts";
+ import { addresseeName, type Addressee } from "../../../../domain/work/addressee.ts";
+ import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
+ import { shouldMentionOnCompletion } from "../../../../domain/work/completion-mention.ts";
+@@ -259,10 +259,15 @@ export function makesCompletionMention(
+ /**
+  * A run that failed on a temporary provider fault writes neither its ending tag nor the
+  * mention: the unanswered ask is what the patrol picks up and resumes (#1820), and an
+- * ending would close that path.
++ * ending would close that path. It records that with `atomaton:left-for-patrol`. With
++ * the patrol off nothing would resume it, so it ends like any other failure.
+  */
+-export function leavesForPatrol(endedBecause: string | undefined, cause: FailureCause | undefined): boolean {
+-  return endedBecause === "failed" && cause === "transient";
++export function leavesForPatrol(
++  endedBecause: string | undefined,
++  cause: FailureCause | undefined,
++  patrolOff: boolean | undefined,
++): boolean {
++  return endedBecause === "failed" && cause === "transient" && patrolOff !== true;
+ }
+ 
+ export function buildCommentBody(args: {
+@@ -409,6 +414,8 @@ export function buildCommentBody(args: {
    excerpt?: string;
    /** The kind of failure, from the run's log (`failureCause`). */
    cause?: FailureCause;
@@ -87,6 +201,53 @@ index 77204132b2..09fbe50d41 100644
    /**
     * What the loop guard recorded when it stopped this run.
     *
+@@ -432,6 +439,8 @@ export function buildCommentBody(args: {
+   // closing judgement to publish. #441 is the case — the step succeeded, so the
+   // workflow's own failure notice never ran, and the thread got nothing at all.
+   const failed = args.endedBecause === "failed";
++  const forPatrol = leavesForPatrol(args.endedBecause, args.cause, args.patrolOff);
++  const identity = { answers: Number(args.ask ?? 0) || 0, run: Number(args["run-id"] ?? 0) || 0 };
+ 
+   // This comment is the agent's own report, not a turn comment of the kind
+   // `turn-comment.ts` wraps: it carries `AGENT_TAG` and `CHANGED_TAG` as bookkeeping
+@@ -458,16 +467,9 @@ export function buildCommentBody(args: {
+     // `answers` and `run` are the turn's identity closing (#285): what this comment
+     // answers, and which run answered it. The runner passes the ask it claimed and its
+     // own run id; `0` on either is "claimed nothing", which matches no real id.
+-    ...(leavesForPatrol(args.endedBecause, args.cause)
+-      ? []
+-      : [
+-          ENDED_TAG.write({
+-            verb: endedTag(ending),
+-            answers: Number(args.ask ?? 0) || 0,
+-            run: Number(args["run-id"] ?? 0) || 0,
+-            ...requestTags(ending, headShaOf(args.standing)),
+-          }),
+-        ]),
++    forPatrol
++      ? LEFT_FOR_PATROL_TAG.write(identity)
++      : ENDED_TAG.write({ verb: endedTag(ending), ...identity, ...requestTags(ending, headShaOf(args.standing)) }),
+     // Who this ending handed the node to (#1122). Written only where the ending named
+     // somebody, and read off THIS comment by `decide-turn-ending.ts` — the label and the
+     // dispatch then come from the word the thread carries rather than from a step output
+@@ -476,7 +478,7 @@ export function buildCommentBody(args: {
+     ...(ending.next === undefined ? [] : [NEXT_TAG.write(addresseeName(ending.next.agent))]),
+   ];
+   if (failed) {
+-    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "", cause: args.cause }), "");
++    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "", cause: args.cause, patrolResumes: forPatrol }), "");
+   }
+   // Above the agent's text, where the other warnings are: a run the loop guard
+   // stopped did not write this comment's body as a conclusion, and the reader needs
+@@ -529,7 +531,7 @@ export function buildCommentBody(args: {
+   const escapedNotice = escapedMentionNotice(args.escapedMentions ?? [], args.escapedMentionsReason ?? "unknown");
+   if (escapedNotice !== undefined) lines.push("", escapedNotice, "");
+ 
+-  if (!leavesForPatrol(args.endedBecause, args.cause) && makesCompletionMention(args.standing, args)) {
++  if (!forPatrol && makesCompletionMention(args.standing, args)) {
+     lines.push(mentionLine(ending, args), "");
+   }
+ 
 diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
 index e2445e97f3..6375b30c8b 100644
 --- a/src/entrypoints/machinery/patrol-turns.test.ts
@@ -238,6 +399,45 @@ index 9cc95cf6ee..afa24ec4b7 100644
    /**
     * One comment, and it is the notice. Exactly one, because a crash that posted twice
     * would be the two-writers problem back in a different shape.
+diff --git a/src/entrypoints/machinery/post-result-comment.ts b/src/entrypoints/machinery/post-result-comment.ts
+index abd323d43f..a78e5bbe33 100644
+--- a/src/entrypoints/machinery/post-result-comment.ts
++++ b/src/entrypoints/machinery/post-result-comment.ts
+@@ -81,6 +81,8 @@ import { toolCallTally } from "../../domain/record/tool-tally.ts";
+ import { escapeUnknownMentions } from "../../domain/work/mention.ts";
+ import { calledHumans } from "../../domain/work/ending-calls.ts";
+ import { redact } from "../../shared/redaction.ts";
++import { getPatrolMode } from "../../adapters/runner/config.ts";
++import { PATROL_OFF } from "../../domain/delivery/declared-config.ts";
+ import { readCalleesFile } from "./lib/callees.ts";
+ import { directiveOf } from "./lib/directive.ts";
+ import { failureCauseFrom, logExcerptFrom } from "./lib/failure-notice.ts";
+@@ -622,6 +624,8 @@ async function main(): Promise<void> {
+   }
+ 
+   const cause = failed ? failureCauseFrom(values["logs-file"]) : undefined;
++  // Read only for the one cause it changes anything for.
++  const patrolOff = cause === "transient" && getPatrolMode() === PATROL_OFF;
+   const body = buildCommentBody({
+     ...mentionSignals,
+     ...advice,
+@@ -659,6 +663,7 @@ async function main(): Promise<void> {
+     // the tokens and the session.
+     excerpt: failed ? logExcerptFrom(values["logs-file"]) : undefined,
+     cause,
++    patrolOff,
+     // Read from the session, and from the last run entry only, for the same reason the
+     // excerpt is read from the log: the fact is there. Not gated on `endedBecause` --
+     // a tool-loop abort is recorded as `failed` with the verdict beside it, so the word
+@@ -692,7 +697,7 @@ async function main(): Promise<void> {
+     // Whether the comment named the person. The runner posts the separate limit
+     // notice only when it did not: that notice says the same thing and mentions the
+     // same login, and one event does not need two of them.
+-    notified: !leavesForPatrol(endedBecause, cause) && makesCompletionMention(standing, mentionSignals),
++    notified: !leavesForPatrol(endedBecause, cause, patrolOff) && makesCompletionMention(standing, mentionSignals),
+   });
+   console.error(`Posted comment ID: ${commentId}`);
+ 
 diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
 index 302e17e5ca..6617a600f2 100644
 --- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
@@ -296,6 +496,41 @@ index 302e17e5ca..6617a600f2 100644
            { match: ["api", "graphql"], stdout: links },
            ...(rulesFor({ comments, wearing: ["atomaton/in-progress"] }) ?? []),
          ],
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index a6d0baec04..f2f5c5cdec 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -165,7 +165,7 @@ import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+ import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+-import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
++import { endingWalkReaders, leftForPatrolBy, readers } from "../../adapters/github/thread.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { recoveryLines } from "../../domain/work/comment-command.ts";
+ import { handoverFailureNotice, wrapUpHandover } from "../../domain/work/handover.ts";
+@@ -537,14 +537,15 @@ function watchEnding(args: {
+     return false;
+   }
+ 
+-  // A run that ended `failure` after it claimed is what the patrol restarts (the dispatch
+-  // hold reads its ask as stale), so while that is what the patrol would do nothing is written
+-  // here: no notice, no mention, and the labels follow the projection. Anything else — the
+-  // budget spent, a person's decision, a run that did not end `failure` — is told as before.
+-  if ((values.conclusion ?? "").trim() === "failure") {
++  // A run that claimed and then either left its ask to the patrol or ended `failure` is what
++  // the patrol restarts (the dispatch hold reads its ask as stale), so while that is what the
++  // patrol would do nothing is written here: no notice, no mention, and the labels follow the
++  // projection. Anything else — the budget spent, a person's decision, any other run — is
++  // told as before.
++  if (leftForPatrolBy(standing.comments, watchRunId) || (values.conclusion ?? "").trim() === "failure") {
+     const facts = strandedRetryFacts(repo, { number, state: "open" }, standing, runs);
+     if (facts !== undefined && restartDecision(facts).action === "restart") {
+-      console.error(`reconcile-run-ending: run ${watchRunId} failed after claiming on #${number}; the patrol restarts it, so no notice`);
++      console.error(`reconcile-run-ending: run ${watchRunId} left #${number} unanswered after claiming it; the patrol restarts it, so no notice`);
+       return false;
+     }
+   }
 diff --git a/src/entrypoints/machinery/report-cancelled-run.test.ts b/src/entrypoints/machinery/report-cancelled-run.test.ts
 index 02558d3e78..1319029376 100644
 --- a/src/entrypoints/machinery/report-cancelled-run.test.ts
@@ -332,6 +567,32 @@ index 02558d3e78..1319029376 100644
    test("closes the claim on a thread holding a `!stop` receipt and the patrol's notice of its cancel", () => {
      const bot = (id: number, body: string) => ({ id, body, created_at: "2024-01-01T00:01:00Z", user: { type: "Bot" } });
      const [command] = JSON.parse(standingThread.stdout) as unknown[];
+diff --git a/src/entrypoints/machinery/report-cancelled-run.ts b/src/entrypoints/machinery/report-cancelled-run.ts
+index c9303c32a3..9a2c390c79 100644
+--- a/src/entrypoints/machinery/report-cancelled-run.ts
++++ b/src/entrypoints/machinery/report-cancelled-run.ts
+@@ -73,7 +73,7 @@ import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+ import { postCommentVerified } from "./lib/posted-comment.ts";
+ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+-import { endingWalkReaders } from "../../adapters/github/thread.ts";
++import { endingWalkReaders, leftForPatrolBy } from "../../adapters/github/thread.ts";
+ import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+ import { endingLeftBy } from "../../domain/work/run-report.ts";
+ import { missingEndingNotice, notifyOn } from "./reconcile-run-ending.ts";
+@@ -151,6 +151,12 @@ async function main(): Promise<void> {
+       console.log(`info: run ${runId} already left its ending on #${values.number}. Nothing to do.`);
+       return;
+     }
++    // A record for the patrol is not an ending, and a notice here would close the ask the
++    // patrol is to resume. A cancellation is a stop, and is told as one.
++    if (runId > 0 && values.cancelled !== "true" && leftForPatrolBy(standing.comments, runId)) {
++      console.log(`info: run ${runId} left its ask on #${values.number} to the patrol. Nothing to do.`);
++      return;
++    }
+     const verdict = handbackStands({
+       standing,
+       // Nothing machinery-side stands behind the head's checks for a stopped run.
 diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
 index 7a6d2058cb..2cb0659cf5 100644
 --- a/src/entrypoints/machinery/request-stop.test.ts
