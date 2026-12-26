@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:26:14.602Z",
+  "generatedAt": "2026-12-26T15:26:20.979Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4590",
   "truncated": [],
   "issues": [
     {
@@ -35,7 +34,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T15:26:08Z",
+      "updatedAt": "2026-12-26T15:26:14Z",
       "prs": []
     },
     {
