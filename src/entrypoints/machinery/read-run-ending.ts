@@ -91,6 +91,7 @@ function main(): void {
       session: { type: "string" },
       "exit-code": { type: "string" },
       "stop-file": { type: "string" },
+      "runs-before": { type: "string" },
     },
   });
 

@@ -252,6 +252,7 @@ async function main(): Promise<void> {
       session: { type: "string" },
       output: { type: "string" },
       "logs-file": { type: "string" },
+      "failure-kind": { type: "string" },
       "rescue-note": { type: "string" },
       "ending-comment": { type: "string" },
       "ending-invalid": { type: "string" },

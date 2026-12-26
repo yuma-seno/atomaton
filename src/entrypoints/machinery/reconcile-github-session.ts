@@ -445,6 +445,7 @@ function main(): void {
     // stopped before writing anything salvages the LAST run's conclusion and
     // presents it as a fragment of this one. Measured in production.
     messages_before: mergedSession.messages?.length ?? 0,
+    runs_before: 0,
   });
 
   console.error(
