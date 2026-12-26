@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T22:21:32.006Z",
+  "generatedAt": "2026-12-26T22:21:46.013Z",
   "fullReadAt": "2026-12-26T22:10:49.267Z",
-  "runNumber": "4702",
+  "runNumber": "4703",
   "truncated": [],
   "issues": [
     {
@@ -398,6 +398,60 @@
       "parent": null,
       "children": [
         {
+          "number": 2423,
+          "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2423",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2286,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T22:21:34Z",
+          "prs": [
+            {
+              "number": 2426,
+              "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2426",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T22:21:33Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-26T21:20:43Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                2423
+              ]
+            }
+          ]
+        },
+        {
           "number": 2422,
           "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
           "url": "https://github.com/yuma-seno/atomaton/issues/2422",
@@ -452,60 +506,6 @@
               "agent": "reviewer",
               "issues": [
                 2422
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2423,
-          "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2423",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2286,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T18:58:00Z",
-          "prs": [
-            {
-              "number": 2426,
-              "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2426",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-26T22:21:31Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-26T21:20:43Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                2423
               ]
             }
           ]
