@@ -204,4 +204,13 @@ describe("restand for a run that is ending", () => {
     );
     expect(standing).toEqual(settled({ holder: "person" }));
   });
+
+  test("a request written as the ending run finishes still waits for its own run", () => {
+    const { standing } = restandWith(
+      [nodeThreadRule(7, [person(1, "/engineer", 0)]), canWrite, runsSince({ ...ownRun, id: 8, status: "completed" })],
+      { endingRun: 7 },
+      7,
+    );
+    expect(standing).toEqual(settled({ holder: "machine", on: "start" }));
+  });
 });

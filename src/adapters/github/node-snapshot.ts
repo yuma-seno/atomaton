@@ -258,7 +258,8 @@ export function standFound(repo: string, found: NodeRead | { why: string }, opti
 }
 
 function snapshotOf(repo: string, found: NodeRead, options: SnapshotOptions = {}): NodeSnapshot {
-  const { before, without, links } = options;
+  const { before, without, links, endingRun } = options;
+  const live = options.liveRun ?? ((runs: readonly number[]) => liveRun(repo, runs));
   const { number, isPullRequest } = found;
   const listed = found.thread.filter(
     (comment) => comment.id !== without && (before === undefined || comment.id < before),
@@ -270,8 +271,12 @@ function snapshotOf(repo: string, found: NodeRead, options: SnapshotOptions = {}
     comments: listed.map(nodeComment),
     ...(gate === undefined || gate.done !== undefined ? {} : { heldLaunch: { sha: gate.record.sha } }),
     ...(isPullRequest && found.open && isQueued(listed, found) ? { queued: true as const } : {}),
-    liveRun: options.liveRun ?? ((runs) => liveRun(repo, runs)),
-    runsSince: (at) => runsSince(repo, number, at),
+    ...(endingRun === undefined ? {} : { endingRun }),
+    liveRun: (runs) => {
+      const others = runs.filter((run) => run !== endingRun);
+      return others.length === 0 ? undefined : live(others);
+    },
+    runsSince: (at) => runsSince(repo, number, at, endingRun),
     children: () => children(repo, number, isPullRequest, listed, links),
     canWrite: (login) => authorCanWrite(repo, login),
   };
@@ -377,16 +382,16 @@ const WORKFLOWS: Readonly<Record<string, RunRecord["workflow"]>> = {
  * writes because it is ending, and what follows it is what is asked about. So is a queued run
  * GitHub gave no job, which never starts and cannot be cancelled.
  */
-function runsSince(repo: string, number: number, at: string): RunRecord[] {
+function runsSince(repo: string, number: number, at: string, endingRun: number | undefined): RunRecord[] {
   const since = encodeURIComponent(`>=${at}`);
   const pages = readJson<{ workflow_runs: WireRun[] }>(`repos/${repo}/actions/runs?created=${since}&per_page=100`, "--paginate");
   const asking = askingRunId();
   return pages.flatMap((page) => page.workflow_runs).flatMap((run): RunRecord[] => {
     const workflow = WORKFLOWS[(run.path ?? "").split("/").at(-1)!.split("@")[0]!];
-    if (workflow === undefined || run.id === asking || parseRunTitle(run.display_title)?.number !== number) return [];
+    if (workflow === undefined || (run.id === asking && run.id !== endingRun) || parseRunTitle(run.display_title)?.number !== number) return [];
     const status = run.status ?? "";
     const createdAt = run.created_at ?? "";
-    const live = !runFinished(status);
+    const live = run.id !== endingRun && !runFinished(status);
     if (status === "queued" && judgeRun({ status, conclusion: "", createdAt }, () => runHasJobs(repo, run.id)).kind === "dead") {
       return [];
     }
