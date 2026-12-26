@@ -1,0 +1,953 @@
+diff --git a/docs/setup/update.md b/docs/setup/update.md
+index c023c33a34..d1e94d5fd3 100644
+--- a/docs/setup/update.md
++++ b/docs/setup/update.md
+@@ -112,9 +112,19 @@ does the checking, so a new rule protects the updates after the one that brings
+ branch, with no secret. A red result in either stage blocks the merge. A release that
+ drops one of your `checks` entries is also left for a person to merge.
+ 
++A release that changes what your agents are instructed by (`agent-definitions/`, `delegates/`,
++`skills/` or `prompt-template.md`) is never merged by the machinery. The `engineer` agent is
++started on the update branch, once, to take the change into your definitions: it keeps what you
++added and changed, fixes calls to tools the release removed, and reports what it left out. It
++hands a change to `reviewer`, and a person merges, also when nothing needed changing. A change to
++`config.yaml`, `models.yaml`, `rulesets/` or `README.md` alone does not count. With no
++`engineer` definition, or when the request cannot be posted, the pull request says so and a
++person takes the change in. There is no setting for this.
++
+ When the update's CI is red and the thread names nobody, the `engineer` agent is started
+ once (not while a run is working on the pull request, or after one handed it back to a
+-person), on the update branch. A comment carrying `atomaton:update-repair`, the end of the
++person), on the update branch. Where the same verdict also starts it for changed agent
++instructions, both are asked in one comment. A comment carrying `atomaton:update-repair`, the end of the
+ failed job's log and a brief says what to fix: only `.github/atomaton/` and your own code,
+ the cause first looked for in the body's `## 定義の差分`, and a fault in the release itself
+ handed back to a person. A second red, or a project with no `engineer` definition, mentions
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index da6b66e575..c1453976e9 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -474,6 +474,12 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
+  * what keeps the automatic repair to one per pull request.
+  */
+ export const UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
++/**
++ * On the comment that starts the engineer to take a release's changes to the agent
++ * instructions in. Apart from the repair's mark, so that asking for this leaves a later
++ * red its one repair.
++ */
++export const UPDATE_ADOPT_TAG = stringTag("update-adopt", "requested");
+ /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
+ export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
+ 
+diff --git a/src/domain/machinery/final-verdict.test.ts b/src/domain/machinery/final-verdict.test.ts
+index 7f687e7845..81d64f550c 100644
+--- a/src/domain/machinery/final-verdict.test.ts
++++ b/src/domain/machinery/final-verdict.test.ts
+@@ -114,24 +114,30 @@ describe("whether the machinery merges the update pull request", () => {
+   const doesNot = checksVerdict(configWith(["verify"]), configWith([]));
+ 
+   test("nothing replaced and a green that covers this tree: merge", () => {
+-    expect(updateMergeVerdict({ localDifferences: 0, checks: decides })).toEqual({ merge: true, why: "" });
++    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: decides })).toEqual({ merge: true, why: "" });
+   });
+ 
+   test("a replaced path holds the merge back, and says which work it waits for", () => {
+-    const decision = updateMergeVerdict({ localDifferences: 2, checks: decides });
++    const decision = updateMergeVerdict({ localDifferences: 2, instructionsChanged: false, checks: decides });
+     expect(decision.merge).toBe(false);
+     expect(decision.why).toContain("2 path(s)");
+     expect(decision.why).toContain("follow-up");
+   });
+ 
+   test("a green planned from a list the release drops holds it back too", () => {
+-    const decision = updateMergeVerdict({ localDifferences: 0, checks: doesNot });
++    const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: doesNot });
+     expect(decision.merge).toBe(false);
+     expect(decision.why).toBe(doesNot.why);
+   });
+ 
++  test("a release that changes what the agents are instructed by is a person's to merge", () => {
++    const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: true, checks: decides });
++    expect(decision.merge).toBe(false);
++    expect(decision.why).toContain("a person merges");
++  });
++
+   test("both at once: the replaced path is what the run says first", () => {
+-    const decision = updateMergeVerdict({ localDifferences: 1, checks: doesNot });
++    const decision = updateMergeVerdict({ localDifferences: 1, instructionsChanged: false, checks: doesNot });
+     expect(decision.merge).toBe(false);
+     expect(decision.why).toContain("follow-up");
+   });
+diff --git a/src/domain/machinery/final-verdict.ts b/src/domain/machinery/final-verdict.ts
+index e7837de0cb..01adaaa03d 100644
+--- a/src/domain/machinery/final-verdict.ts
++++ b/src/domain/machinery/final-verdict.ts
+@@ -214,6 +214,8 @@ export interface MergeDecision {
+ export function updateMergeVerdict(input: {
+   /** `plan.localDifferences.length`: paths the overwrite replaced with the release's copy. */
+   readonly localDifferences: number;
++  /** The release changes text an agent is instructed by (`isAgentInstructionPath`). */
++  readonly instructionsChanged: boolean;
+   readonly checks: ChecksVerdict;
+ }): MergeDecision {
+   if (input.localDifferences > 0) {
+@@ -224,6 +226,12 @@ export function updateMergeVerdict(input: {
+         `issue names them — the merge follows the commits that restore them`,
+     };
+   }
++  if (input.instructionsChanged) {
++    return {
++      merge: false,
++      why: "the release changes what the agents are instructed by, so a person merges once this tree's definitions have taken it in",
++    };
++  }
+   if (!input.checks.headDecides) {
+     return { merge: false, why: input.checks.why };
+   }
+diff --git a/src/domain/machinery/machinery-code.test.ts b/src/domain/machinery/machinery-code.test.ts
+index 5fd7887208..287b434e67 100644
+--- a/src/domain/machinery/machinery-code.test.ts
++++ b/src/domain/machinery/machinery-code.test.ts
+@@ -22,6 +22,7 @@ import { join } from "node:path";
+ import {
+   DEFINITION_PATHS,
+   MACHINERY_OVERWRITE_EXCEPTIONS,
++  isAgentInstructionPath,
+   isDefinitionPath,
+   isMachineryCodePath,
+   isOverwrittenByUpdate,
+@@ -121,3 +122,20 @@ describe("what an update merges", () => {
+     expect(DEFINITION_PATHS).toContain(`${USER_ROOT}/rulesets`);
+   });
+ });
++
++describe("which changes an agent has to take in", () => {
++  test("definitions, delegates, skills and the prompt template, and nothing else a project tunes", () => {
++    const paths = [
++      "agent-definitions/engineer.md",
++      "delegates/delegate/agent.md",
++      "skills/testing/SKILL.md",
++      "prompt-template.md",
++      "config.yaml",
++      "models.yaml",
++      "rulesets/main.json",
++      "README.md",
++      "skills-old/testing/SKILL.md",
++    ].map((path) => `${USER_ROOT}/${path}`);
++    expect(paths.filter(isAgentInstructionPath)).toEqual(paths.slice(0, 4));
++  });
++});
+diff --git a/src/domain/machinery/machinery-code.ts b/src/domain/machinery/machinery-code.ts
+index 2703d6435a..641c75d4e0 100644
+--- a/src/domain/machinery/machinery-code.ts
++++ b/src/domain/machinery/machinery-code.ts
+@@ -144,3 +144,14 @@ export const DEFINITION_PATHS = [
+ export function isDefinitionPath(path: string): boolean {
+   return DEFINITION_PATHS.some((entry) => path === entry || path.startsWith(`${entry}/`));
+ }
++
++/**
++ * Whether `path` is text an agent is instructed by: a release that changes one leaves the
++ * tree's own copy calling what the new machinery may no longer have. Narrower than
++ * `isDefinitionPath`, whose settings and rules say nothing to an agent.
++ */
++export function isAgentInstructionPath(path: string): boolean {
++  return [AGENT_DEFINITIONS_DIR, DELEGATES_DIR, SKILLS_DIR, PROMPT_TEMPLATE].some(
++    (entry) => path === entry || path.startsWith(`${entry}/`),
++  );
++}
+diff --git a/src/domain/work/pr-validation.test.ts b/src/domain/work/pr-validation.test.ts
+index 6fa420f563..1c6f11b289 100644
+--- a/src/domain/work/pr-validation.test.ts
++++ b/src/domain/work/pr-validation.test.ts
+@@ -687,3 +687,49 @@ describe("requestToStart", () => {
+     }
+   });
+ });
++
++describe("an update pull request whose release changed the agent instructions", () => {
++  const update = {
++    updatePull: true,
++    instructionsChanged: true,
++    repairAgent: addressed("engineer"),
++    engineerAgent: undefined,
++    hold: { kind: "free" as const },
++  };
++  const judged = (conclusion: string, extra: object = {}) => decideValidationOutcome({ conclusion, ...update, ...extra });
++  const started = (outcome: ReturnType<typeof judged>) => [
++    outcome.adopt && addresseeName(outcome.adopt),
++    outcome.repair && addresseeName(outcome.repair),
++  ];
++
++  test("starts the engineer on green, and on red together with the repair", () => {
++    expect(started(judged("success"))).toEqual(["engineer", undefined]);
++    expect(started(judged("failure"))).toEqual(["engineer", "engineer"]);
++    expect(started(judged("failure", { deliverableProblems: ["x"] }))).toEqual(["engineer", "engineer"]);
++    expect(judged("failure").handOver).toBeUndefined();
++  });
++
++  test("once: a later red is still owed the one repair", () => {
++    expect(started(judged("success"))).toEqual(["engineer", undefined]);
++    expect(started(judged("success", { adoptCalled: true }))).toEqual([undefined, undefined]);
++    expect(started(judged("failure", { adoptCalled: true }))).toEqual([undefined, "engineer"]);
++  });
++
++  test("starts nobody where the thread is not waiting for the work", () => {
++    expect(started(judged("success", { hold: { kind: "parked" } }))[0]).toBe("engineer");
++    for (const kind of ["in-flight", "with-person", "unreadable"] as const) {
++      expect(judged("success", { hold: { kind } }).adopt, kind).toBeUndefined();
++    }
++  });
++
++  test("says so where there is no engineer to start", () => {
++    expect(judged("success", { repairAgent: undefined }).adoptUnstarted).toBe(true);
++    expect(judged("failure", { repairAgent: undefined }).adoptUnstarted).toBe(true);
++  });
++
++  test("starts nobody without a change, or for a pull request that is not an update", () => {
++    expect(judged("success").adopt).toBeDefined();
++    expect(judged("success", { instructionsChanged: false }).adopt).toBeUndefined();
++    expect(judged("success", { updatePull: false }).adopt).toBeUndefined();
++  });
++});
+diff --git a/src/domain/work/pr-validation.ts b/src/domain/work/pr-validation.ts
+index 52094f08f4..73da02a4d4 100644
+--- a/src/domain/work/pr-validation.ts
++++ b/src/domain/work/pr-validation.ts
+@@ -121,6 +121,13 @@ export interface ValidationOutcome {
+    * only then is `next` known.
+    */
+   repair?: Addressee;
++  /**
++   * The agent to start so that this tree's definitions take the release's changes in.
++   * Posted by the caller like `repair`, and as one comment with it when both are set.
++   */
++  adopt?: Addressee;
++  /** `adopt` is owed and there is no agent to start: a person has to be told. */
++  adoptUnstarted?: boolean;
+   /**
+    * Who runs next, when anybody does, and the request that asks for it. Absent hands
+    * back to a person.
+@@ -250,7 +257,11 @@ export interface ValidationInput {
+   repairAgent?: Addressee;
+   /** Whether this pull request has already been handed to the repair agent once. */
+   repairCalled?: boolean;
+-  /** Whose turn the pull request is in (`verdictHold`). Read for the repair only; absent starts none. */
++  /** The release this update takes changes text an agent is instructed by. */
++  instructionsChanged?: boolean;
++  /** Whether that agent has already been asked to take those changes in. */
++  adoptCalled?: boolean;
++  /** Whose turn the pull request is in (`verdictHold`). Read for `repair` and `adopt` only; absent starts neither. */
+   hold?: ThreadHold;
+ }
+ 
+@@ -441,7 +452,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   const turnIsOpen = input.hold?.kind === "free" || input.hold?.kind === "parked";
+   const repair =
+     turnIsOpen && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
+-  const repairNote = repair === undefined ? "" : `${addresseeName(repair)} was started to repair this update pull request.`;
++  const adoptOwed =
++    turnIsOpen && !handedOn && input.updatePull === true && input.instructionsChanged === true && !input.adoptCalled;
++  const adopt = adoptOwed ? input.repairAgent : undefined;
++  const unstarted = adoptOwed && adopt === undefined ? { adoptUnstarted: true } : {};
++  const adoptNote =
++    adopt === undefined
++      ? ""
++      : `${addresseeName(adopt)} was started to take the release's changes to the agent instructions in.`;
++  const repairNote =
++    repair === undefined
++      ? ""
++      : adopt === undefined
++        ? `${addresseeName(repair)} was started to repair this update pull request.`
++        : `${addresseeName(repair)} was started to repair this update pull request and to take the release's changes to the agent instructions in.`;
++  // What a verdict on the tree itself starts unasked; a verdict that judged nothing spreads none of it.
++  const starts = { ...(repair === undefined ? {} : { repair }), ...(adopt === undefined ? {} : { adopt }) };
++  const startNote = repair === undefined ? adoptNote : repairNote;
+ 
+   // First of all, because it is the one answer that was never about the work: the rules the
+   // tree would be judged by could not be established, so there is no problem list and no
+@@ -509,12 +536,13 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+   if (deliverableProblems.length > 0) {
+     const count = `${deliverableProblems.length} problem${deliverableProblems.length === 1 ? "" : "s"}`;
+     const headline = `.github/atomaton/ is not internally consistent (${count}), so CI was not run.`;
+-    if (repair !== undefined) {
+-      return { verdict: "deliverable-invalid", repair, summary: `${headline} ${repairNote}` };
++    if (startNote !== "") {
++      return { verdict: "deliverable-invalid", ...starts, summary: `${headline} ${startNote}` };
+     }
+     return {
+       verdict: "deliverable-invalid",
+       ...next,
++      ...unstarted,
+       summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
+     };
+   }
+@@ -533,8 +561,12 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     if (handedOn) {
+       return { verdict: "passed", ...next, summary: `CI concluded ${normalised}.${exemptClause}` };
+     }
++    if (adopt !== undefined) {
++      return { verdict: "passed", adopt, summary: `CI concluded ${normalised}. ${adoptNote}${exemptClause}` };
++    }
+     return {
+       verdict: "passed",
++      ...unstarted,
+       summary: `CI concluded ${normalised}, and nothing was dispatched: ${notStartedBecause(request)}.${exemptClause}`,
+     };
+   }
+@@ -559,13 +591,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
+     return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
+   }
+   const lead = `CI concluded ${normalised}.`;
+-  if (repair !== undefined) {
+-    return { verdict: "failed", repair, summary: `${lead} ${repairNote}` };
++  if (startNote !== "") {
++    return { verdict: "failed", ...starts, summary: `${lead} ${startNote}` };
+   }
+   const why = `Nobody was dispatched to fix it. Why: ${notStartedBecause(request)}.`;
+   const clause = `${why}${askFor(engineerAgent)}`;
+   return {
+     verdict: "failed",
++    ...unstarted,
+     handOver: { lead, clause },
+     summary: `${lead} ${clause}`,
+   };
+diff --git a/src/entrypoints/local/update.test.ts b/src/entrypoints/local/update.test.ts
+index a5caf13a92..46e7e6c447 100644
+--- a/src/entrypoints/local/update.test.ts
++++ b/src/entrypoints/local/update.test.ts
+@@ -149,6 +149,16 @@ describe("a run that goes through", () => {
+     expect(r.stderr).toContain("https://github.com/owner/repo/pull/9");
+   });
+ 
++  test("a release that changes a skill is judged by the same trailers, and the body says a person merges", () => {
++    const { dir, bare } = fixtureRepo(BASE_FILES, "v0.1.0");
++    const r = run(dir, { target: { ...TARGET_FILES, ".github/atomaton/skills/testing/SKILL.md": "new upstream\n" } });
++    expect(r.status).toBe(0);
++    const message = spawnSync("git", ["--git-dir", bare, "log", "-1", "--format=%(trailers)", BRANCH], { encoding: "utf8", env: hermeticEnv() }).stdout;
++    expect(message).toContain("Atomaton-From: v0.1.0");
++    const created = r.ghCalls.find((call) => call[0] === "pr" && call[1] === "create") ?? [];
++    expect(created[created.indexOf("--body") + 1]).toContain("`engineer` is started");
++  });
++
+   test("stops at the pull request: no waiting for checks, no merge", () => {
+     const { dir } = onAFeatureBranch();
+     const r = run(dir);
+diff --git a/src/entrypoints/machinery/lib/definition-diff.ts b/src/entrypoints/machinery/lib/definition-diff.ts
+index d82d896a65..e935fa881d 100644
+--- a/src/entrypoints/machinery/lib/definition-diff.ts
++++ b/src/entrypoints/machinery/lib/definition-diff.ts
+@@ -9,7 +9,7 @@
+ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { dirname, join } from "node:path";
+-import { isDefinitionPath } from "../../../domain/machinery/machinery-code.ts";
++import { isAgentInstructionPath, isDefinitionPath } from "../../../domain/machinery/machinery-code.ts";
+ 
+ /** A size in both the units that limit a body: GitHub counts characters, the command line bytes. */
+ interface Size {
+@@ -43,6 +43,11 @@ export function changedDefinitionPaths(
+   return [...paths].filter((path) => isDefinitionPath(path) && from.get(path) !== to.get(path)).sort();
+ }
+ 
++/** Whether the two releases disagree about anything an agent is instructed by. */
++export function changesAgentInstructions(from: ReadonlyMap<string, string>, to: ReadonlyMap<string, string>): boolean {
++  return changedDefinitionPaths(from, to).some(isAgentInstructionPath);
++}
++
+ /** A diff as the pull request carries it: what its body holds, then one string per comment. */
+ export interface SplitDiff {
+   readonly body: string;
+diff --git a/src/entrypoints/machinery/lib/update-follow-up.ts b/src/entrypoints/machinery/lib/update-follow-up.ts
+index ce374b4f99..034063cd39 100644
+--- a/src/entrypoints/machinery/lib/update-follow-up.ts
++++ b/src/entrypoints/machinery/lib/update-follow-up.ts
+@@ -23,6 +23,7 @@
+  */
+ import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
+ import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
++import { changesAgentInstructions } from "./definition-diff.ts";
+ import { git } from "./git-read.ts";
+ import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
+ import type { ReleaseLookup } from "./release-files.ts";
+@@ -48,10 +49,11 @@ export interface FollowUpFiling {
+  *
+  * A tree whose overwrite replaced nothing writes nothing: that update is complete, and
+  * an issue saying so would be one per release forever.
++ *
++ * `instructionsChanged` rides on the answer because the two releases are read here, and
++ * once is enough. A release that could not be read is `done: false`, never "unchanged".
+  */
+-export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+-  const nothing = { done: true, number: 0, opened: false } as const;
+-
++export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome & { readonly instructionsChanged?: true } {
+   const read = overwrittenByTheUpdate({
+     root: filing.headTree,
+     ...(filing.release ? { release: filing.release } : {}),
+@@ -66,6 +68,10 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+     );
+     return { done: false, why: read.why };
+   }
++  const changed = changesAgentInstructions(read.base.files, read.target.files)
++    ? ({ instructionsChanged: true } as const)
++    : {};
++  const nothing = { done: true, number: 0, opened: false, ...changed } as const;
+   const left = modifiedLeftovers({ root: filing.headTree, base: read.base, target: read.target });
+   if ("why" in left) {
+     // Not an empty list: an issue filed without these would read as the whole of the work.
+@@ -103,11 +109,12 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
+     modified,
+     refused,
+   };
+-  return ensureFollowUpIssue({
++  const filed = ensureFollowUpIssue({
+     repo: filing.repo,
+     title: followUpTitle(request.tag),
+     query: followUpTitleQuery(request.tag),
+     marker: followUpMarker(request.branch, request.tag),
+     body: followUpBody(request),
+   });
++  return { ...filed, ...changed };
+ }
+diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
+index 6eca54474f..d5e9b0ca16 100644
+--- a/src/entrypoints/machinery/update-atomaton.test.ts
++++ b/src/entrypoints/machinery/update-atomaton.test.ts
+@@ -176,6 +176,20 @@ describe("a clean update", () => {
+     expect(r.ghCalls.filter((call) => call[0] === "pr" && (call[1] === "checks" || call[1] === "merge"))).toEqual([]);
+   });
+ 
++  test("a release that changes a definition is validated, without the mark that would merge it", () => {
++    const sentFor = (path: string) => {
++      const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
++      const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { target: { ...TARGET_FILES, [path]: "new upstream\n" } });
++      expect(r.status).toBe(0);
++      return {
++        marked: r.ghCalls.some((call) => call.join(" ").includes("context=atomaton/auto-merge")),
++        validated: r.ghCalls.some((call) => call[0] === "workflow" && call.includes("atomaton-validate-pr.yml")),
++      };
++    };
++    expect(sentFor(".github/atomaton/models.yaml")).toEqual({ marked: true, validated: true });
++    expect(sentFor(".github/atomaton/agent-definitions/engineer.md")).toEqual({ marked: false, validated: true });
++  });
++
+   /**
+    * A fork holds branches of its own, and `atomaton/update-<tag>` in somebody's fork is
+    * the same name as this repository's. The read that looks for an existing pull request
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index a59ef84050..808dcfb91b 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -137,7 +137,7 @@ import { reportDeclinedUpdate } from "./lib/declined-update.ts";
+ import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+ import { updateBranchFor } from "./lib/update-branch.ts";
+-import { definitionDiff, fencedDiff, splitDefinitionDiff } from "./lib/definition-diff.ts";
++import { changesAgentInstructions, definitionDiff, fencedDiff, splitDefinitionDiff } from "./lib/definition-diff.ts";
+ import { postDiffComments } from "./lib/definition-diff-comments.ts";
+ import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
+ import { applyPlan, insideTree } from "./lib/update-apply.ts";
+@@ -202,6 +202,8 @@ export interface UpdateReport {
+   readonly checks: ChecksVerdict;
+   /** The definitions' change from the old release to the new one, as a diff; "" when there is none. */
+   readonly definitionsDiff: string;
++  /** Whether the release changes text an agent is instructed by. */
++  readonly instructionsChanged: boolean;
+   /** What the target release's rules find wrong in this tree's `config.yaml`; empty when nothing. */
+   readonly configProblems: readonly string[];
+ }
+@@ -296,8 +298,11 @@ export function updateBody(report: UpdateReport, diffCommentsConfirmed = false):
+     differences > 0
+       ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
+           "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
+-          "merge is left to the ordinary review that follows them."
+-      : report.checks.headDecides
++          "merge is left to the ordinary review that follows them." +
++          (report.instructionsChanged ? `\n\n${ADOPT_NOTE}` : "")
++      : report.instructionsChanged
++        ? `The repository's checks run on this pull request. ${ADOPT_NOTE}`
++        : report.checks.headDecides
+         ? "The repository's checks run on this pull request; when they pass, the update merges it and closes " +
+           "the notice."
+         : "The repository's checks run on this pull request, and the machinery does not merge it on their " +
+@@ -396,6 +401,11 @@ function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
+   });
+ }
+ 
++/** What happens to a release that changes the agent instructions, said the same way wherever it is said. */
++const ADOPT_NOTE =
++  "This release changes what the agents are instructed by. `engineer` is started on it to take the changes into " +
++  "this repository's definitions (a project with no `engineer` definition is told instead), and a person merges it.";
++
+ /**
+  * The comment a settled update leaves, when it was asked for from a thread.
+  *
+@@ -415,6 +425,7 @@ export function doneComment(
+   prNumber: number,
+   merging: boolean,
+   checks: ChecksVerdict,
++  instructionsChanged: boolean,
+ ): string {
+   const replaced = plan.localDifferences.length;
+   return withLLMContext(
+@@ -426,9 +437,12 @@ export function doneComment(
+         : replaced > 0
+           ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
+             `follow-up issue names each of them with where its old content still is, the commits that restore ` +
+-            `them go on #${prNumber}, and the merge follows those commits.`
+-          : checks.headDecides
+-            ? "The repository's checks run on it; once they pass, it can merge."
++            `them go on #${prNumber}, and the merge follows those commits.` +
++            (instructionsChanged ? ` ${ADOPT_NOTE}` : "")
++          : instructionsChanged
++            ? ADOPT_NOTE
++            : checks.headDecides
++              ? "The repository's checks run on it; once they pass, it can merge."
+             : "The repository's checks run on it, and the machinery does not merge it on what they say — a " +
+               "person reads this one and merges it.",
+       "",
+@@ -700,6 +714,9 @@ export interface OpenedUpdate {
+   readonly plan: UpdatePlan;
+   readonly checks: ChecksVerdict;
+   readonly localDifferences: number;
++  readonly instructionsChanged: boolean;
++  /** Whether validation was already dispatched here, the pull request entry being absent. */
++  readonly validationStarted: boolean;
+   /** The open notice, or null/0 when there is none. */
+   readonly notice: number | null;
+ }
+@@ -990,6 +1007,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+     modified: modified.filter((path) => !removed.includes(path)),
+     checks,
+     definitionsDiff,
++    instructionsChanged: changesAgentInstructions(baseRelease.files.files, targetRelease.files.files),
+     configProblems: configProblemList,
+   };
+   // Asked AGAIN here, and not carried down from the top: that answer was from before the
+@@ -1054,9 +1072,10 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+ 
+   // The one window where no event can start this pull request's check: the release that
+   // adds `atomaton-pr-entry.yml`.
+-  startValidationIfNoEntryWould(repo, prNumber, branch);
++  const validationStarted = startValidationIfNoEntryWould(repo, prNumber, branch);
+ 
+-  return { prNumber, branch, plan, checks, localDifferences: localDifferences.length, notice };
++  const { instructionsChanged } = report;
++  return { prNumber, branch, plan, checks, instructionsChanged, validationStarted, localDifferences: localDifferences.length, notice };
+ }
+ 
+ function main(): void {
+@@ -1091,7 +1110,7 @@ function main(): void {
+ 
+   const opened = openUpdatePullRequest({ repo, source, tag: values.tag ?? "", token, stopIfOpen: false });
+   if ("stopped" in opened) return;
+-  const { prNumber, branch, plan, checks, localDifferences, notice } = opened;
++  const { prNumber, branch, plan, checks, instructionsChanged, localDifferences, notice } = opened;
+ 
+   // The merge is the `auto-merge` job's, after a green verdict on this head. This run
+   // only vouches for the pull request: the provenance status says this workflow wrote
+@@ -1099,26 +1118,27 @@ function main(): void {
+   // nothing of this repository's was replaced, and the green covers the tree). A verdict
+   // that does not merge leaves no status, so validation does not take the pull request for
+   // the job's and a person merges.
+-  const decision = updateMergeVerdict({ localDifferences, checks });
++  const decision = updateMergeVerdict({ localDifferences, instructionsChanged, checks });
++  const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
++  const sha = head.known ? head.value.headRefOid ?? "" : "";
+   let merging = false;
+   if (!decision.merge) {
+     log(`#${prNumber} stands unmerged: ${decision.why}`);
++  } else if (sha !== "" && writeProvenance(repo, sha, "Opened by the update workflow")) {
++    merging = true;
+   } else {
+-    const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
+-    const sha = head.known ? head.value.headRefOid ?? "" : "";
+-    const wrote = sha !== "" && writeProvenance(repo, sha, "Opened by the update workflow");
+-    if (!wrote) {
+-      log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
+-    } else {
+-      merging = true;
+-      if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha })) {
+-        log(`WARN could not dispatch validation for #${prNumber} — its merge waits for a validation to run.`);
+-      }
++    log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
++  }
++  // Validation is also what starts the engineer on changed agent instructions, so that one
++  // is dispatched without a merge to follow. A merge needs one after its provenance status.
++  if (merging || (instructionsChanged && !opened.validationStarted)) {
++    if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha || undefined })) {
++      log(`WARN could not dispatch validation for #${prNumber} — it waits for a validation to run.`);
+     }
+   }
+   // The notice closes only on a pull request the auto-merge job is to merge, and the
+   // thread that asked hears where things stand.
+-  const said = doneComment(plan, prNumber, merging, checks);
++  const said = doneComment(plan, prNumber, merging, checks, instructionsChanged);
+   if (merging && notice !== null && notice !== 0) {
+     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
+       `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
+@@ -1130,7 +1150,7 @@ function main(): void {
+   // (`!upgrade` on it) the thread below is the same one and would have been skipped.
+   // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
+   // commits move the PR's head and change the count, so a second report is a real one.
+-  if (!merging && plan.localDifferences.length > 0 && notice !== null && notice !== 0) {
++  if (!merging && (plan.localDifferences.length > 0 || instructionsChanged) && notice !== null && notice !== 0) {
+     reportOnce(repo, notice, said);
+   }
+   if (source > 0 && source !== notice) {
+@@ -1184,14 +1204,15 @@ function defaultBranchHasPullRequestEntry(repo: string): boolean {
+  * on a pull request already goes through.
+ 
+  */
+-function startValidationIfNoEntryWould(repo: string, prNumber: number, branch: string): void {
+-  if (defaultBranchHasPullRequestEntry(repo)) return;
++function startValidationIfNoEntryWould(repo: string, prNumber: number, branch: string): boolean {
++  if (defaultBranchHasPullRequestEntry(repo)) return false;
+   const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
+   log(
+     started
+       ? `dispatched validation for #${prNumber}: the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over`
+       : `WARN could not dispatch validation for #${prNumber}, and the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over — its required check will not register by itself`,
+   );
++  return started;
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index 989fd47225..80a8a8d91d 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -27,7 +27,7 @@ import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+ import type { RunJob } from "../../domain/delivery/unfetched.ts";
+ import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
+ import { ASSET_NAME } from "./lib/release-files.ts";
+-import { BASE, TARGET, overwriteHistory } from "./testing/overwrite-history.ts";
++import { BASE, TARGET, TARGET_PATHS, overwriteHistory } from "./testing/overwrite-history.ts";
+ import { zipOf } from "./testing/update-fixture.ts";
+ import { reportsFor, verifyOverwrite } from "./verify-update-overwrite.ts";
+ 
+@@ -497,6 +497,8 @@ describe("notifyCiWaiting, through the whole script", () => {
+     ownWorkflow?: boolean;
+     /** A wait recorded on the head long enough ago to have used up its time. */
+     overdue?: boolean;
++    /** Files an exempted update's new release ships on top of the fixture's. */
++    releaseAdds?: Record<string, string>;
+   } = {}): Validation {
+     const { existing, poll = ciActionRun("in_progress", null), asked = true } = options;
+     const thread = options.thread ?? [];
+@@ -601,7 +603,9 @@ describe("notifyCiWaiting, through the whole script", () => {
+         ? []
+         : [
+             { match: ["v0.1.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("base.zip", "v0.1.0", BASE) }] },
+-            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: zipOf("target.zip", "v0.2.0", TARGET) }] },
++            { match: ["v0.2.0", "release", "download"], writes: [{ name: ASSET_NAME, from: options.releaseAdds === undefined
++              ? zipOf("target.zip", "v0.2.0", TARGET)
++              : zipOf("target-adds.zip", "v0.2.0", { ...TARGET_PATHS, ...options.releaseAdds }) }] },
+             { match: ["issue", "list"], stdout: "[]" },
+             { match: ["issue", "create"], stdout: "https://github.com/o/r/issues/1502\n" },
+           ]),
+@@ -1634,6 +1638,86 @@ jobs:
+     expect(repair(claimed)).toBe("");
+   }, WAIT);
+ 
++  describe("a release that changes the agent instructions", () => {
++    const SKILL = { ".github/atomaton/skills/testing/SKILL.md": "new upstream\n" };
++    const greenVerdict = { existing: ciActionRun("completed", "success"), poll: ciActionRun("completed", "success") };
++    const judged = (options: Parameters<typeof runValidation>[0] = {}) =>
++      runValidation({
++        ...greenVerdict,
++        asked: false,
++        agents: ["engineer"],
++        update: { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte" },
++        releaseAdds: SKILL,
++        // The request is posted for its id, which the thread's read rule would swallow.
++        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" }],
++        ...options,
++      });
++    const requests = (v: Validation) =>
++      v.ghCalls.filter((call) => call.includes("POST")).flat().filter((arg) => arg.includes("atomaton:update-adopt"));
++    /** What was posted through the API, where a comment whose id is needed goes. */
++    const posted = (v: Validation) => v.ghCalls.filter((call) => call.includes("POST")).flat().join("\n");
++
++    test("a green update starts the engineer with the brief", () => {
++      const v = judged();
++      expect(v.out.next_agent).toBe("engineer");
++      expect(requests(v)).toHaveLength(1);
++      expect(requests(v)[0]).toContain("/engineer");
++      expect(requests(v)[0]).toContain("## 定義の差分");
++      expect(requests(v)[0]).not.toContain("atomaton:update-repair");
++    }, WAIT);
++
++    test("a red one is asked for both in one comment", () => {
++      const v = judged(redVerdict);
++      expect(v.out.next_agent).toBe("engineer");
++      expect(requests(v)).toHaveLength(1);
++      expect(requests(v)[0]).toContain("atomaton:update-repair");
++    }, WAIT);
++
++    test("only config.yaml changing starts nobody", () => {
++      expect(judged().out.next_agent).toBe("engineer");
++      expect(judged({ releaseAdds: { ".github/atomaton/config.yaml": "checks: []\n" } }).out.next_agent).toBe("");
++    }, WAIT);
++
++    test("it is asked once", () => {
++      expect(judged().out.next_agent).toBe("engineer");
++      const earlier = { id: 5, body: "<!-- atomaton:update-adopt=requested -->\nAtomaton: asked.", user: { type: "Bot" } };
++      expect(judged({ thread: [earlier] }).out.next_agent).toBe("");
++    }, WAIT);
++
++    test("with no engineer a person is told, on the thread", () => {
++      const v = judged({ agents: [] });
++      expect(v.out.next_agent).toBe("");
++      expect(posted(v)).toContain("there is no `engineer` definition");
++    }, WAIT);
++
++    test("a release that cannot be read leaves the pull request unchecked, not unchanged", () => {
++      const v = judged({
++        extraRules: [{ match: ["v0.2.0", "release", "download"], code: 1, stdout: "HTTP 502" }],
++      });
++      expect(v.out.cannot_check).toBe("true");
++      expect(v.out.next_agent).toBe("");
++      expect(requests(v)).toHaveLength(0);
++    }, WAIT);
++
++    test("a request that cannot be posted is told to a person", () => {
++      const v = judged({
++        extraRules: [
++          { match: ["--method", "POST", "atomaton:update-adopt"], code: 1, stdout: "HTTP 502" },
++        ],
++      });
++      expect(v.out.next_agent).toBe("");
++      expect(posted(v)).toContain("the request could not be posted");
++    }, WAIT);
++
++    test("a thread that cannot be read counts as already asked", () => {
++      const v = judged({
++        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--paginate"], code: 1, stdout: "HTTP 404: Not Found" }],
++      });
++      expect(v.out.next_agent).toBe("");
++      expect(requests(v)).toHaveLength(0);
++    }, WAIT);
++  });
++
+   test("a run already going for this commit is announced, with its run URL", () => {
+     const v = runValidation({ existing: ciActionRun("in_progress", null) });
+     const notice = waiting(v.comments);
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 0db3ec8dcc..8ce870ce8c 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -175,7 +175,7 @@ import { readBranchRules, type BranchRules } from "../../adapters/github/branch-
+ import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
+ import { reportValidationFailure } from "./lib/validation-failure.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+-import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { waitingForChecks, type Request } from "../../domain/work/request.ts";
+ import type { Comment } from "../../adapters/github/thread.ts";
+ import { latestRequestOn, listComments, type ThreadRequest } from "../../adapters/github/thread.ts";
+@@ -484,43 +484,79 @@ const REPAIR_INSTRUCTIONS = [
+   "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
+ ].join("\n");
+ 
+-/** Whether an earlier validation already called the repair agent on this pull request. A thread that cannot be read counts as yes: the safe side is the mention. */
+-function repairAlreadyCalled(repo: string, number: string): boolean {
++const ADOPT_INSTRUCTIONS = [
++  "This release changes what the agents are instructed by, and an update does not write this repository's definitions. Take the changes in on this branch.",
++  "- Read this pull request's body under `## 定義の差分`, the comments that continue it, and the definitions as they are now.",
++  "- Bring the release's changes into the current definitions. Keep what this repository added and what it changed on purpose; where the two cannot both stand, keep this repository's side and report it.",
++  "- Search all of `.github/atomaton/`, including skills and definitions this repository added, for calls to tools or arguments the release removed, and fix them.",
++  "- Add the files the release added. A file the release changed that is not here was deleted by this repository: do not restore it. A file the release deleted: delete it if it is identical to the old release's, otherwise keep it and report it.",
++  "- Change `config.yaml` or `models.yaml` only where definition validation requires it. Do not touch `.github/atomaton-runtime/` or `.github/workflows/`.",
++  "- Report what you took in, what you left out, and why. If you changed anything, hand it to `reviewer`; if nothing needed changing, say why and hand it to a person, who merges this pull request either way.",
++].join("\n");
++
++/** Whether an earlier validation already posted the request `tag` marks. A thread that cannot be read counts as yes: the safe side is the mention. */
++function alreadyCalled(repo: string, number: string, tag: { hasProse(body: string): boolean }): boolean {
+   try {
+     return listComments(repo, number).some(
+-      (comment) => actorOfUserType(comment.user?.type) !== "person" && UPDATE_REPAIR_TAG.hasProse(comment.body ?? ""),
++      (comment) => actorOfUserType(comment.user?.type) !== "person" && tag.hasProse(comment.body ?? ""),
+     );
+   } catch (error) {
+-    log(`WARN could not read the thread to see whether the repair agent was called, so it is not: ${(error as Error).message}`);
++    log(`WARN could not read the thread to see whether the agent was called, so it is not: ${(error as Error).message}`);
+     return true;
+   }
+ }
+ 
+ /**
+- * The one comment that starts the repair agent: its mark, the `/<agent>` line, the
+- * brief, and the failed job's log tail. Returns the comment's id, which is the request
+- * the dispatch claims, or null when it did not land.
++ * The one comment that starts the agent on an update pull request: the marks of what it
++ * asks for, the `/<agent>` line, the briefs, and for a repair the failed job's log tail.
++ * Returns the comment's id, which is the request the dispatch claims, or null when it did
++ * not land.
+  */
+-function postRepairRequest(repo: string, number: string, agent: string, runId: number, summary: string): number | null {
++function postUpdateRequest(
++  repo: string,
++  number: string,
++  agent: string,
++  asks: { readonly adopt: boolean; readonly repair: boolean },
++  runId: number,
++  summary: string,
++): number | null {
+   let tail = "";
+-  if (runId > 0) {
++  if (asks.repair && runId > 0) {
+     const log_ = ghRead("run", "view", String(runId), "--repo", repo, "--log-failed");
+     if (log_.code === 0) tail = log_.stdout.split("\n").slice(-REPAIR_LOG_TAIL_LINES).join("\n").trim();
+   }
+   const body = [
+-    UPDATE_REPAIR_TAG.write("requested"),
++    ...(asks.adopt ? [UPDATE_ADOPT_TAG.write("requested")] : []),
++    ...(asks.repair ? [UPDATE_REPAIR_TAG.write("requested")] : []),
+     `Atomaton: ${summary}`,
+     "",
+     `/${agent}`,
+-    REPAIR_INSTRUCTIONS,
++    ...(asks.adopt ? [ADOPT_INSTRUCTIONS] : []),
++    ...(asks.repair ? [REPAIR_INSTRUCTIONS] : []),
+     ...(tail === "" ? [] : ["", "<details><summary>End of the failed job's log</summary>", "", "```", tail, "```", "", "</details>"]),
+   ].join("\n");
+   const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", body));
+-  if (!posted.ok) log(`WARN could not post the repair request: ${posted.stderr}`);
++  if (!posted.ok) log(`WARN could not post the request to the update pull request's agent: ${posted.stderr}`);
+   const id = Number(posted.id);
+   return Number.isInteger(id) && id > 0 ? id : null;
+ }
+ 
++/** Tells a person that nobody was started for the release's instruction changes, once per reason. */
++function reportAdoptUnstarted(repo: string, number: string, why: string): void {
++  const said =
++    "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
++    `into this repository's definitions: ${why}. The body's \`## 定義の差分\` shows them; a person takes them in and merges.`;
++  let mention = "";
++  try {
++    if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
++    mention = mentionPrefix(resolveNotify(repo, Number(number)));
++  } catch (error) {
++    log(`WARN posting without a mention or a duplicate check: ${(error as Error).message}`);
++  }
++  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", `${mention}${said}`));
++  if (!posted.ok) log(`WARN could not tell anyone on #${number}: ${posted.stderr}`);
++}
++
+ /** How many marker paths the comment names before it summarises the rest. */
+ const LISTED_MARKERS = 20;
+ 
+@@ -1655,8 +1691,10 @@ function validate(values: Record<string, string | undefined>): void {
+   // issue. A follow-up that could not be established is therefore no pass. A tree that is
+   // already red keeps its own problems as the reason. Not moved to CI's green side: that
+   // is a second place filing the same issue, and CI would need to write issues.
++  let instructionsChanged = false;
+   if (updateExempt !== "") {
+     const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });
++    instructionsChanged = followUp.instructionsChanged === true;
+     if (!followUp.done) {
+       const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;
+       log(`${why}`);
+@@ -1785,7 +1823,9 @@ function validate(values: Record<string, string | undefined>): void {
+     updatePull: updateExempt !== "",
+     repairAgent: addresseeOf(resolver("engineer")),
+     hold: latest?.hold ?? { kind: "unreadable" as const },
+-    repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
++    repairCalled: updateExempt !== "" && alreadyCalled(repo, values.number ?? "", UPDATE_REPAIR_TAG),
++    instructionsChanged,
++    adoptCalled: instructionsChanged && alreadyCalled(repo, values.number ?? "", UPDATE_ADOPT_TAG),
+   };
+   // A head the merge queue holds (#2190): the queue decides what follows, on green and on
+   // red, so this run starts nobody and lifts no wait. A person's command still gets its own
+@@ -1799,15 +1839,21 @@ function validate(values: Record<string, string | undefined>): void {
+   // run, so one that nothing judged is taken out before the queue can read it.
+   if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
+   let outcome = decideValidationOutcome(decisionInput);
+-  if (outcome.repair !== undefined && !queued) {
+-    const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
++  let adoptUnstartedWhy = outcome.adoptUnstarted ? "there is no `engineer` definition" : "";
++  const starting = outcome.adopt ?? outcome.repair;
++  if (starting !== undefined && !queued) {
++    const asks = { adopt: outcome.adopt !== undefined, repair: outcome.repair !== undefined };
++    const id = postUpdateRequest(repo, values.number ?? "", addresseeName(starting), asks, runId, outcome.summary);
+     // A request that did not land is not a call: the mention a person gets is the same
+     // verdict the pull request would have had without this exception.
+-    outcome =
+-      id === null
+-        ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
+-        : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
++    if (id === null) {
++      if (asks.adopt) adoptUnstartedWhy = "the request could not be posted";
++      outcome = decideValidationOutcome({ ...decisionInput, repairCalled: true, adoptCalled: true });
++    } else {
++      outcome = { ...outcome, next: { agent: starting, claim: { kind: "comment", id } } };
++    }
+   }
++  if (adoptUnstartedWhy !== "" && !queued) reportAdoptUnstarted(repo, values.number ?? "", adoptUnstartedWhy);
+   // A green verdict on a pull request the machinery merges belongs to the `auto-merge`
+   // job, which merges it or hands it to a person with the reason. So this run starts
+   // nobody and moves no label: a reviewer dispatched here would race the merge, and a
+@@ -2025,7 +2071,8 @@ function validate(values: Record<string, string | undefined>): void {
+     hand_to_person:
+       !autoMerge &&
+       !queued &&
+-      (handsToPerson(outcome, decisionInput.request) || (parkRecord !== undefined && contextsPassed(outcome.verdict))),
++      (handsToPerson(outcome, decisionInput.request) ||
++        ((parkRecord !== undefined || adoptUnstartedWhy !== "") && contextsPassed(outcome.verdict))),
+     park_record: parkRecord ?? "",
+     // Whether the `auto-merge` job takes this pull request: marked, and green.
+     auto_merge: autoMerge,
+diff --git a/tests/contract/update-pr-final-verdict.test.ts b/tests/contract/update-pr-final-verdict.test.ts
+index 5e93d7e3b5..5dea8f2a60 100644
+--- a/tests/contract/update-pr-final-verdict.test.ts
++++ b/tests/contract/update-pr-final-verdict.test.ts
+@@ -57,6 +57,7 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
+     modified: [],
+     checks,
+     definitionsDiff: "",
++    instructionsChanged: false,
+     configProblems: [],
+   };
+ }
+@@ -97,14 +98,14 @@ describe("an overwrite that empties `checks` is not judged by its own green", ()
+     const verdict = checksVerdict(ships(config), emptied);
+     expect(verdict.headDecides).toBe(false);
+     expect(verdict.lost.length).toBeGreaterThan(0);
+-    expect(updateMergeVerdict({ localDifferences: 0, checks: verdict }).merge).toBe(false);
++    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: verdict }).merge).toBe(false);
+   });
+ 
+   test("a release that keeps the same list is merged on its green", () => {
+     const config = Bun.YAML.parse(readFileSync(".github/atomaton/config.yaml", "utf8")) as unknown;
+     const verdict = checksVerdict(ships(config), ships(config));
+     expect(verdict.headDecides).toBe(true);
+-    expect(updateMergeVerdict({ localDifferences: 0, checks: verdict }).merge).toBe(true);
++    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: verdict }).merge).toBe(true);
+   });
+ });
+ 
+@@ -157,7 +158,20 @@ describe("the verdict says which CI it rests on, where a reader looks", () => {
+   test("the comment that ends the run names it too, whichever state the run ends in", () => {
+     const plan = reportFor(stopped).plan;
+     for (const merging of [true, false]) {
+-      expect(doneComment(plan, 7, merging, stopped)).toContain("default branch");
++      expect(doneComment(plan, 7, merging, stopped, false)).toContain("default branch");
+     }
+   });
+ });
++
++describe("an update whose release changes the agent instructions", () => {
++  const decides = checksVerdict(
++    ships({ checks: { jobs: [{ name: "verify" }] } }),
++    ships({ checks: { jobs: [{ name: "verify" }] } }),
++  );
++
++  test("says in the pull request and in the run's comment that the engineer takes them in and a person merges", () => {
++    const report = { ...reportFor(decides), instructionsChanged: true };
++    expect(updateBody(report)).toContain("`engineer` is started");
++    expect(doneComment(report.plan, 7, false, decides, true)).toContain("`engineer` is started");
++  });
++});
