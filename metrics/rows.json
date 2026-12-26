@@ -136224,6 +136224,50 @@
       "runs": []
     },
     {
+      "path": "sessions/issue-2380/atomaton.json",
+      "agent": "atomaton",
+      "messages": 20,
+      "calls": 6,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {
+        "get_issue_family": 1,
+        "bash": 2,
+        "create_sub_issue": 2,
+        "launch_sub_agent": 1
+      },
+      "acts": {
+        "other": 1,
+        "verify": 1
+      },
+      "runs": [
+        {
+          "started": "2026-12-26T14:01:44Z",
+          "ended": "2026-12-26T14:02:31Z",
+          "seconds": 47,
+          "ended_because": "completed",
+          "messages": 20,
+          "compactions": 0,
+          "iterations": 6,
+          "server_calls": {
+            "atomaton": {
+              "launch_sub_agent": 1
+            },
+            "github": {
+              "create_sub_issue": 2,
+              "get_issue_family": 1
+            },
+            "shell": {
+              "bash": 2
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2381/architect.json",
       "agent": "architect",
       "messages": 85,
