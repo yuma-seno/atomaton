@@ -1,0 +1,50 @@
+/**
+ * definition-diff-comments.ts — the rest of a definitions' diff, as comments on the update
+ * pull request.
+ */
+import { commentOnDetailed, updateCommentDetailed } from "../../../adapters/github/comments.ts";
+import { listComments, type Comment } from "../../../adapters/github/comment-list.ts";
+import { DEFINITION_DIFF_PART_TAG } from "../../../adapters/github/tags.ts";
+import { actorOfUserType } from "../../../adapters/github/actor.ts";
+import { fencedDiff } from "./definition-diff.ts";
+
+function commentFor(part: string, number: number, of: number): string {
+  return [DEFINITION_DIFF_PART_TAG.write(number), `定義の差分の続き ${number}/${of}`, "", fencedDiff(part)].join("\n");
+}
+
+/**
+ * Put each of `parts` on pull request `pr`, once however often this runs: a comment already
+ * holding the same words is left alone, and one the machinery wrote for the same place with
+ * other words is rewritten. False when any part could not be confirmed there.
+ */
+export function postDiffComments(
+  repo: string,
+  pr: number,
+  parts: readonly string[],
+  log: (line: string) => void,
+): boolean {
+  let existing: Comment[];
+  try {
+    existing = listComments(repo, pr);
+  } catch (error) {
+    // Posting without knowing what is there could repeat every part.
+    log(`WARN could not read the comments on #${pr}: ${(error as Error).message}`);
+    return false;
+  }
+  for (const [index, part] of parts.entries()) {
+    const number = index + 1;
+    const body = commentFor(part, number, parts.length);
+    if (existing.some((comment) => comment.body?.trimEnd() === body.trimEnd())) continue;
+    const stale = existing.find(
+      (comment) =>
+        actorOfUserType(comment.user?.type) !== "person" &&
+        DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "") === number,
+    );
+    const posted = stale ? updateCommentDetailed(repo, stale.id, body) : commentOnDetailed(repo, pr, body);
+    if (!posted.ok) {
+      log(`WARN could not post part ${number} of the definitions' diff on #${pr}: ${posted.stderr.trim()}`);
+      return false;
+    }
+  }
+  return true;
+}
