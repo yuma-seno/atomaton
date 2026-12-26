@@ -1,0 +1,733 @@
+diff --git a/docs/how-to/let-agents-see-images.md b/docs/how-to/let-agents-see-images.md
+index 266e61e454..77121f0184 100644
+--- a/docs/how-to/let-agents-see-images.md
++++ b/docs/how-to/let-agents-see-images.md
+@@ -21,3 +21,21 @@ A model that does not answer on `/responses` fails a Responses provider with an
+ ## Getting a screenshot to an agent
+ 
+ The `attachments` server's `fetch_attachment` saves a file attached to an issue under `/tmp`, so a screenshot a person drags into a comment is reachable. The `files` server's `read` returns a file that holds an image as an image for an agent whose `vision` is on. Both are in [tools.md](../reference/tools.md).
++
++## Fonts for the pictures an agent makes
++
++A runner without a font for a language draws its text as empty boxes. So the agent run installs fixed versions of Noto before the agent starts. There is nothing to configure.
++
++| Installed (Regular and Bold) | Writing systems |
++| --- | --- |
++| Noto Sans CJK | Japanese, Simplified and Traditional Chinese, Korean |
++| Noto Sans Arabic, Hebrew, Thai | Arabic, Hebrew, Thai |
++| Noto Sans Devanagari, Bengali, Tamil, Telugu | Devanagari (Hindi), Bengali, Tamil, Telugu |
++
++Cyrillic and Greek are drawn by the DejaVu fonts already on the runner. Each file is fetched from a fixed commit of the Noto repositories on GitHub and used only when its sha256 matches.
++
++- **Which jobs.** Only the agent's job (`atomaton-runner`). Checks and deployments do not get these fonts.
++- **When something fails.** The files are cached between runs. If they cannot be restored or downloaded, the run goes on, and the agent is told which writing systems it cannot draw and not to deliver images containing them.
++- **Image comparison tests.** A baseline image an agent took can differ from the one a check takes, because the check's runner has other fonts. Take the baselines in the same job that compares them, or install the same fonts there.
++- **Chinese.** Set `lang` (`zh-CN`, `zh-TW`) on the text. Without it, Chinese text can be drawn with Japanese glyph shapes.
++- **resvg.** Name the Noto family in `font-family`; without it the weight of the fallback text may not be the one asked for. Devanagari, Bengali, Tamil and Telugu come out with misplaced vowel signs in resvg even then (measured with `@resvg/resvg-js` 2.6.2): render those with a browser.
+diff --git a/src/domain/machinery/agent-fonts.test.ts b/src/domain/machinery/agent-fonts.test.ts
+new file mode 100644
+index 0000000000..82420e804d
+--- /dev/null
++++ b/src/domain/machinery/agent-fonts.test.ts
+@@ -0,0 +1,38 @@
++import { describe, expect, test } from "bun:test";
++import { AGENT_FONTS, WRITING_SYSTEMS, agentFontsKey } from "./agent-fonts.ts";
++
++describe("the fonts an agent run installs", () => {
++  test("Regular and Bold of CJK and of each other script", () => {
++    const names = AGENT_FONTS.map((font) => font.name);
++    for (const weight of ["Regular", "Bold"]) {
++      expect(names).toContain(`NotoSansCJK-${weight}.ttc`);
++      for (const script of ["Arabic", "Hebrew", "Thai", "Devanagari", "Bengali", "Tamil", "Telugu"]) {
++        expect(names).toContain(`NotoSans${script}-${weight}.ttf`);
++      }
++    }
++  });
++
++  test("each is a static file at a fixed commit, with its sha256", () => {
++    expect(AGENT_FONTS.length).toBeGreaterThan(0);
++    for (const font of AGENT_FONTS) {
++      expect(font.url).toMatch(/^https:\/\/raw\.githubusercontent\.com\/notofonts\/[^/]+\/[0-9a-f]{40}\//);
++      expect(font.url.endsWith(`/${font.name}`)).toBe(true);
++      expect(font.url, "a variable font names its axes in brackets").not.toContain("[");
++      expect(font.sha256).toMatch(/^[0-9a-f]{64}$/);
++    }
++  });
++
++  test("every writing system the run promises is checked", () => {
++    expect(WRITING_SYSTEMS.map((system) => system.lang)).toEqual(
++      expect.arrayContaining(["ja", "zh-cn", "zh-tw", "ko", "ar", "he", "th", "hi", "bn", "ta", "te", "ru", "el"]),
++    );
++  });
++
++  test("the cache key follows the list's content", () => {
++    const font = { name: "a.ttf", url: "https://example.test/a.ttf", sha256: "0".repeat(64) };
++    const key = agentFontsKey([font]);
++    expect(key).toMatch(/^atomaton-fonts-[0-9a-f]{16,}$/);
++    expect(agentFontsKey([{ ...font }])).toBe(key);
++    expect(agentFontsKey([{ ...font, sha256: "1".repeat(64) }])).not.toBe(key);
++  });
++});
+diff --git a/src/domain/machinery/agent-fonts.ts b/src/domain/machinery/agent-fonts.ts
+new file mode 100644
+index 0000000000..8a3a014d0f
+--- /dev/null
++++ b/src/domain/machinery/agent-fonts.ts
+@@ -0,0 +1,131 @@
++/**
++ * The fonts an agent run installs, and the writing systems it has to be able to draw.
++ *
++ * Every file is static and fetched from a fixed commit, and its sha256 is checked
++ * before it is used. Variable fonts would be smaller, but whether resvg and
++ * LibreOffice draw their weights correctly has not been checked.
++ *
++ * Cyrillic and Greek have no file here: the DejaVu fonts already on the runner draw
++ * them. They are checked like the others.
++ */
++import { createHash } from "node:crypto";
++
++export interface FontFile {
++  readonly name: string;
++  readonly url: string;
++  readonly sha256: string;
++}
++
++export interface WritingSystem {
++  /** How the agent is told about it. */
++  readonly name: string;
++  /** The language `fc-list :lang=` is asked about. */
++  readonly lang: string;
++}
++
++const CJK = "https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/OTC";
++const NOTO = "https://raw.githubusercontent.com/notofonts/notofonts.github.io/fd17544827d0f0b9bb0c4c062f157bc2b324eea2/fonts";
++
++export const AGENT_FONTS: readonly FontFile[] = [
++  {
++    name: "NotoSansCJK-Regular.ttc",
++    url: `${CJK}/NotoSansCJK-Regular.ttc`,
++    sha256: "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
++  },
++  {
++    name: "NotoSansCJK-Bold.ttc",
++    url: `${CJK}/NotoSansCJK-Bold.ttc`,
++    sha256: "faa5f3656a78b2e2d450d27fe8382c778bc2b6bb5ea29c986664a6a435056ceb",
++  },
++  {
++    name: "NotoSansArabic-Regular.ttf",
++    url: `${NOTO}/NotoSansArabic/hinted/ttf/NotoSansArabic-Regular.ttf`,
++    sha256: "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48",
++  },
++  {
++    name: "NotoSansArabic-Bold.ttf",
++    url: `${NOTO}/NotoSansArabic/hinted/ttf/NotoSansArabic-Bold.ttf`,
++    sha256: "4e5462d2e8be880317b9f49b5b2da109ddb6a3563d91cc604b67f3535832a555",
++  },
++  {
++    name: "NotoSansHebrew-Regular.ttf",
++    url: `${NOTO}/NotoSansHebrew/hinted/ttf/NotoSansHebrew-Regular.ttf`,
++    sha256: "cdefaf8efd47045f6820928eba84db5bed7557539328952b5f828315485e02ee",
++  },
++  {
++    name: "NotoSansHebrew-Bold.ttf",
++    url: `${NOTO}/NotoSansHebrew/hinted/ttf/NotoSansHebrew-Bold.ttf`,
++    sha256: "da9226e886c245a7e11673c24dec82bded64d8574c1e1f03983bf89297d2aaa8",
++  },
++  {
++    name: "NotoSansThai-Regular.ttf",
++    url: `${NOTO}/NotoSansThai/hinted/ttf/NotoSansThai-Regular.ttf`,
++    sha256: "61cf814eec46b294d6ea4401ac295d0cecd5207bd2331dcc5a15e7301d30ee44",
++  },
++  {
++    name: "NotoSansThai-Bold.ttf",
++    url: `${NOTO}/NotoSansThai/hinted/ttf/NotoSansThai-Bold.ttf`,
++    sha256: "2ac6c6e8a478e23b15f76e4894af1fa2210f8f350e4e6e54aad530bec03efbfb",
++  },
++  {
++    name: "NotoSansDevanagari-Regular.ttf",
++    url: `${NOTO}/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-Regular.ttf`,
++    sha256: "4e3c66638958c3e2ab5d37f47a8deb89fffeb7be9985c665a519bbc7ba762313",
++  },
++  {
++    name: "NotoSansDevanagari-Bold.ttf",
++    url: `${NOTO}/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-Bold.ttf`,
++    sha256: "6a09c8d797cfc803d32cdc731e809424d74cbaff59f503de34ade421a08e5bc2",
++  },
++  {
++    name: "NotoSansBengali-Regular.ttf",
++    url: `${NOTO}/NotoSansBengali/hinted/ttf/NotoSansBengali-Regular.ttf`,
++    sha256: "b55c62ee531e3214da6c0701daecea89a52ba42db7d8206b92e6b51f397a3193",
++  },
++  {
++    name: "NotoSansBengali-Bold.ttf",
++    url: `${NOTO}/NotoSansBengali/hinted/ttf/NotoSansBengali-Bold.ttf`,
++    sha256: "923c6a4c2eb618a57ed83f4bca855b4f5287b87906a4d9df40a2ffa8ebd8c2e8",
++  },
++  {
++    name: "NotoSansTamil-Regular.ttf",
++    url: `${NOTO}/NotoSansTamil/hinted/ttf/NotoSansTamil-Regular.ttf`,
++    sha256: "3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9",
++  },
++  {
++    name: "NotoSansTamil-Bold.ttf",
++    url: `${NOTO}/NotoSansTamil/hinted/ttf/NotoSansTamil-Bold.ttf`,
++    sha256: "683682d585698b8b44da066d4903762d8aaa471bdffb919ac869753689ba3950",
++  },
++  {
++    name: "NotoSansTelugu-Regular.ttf",
++    url: `${NOTO}/NotoSansTelugu/hinted/ttf/NotoSansTelugu-Regular.ttf`,
++    sha256: "b274780b69d1d23fe84b55e809a152cb2ac5306d33864b1f87622f6971871aae",
++  },
++  {
++    name: "NotoSansTelugu-Bold.ttf",
++    url: `${NOTO}/NotoSansTelugu/hinted/ttf/NotoSansTelugu-Bold.ttf`,
++    sha256: "ec98c4f82abfe52ebe00be298d39c469deb86cf027929987759ba1eab361fbb4",
++  },
++];
++
++export const WRITING_SYSTEMS: readonly WritingSystem[] = [
++  { name: "Japanese", lang: "ja" },
++  { name: "Simplified Chinese", lang: "zh-cn" },
++  { name: "Traditional Chinese", lang: "zh-tw" },
++  { name: "Korean", lang: "ko" },
++  { name: "Arabic", lang: "ar" },
++  { name: "Hebrew", lang: "he" },
++  { name: "Thai", lang: "th" },
++  { name: "Devanagari (Hindi)", lang: "hi" },
++  { name: "Bengali", lang: "bn" },
++  { name: "Tamil", lang: "ta" },
++  { name: "Telugu", lang: "te" },
++  { name: "Cyrillic", lang: "ru" },
++  { name: "Greek", lang: "el" },
++];
++
++/** The Actions cache key of the downloaded files. */
++export function agentFontsKey(fonts: readonly FontFile[]): string {
++  return `atomaton-fonts-${createHash("sha256").update(JSON.stringify(fonts)).digest("hex").slice(0, 32)}`;
++}
+diff --git a/src/entrypoints/machinery/fetch-fonts.test.ts b/src/entrypoints/machinery/fetch-fonts.test.ts
+new file mode 100644
+index 0000000000..a93bddc612
+--- /dev/null
++++ b/src/entrypoints/machinery/fetch-fonts.test.ts
+@@ -0,0 +1,25 @@
++import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { mkdtempSync, readFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { hermeticEnv, removeTemp, scriptPath } from "./testing/harness.ts";
++
++describe("fetch-fonts.ts", () => {
++  test("downloads that fail do not fail the step, and the set is reported incomplete", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-fetch-fonts-"));
++    try {
++      const output = join(dir, "output");
++      // A proxy nothing listens on: every download fails without leaving the machine.
++      const env = { ...hermeticEnv(), GITHUB_OUTPUT: output, HTTPS_PROXY: "http://127.0.0.1:9", NO_PROXY: "" };
++      const result = spawnSync("bun", ["run", scriptPath("fetch-fonts.ts"), "--dir", join(dir, "fonts")], {
++        encoding: "utf8",
++        env,
++      });
++      expect(result.status, result.stderr).toBe(0);
++      expect(readFileSync(output, "utf8")).toBe("complete=false\n");
++    } finally {
++      removeTemp(dir);
++    }
++  });
++});
+diff --git a/src/entrypoints/machinery/fetch-fonts.ts b/src/entrypoints/machinery/fetch-fonts.ts
+new file mode 100644
+index 0000000000..e7db11b251
+--- /dev/null
++++ b/src/entrypoints/machinery/fetch-fonts.ts
+@@ -0,0 +1,40 @@
++#!/usr/bin/env bun
++/**
++ * fetch-fonts.ts — complete the set of font files, downloading what the cache did not restore.
++ *
++ * Usage: fetch-fonts.ts --dir DIR
++ *
++ * Writes `complete` as a step output. The cache is saved only on `true`: a key is
++ * never rewritten, so a partial set saved under it would be downloaded around on
++ * every later run.
++ */
++import { parseArgs } from "node:util";
++import { AGENT_FONTS } from "../../domain/machinery/agent-fonts.ts";
++import { fetchFonts } from "./lib/font-files.ts";
++import { defineScript } from "./lib/script-ref.ts";
++import { writeStepOutput } from "./lib/step-output.ts";
++
++export interface FetchFontsArgs {
++  dir: string;
++}
++
++export const ref = defineScript<FetchFontsArgs>(import.meta.url);
++
++async function download(url: string): Promise<Uint8Array> {
++  const response = await fetch(url);
++  if (!response.ok) throw new Error(`HTTP ${response.status}`);
++  return new Uint8Array(await response.arrayBuffer());
++}
++
++async function main(): Promise<void> {
++  const { values } = parseArgs({ args: Bun.argv.slice(2), options: { dir: { type: "string" } } });
++  if (!values.dir) {
++    console.error("usage: fetch-fonts.ts --dir DIR");
++    process.exit(2);
++  }
++  const missing = await fetchFonts(AGENT_FONTS, values.dir, download);
++  console.log(`fetch-fonts: ${AGENT_FONTS.length - missing.length} of ${AGENT_FONTS.length} files verified`);
++  writeStepOutput({ complete: missing.length === 0 });
++}
++
++if (import.meta.main) await main();
+diff --git a/src/entrypoints/machinery/install-fonts.test.ts b/src/entrypoints/machinery/install-fonts.test.ts
+new file mode 100644
+index 0000000000..5fd746ff09
+--- /dev/null
++++ b/src/entrypoints/machinery/install-fonts.test.ts
+@@ -0,0 +1,86 @@
++import { afterEach, beforeEach, describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { hermeticEnv, removeTemp, scriptPath } from "./testing/harness.ts";
++
++let dir: string;
++beforeEach(() => {
++  dir = mkdtempSync(join(tmpdir(), "atomaton-install-fonts-"));
++  mkdirSync(join(dir, "bin"));
++  mkdirSync(join(dir, "from"));
++  writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [] }));
++  // Runs what it is given, with the system font directory moved under `dir`, so a test
++  // reads what actually landed there whatever command put it.
++  stub(
++    "sudo",
++    [
++      `[ "$1" = -n ] && shift`,
++      `n=$#`,
++      `while [ "$n" -gt 0 ]; do`,
++      `  a=$1; shift; n=$((n - 1))`,
++      `  case "$a" in /usr/local/share/fonts*) a="${join(dir, "root")}$a" ;; esac`,
++      `  set -- "$@" "$a"`,
++      `done`,
++      `exec "$@"`,
++    ].join("\n"),
++  );
++  stub("fc-cache", "exit 0");
++});
++afterEach(() => removeTemp(dir));
++
++function stub(name: string, body: string): void {
++  const path = join(dir, "bin", name);
++  writeFileSync(path, `#!/bin/sh\n${body}\n`);
++  chmodSync(path, 0o755);
++}
++
++/** Runs the script; returns what was added to the session. */
++function install(): string[] {
++  const result = spawnSync(
++    "bun",
++    ["run", scriptPath("install-fonts.ts"), "--from", join(dir, "from"), "--session", join(dir, "session.json")],
++    { encoding: "utf8", env: { ...hermeticEnv(), PATH: `${join(dir, "bin")}:${process.env.PATH}` } },
++  );
++  expect(result.status, result.stderr).toBe(0);
++  const session = JSON.parse(readFileSync(join(dir, "session.json"), "utf8")) as { messages: { content: string }[] };
++  return session.messages.map((message) => message.content);
++}
++
++describe("install-fonts.ts", () => {
++  test("a run that cannot draw a script is told which, and not to deliver such images", () => {
++    stub("fc-list", `case "$1" in :lang=ja|:lang=th) ;; *) echo font ;; esac`);
++    const messages = install();
++    expect(messages).toHaveLength(1);
++    expect(messages[0]).toContain("Japanese");
++    expect(messages[0]).toContain("Thai");
++    expect(messages[0]).not.toContain("Korean");
++    expect(messages[0]).toContain("Do not deliver an image");
++  });
++
++  test("an unverified file is not installed, and the run is still told", () => {
++    writeFileSync(join(dir, "from", "NotoSansCJK-Regular.ttc"), "half a download");
++    stub("fc-list", "exit 0");
++    expect(install()).toHaveLength(1);
++    const installed = join(dir, "root");
++    const files = existsSync(installed) ? readdirSync(installed, { recursive: true }).map(String) : [];
++    expect(files.filter((file) => file.includes("NotoSansCJK"))).toEqual([]);
++  });
++
++  test("a run that can draw every script is told nothing", () => {
++    stub("fc-list", "echo font");
++    expect(install()).toEqual([]);
++  });
++
++  test("a failing install does not stop the run from being told", () => {
++    stub("sudo", "exit 1");
++    stub("fc-list", "exit 0");
++    expect(install()).toHaveLength(1);
++  });
++
++  test("a runner without fc-list is told nothing can be confirmed", () => {
++    stub("fc-list", "exit 127");
++    expect(install().join()).toContain("Japanese");
++  });
++});
+diff --git a/src/entrypoints/machinery/install-fonts.ts b/src/entrypoints/machinery/install-fonts.ts
+new file mode 100644
+index 0000000000..1af9ccbdcc
+--- /dev/null
++++ b/src/entrypoints/machinery/install-fonts.ts
+@@ -0,0 +1,77 @@
++#!/usr/bin/env bun
++/**
++ * install-fonts.ts — place the verified fonts and tell the run what it cannot draw.
++ *
++ * Usage: install-fonts.ts --from DIR --session PATH
++ *
++ * What the run is told comes from `fc-list`, not from what this script installed: a
++ * font the runner already had draws the text just as well, and an install that failed
++ * halfway is caught the same way as a download that did.
++ */
++import { spawnSync } from "node:child_process";
++import { join } from "node:path";
++import { parseArgs } from "node:util";
++import { AGENT_FONTS, WRITING_SYSTEMS, type WritingSystem } from "../../domain/machinery/agent-fonts.ts";
++import { verifiedFonts } from "./lib/font-files.ts";
++import { defineScript } from "./lib/script-ref.ts";
++import { appendSessionMessage } from "./lib/session-append.ts";
++
++export interface InstallFontsArgs {
++  from: string;
++  session: string;
++}
++
++export const ref = defineScript<InstallFontsArgs>(import.meta.url);
++
++const FONT_DIR = "/usr/local/share/fonts/atomaton";
++
++/** `-n`: a runner whose sudo asks for a password fails here rather than waiting for one. */
++function asRoot(...command: string[]): void {
++  const result = spawnSync("sudo", ["-n", ...command], { stdio: "inherit" });
++  if (result.status !== 0) console.log(`::warning::install-fonts: \`${command.join(" ")}\` failed`);
++}
++
++function install(from: string): void {
++  const files = verifiedFonts(AGENT_FONTS, from).map((font) => join(from, font.name));
++  console.log(`install-fonts: ${files.length} of ${AGENT_FONTS.length} files verified`);
++  if (files.length === 0) return;
++  asRoot("install", "-d", "-m", "0755", FONT_DIR);
++  asRoot("install", "-m", "0644", ...files, FONT_DIR);
++  asRoot("fc-cache", "-f", FONT_DIR);
++}
++
++/** A runner without `fc-list` cannot confirm any of them, so all are reported. */
++function undrawable(): WritingSystem[] {
++  return WRITING_SYSTEMS.filter(({ lang }) => {
++    const found = spawnSync("fc-list", [`:lang=${lang}`, "family"], { encoding: "utf8" });
++    return found.status !== 0 || found.stdout.trim() === "";
++  });
++}
++
++function missingFontsNotice(systems: readonly WritingSystem[]): string {
++  return (
++    `This runner has no usable font for: ${systems.map((system) => system.name).join(", ")}. ` +
++    "Text in these writing systems can render as empty boxes. Do not deliver an image that " +
++    "contains any of them; say in your report that the font was missing."
++  );
++}
++
++function main(): void {
++  const { values } = parseArgs({
++    args: Bun.argv.slice(2),
++    options: { from: { type: "string" }, session: { type: "string" } },
++  });
++  if (!values.from || !values.session) {
++    console.error("usage: install-fonts.ts --from DIR --session PATH");
++    process.exit(2);
++  }
++  install(values.from);
++  const missing = undrawable();
++  if (missing.length === 0) return;
++  appendSessionMessage("install-fonts", values.session, () => ({
++    content: missingFontsNotice(missing),
++    done: `told the run it cannot draw ${missing.map((system) => system.lang).join(", ")}`,
++  }));
++}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/lib/font-files.test.ts b/src/entrypoints/machinery/lib/font-files.test.ts
+new file mode 100644
+index 0000000000..26e9091628
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/font-files.test.ts
+@@ -0,0 +1,71 @@
++import { afterEach, beforeEach, describe, expect, test } from "bun:test";
++import { createHash } from "node:crypto";
++import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { removeTemp } from "../testing/harness.ts";
++import { fetchFonts, isVerified, verifiedFonts } from "./font-files.ts";
++
++const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
++const font = (name: string, body: string) => ({ name, url: `https://example.test/${name}`, sha256: sha256(body) });
++const bytes = (text: string) => new TextEncoder().encode(text);
++
++let dir: string;
++beforeEach(() => {
++  dir = mkdtempSync(join(tmpdir(), "atomaton-fonts-"));
++});
++afterEach(() => removeTemp(dir));
++
++describe("fetching the fonts", () => {
++  test("a file whose sha256 matches is kept", async () => {
++    const missing = await fetchFonts([font("a.ttf", "A")], dir, async () => bytes("A"));
++    expect(missing).toEqual([]);
++    expect(existsSync(join(dir, "a.ttf")) && readFileSync(join(dir, "a.ttf"), "utf8")).toBe("A");
++  });
++
++  test("a restored file that still matches is not downloaded again", async () => {
++    writeFileSync(join(dir, "a.ttf"), "A");
++    const asked: string[] = [];
++    await fetchFonts([font("a.ttf", "A"), font("b.ttf", "B")], dir, async (url) => {
++      asked.push(url);
++      return bytes("B");
++    });
++    expect(asked).toEqual(["https://example.test/b.ttf"]);
++  });
++
++  test("a restored file that was changed is replaced", async () => {
++    writeFileSync(join(dir, "a.ttf"), "tampered");
++    await fetchFonts([font("a.ttf", "A")], dir, async () => bytes("A"));
++    expect(readFileSync(join(dir, "a.ttf"), "utf8")).toBe("A");
++  });
++
++  test("a download with the wrong sha256 is reported and leaves nothing behind", async () => {
++    const wanted = font("a.ttf", "A");
++    expect(await fetchFonts([wanted], dir, async () => bytes("other"))).toEqual([wanted]);
++    expect(readdirSync(dir)).toEqual([]);
++  });
++
++  test("a failed download is reported and the others are still fetched", async () => {
++    const broken = font("a.ttf", "A");
++    const missing = await fetchFonts([broken, font("b.ttf", "B")], dir, async (url) => {
++      if (url.endsWith("a.ttf")) throw new Error("HTTP 504");
++      return bytes("B");
++    });
++    expect(missing).toEqual([broken]);
++    expect(readdirSync(dir)).toEqual(["b.ttf"]);
++  });
++
++  test("only the files that match are offered for installing", () => {
++    writeFileSync(join(dir, "a.ttf"), "A");
++    writeFileSync(join(dir, "b.ttf"), "half");
++    const good = font("a.ttf", "A");
++    expect(verifiedFonts([good, font("b.ttf", "B"), font("c.ttf", "C")], dir)).toEqual([good]);
++  });
++
++  test("a file is believed only when its sha256 matches", () => {
++    writeFileSync(join(dir, "a.ttf"), "A");
++    expect(isVerified(join(dir, "a.ttf"), sha256("A"))).toBe(true);
++    expect(isVerified(join(dir, "a.ttf"), sha256("B"))).toBe(false);
++    expect(isVerified(join(dir, "absent.ttf"), sha256("A"))).toBe(false);
++  });
++});
+diff --git a/src/entrypoints/machinery/lib/font-files.ts b/src/entrypoints/machinery/lib/font-files.ts
+new file mode 100644
+index 0000000000..40f2935381
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/font-files.ts
+@@ -0,0 +1,49 @@
++/** The downloaded font files: fetched, and believed only when their sha256 matches. */
++import { createHash } from "node:crypto";
++import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
++import { join } from "node:path";
++import type { FontFile } from "../../../domain/machinery/agent-fonts.ts";
++
++export type Download = (url: string) => Promise<Uint8Array>;
++
++const sha256Of = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
++
++export function isVerified(path: string, sha256: string): boolean {
++  try {
++    return sha256Of(readFileSync(path)) === sha256;
++  } catch {
++    return false;
++  }
++}
++
++export function verifiedFonts(fonts: readonly FontFile[], dir: string): FontFile[] {
++  return fonts.filter((font) => isVerified(join(dir, font.name), font.sha256));
++}
++
++/**
++ * Puts every font in `dir` and returns those that could not be had.
++ *
++ * A file takes its name only once its content is verified, so a step cut off by its
++ * time limit leaves nothing that passes for a font.
++ */
++export async function fetchFonts(fonts: readonly FontFile[], dir: string, download: Download): Promise<FontFile[]> {
++  mkdirSync(dir, { recursive: true });
++  const missing = await Promise.all(
++    fonts.map(async (font) => {
++      const path = join(dir, font.name);
++      if (isVerified(path, font.sha256)) return undefined;
++      rmSync(path, { force: true });
++      try {
++        const bytes = await download(font.url);
++        if (sha256Of(bytes) !== font.sha256) throw new Error("sha256 does not match");
++        writeFileSync(`${path}.part`, bytes);
++        renameSync(`${path}.part`, path);
++        return undefined;
++      } catch (error) {
++        console.log(`::warning::${font.name}: ${error instanceof Error ? error.message : String(error)}`);
++        return font;
++      }
++    }),
++  );
++  return missing.filter((font) => font !== undefined);
++}
+diff --git a/src/workflows/atomaton-runner.wac.ts b/src/workflows/atomaton-runner.wac.ts
+index 0111b34a36..1222659538 100644
+--- a/src/workflows/atomaton-runner.wac.ts
++++ b/src/workflows/atomaton-runner.wac.ts
+@@ -19,6 +19,7 @@ import { EXPORTED_MACHINERY, machineryPath, scriptCommand, scriptCommandWithArgs
+ import { setupBunSteps } from "./actions/setup-bun.ts";
+ import { CacheAction } from "./actions/cache.ts";
+ import { environmentSetupSteps } from "./actions/environment-setup.ts";
++import { fontSteps } from "./runner/fonts.ts";
+ import { providerCredentialCheckStep } from "./actions/provider-credential-check.ts";
+ import { MODEL_CACHE_DIR } from "../domain/machinery/model-cache.ts";
+ import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+@@ -565,6 +566,9 @@ fi
+   // needs no package.json/node_modules/bun install at all.
+   //
+   ...environmentSetupSteps(EXPORTED_MACHINERY, { agent: "${{ inputs.agent }}" }),
++  // After the environment setup, so a font a project installs itself is seen before
++  // the run is told it is missing.
++  ...fontSteps,
+   // The repositories `defaults.yaml` declares, cloned before the agent starts.
+   //
+   // The list is read from the MACHINERY tree and not from this job's checkout --
+diff --git a/src/workflows/runner/fonts.ts b/src/workflows/runner/fonts.ts
+new file mode 100644
+index 0000000000..e64e8b28ec
+--- /dev/null
++++ b/src/workflows/runner/fonts.ts
+@@ -0,0 +1,62 @@
++/**
++ * The fonts an agent draws with: restored, completed, saved and installed before it starts.
++ *
++ * Here and not in the shared `environmentSetupSteps`, which checks and deployments
++ * also run. A release replaces the workflow in every repository that has Atomaton,
++ * while `config.yaml` and the skills stay as the repository left them.
++ *
++ * Saved by its own step, before the agent starts, so the entry holds what was
++ * downloaded and nothing an agent left there. Every step that waits on the network
++ * is bounded and may fail; the install step then tells the run what it cannot draw.
++ */
++import type { Step } from "@github-actions-workflow-ts/lib";
++import { AGENT_FONTS, agentFontsKey } from "../../domain/machinery/agent-fonts.ts";
++import { ref as fetchFontsRef } from "../../entrypoints/machinery/fetch-fonts.ts";
++import { ref as installFontsRef } from "../../entrypoints/machinery/install-fonts.ts";
++import { Condition, TypedOutputsStep } from "../actions/base.ts";
++import { CacheRestoreAction, CacheSaveAction } from "../actions/cache.ts";
++import { EXPORTED_MACHINERY, scriptCommandWithArgs } from "../actions/script-call.ts";
++import { RUN_DIR } from "./paths.ts";
++
++const cached = { path: "${{ runner.temp }}/atomaton-fonts", key: agentFontsKey(AGENT_FONTS) };
++const DOWNLOADS = "${RUNNER_TEMP}/atomaton-fonts";
++
++const restore = new CacheRestoreAction({
++  name: "Restore fonts",
++  id: "fonts-restore",
++  "timeout-minutes": 2,
++  "continue-on-error": true,
++  with: cached,
++});
++
++const fetchStep = new TypedOutputsStep<"complete">(
++  {
++    name: "Fetch fonts",
++    id: "fonts-fetch",
++    "timeout-minutes": 3,
++    "continue-on-error": true,
++    shell: "bash",
++    run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, fetchFontsRef, { dir: DOWNLOADS })}\n`,
++  },
++  ["complete"],
++);
++
++// Not after a restore that failed: the save would wait on the same cache service.
++const save = new CacheSaveAction({
++  name: "Save fonts",
++  if: Condition.is(restore.rawOutcome, "success")
++    .and(Condition.isNot(restore.rawOutputs["cache-hit"], "true"))
++    .and(Condition.is(fetchStep.rawOutputs.complete, "true")),
++  "timeout-minutes": 2,
++  "continue-on-error": true,
++  with: cached,
++});
++
++const install = new TypedOutputsStep({
++  name: "Install fonts",
++  "continue-on-error": true,
++  shell: "bash",
++  run: `${scriptCommandWithArgs(EXPORTED_MACHINERY, installFontsRef, { from: DOWNLOADS, session: `${RUN_DIR}/session.json` })}\n`,
++});
++
++export const fontSteps: Step[] = [restore, fetchStep, save, install];
+diff --git a/tests/contract/generated-workflows.test.ts b/tests/contract/generated-workflows.test.ts
+index 8d80909af6..afaee338d8 100644
+--- a/tests/contract/generated-workflows.test.ts
++++ b/tests/contract/generated-workflows.test.ts
+@@ -3166,3 +3166,47 @@ describe("a person's comment is written on the dashboard", () => {
+     expect(written["timeout-minutes"]).toBe(2);
+   });
+ });
++
++describe("the agent run's fonts", () => {
++  const RESTORE = "Restore fonts";
++  const FETCH = "Fetch fonts";
++  const SAVE = "Save fonts";
++  const INSTALL = "Install fonts";
++  type FontStep = Step & { "timeout-minutes"?: number; "continue-on-error"?: boolean };
++  const steps = (): FontStep[] => stepsIn("atomaton-runner.yml", "run") as FontStep[];
++  const named = (name: string): FontStep => step(steps(), name) as FontStep;
++
++  test("are restored, fetched, saved and installed, in that order, before the agent starts", () => {
++    const order = [RESTORE, FETCH, SAVE, INSTALL, "Run agent"].map((name) => at(steps(), name));
++    expect(order).toEqual([...order].sort((a, b) => a - b));
++  });
++
++  test("a slow or failing restore or download does not end the run", () => {
++    for (const name of [RESTORE, FETCH, SAVE]) {
++      expect(named(name)["continue-on-error"], name).toBe(true);
++      expect(named(name)["timeout-minutes"], name).toBeGreaterThan(0);
++    }
++    // The install and its notice run whatever became of the steps before it.
++    expect(named(INSTALL).if).toBeUndefined();
++  });
++
++  test("are saved by an explicit save step, never at the end of the job", () => {
++    expect((named(RESTORE) as { uses?: string }).uses).toBe("actions/cache/restore@v4");
++    expect((named(SAVE) as { uses?: string }).uses).toBe("actions/cache/save@v4");
++  });
++
++  test("are saved only when every file was verified", () => {
++    const fetch = named(FETCH) as FontStep & { id?: string };
++    expect(fetch.id).toBeDefined();
++    expect(named(SAVE).if).toContain(`steps.${fetch.id}.outputs.complete == 'true'`);
++  });
++
++  test("a failing install does not end the run", () => {
++    expect(named(INSTALL)["continue-on-error"]).toBe(true);
++  });
++
++  test("are installed by the runner workflow and no other", () => {
++    const holders = files().filter((file) => readFileSync(`${WORKFLOWS}/${file}`, "utf8").includes("atomaton-fonts"));
++    expect(holders).toEqual(["atomaton-runner.yml"]);
++  });
++});
