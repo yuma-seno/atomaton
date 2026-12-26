@@ -32,7 +32,7 @@ A runner without a font for a language draws its text as empty boxes. So the age
 | Noto Sans Arabic, Hebrew, Thai | Arabic, Hebrew, Thai |
 | Noto Sans Devanagari, Bengali, Tamil, Telugu | Devanagari (Hindi), Bengali, Tamil, Telugu |
 
-Cyrillic and Greek are drawn by the DejaVu fonts already on the runner. The files, their sources and their sha256 are listed in `src/domain/machinery/agent-fonts.ts` in Atomaton's repository.
+Cyrillic and Greek are drawn by the DejaVu fonts already on the runner. Each file is fetched from a fixed commit of the Noto repositories on GitHub and used only when its sha256 matches.
 
 - **Which jobs.** Only the agent's job (`atomaton-runner`). Checks and deployments do not get these fonts.
 - **When something fails.** The files are cached between runs. If they cannot be restored or downloaded, the run goes on, and the agent is told which writing systems it cannot draw and not to deliver images containing them.
