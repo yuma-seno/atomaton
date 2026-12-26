@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T12:50:41.529Z",
+  "generatedAt": "2026-12-26T12:57:10.276Z",
   "fullReadAt": "2026-12-26T12:13:28.671Z",
-  "runNumber": "4552",
+  "runNumber": "4553",
   "truncated": [],
   "issues": [
     {
@@ -37,6 +37,38 @@
         "total": 0
       },
       "updatedAt": "2026-12-24T09:38:47Z",
+      "prs": []
+    },
+    {
+      "number": 2380,
+      "title": "PR の CI（Atomaton Check）を 1 回 2〜3 分に縮めるため、時間のかかっている所を調べて案を出す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2380",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T12:52:43Z"
+      },
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T12:57:08Z",
       "prs": []
     },
     {
@@ -96,11 +128,13 @@
               "title": "更新 PR でない PR の validate job は浅い checkout にする",
               "url": "https://github.com/yuma-seno/atomaton/pull/2379",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-26T12:36:35Z",
+              "checks": "FAILURE",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T12:56:55Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -146,9 +180,9 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "FAILURE",
               "labels": [],
-              "updatedAt": "2026-12-26T12:35:51Z",
+              "updatedAt": "2026-12-26T12:54:15Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
