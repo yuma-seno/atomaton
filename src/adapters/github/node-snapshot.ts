@@ -55,6 +55,8 @@ export interface SnapshotOptions {
   readonly liveRun?: LiveRun;
   /** GitHub's links of this node, when the caller has already read them. */
   readonly links?: IssueLinks;
+  /** The run whose ending is being handled. It counts as a run that is over, not as one that is coming. */
+  readonly endingRun?: number;
 }
 
 /** A node as the one query gives it. */
