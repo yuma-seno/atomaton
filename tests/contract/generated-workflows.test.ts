@@ -671,9 +671,7 @@ describe("generated workflows", () => {
    * check it replaces (#1373).
    *
    * The three properties each are a way for the exemption to be given to the wrong
-   * pull request. The comparison reads the merge base the branch was cut at out of the
-   * pull request's HISTORY, so that checkout is a full clone while every other data
-   * checkout stays shallow. It is a step of its own, before the deliverable check,
+   * pull request. It is a step of its own, before the deliverable check,
    * because a refusal has to reach the verdict script as a red verdict rather than as a
    * dead job. And the two files it writes are the ones the verdict reads: the exemption
    * is then a decision the script is told about, not an absence it has to guess at.
@@ -689,10 +687,6 @@ describe("generated workflows", () => {
     expect(argument(check, "--root"), "the comparison is of the pull request's own tree").toBe(
       String(head?.with?.path),
     );
-    expect(
-      head?.with?.["fetch-depth"],
-      "the merge base is read from the history, so this checkout is not shallow",
-    ).toBe(0);
     expect(argument(check, "--base"), "the commits the base carries are not the branch's").toBe(".");
     // The release the branch was cut from is a fact about the pull request, so the step is
     // told which one to ask about rather than which branch to believe (#1426).
@@ -2408,7 +2402,9 @@ describe("atomaton-check reads the machinery, never the pull request", () => {
     // The environment setup is where the pull request's code first runs. From there on no
     // step saves: `actions/cache` saves when the job ends, and `cache/save` where it stands.
     expect(
-      steps.slice(at(steps, "Run configured environment setup")).filter((candidate) => candidate.uses?.startsWith("actions/cache")),
+      steps
+        .slice(at(steps, "Run configured environment setup"))
+        .filter((candidate) => candidate.uses?.startsWith("actions/cache") && !candidate.uses.startsWith("actions/cache/restore@")),
     ).toEqual([]);
     expect(steps.filter((candidate) => candidate.uses?.startsWith("actions/cache@"))).toEqual([]);
     for (const candidate of steps) {

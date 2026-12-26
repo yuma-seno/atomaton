@@ -7,6 +7,8 @@
  *   report-validation-failure.ts --repo OWNER/REPO --number N [--ask COMMENT_ID]
  */
 import { parseArgs } from "node:util";
+import { readRunJobs } from "../../adapters/actions/ci-run.ts";
+import { ownStopWhy } from "../../domain/delivery/unfetched.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { reportValidationFailure } from "./lib/validation-failure.ts";
 
@@ -31,7 +33,9 @@ function main(): void {
     repo: values.repo,
     number: values.number,
     ask: values.ask ?? "",
-    why: "a step of the validation run failed",
+    why:
+      ownStopWhy("validate", readRunJobs(values.repo, Number(process.env.GITHUB_RUN_ID ?? ""))) ??
+      "a step of the validation run failed",
     cause: "The step did not report its reason; the run's log has it.",
   });
   if (!reported) process.exit(1);
