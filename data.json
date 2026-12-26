@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T17:09:40.313Z",
+  "generatedAt": "2026-12-26T17:11:25.425Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4635",
+  "runNumber": "4636",
   "truncated": [],
   "issues": [
     {
@@ -682,11 +682,13 @@
           "title": "主要な言語のフォントをエージェントの run に用意し、描けない文字を検知する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2409",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-26T16:53:10Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T17:10:20Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -836,7 +838,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T17:06:30Z",
+                  "updatedAt": "2026-12-26T17:10:49Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50546,6 +50548,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2411,
+      "title": "Take Atomaton v0.45.49 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2411",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T17:09:55Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2399,
       "title": "release: v0.45.49",
