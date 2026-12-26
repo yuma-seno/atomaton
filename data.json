@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T04:08:37.422Z",
+  "generatedAt": "2026-12-26T04:08:59.841Z",
   "fullReadAt": "2026-12-26T03:12:02.188Z",
   "truncated": [],
   "issues": [
@@ -332,39 +332,6 @@
       "prs": []
     },
     {
-      "number": 2364,
-      "title": "行の側の理由で run が失敗したら、models.yaml の次の行で同じ run をやり直す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2364",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T04:07:50Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T04:06:39Z",
-      "prs": []
-    },
-    {
       "number": 2319,
       "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
       "url": "https://github.com/yuma-seno/atomaton/issues/2319",
@@ -519,6 +486,34 @@
         "total": 0
       },
       "updatedAt": "2026-12-21T03:24:26Z",
+      "prs": []
+    },
+    {
+      "number": 2364,
+      "title": "行の側の理由で run が失敗したら、models.yaml の次の行で同じ run をやり直す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2364",
+      "state": "done",
+      "subtreeState": "done",
+      "labels": [],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T04:08:48Z",
       "prs": []
     },
     {
