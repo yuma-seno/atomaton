@@ -1080,7 +1080,8 @@ function strandedAsk(
   // The dispatch hold's own judgement, from its own read: `release` means nothing can
   // still take this ask up. It owns the rest of the rules on its own — an unclaimed,
   // answered or settled ask is `fresh`, a live run is `fresh`, a claimed ask is `fresh` unless its run
-  // ended `failure` and left no ending (that run vanished, and only a restart answers it), a
+  // left a `left-for-patrol` record (a temporary failure, whatever the run concluded) or
+  // vanished (ended `failure` and left no ending), and only a restart answers those, a
   // machinery hold leaves no standing ask at all, and a run listing that failed is
   // `undetermined` rather than stale.
   const judgement =

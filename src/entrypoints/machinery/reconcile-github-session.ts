@@ -19,7 +19,7 @@
  *      session already holds and this snapshot no longer does is marked deleted -- but
  *      only when the snapshot read every list it needed (see `ReconcileOptions.complete`).
  *   4. Compute a snapshot hash for change detection.
- *   5. Write new_event_count/context_snapshot_hash/context_event_count/messages_before
+ *   5. Write new_event_count/context_snapshot_hash/context_event_count/messages_before/runs_before
  *      to $GITHUB_OUTPUT.
  *
  * Usage:
@@ -445,6 +445,9 @@ function main(): void {
     // stopped before writing anything salvages the LAST run's conclusion and
     // presents it as a fragment of this one. Measured in production.
     messages_before: mergedSession.messages?.length ?? 0,
+    // Where this run's own run records begin, for the same reason: a failed run that
+    // saved nothing leaves the previous run's record last. See `read-run-ending.ts`.
+    runs_before: Array.isArray(mergedSession.atoma_runs) ? mergedSession.atoma_runs.length : 0,
   });
 
   console.error(

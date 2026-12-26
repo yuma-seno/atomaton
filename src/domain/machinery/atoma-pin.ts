@@ -280,5 +280,12 @@
  * so on a long session the request never arrives and the summary is the model carrying
  * on with the work instead. The request now comes first, without the system prompt,
  * and is held to 160,000 bytes by shortening the older tool results first.
+ *
+ * **A failed inference records what kind it was.** Written by the core from v0.12.17
+ * (yuma-seno/atoma#377): the last `atoma_runs` entry of a run that failed in inference
+ * carries `inference_failure`, whose `kind` is `transient`, `quota`, `auth`, `request` or
+ * `provider`. `read-run-ending.ts` publishes it, and only `transient` is left for the
+ * patrol to resume. An older binary writes no such field, so under one no failed run is
+ * resumed and every failure goes to a person.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.16";
+export const ATOMA_DEFAULT_VERSION = "v0.12.17";

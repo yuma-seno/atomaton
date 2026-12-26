@@ -16,9 +16,10 @@ import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
 import { parkedParentLine, type ParentWait } from "../../../../domain/work/parked-parent.ts";
 import type { ThreadStanding } from "../../../../domain/work/thread-standing.ts";
 import type { TurnEnding } from "../../../../domain/work/turn.ts";
+import type { FailureKind } from "../../../../domain/work/run-record.ts";
 import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
 import { redact } from "../../../../shared/redaction.ts";
-import { failureLines, type FailureCause } from "../failure-notice.ts";
+import { failureLines } from "../failure-notice.ts";
 import { isTrue } from "../flags.ts";
 import { cutShort, endedTag, howItWasCutShort, requestTags } from "./ending.ts";
 import { buildFooter } from "./footer.ts";
@@ -264,10 +265,10 @@ export function makesCompletionMention(
  */
 export function leavesForPatrol(
   endedBecause: string | undefined,
-  cause: FailureCause | undefined,
+  kind: FailureKind | undefined,
   patrolOff: boolean | undefined,
 ): boolean {
-  return endedBecause === "failed" && cause === "transient" && patrolOff !== true;
+  return endedBecause === "failed" && kind === "transient" && patrolOff !== true;
 }
 
 export function buildCommentBody(args: {
@@ -412,8 +413,8 @@ export function buildCommentBody(args: {
    * withhold the notice.
    */
   excerpt?: string;
-  /** The kind of failure, from the run's log (`failureCause`). */
-  cause?: FailureCause;
+  /** Why a failed run failed, from its session (`read-run-ending.ts`). */
+  failureKind?: FailureKind;
   /** `patrol.mode` is `off`, so nothing would resume a run left for the patrol. */
   patrolOff?: boolean;
   /**
@@ -439,7 +440,7 @@ export function buildCommentBody(args: {
   // closing judgement to publish. #441 is the case — the step succeeded, so the
   // workflow's own failure notice never ran, and the thread got nothing at all.
   const failed = args.endedBecause === "failed";
-  const forPatrol = leavesForPatrol(args.endedBecause, args.cause, args.patrolOff);
+  const forPatrol = leavesForPatrol(args.endedBecause, args.failureKind, args.patrolOff);
   const identity = { answers: Number(args.ask ?? 0) || 0, run: Number(args["run-id"] ?? 0) || 0 };
 
   // This comment is the agent's own report, not a turn comment of the kind
@@ -478,7 +479,7 @@ export function buildCommentBody(args: {
     ...(ending.next === undefined ? [] : [NEXT_TAG.write(addresseeName(ending.next.agent))]),
   ];
   if (failed) {
-    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "", cause: args.cause, patrolResumes: forPatrol }), "");
+    lines.push(...failureLines({ agent: args.agent, excerpt: args.excerpt ?? "", kind: args.failureKind, patrolResumes: forPatrol }), "");
   }
   // Above the agent's text, where the other warnings are: a run the loop guard
   // stopped did not write this comment's body as a conclusion, and the reader needs
