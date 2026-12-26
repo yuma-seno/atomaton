@@ -22583,7 +22583,10 @@
       "parentReadAt": "2026-12-26T16:14:50.860Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T17:13:16Z"
+      },
       "number": 2410,
       "title": "merge_base_into_branch を呼んだあとも run が終わらず、報告と次への受け渡しまで書いてしまう",
       "labels": [
