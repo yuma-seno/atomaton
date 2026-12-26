@@ -307,21 +307,6 @@ export function readRunWatchThread(
 }
 
 /**
- * Which of a list of comments survive the guard's shaping, by id.
- *
- * For a caller that has already fetched the comments and wants to drop the ones the
- * guard is removing — `fetch-events.ts`, which builds the model's context from a
- * comment list it read itself. It does not re-read the thread; it shapes what it has,
- * with the same rule every other reader uses.
- *
- * The comments must be oldest first, which is the order the API returns them in.
- */
-export function keptCommentIds(comments: readonly Comment[]): Set<number> {
-  const entries = comments.map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
-  return new Set(shapedThread(entries, readers).comments.map((entry) => entry.id));
-}
-
-/**
  * A node's thread entries, or `undefined` when the thread could not be read.
  *
  * The one place "a failed thread read is a fact, not an exception" is spelled for the
@@ -414,9 +399,7 @@ function readThread(
  * being judged moved the turn first, and an ordinary comment written on a person's turn
  * was deleted for racing a run that started after it was written (#206).
  *
- * When the comment is in the listing, the answer is whether the shaping keeps it — the
- * same walk `keptCommentIds` gives the context builder, so the guard and the run's own
- * context cannot disagree about a comment that is on the page.
+ * When the comment is in the listing, the answer is whether the shaping keeps it.
  *
  * When it is NOT, GitHub's read has not caught up with the write: the comment being
  * judged is newer than everything the listing shows (read-after-write is not
@@ -596,7 +579,7 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
   //
   // Read-after-write lag: the comment being judged is newer than the listing, so it has no
   // position of its own. Judge it as the latest arrival — whose turn the whole listed
-  // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
+  // thread leaves.
   if (listed === undefined)
     return { removed: shaped.agentTurn, parked, awaitingChecks, holder: shaped.holder, lock };
   return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };

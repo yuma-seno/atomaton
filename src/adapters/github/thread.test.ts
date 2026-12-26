@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
-import { endingWalkReaders, keptCommentIds, readers, shapeComment } from "./thread.ts";
+import { endingWalkReaders, readers, shapeComment } from "./thread.ts";
 import { AGENT_TAG, ENDED_TAG, HOLD_TAG, QUOTES_TAG, TOOK_TAG } from "./tags.ts";
 import { shapedThread, type ThreadEntry } from "../../domain/work/thread.ts";
 import { turnClaimedBy } from "../../domain/work/run-report.ts";
@@ -443,6 +443,12 @@ describe("latestRequestOn", () => {
  * Read through the readers directly rather than through `gh`: what is pinned is what
  * one body means, and the listing is not part of it.
  */
+/** The ids of the comments the shaping keeps, over comments as the API lists them. */
+function shapedIds(comments: Parameters<typeof shapeComment>[0][] & { id: number }[]): number[] {
+  const entries = comments.map((c) => ({ id: c.id, ...shapeComment(c) }));
+  return shapedThread(entries, readers).comments.map((entry) => entry.id);
+}
+
 describe("a quoted marker is not a turn marker (#972)", () => {
   /** One comment as the shaping takes them. */
   function entry(id: number, body: string, isHuman = false): ThreadEntry & { id: number } {
@@ -552,7 +558,7 @@ describe("a quoted marker is not a turn marker (#972)", () => {
 
     // The second is what a person said next. It is kept only if the first never
     // claimed the turn — and before #972 the quoted marker was read as exactly that.
-    expect([...keptCommentIds(comments)]).toEqual([700, 701]);
+    expect(shapedIds(comments)).toEqual([700, 701]);
   });
 
   test("a fenced sample of the marker is still not read, and a person still keeps it", () => {
@@ -565,7 +571,7 @@ describe("a quoted marker is not a turn marker (#972)", () => {
       { id: 701, body: "/reviewer", user: { type: "User" } },
     ];
 
-    expect([...keptCommentIds(comments)]).toEqual([700, 701]);
+    expect(shapedIds(comments)).toEqual([700, 701]);
   });
 });
 

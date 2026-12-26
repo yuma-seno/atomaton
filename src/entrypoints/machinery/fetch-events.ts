@@ -37,8 +37,10 @@ import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
 import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
 import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
 import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
-import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
-import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
+import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, proseOnly, withoutTags } from "../../adapters/github/tags.ts";
+import { listComments, type Comment } from "../../adapters/github/thread.ts";
+import { actorOfUserType } from "../../adapters/github/actor.ts";
+import { commandsIn } from "../../domain/work/comment-command.ts";
 import { isNodeType } from "../../domain/work/node-type.ts";
 import { truncationMarker } from "./lib/diff-truncation.ts";
 import { defineScript } from "./lib/script-ref.ts";
@@ -224,6 +226,16 @@ function requiredJson<T>(what: string, ...args: string[]): T {
   return JSON.parse(stdout) as T;
 }
 
+/**
+ * A person's comment `guard-comment-during-run.ts` removes (#217: more than one command).
+ * The delete may not have landed when a run reads the thread. Every other comment a person
+ * wrote is read, including one written while a run held the node: the guard keeps it, and
+ * the run it is delivered to has nothing else to learn it from.
+ */
+function isRefused(comment: Comment): boolean {
+  return actorOfUserType(comment.user?.type) === "person" && commandsIn(proseOnly(comment.body ?? "")).length > 1;
+}
+
 function fetchIssueEvents(
   unread: string[],
   owner: string,
@@ -259,14 +271,8 @@ function fetchIssueEvents(
   };
 
   const comments = threadComments(unread, `comments on #${issueNum}`, `${owner}/${repo}`, issueNum);
-  // The guard deletes a person's comment made while an agent is working, and the
-  // deletion is not instant. The model's context is built from this list, so it has
-  // to see the thread the guard is producing -- otherwise the agent reads a comment
-  // the guard told its author would not be acted on. Same rule as every other reader:
-  // `keptCommentIds` is `shapedThread`'s.
-  const kept = keptCommentIds(comments);
   const commentEvents: GithubEvent[] = comments
-    .filter((c) => kept.has(c.id))
+    .filter((c) => !isRefused(c))
     .map((c) => ({
       id: c.id,
       event_type: commentType,
@@ -331,11 +337,8 @@ function fetchPrEvents(
   }
 
   const prComments = threadComments(unread, `comments on #${number}`, `${owner}/${repo}`, number);
-  // Same shaping as the issue path: the model must not read a comment the guard is
-  // removing. See `keptCommentIds`.
-  const keptPrComments = keptCommentIds(prComments);
   events.push(...prComments
-    .filter((comment) => keptPrComments.has(comment.id))
+    .filter((comment) => !isRefused(comment))
     .map((comment) => ({
       id: comment.id,
       event_type: "pr_comment",
