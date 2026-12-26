@@ -273,5 +273,12 @@
  * In the compacted session the summary is now followed by synthetic
  * `load_skill` exchanges, and an ACP executor's assistant messages may carry a
  * `thought` field, which atoma never sends to a provider.
+ *
+ * **An `antigravity` compaction summary is a summary of the work.** Written by the
+ * core from v0.12.16 (yuma-seno/atoma#373): an older binary sends the summary request
+ * last, after the system prompt, and `agy` cuts a prompt after its first 191,584 bytes,
+ * so on a long session the request never arrives and the summary is the model carrying
+ * on with the work instead. The request now comes first, without the system prompt,
+ * and is held to 160,000 bytes by shortening the older tool results first.
  */
-export const ATOMA_DEFAULT_VERSION = "v0.12.15";
+export const ATOMA_DEFAULT_VERSION = "v0.12.16";
