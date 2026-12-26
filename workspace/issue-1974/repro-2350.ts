@@ -1,0 +1,17 @@
+const R="/home/runner/work/atomaton/atomaton/src";
+const { shapeComment } = await import(R+"/adapters/github/thread.ts");
+const { glob } = await import("node:fs/promises");
+const fs = await import("node:fs");
+const f = fs.readdirSync("fetch").find(n=>n.includes("5f51be360a2f"))!;
+const all = JSON.parse(fs.readFileSync("fetch/"+f,"utf8"));
+for (const c of all) console.log(c.id, c.created_at.slice(5,19), c.user.type[0], (c.body.match(/<!-- atomaton:(ended|took|dispatch|quotes)=[^>]*-->/g)??[c.body.slice(0,30)]).join(" "));
+const dir=fs.mkdtempSync("/tmp/r-");
+fs.writeFileSync(dir+"/gh", `#!/bin/sh\ncat ${dir}/c.json\n`, {mode:0o755});
+const until = "2026-12-26T11:43:00Z";
+fs.writeFileSync(dir+"/c.json", JSON.stringify(all.filter((c:any)=>c.created_at<=until)));
+process.env.PATH = dir+":"+process.env.PATH;
+const { readThreadStanding } = await import(R+"/entrypoints/machinery/lib/thread-standing.ts").catch(()=>({} as any));
+const { threadStandingOn } = await import(R+"/entrypoints/machinery/lib/thread-standing.ts");
+const s = threadStandingOn({repo:"yuma-seno/atomaton", number:2350, nodeClosed:false});
+console.log(s.readable, s.readable && s.comments.map((c:any)=>c.id).slice(-8), s.readable && s.openClaim);
+const { launchRefusal } = await import(R+"/entrypoints/tools/lib/launch-readiness.ts");
