@@ -5,7 +5,10 @@
  */
 import { PROVENANCE_CREATOR } from "../../domain/delivery/auto-merge.ts";
 import { approvalOn, mergeQueue, mergeRoute, type Approval, type QueueEntry, type QueueRecord } from "../../domain/delivery/merge-queue.ts";
-import type { MergeRequest } from "./merge-execution.ts";
+// Not `MergeRequest["hold"]` from `merge-execution.ts`: that module reaches the dispatch, which
+// reads this one through `node-snapshot.ts`, and a type import closes the cycle too.
+import type { PullRequestRefs } from "./merge-signals.ts";
+import type { Blocker } from "../../domain/delivery/merge-readiness.ts";
 import { ghRead, splitConcatenatedJson } from "./gh.ts";
 import { QUEUE_TAG, TOOK_TAG } from "./tags.ts";
 import { listComments, shapeComment, type Comment } from "./thread.ts";
@@ -110,8 +113,12 @@ export function queuedApproval(repo: string, number: number, base: string, head:
 }
 
 /** `executeMerge`'s `hold`: true when the queue is to take the pull request rather than this call. */
-export function holdForQueue(repo: string, number: number): NonNullable<MergeRequest["hold"]> {
-  return ({ blockers, refs, validationInFlight }) => {
+export function holdForQueue(repo: string, number: number) {
+  return ({ blockers, refs, validationInFlight }: {
+    readonly blockers: readonly Blocker[];
+    readonly refs: PullRequestRefs;
+    readonly validationInFlight: boolean;
+  }): boolean => {
     // The queue is read only where it can change the answer.
     const alone = mergeRoute({ blockers, validationInFlight, queue: [] });
     if (alone !== "merge") return alone === "enqueue";
