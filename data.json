@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:05:14.789Z",
+  "generatedAt": "2026-12-26T19:07:20.873Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4678",
+  "runNumber": "4676",
   "truncated": [],
   "issues": [
     {
@@ -273,7 +273,7 @@
         "login": "yuma-seno",
         "at": "2026-12-26T18:48:46Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [
         {
@@ -377,8 +377,28 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-26T19:01:06Z",
+      "updatedAt": "2026-12-26T19:06:52Z",
       "prs": [
+        {
+          "number": 2427,
+          "title": "配布先のエージェントの run でも shot.mjs が起動するようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2427",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-26T19:06:48Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2381
+          ]
+        },
         {
           "number": 2409,
           "title": "主要な言語のフォントをエージェントの run に用意し、描けない文字を検知する",
