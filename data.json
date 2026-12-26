@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T18:37:55.738Z",
+  "generatedAt": "2026-12-26T18:38:38.514Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4664",
+  "runNumber": "4667",
   "truncated": [],
   "issues": [
     {
@@ -492,11 +492,13 @@
           "title": "docs: atomaton hub と、AI エージェント向け CLI の呼び方を紹介する",
           "url": "https://github.com/yuma-seno/atomaton/pull/2421",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-26T18:26:56Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T18:38:26Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -552,7 +554,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T18:34:03Z",
+          "updatedAt": "2026-12-26T18:38:09Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
