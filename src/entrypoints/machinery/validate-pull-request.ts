@@ -1356,6 +1356,8 @@ function main(): void {
       "update-exempt": { type: "string" },
       "head-tree": { type: "string" },
       "definitions-report": { type: "string" },
+      "machinery-result": { type: "string" },
+      "definitions-result": { type: "string" },
       "asked-by-person": { type: "string" },
       ask: { type: "string" },
       "ci-run": { type: "string" },

@@ -287,8 +287,9 @@ describe("the second stage of an update pull request's validation", () => {
     expect(verdict.env?.DEFINITIONS_PROBLEMS, "as the value the stage published").toBe(
       "${{ needs.definitions.outputs.problems }}",
     );
-    expect(verdict.env?.DEFINITIONS_RESULT, "beside its result, so a stage that never ran is not a pass").toBe(
-      "${{ needs.definitions.result }}",
+    expect(argument(verdict, "--machinery-result"), "beside the results, so a stage that never ran is not a pass").toBe(
+      "${{ needs.machinery.result }}",
     );
+    expect(argument(verdict, "--definitions-result")).toBe("${{ needs.definitions.result }}");
   });
 });
