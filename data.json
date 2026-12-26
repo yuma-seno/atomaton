@@ -1,119 +1,11 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T21:23:05.608Z",
+  "generatedAt": "2026-12-26T21:24:45.600Z",
   "fullReadAt": "2026-12-26T21:10:14.414Z",
+  "runNumber": "2291",
   "truncated": [],
   "issues": [
-    {
-      "number": 2410,
-      "title": "merge_base_into_branch を呼んだあとも run が終わらず、報告と次への受け渡しまで書いてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2410",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T21:20:28Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T20:24:40Z",
-      "prs": [
-        {
-          "number": 2415,
-          "title": "遅れているだけの PR を merge_pr に案内する (#2410)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2415",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-26T20:19:27Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "issues": [
-            2410
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2416,
-      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T21:22:08Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T19:37:21Z",
-      "prs": [
-        {
-          "number": 2420,
-          "title": "ダッシュボードの data.json から、閉じて 14 日を超えて動きのないツリーを外す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2420",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-26T19:37:48Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2416
-          ]
-        }
-      ]
-    },
     {
       "number": 1915,
       "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
@@ -275,8 +167,63 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-26T19:23:39Z",
+      "updatedAt": "2026-12-26T21:22:13Z",
       "prs": []
+    },
+    {
+      "number": 2416,
+      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T21:22:08Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T21:22:08Z",
+      "prs": [
+        {
+          "number": 2420,
+          "title": "ダッシュボードの data.json から、閉じて 14 日を超えて動きのないツリーを外す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2420",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-26T19:37:48Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2416
+          ]
+        }
+      ]
     },
     {
       "number": 2381,
@@ -418,12 +365,17 @@
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-26T19:30:35Z",
+          "updatedAt": "2026-12-26T21:23:54Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "lastHumanComment": {
             "login": "yuma-seno",
             "at": "2026-12-26T21:20:42Z"
@@ -497,7 +449,12 @@
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
-          "commenters": [],
+          "commenters": [
+            {
+              "login": "yuma-seno",
+              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+            }
+          ],
           "lastHumanComment": {
             "login": "yuma-seno",
             "at": "2026-12-26T21:22:07Z"
@@ -509,7 +466,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T19:30:51Z",
+          "updatedAt": "2026-12-26T21:22:07Z",
           "prs": []
         },
         {
@@ -549,12 +506,17 @@
               "labels": [
                 "atomaton/waiting-for-person"
               ],
-              "updatedAt": "2026-12-26T19:29:16Z",
+              "updatedAt": "2026-12-26T21:23:50Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
               "lastHumanComment": {
                 "login": "yuma-seno",
                 "at": "2026-12-26T21:20:43Z"
@@ -849,7 +811,12 @@
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
               "lastHumanComment": {
                 "login": "yuma-seno",
                 "at": "2026-12-26T21:22:10Z"
@@ -861,7 +828,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T19:44:04Z",
+              "updatedAt": "2026-12-26T21:22:10Z",
               "prs": [
                 {
                   "number": 2405,
@@ -900,7 +867,12 @@
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
-              "commenters": [],
+              "commenters": [
+                {
+                  "login": "yuma-seno",
+                  "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                }
+              ],
               "lastHumanComment": {
                 "login": "yuma-seno",
                 "at": "2026-12-26T21:22:09Z"
@@ -912,7 +884,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T19:25:04Z",
+              "updatedAt": "2026-12-26T21:22:09Z",
               "prs": [
                 {
                   "number": 2407,
@@ -974,12 +946,17 @@
                   "labels": [
                     "atomaton/waiting-for-person"
                   ],
-                  "updatedAt": "2026-12-26T19:28:52Z",
+                  "updatedAt": "2026-12-26T21:22:12Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
-                  "commenters": [],
+                  "commenters": [
+                    {
+                      "login": "yuma-seno",
+                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+                    }
+                  ],
                   "lastHumanComment": {
                     "login": "yuma-seno",
                     "at": "2026-12-26T21:22:11Z"
@@ -1411,6 +1388,60 @@
       },
       "updatedAt": "2026-12-26T06:16:03Z",
       "prs": []
+    },
+    {
+      "number": 2410,
+      "title": "merge_base_into_branch を呼んだあとも run が終わらず、報告と次への受け渡しまで書いてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2410",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T21:20:28Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T21:24:27Z",
+      "prs": [
+        {
+          "number": 2415,
+          "title": "遅れているだけの PR を merge_pr に案内する (#2410)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2415",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-26T20:19:27Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2410
+          ]
+        }
+      ]
     },
     {
       "number": 2406,
