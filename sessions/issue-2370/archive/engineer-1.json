@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2370: 段 2 子 1: standNode の答えを機械・子・人の 3 つの番にし、guard を移す\n**Labels:** atomaton/sub-issue\n**Sub-issue of:** #2350\n\n## 目的\n「誰の番か」を決めるのを `standNode` だけにし、guard をその結果に移す。段 2 の土台で、後の子はこの結果を読む。\n\n## 先に読むもの\narchitect の決定（2026-12-26）: https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087261721\n\n**#2350・#2352・#2353・#2369 の本文と PR #2359 の古い方針（`pending` で預かる、`standRun` を切り出す、#1974 の以前の決定 5 章）には従わない。**\n\n## 決定 1: `standNode` の答え\n\n| 番 | 条件 |\n|---|---|\n| 機械 `on: \"run\"` | 閉じていない claim があり、その run が生きている |\n| 機械 `on: \"start\"` | 頼んだ run がまだ始まっていない。または子がすべて閉じ、親の再開を待っている |\n| 機械 `on: \"checks\"` | CI かマージ待ちの列だけを待っている |\n| 子 | 子に預けた記録が最新の依頼で、開いた子がある |\n| 人 | どれでもない |\n\n- 閉じたノードは、生きた run があるときだけ機械の番。残った依頼は無視する（#2096、#2061）。\n- PR への依頼は必ず CI を通るので、起動の印が付くまでは `checks`。\n- 期限を過ぎて run が来ない依頼は人の番とし、`due` に再起動を残して巡回が実行する。\n- 子に預けた記録があるのに子がなければ人の番とし、`due` で不具合を知らせる（#1946 の形）。\n- 事実を読めなければ、番を答えず `unreadable` を返す。\n- API の都合の状態を答えに入れない。\n\n## 決定 2: guard の規則\n\n```ts\nconst remove = turn.holder === \"machine\" && turn.on !== \"checks\";\n```\n\nCI 待ちと子の番ではコマンドを受け付ける。run の生死を読めないときは、消さずに失敗で終わり、agent も起動しない。\n\n## 決定 3: 読み込み\n\n`standNode` に渡す事実は、必要になったら読み、同じ処理の中では使い回す。読み手ごとの指定は作らない。\n\n1. ノードの状態・本文・スレッドを、1 回の GraphQL でまとめて読む。\n2. claim があれば、その run だけを読む。複数あれば、実行中の run の一覧 1 回で確かめる。\n3. 未開始の依頼が 30 秒を過ぎたときだけ、依頼の時刻以降の run を 1 回で読む。\n4. 子のつながりは、子に預けた記録が最新のときだけ読む。\n5. 書き込み権限は、人のコマンドが最新の依頼のときだけ確かめる。\n\n## 範囲\n- **最初に**、まとめ読みの GraphQL が今のコメント一覧と同じ事実（書き手の種類、ID、100 件を超える続き）を返すか確かめる。返せなければ、実装を止めて報告する。\n- `node-standing.ts` の答えを決定 1 に合わせる。`pendingOf`、`PendingRequest`、`deliver`、`settled.pending` を消す。\n- `two-runs` は番の答えから外し、巡回が使う別の検査にする。`launched-nothing` は人の番と `due` の知らせにする。\n- `node-snapshot.ts` を決定 3 の読み方にする。`restand` も同じ読み込みを使う。\n- 終わりの印を書いた後の片付け中の run は、番を持たない。\n- 未開始の依頼は、今の 30 秒と 60 分の猶予を保つ。親の再開待ちは 30 分を過ぎたら人の番とし、`due: resume` を残す。\n- マージ待ちの列は、スレッドの記録だけで判断できるか確かめる。\n- guard は決定 2 の 1 行にする。判定は対象のコメントより前のスレッドで行う（#206）。通知直前の読み直し（#1050）と、2 コマンドの拒否（#217）は変えない。\n- `guard-comment-during-run.test.ts` で CI 待ちと子待ちを「消す」と固定している試験は、中身を確かめて逆にする。\n\n## 受け入れ条件\n1. 試験: 決定 1 の各行、#2227 と #1946 の形。\n2. 試験: CI 待ちの PR でコマンドを受けると、その agent が 1 回だけ起動する。\n3. 試験: 子の番と、子の起動が CI 待ちの Issue で、コマンドを受けたときの動き。\n4. guard の番の判断は `standNode` の結果だけで、ラベルを使わない。\n5. API 呼び出し回数がどの場面でも増えない。#1960 の数え方で、場面ごと（コマンド 1 つ／コマンドなし × 空き／実行中）の前後を PR 本文に書く。同じ計測で前後を測る。増える形になったら、実装を止めて報告する。決定の見込みは 7→7、16→8、1→1、16→8。\n6. lint と試験が通る。段 3 の作業（`Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除）はしない。\n\n## 閉じる条件\nPR が `atomaton/issue-2350` にマージされ、その head で 1〜6 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2370",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T07:14:56Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8087405233,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T07:16:02Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "cec4e7f434648dcdeb951b298df22e1f3b171ccf31c31c3506f1de5d97114c8e",
+      "event_count": 2,
+      "agent": "engineer"
+    }
+  }
+}
