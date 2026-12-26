@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:42:53.519Z",
+  "generatedAt": "2026-12-26T15:45:40.477Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4598",
+  "runNumber": "4600",
   "truncated": [],
   "issues": [
     {
@@ -102,9 +102,10 @@
           "number": 2402,
           "title": "atoma に `inference_failure` の記録を足してリリースしてもらう（#1915 の B）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2402",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -120,16 +121,17 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T15:42:20Z",
+          "updatedAt": "2026-12-26T15:45:28Z",
           "prs": []
         },
         {
           "number": 2401,
           "title": "一時的な provider の失敗を patrol に任せたことを、結果コメントのタグで残す（#1915 の A）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2401",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -145,7 +147,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T15:42:11Z",
+          "updatedAt": "2026-12-26T15:45:23Z",
           "prs": []
         }
       ],
@@ -219,7 +221,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T15:41:43Z",
+              "updatedAt": "2026-12-26T15:45:31Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -715,7 +717,8 @@
               "state": "open",
               "subtreeState": "open",
               "labels": [
-                "atomaton/sub-issue"
+                "atomaton/sub-issue",
+                "atomaton/launched"
               ],
               "author": {
                 "login": "github-actions",
@@ -729,7 +732,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T15:29:02Z",
+              "updatedAt": "2026-12-26T15:45:13Z",
               "prs": []
             },
             {
@@ -739,7 +742,8 @@
               "state": "open",
               "subtreeState": "open",
               "labels": [
-                "atomaton/sub-issue"
+                "atomaton/sub-issue",
+                "atomaton/launched"
               ],
               "author": {
                 "login": "github-actions",
@@ -753,7 +757,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T15:28:56Z",
+              "updatedAt": "2026-12-26T15:44:57Z",
               "prs": []
             },
             {
@@ -763,7 +767,8 @@
               "state": "open",
               "subtreeState": "open",
               "labels": [
-                "atomaton/sub-issue"
+                "atomaton/sub-issue",
+                "atomaton/launched"
               ],
               "author": {
                 "login": "github-actions",
@@ -777,7 +782,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T15:28:51Z",
+              "updatedAt": "2026-12-26T15:44:41Z",
               "prs": []
             },
             {
@@ -1075,7 +1080,7 @@
             "done": 8,
             "total": 11
           },
-          "updatedAt": "2026-12-26T15:29:47Z",
+          "updatedAt": "2026-12-26T15:45:14Z",
           "prs": []
         },
         {
