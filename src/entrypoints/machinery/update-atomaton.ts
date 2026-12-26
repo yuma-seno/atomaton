@@ -112,7 +112,7 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
-import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
@@ -137,7 +137,8 @@ import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
-import { definitionDiff } from "./lib/definition-diff.ts";
+import { definitionDiff, fencedDiff, splitDefinitionDiff } from "./lib/definition-diff.ts";
+import { postDiffComments } from "./lib/definition-diff-comments.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { applyPlan, insideTree } from "./lib/update-apply.ts";
 import {
@@ -224,7 +225,7 @@ const MAX_LISTED = 15;
  * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
  * `domain/machinery/final-verdict.ts`.
  */
-export function updateBody(report: UpdateReport): string {
+export function updateBody(report: UpdateReport, diffCommentsConfirmed = false): string {
   const { plan } = report;
   const differences = plan.localDifferences.length;
   const lines: string[] = [
@@ -286,7 +287,7 @@ export function updateBody(report: UpdateReport): string {
     );
   }
 
-  lines.push(...definitionsSection(plan, report.definitionsDiff));
+  lines.push(...definitionsSection(plan, report.definitionsDiff, diffCommentsConfirmed));
   lines.push(...configProblemsSection(plan, report.configProblems));
 
   lines.push(
@@ -318,17 +319,26 @@ export function updateBody(report: UpdateReport): string {
  */
 export const DEFINITIONS_HEADING = "## 定義の差分";
 
-function definitionsSection(plan: UpdatePlan, diff: string): string[] {
+function definitionsSection(plan: UpdatePlan, diff: string, commentsConfirmed: boolean): string[] {
   const intro =
     `\`.github/atomaton/\` is this repository's own and this pull request does not touch it. Below is what ` +
     `${plan.target} changes there compared with ${plan.base}, computed from the two releases alone.`;
   if (diff.trim() === "") {
     return [DEFINITIONS_HEADING, "", intro, "", `${plan.target} does not change the definitions: no difference from ${plan.base}.`, ""];
   }
-  // A fence longer than any run of backticks inside the diff, so the diff cannot close it.
-  const longest = Math.max(2, ...[...diff.matchAll(/`+/g)].map((run) => run[0].length));
-  const fence = "`".repeat(longest + 1);
-  return [DEFINITIONS_HEADING, "", intro, "", `${fence}diff`, diff.trimEnd(), fence, ""];
+  const { body, comments } = splitDefinitionDiff(diff);
+  const lines = [DEFINITIONS_HEADING, "", intro, "", fencedDiff(body), ""];
+  if (comments.length === 0) return lines;
+  if (commentsConfirmed) {
+    lines.push(`長いため、この続きはこの PR のコメント ${comments.length} 件にあります。`, "");
+  } else {
+    lines.push(
+      DEFINITION_DIFF_TAG.write("incomplete"),
+      `**定義の差分はここで全部ではありません。** 続きのコメント ${comments.length} 件がそろっていることを確認できていません。`,
+      "",
+    );
+  }
+  return lines;
 }
 
 export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
@@ -1031,6 +1041,15 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     }
     prNumber = Number(number);
     log(`opened pull request #${prNumber}`);
+  }
+
+  // The body written above says the diff is not all here, so a run that dies from here on
+  // leaves that said. Both the comments and the body that takes it back come before
+  // validation: whoever validation starts reads them.
+  const rest = splitDefinitionDiff(definitionsDiff).comments;
+  if (rest.length > 0 && postDiffComments(repo, prNumber, rest, log)) {
+    const confirmed = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, true));
+    if (confirmed.code !== 0) log(`WARN could not mark #${prNumber}'s diff as complete: ${confirmed.stderr.trim()}`);
   }
 
   // The one window where no event can start this pull request's check: the release that

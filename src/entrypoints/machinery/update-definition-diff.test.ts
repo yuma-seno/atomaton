@@ -53,7 +53,7 @@ function update(openPr?: number, extraRules: FakeGhRule[] = []) {
   const bodies = r.ghCalls
     .filter((call) => call[0] === "pr" && (call[1] === "create" || call[1] === "edit"))
     .map((call) => call[call.indexOf("--body") + 1] ?? "");
-  return { ...r, body: bodies.at(-1) ?? "", parts: commentWrites(r.ghCalls).map((w) => w.body).filter((body) => DEFINITION_DIFF_PART_TAG.hasProse(body)) };
+  return { ...r, firstBody: bodies[0] ?? "", body: bodies.at(-1) ?? "", parts: commentWrites(r.ghCalls).map((w) => w.body).filter((body) => DEFINITION_DIFF_PART_TAG.hasProse(body)) };
 }
 
 /** How many times each line the release adds appears across `texts`. */
@@ -77,12 +77,19 @@ describe("a definitions' diff too long for the body", () => {
     expect(DEFINITION_DIFF_TAG.readProse(r.body)).toBeUndefined();
   });
 
-  test("is posted before validation is started", () => {
+  test("is marked missing by the body the pull request opens with, until every part is there", () => {
+    expect(DEFINITION_DIFF_TAG.readProse(opened().firstBody)).toBe("incomplete");
+  });
+
+  test("is posted, and the mark taken back, before validation is started", () => {
     const calls = opened().ghCalls;
     const lastPost = calls.findLastIndex((call) => call.some((arg) => arg.includes(DEFINITION_DIFF_PART_TAG.marker)));
     const validation = calls.findIndex((call) => call[0] === "workflow" && call[1] === "run");
     expect(lastPost).toBeGreaterThanOrEqual(0);
     expect(validation).toBeGreaterThan(lastPost);
+    const lastEdit = calls.findLastIndex((call) => call[0] === "pr" && call[1] === "edit");
+    expect(lastEdit).toBeGreaterThan(lastPost);
+    expect(validation).toBeGreaterThan(lastEdit);
   });
 
   test("is not posted twice by a second run: only what is missing goes", () => {

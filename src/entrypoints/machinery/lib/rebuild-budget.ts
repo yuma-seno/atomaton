@@ -6,10 +6,10 @@
  * agent says a word. This bounds that one input. A conversation that is continued is
  * never cut here: shrinking a saved one is atoma's compaction, not this.
  *
- * Kept whatever the size: the issue body, the current pull request's body, and the
- * newest comments. Dropped, oldest first, until the rest fits: every other event. A
- * diff goes last of those because it is the biggest and the one the agent can re-read
- * itself, but an old comment is worth less than the diff of the work in hand.
+ * Kept whatever the size: the issue body, the current pull request's body, the newest
+ * comments, and every pinned event. Dropped, oldest first, until the rest fits: every
+ * other event. A diff goes last of those because it is the biggest and the one the agent
+ * can re-read itself, but an old comment is worth less than the diff of the work in hand.
  */
 import type { GithubEvent } from "../fetch-events.ts";
 
@@ -32,6 +32,7 @@ function mustKeep(events: GithubEvent[]): Set<GithubEvent> {
   const keep = new Set<GithubEvent>();
   if (events.length === 0) return keep;
   keep.add(events[0]!);
+  for (const e of events.filter((e) => e.pinned)) keep.add(e);
   // On a pull request the thread opens with the current pull request; on an issue
   // it is the newest linked one.
   const prs = events.filter((e) => e.event_type === "pr_opened");
