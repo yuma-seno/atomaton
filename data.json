@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T22:06:10.017Z",
+  "generatedAt": "2026-12-26T22:09:07.435Z",
   "fullReadAt": "2026-12-26T21:10:14.414Z",
-  "runNumber": "4697",
+  "runNumber": "4699",
   "truncated": [],
   "issues": [
     {
@@ -354,7 +354,7 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-26T22:05:09Z",
+      "updatedAt": "2026-12-26T22:08:44Z",
       "prs": [
         {
           "number": 2429,
@@ -621,11 +621,13 @@
               "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
               "url": "https://github.com/yuma-seno/atomaton/pull/2430",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-26T21:50:57Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-26T22:08:11Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
