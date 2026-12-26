@@ -16,6 +16,7 @@ import type {
   SiblingsRead,
   ThreadStanding,
 } from "../../../../../domain/work/thread-standing.ts";
+import type { Standing } from "../../../../../domain/work/node-standing.ts";
 import type { IdentifiedComment } from "../../../../../domain/work/thread.ts";
 import { readThreadStanding } from "../../../../../domain/work/thread-standing.ts";
 
@@ -66,6 +67,9 @@ export function standingOf(options: StandingOptions = {}): ThreadStanding {
 }
 
 /** A run is queued or going for this node — the second half of "a dispatch is coming". */
+/** `standNode`'s answer while a run this turn started is on its way. */
+export const MACHINE_TURN: Standing = { kind: "settled", turn: { holder: "machine", on: "start" }, due: { kind: "nothing" } };
+
 export const RUN_COMING: RunLiveness = {
   source: "run-infrastructure",
   node: { read: true, live: true },

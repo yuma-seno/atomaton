@@ -44,6 +44,7 @@
  */
 
 import type { Addressee } from "./addressee.ts";
+import type { Standing } from "./node-standing.ts";
 import { openUnder, type CheckStanding, type MergeStanding, type ThreadStanding } from "./thread-standing.ts";
 import { endingOf, workOpenUnder, type TurnEnding } from "./turn.ts";
 
@@ -84,6 +85,12 @@ export interface RunWord {
    * issue has nothing for `arm_checks` to validate (#1701).
    */
   readonly isPullRequest: boolean;
+  /**
+   * Whose turn the node is (`standNode`), read with the run that is ending counted as over.
+   * Only whether a mention is owed and whether the guard stays held depend on it, so a
+   * caller that writes neither passes none, and nothing reads as coming.
+   */
+  readonly turn?: Standing;
 }
 
 /** What a turn came to, and the facts beside the ending its writers read. */

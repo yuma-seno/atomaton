@@ -12,6 +12,7 @@ import {
   CHECKS_NOT_LANDED,
   CHECKS_UNREAD,
   NO_RUN,
+  MACHINE_TURN,
   RUN_COMING,
   RUN_UNREAD,
   SIBLINGS_UNREAD,
@@ -550,7 +551,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     const body = buildCommentBody({
       agent: "atomaton",
       notify: "octocat",
-      standing: standingOf({ comments: ASKING, runLiveness: RUN_COMING }),
+      turn: MACHINE_TURN,
       runUrl: "http://example.com/run/1",
       output: "Dispatched.",
     });
@@ -1984,7 +1985,7 @@ describe("the run that reached a limit", () => {
     // A closed sub-issue is silent by design here, so the notice still speaks.
     expect(makesCompletionMention({ notify: "octocat", endedBecause: "runtime", isSubIssue: true, issueClosed: true })).toBe(false);
     // A tool call already started the next run.
-    expect(makesMention(standingOf({ comments: ASKING, runLiveness: RUN_COMING }), { notify: "octocat", endedBecause: "runtime", isPullRequest: false })).toBe(false);
+    expect(makesMention(standingOf({}), { notify: "octocat", endedBecause: "runtime", isPullRequest: false, turn: MACHINE_TURN })).toBe(false);
   });
 });
 
@@ -2934,6 +2935,40 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     expect(r.status).toBe(0);
     expect(r.post, "the newer flow owns the turn").toHaveLength(0);
     expect(r.stderr).toContain("stands down");
+  });
+
+  /** `standNode` reads an ask nothing has taken up yet as a run that is coming. */
+  test("a dispatch written just now is a run coming: the report posts and mentions nobody", () => {
+    const r = run(PERSON_ARGS, [
+      listing([
+        askCommand,
+        {
+          id: 801,
+          body: "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:dispatch=reviewer -->\nAtomaton: `reviewer` starting on this issue.",
+          created_at: new Date().toISOString(),
+          user: { type: "Bot" },
+        },
+      ]),
+      { match: ["actions/runs?created="], stdout: '{"workflow_runs":[]}' },
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.post).toHaveLength(1);
+    expect(r.body).not.toContain("@octocat");
+  });
+
+  /** The claim of the run writing the ending is open, and GitHub still calls that run live. */
+  test("the ending run is not counted as a run holding the node, and no run is listed", () => {
+    const r = run(PERSON_ARGS, [
+      listing([askCommand, { id: 801, body: "<!-- atomaton:took=800 run=42 -->", created_at: minutesAt(10), user: { type: "Bot" } }]),
+      { match: ["api", "repos/owner/repo/actions/runs/42"], stdout: '{"status":"in_progress"}' },
+      post,
+      openNode,
+    ]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.body).toContain("@octocat");
+    expect(r.ghCalls.filter((call) => call[0] === "run" && call[1] === "list")).toHaveLength(0);
   });
 
   /**

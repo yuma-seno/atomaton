@@ -16,6 +16,7 @@ import { escapedMentionNotice } from "../../../../domain/work/mention.ts";
 import { parkedParentLine, type ParentWait } from "../../../../domain/work/parked-parent.ts";
 import type { ThreadStanding } from "../../../../domain/work/thread-standing.ts";
 import type { TurnEnding } from "../../../../domain/work/turn.ts";
+import type { Standing } from "../../../../domain/work/node-standing.ts";
 import { endingFromStanding } from "../../../../domain/work/turn-standing.ts";
 import { redact } from "../../../../shared/redaction.ts";
 import { failureLines, type FailureCause } from "../failure-notice.ts";
@@ -173,6 +174,7 @@ export function endingHere(
     /** The agent whose run this is. */
     agent: string;
     isPullRequest: boolean;
+    turn?: Standing;
   },
 ): TurnEnding {
   // `loopLimitReached` is NOT known here, and cannot be: the chain's own limit is counted
@@ -232,6 +234,7 @@ export function makesCompletionMention(
     isSubIssue?: boolean;
     issueClosed?: boolean;
     isPullRequest: boolean;
+    turn?: Standing;
   },
 ): boolean {
   if (standing.nodeClosed) return false;
@@ -303,6 +306,8 @@ export function buildCommentBody(args: {
   issueClosed?: boolean;
   /** Whether the node is a pull request; see `RunWord.isPullRequest`. */
   isPullRequest: boolean;
+  /** Whose turn the node is; see `RunWord.turn`. */
+  turn?: Standing;
   /**
    * What became of the node this run worked on, for the mention's advice (#455).
    *
