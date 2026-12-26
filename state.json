@@ -22158,7 +22158,10 @@
       "parentReadAt": "2026-12-26T11:09:26.073Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T11:49:51Z"
+      },
       "number": 2372,
       "title": "段 2 子 2: !stop・close・prune・PR を閉じたときの停止を standNode の番に移す",
       "labels": [
