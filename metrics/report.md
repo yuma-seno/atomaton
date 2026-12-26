@@ -11,7 +11,7 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Last 7 days | 3,163 | 4.6% | 100 | 7,497 | 9 | 9.0 |
-| Last 30 days | 6,287 | 4.1% | 104 | 7,497 | 10 | 9.8 |
+| Last 30 days | 6,286 | 4.1% | 104 | 7,497 | 10 | 9.8 |
 | Last year | 7,151 | 4.7% | 118 | 10,246 | 10 | 10.7 |
 | All time | 7,151 | 4.7% | 118 | 10,246 | 10 | 10.7 |
 
@@ -126,22 +126,22 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 
 ## Last 30 days
 
-2,301 sessions.
+2,300 sessions.
 
-**Ran to an end without a report:** 595 of 2,243 sessions whose last run the core recorded as `completed` — 26.5%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
+**Ran to an end without a report:** 595 of 2,242 sessions whose last run the core recorded as `completed` — 26.5%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**3,384,393,844 tokens** over 2,742 runs that reported them, **99.1% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**3,383,848,223 tokens** over 2,741 runs that reported them, **99.1% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**92.1% of that prompt was served from cache**, over the 2,717 of 2,742 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**92.1% of that prompt was served from cache**, over the 2,716 of 2,741 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 585,769 | 2,762,691 | 9,592,390 | 35,882,108 | 3,384,393,844 |
-| messages per session | 87 | 214 | 337 | 598 | 234,729 |
+| tokens per run | 585,769 | 2,762,691 | 9,592,390 | 35,882,108 | 3,383,848,223 |
+| messages per session | 87 | 214 | 338 | 598 | 234,566 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
-| `reviewer` | 870 | 37.8% |
+| `reviewer` | 869 | 37.8% |
 | `engineer` | 772 | 33.6% |
 | `atomaton` | 556 | 24.2% |
 | `architect` | 95 | 4.1% |
@@ -152,36 +152,36 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | tool | calls | failed | refused | failure rate |
 | --- | ---: | ---: | ---: | ---: |
 | `bash` | 39,086 | 1,075 | 586 | 2.8% |
-| `read` | 25,704 | 286 | 20 | 1.1% |
-| `grep` | 12,740 | 408 | 26 | 3.2% |
+| `read` | 25,671 | 286 | 20 | 1.1% |
+| `grep` | 12,700 | 408 | 26 | 3.2% |
 | `edit` | 6,033 | 137 | 1 | 2.3% |
 | `load_skill` | 2,296 | 14 | 4 | 0.6% |
-| `check_merge_readiness` | 2,129 | 52 | 2 | 2.4% |
-| `get_issue_comments` | 1,936 | 19 | 4 | 1% |
-| `get_pr` | 1,585 | 15 | 4 | 0.9% |
+| `check_merge_readiness` | 2,127 | 52 | 2 | 2.4% |
+| `get_issue_comments` | 1,935 | 19 | 4 | 1% |
+| `get_pr` | 1,584 | 15 | 4 | 0.9% |
 | `commit_and_push` | 1,546 | 122 | 5 | 7.9% |
 | `fetch` | 1,534 | 108 | 1 | 7% |
 | `get_issue` | 1,424 | 6 | 2 | 0.4% |
-| `get_check_runs` | 1,313 | 52 | 0 | 4% |
+| `get_check_runs` | 1,310 | 52 | 0 | 4% |
 | `create_pr` | 1,100 | 197 | 3 | 17.9% |
-| `get_pr_diff` | 993 | 3 | 0 | 0.3% |
+| `get_pr_diff` | 992 | 3 | 0 | 0.3% |
 | `write` | 843 | 13 | 0 | 1.5% |
 | `get_branch` | 792 | 9 | 1 | 1.1% |
 | `get_job_log` | 785 | 9 | 1 | 1.1% |
 | `request_close_issue` | 683 | 8 | 0 | 1.2% |
-| `glob` | 674 | 3 | 1 | 0.4% |
+| `glob` | 673 | 3 | 1 | 0.4% |
 | `list` | 635 | 6 | 0 | 0.9% |
 | `merge_base_into_branch` | 617 | 75 | 9 | 12.2% |
 | `search_issues` | 616 | 1 | 0 | 0.2% |
-| `merge_pr` | 570 | 5 | 0 | 0.9% |
-| `get_pr_reviews` | 552 | 1 | 0 | 0.2% |
+| `merge_pr` | 569 | 5 | 0 | 0.9% |
+| `get_pr_reviews` | 551 | 1 | 0 | 0.2% |
 | `list_workflow_runs` | 499 | 21 | 1 | 4.2% |
 | `update_pr` | 471 | 26 | 0 | 5.5% |
 | `search_code` | 462 | 0 | 2 | 0% |
 | `get_workflow_run` | 405 | 9 | 3 | 2.2% |
 | `create_sub_issue` | 354 | 14 | 2 | 4% |
 | `delegate` | 313 | 3 | 0 | 1% |
-| `list_pr_review_comments` | 285 | 0 | 1 | 0% |
+| `list_pr_review_comments` | 284 | 0 | 1 | 0% |
 | `launch_sub_agent` | 221 | 17 | 1 | 7.7% |
 | `list_prs` | 214 | 0 | 5 | 0% |
 | `delegate_large` | 162 | 3 | 0 | 1.9% |
@@ -832,11 +832,11 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Validate PR | `api repos/:repo/compare/main...f538f29f44d0ebdb5a40d186d51a295e357124ee` | 1 |
 | Atomaton Validate PR | `api repos/:repo/pulls` | 1 |
 | Atomaton Validate PR | `api repos/:repo/rules/branches/atomaton/issue-2374` | 1 |
-| **Atomaton Check** | (all) | 192 |
+| **Atomaton Check** | (all) | 190 |
 | Atomaton Check | `api graphql` | 36 |
-| Atomaton Check | `api repos/:repo/issues/:n/comments` | 32 |
-| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 16 |
+| Atomaton Check | `api repos/:repo/issues/:n/comments` | 31 |
 | Atomaton Check | `api repos/:repo/issues/:n` | 16 |
+| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 15 |
 | Atomaton Check | `pr view` | 15 |
 | Atomaton Check | `workflow run` | 15 |
 | Atomaton Check | `api repos/:repo/actions/runs/:n/jobs` | 12 |
@@ -927,7 +927,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | **Atomaton Entry** | (all) | 1 |
 | Atomaton Entry | `api repos/:repo/issues/:n` | 1 |
 
-Total: 6157 calls.
+Total: 6155 calls.
 
 ### By hour
 
