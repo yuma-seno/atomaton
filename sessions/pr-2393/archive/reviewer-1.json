@@ -1,0 +1,101 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2319: 動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう\n**Labels:** atomaton/in-progress\n\n## 何が起きうるか\n\n人の run がすでに動いている子 Issue に対して、親が `launch_sub_agent` を呼ぶと、断られずに通ります。新しい run は runner の課題ごとの並びで人の run の後ろに並び、同じ子で run が 2 回続けて走ります。\n\n今は親の agent がその子を選ばないので起きていません。コードで止めているわけではありません。\n\n## 今のガード（12/23 時点のコードで確かめたもの）\n\n- 起動の経路はすべて `dispatchRunner` を通る。共通のガードは「誰も取っていない依頼（`asked`）が最後にあれば断る」だけ（dispatch.ts:939、:1024、thread.ts:504）。\n- 人の依頼がまだ取られていなければ `refused-outstanding` で断られる（dispatch.ts:1104、dispatch-sub-agent.ts:79）。取られて動いている（`took`）と通る。\n- atomaton.ts:257 の `launchRefusal` は親が終わっているか、:288 の `childCheck` は子として繋がっているかだけを見る。\n- claim-turn.ts:386 の取り合いの判定は同じ依頼どうしのときしか効かない。\n\n## 直す向き\n\n「動いている run がある子は起こさない」という、状態を見る 1 本の判定にする。誰が動かしたかでは分けない。\n\n急ぎではありません（普段は起きないため）。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2319",
+        "author": "yuma-seno",
+        "created_at": "2026-12-25T02:36:06Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "実際に起きました（2026-12-26、非公開のリポジトリ、v0.45.47）。\n\n- 親の run が `launch_sub_agent` で子 2 つを起動したところ、MCP の層で呼び出しが timeout した。子の起動そのものは済んでいた。\n- 親は timeout を失敗と読み、同じ引数でもう一度呼んだ。断られずに通り、子それぞれに engineer の run が 2 本ずつ立った（「engineer starting」のコメントが 2 回）。後の 2 本は人の手で取り消した。\n\n直す向きは本文のとおり「動いている run がある子は起こさない」で足ります。加えて、timeout のときに起動の記録があれば成功として返すと、再試行そのものが起きません。\n\n段 2（#2350）の子 5 で dispatch が `standNode` を読むようになれば、機械の番の子は起こさない形になるはずです。そこで一緒に閉じられるかを確かめてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8089138302,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T08:55:37Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n実際に起きたので（上のコメント）、本文の向き「動いている run がある子は起こさない」で直してください。timeout のあとの呼び直しで二重に起きる形も、試験で押さえてください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8094847807,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T14:03:18Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/engineer\n動いている run がある子 Issue を `launch_sub_agent` が起こさないようにして、main 向けの PR を開いてください。timeout のあとに呼び直しても run が二重に起きないことも、試験で押さえてください。\n\n段 2（#2350）を待たずに、ここで直します。`standNode` はまだ main にない前提で、今ある読み方を使ってください。あとで段 2 が置き換えやすいように、判定は 1 か所にまとめてください。\n\n受け入れ条件:\n1. 子で run が動いていれば、誰が起こした run でも新しい run を起こさない。\n2. 起こさなかった子に起動の記録（`atomaton:dispatch`）があれば、呼び出し元には「起動済み」の成功として返す。全部の子がこの形でも `All dispatches failed` にならず、通常の起動と同じようにセッションが終わる。\n3. 起動の記録がない run（人が起こしたものなど）が動いている子は、理由を示して断る。\n4. CI 待ちのあとに `launch-gate` が起こす経路にも、同じ判定が効く。\n5. 落ちた run や終わった run が残した `took` では、起こせなくならない。\n6. 動いているかどうかを読めなかったときは起こさない。\n7. 試験で次を再現する。1 回目の起動のあと子の run が `took` まで進み、同じ引数でもう一度呼んでも、run が起きず成功が返る。\n\n<details><summary>調べた場所と注意点</summary>\n\n行番号は調査を任せた別の実行の報告によるもので、私は一部しか読み直していません。\n\n**今の抜け方**\n- `refuseOutstandingRequest`（`src/adapters/actions/dispatch.ts:943` 付近）は、まだ誰も取っていない依頼だけを断ります。子の run が `took` を書いたあとは通ります。\n- 起動の経路は `handleLaunchSubAgent`（`src/entrypoints/tools/mcp/atomaton.ts:189`）と `src/entrypoints/machinery/launch-gate.ts:256` の 2 つです。どちらも `src/entrypoints/tools/lib/dispatch-sub-agent.ts` を通ります。\n\n**判定を置く場所**\n- `dispatchRunner` 全体には入れない方がよいと考えています。run が自分の終わりに次の agent を起こす経路まで止まる可能性があるためです。子の起動の経路（`dispatchSubAgent` 付近）が候補です。\n\n**使えそうな読み方**（任意の子に使えるかは未確認）\n- `runLivenessOn`（`src/adapters/github/run-status.ts:555`）\n- `shapedThread(...).holder`（`src/domain/work/thread.ts:775`）\n- `lockAbandoned`（`src/adapters/github/node-lock.ts:54`）\n\n**timeout**\n- `atomaton` サーバーは `request_timeout_secs` を指定していません（`src/entrypoints/defaults.yaml:181`）。既定は 60 秒のようです。\n- 子が複数あると 60 秒を超える可能性がありますが、実測していません。超えうると分かれば、指定を延ばすことも検討してください。\n- 1 回目の呼び出しがサーバー側でまだ動いている間に 2 回目が来る場合があるかも、確かめてください。\n\n**段 2 との重なり**\n- #2372 が `atomaton/issue-1974` で進行中で、dispatch 側の移行はそのあとです。PR 本文に、ここで足した判定を段 2 で `standNode` に置き換えることを書いてください。\n\n</details>\n\n---\n_Tokens: 275804 total (270885 prompt + 4919 completion, 251547 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51958338548) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_\n_Counted from the session: 1 refused or errored tool call._",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8095012637,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T14:11:42Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "PR #2393: fix: 実行中の run がある子を launch_sub_agent が二重に起動しないようにする (#2319)\n**Labels:** atomaton/in-progress\n**Linked Issue:** #2319\n\n/reviewer\n\nPart of #2319\nTests only — implementation to follow.\n\n子 issue に実行中の run があるときは、`launch_sub_agent` と launch gate が新しい run を起動しないようにします。このコミットはテストだけなので、CI は意図どおり赤になります。\n\n## 固定する振る舞い\n\n| 子の状態 | 結果 |\n| --- | --- |\n| 起動記録（`atomaton:dispatch`）のある run が実行中、または一覧に出る前 | 起動せず「起動済み」の成功。通常の起動と同じくセッションが終わる |\n| 起動記録の無い run が実行中（人が起こしたものなど） | 起動せず、理由を返して拒否 |\n| 実行中かどうかを読めない | 起動せず、エラー |\n| launch gate で起動済みの子に当たった | 失敗ではなく、起動を飛ばした子として数える |\n\n終わった run の `took` や、どの run にも引き取られず古くなった起動記録は、起動を妨げないことも固定します。この2件は変更前でも通るため、実装のコミットで足します。\n\n## テストが赤になる理由\n\n追加した6件（`mcp.test.ts` に5件、`launch-gate.test.ts` に1件）は、どれも期待値の不一致で失敗します。`launch-gate.ts` は、テストが型検査を通るように `launch` の戻り値の型だけを広げています。\n\n既存の拒否テスト1件には、空の run 一覧を返す fake を1行足しています。実装後は起動前に run 一覧を読むためです。\n\n## stage 2 との関係\n\n判定は実装で1か所（`src/entrypoints/tools/lib/child-run.ts`）に置きます。stage 2（#2372、`atomaton/issue-1974` で進行中。dispatch 側の移行はその後）が、この判定を `standNode` に置き換える予定です。\n---\n_Opened by [`engineer`](https://github.com/yuma-seno/atomaton/actions/runs/51959377023)_\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_opened",
+        "id": "pr-2393",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T14:59:53Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "```diff\ndiff --git a/src/entrypoints/machinery/launch-gate.test.ts b/src/entrypoints/machinery/launch-gate.test.ts\nindex 7dda542721..095f8f4429 100644\n--- a/src/entrypoints/machinery/launch-gate.test.ts\n+++ b/src/entrypoints/machinery/launch-gate.test.ts\n@@ -149,6 +149,12 @@ describe(\"settleLaunchGate\", () => {\n     expect(w.launched).toEqual([]);\n   });\n \n+  test(\"a child whose launch is already running is reported as already started, not as failed\", () => {\n+    const w = world([held()], { launch: (task) => (task.issue === 11 ? \"already-started\" : undefined) });\n+    const outcome = settleLaunchGate(RUN(\"success\"), w.deps);\n+    expect(outcome).toEqual({ kind: \"launched\", launched: [12], skipped: [11] });\n+  });\n+\n   test(\"a child that cannot be started is reported with the ones that were\", () => {\n     const w = world([held()], {\n       launch: (task) => {\ndiff --git a/src/entrypoints/machinery/launch-gate.ts b/src/entrypoints/machinery/launch-gate.ts\nindex 9cebcdb788..923cf8e348 100644\n--- a/src/entrypoints/machinery/launch-gate.ts\n+++ b/src/entrypoints/machinery/launch-gate.ts\n@@ -83,7 +83,7 @@ export interface GateDeps {\n   /** Whether a machinery dispatch marker newer than `since` is on the child. */\n   readonly dispatchedSince: (issue: number, since: string | undefined) => boolean;\n   /** Starts one child. Throws with the reason when it cannot. */\n-  readonly launch: (task: { issue: number; agent: string }, by: string) => void;\n+  readonly launch: (task: { issue: number; agent: string }, by: string) => \"already-started\" | void;\n   readonly post: (body: string) => void;\n   /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */\n   readonly startAgent: (agent: string, text: string) => boolean;\ndiff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts\nindex 36ef7f2288..5b16d3aa4b 100644\n--- a/src/entrypoints/tools/mcp/mcp.test.ts\n+++ b/src/entrypoints/tools/mcp/mcp.test.ts\n@@ -18,7 +18,7 @@ import { removeTemp } from \"../../../entrypoints/machinery/testing/harness.ts\";\n import { readers } from \"../../../adapters/github/thread.ts\";\n import { turnEvents, runComing } from \"../../../domain/work/thread.ts\";\n import { parseCommentCommand } from \"../../../domain/work/comment-command.ts\";\n-import { DISPATCH_TAG, HOLD_TAG, proseOnly } from \"../../../adapters/github/tags.ts\";\n+import { DISPATCH_TAG, HOLD_TAG, TOOK_TAG, proseOnly } from \"../../../adapters/github/tags.ts\";\n import { requestEntryOfBody } from \"../../../adapters/github/request-thread.ts\";\n import { requestOf, waitingForChecks } from \"../../../domain/work/request.ts\";\n \n@@ -7949,6 +7949,107 @@ describe(\"mcp/atomaton.ts\", () => {\n     }\n   });\n \n+  /**\n+   * A child with a run already working on it gets no second one (#2319). A parent whose\n+   * call timed out after the dispatch calls again with the same tasks, and both runs of\n+   * the second call used to start behind the first.\n+   */\n+  describe(\"launch_sub_agent on a child that already has a run\", () => {\n+    const comment = (id: number, body: string, type = \"Bot\") => ({\n+      id, body, created_at: new Date().toISOString(), user: { type, login: type === \"Bot\" ? \"bot\" : \"someone\" },\n+    });\n+    const marker = comment(555, \"<!-- atomaton:dispatch=engineer -->\");\n+    const command = comment(555, \"/engineer\", \"User\");\n+    const took = comment(556, TOOK_TAG.write({ ask: 555, run: 4242 }));\n+    const liveRunnerRun = [{ databaseId: 4242, displayTitle: \"engineer on #7\", status: \"in_progress\", conclusion: \"\", createdAt: new Date().toISOString() }];\n+\n+    async function launch(child: {\n+      thread: unknown[];\n+      /** What the runner's run listing shows; `null` is a listing that cannot be read. */\n+      runs?: unknown[] | null;\n+      /** The status of the run the thread's claim names. */\n+      claimRun?: string;\n+    }) {\n+      const dir = mkdtempSync(join(tmpdir(), \"atomaton-launch-running-\"));\n+      const log = join(dir, \"gh.log\");\n+      try {\n+        const runs = child.runs === undefined ? [] : child.runs;\n+        const r = await sendRequest(\n+          \"atomaton.ts\",\n+          {\n+            jsonrpc: \"2.0\", id: 80, method: \"tools/call\",\n+            params: { name: \"launch_sub_agent\", arguments: { tasks: [{ issue: 7, agent: \"engineer\" }] } },\n+          },\n+          {\n+            ...fakeGhSeam(),\n+            NUMBER: \"3\",\n+            FAKE_GH_LOG: log,\n+            FAKE_GH_RESPONSES: JSON.stringify([\n+              nothingUnder(7),\n+              ...launchableParent(3),\n+              ...parentChain(7, 3),\n+              runs === null\n+                ? { match: [\"run\", \"list\"], code: 1, stderr: \"gh: Resource not accessible by integration (HTTP 403)\" }\n+                : { match: [\"run\", \"list\"], stdout: JSON.stringify(runs) },\n+              { match: [\"api\", \"actions/runs/4242\"], stdout: JSON.stringify({ status: child.claimRun ?? \"in_progress\" }) },\n+              { match: [\"api\", \"issues/7/comments\", \"POST\"], stdout: \"900\" },\n+              // The fake cannot add this launch's own marker as it is posted, so its id is listed\n+              // from the start, ahead of the earlier records where it changes no judgement.\n+              { match: [\"api\", \"issues/7/comments\"], stdout: JSON.stringify([comment(900, \"<!-- atomaton:dispatch=engineer -->\"), ...child.thread]) },\n+              { match: [\"label\", \"create\"] },\n+              { match: [\"issue\", \"edit\"] },\n+              { match: [\"issue\", \"comment\"] },\n+              { match: [\"workflow\", \"run\"] },\n+              { match: [\"api\", \"issues\"], stdout: JSON.stringify({ state: \"open\" }) },\n+            ]),\n+          },\n+          process.cwd(),\n+          [],\n+          20_000,\n+        );\n+        const calls = readFileSync(log, \"utf8\").trim().split(\"\\n\").map((line) => JSON.parse(line) as string[]);\n+        return {\n+          result: r.result,\n+          text: r.result.content[0].text as string,\n+          started: calls.some((c) => c[0] === \"workflow\" && c[1] === \"run\"),\n+        };\n+      } finally {\n+        removeTemp(dir);\n+      }\n+    }\n+\n+    test(\"calling again after the child's run took its turn starts nothing and succeeds\", async () => {\n+      const again = await launch({ thread: [marker, took], runs: liveRunnerRun });\n+      expect(again.started).toBe(false);\n+      expect(again.result.isError).toBe(false);\n+      expect(again.result._meta?.session_ends).toBe(true);\n+      expect(again.text).toContain(\"already started\");\n+    });\n+\n+    test(\"a launch whose run is not listed yet is not started twice either\", async () => {\n+      const again = await launch({ thread: [marker] });\n+      expect(again.started).toBe(false);\n+      expect(again.result.isError).toBe(false);\n+    });\n+\n+    test.each([\n+      [\"a person's command took the turn\", { thread: [command, took] }],\n+      [\"a runner run is listed for it\", { thread: [command], runs: liveRunnerRun }],\n+    ])(\"a run no launch started is refused with the reason: %s\", async (_, child) => {\n+      const refused = await launch(child);\n+      expect(refused.started).toBe(false);\n+      expect(refused.result.isError).toBe(true);\n+      expect(refused.text).toContain(\"already working\");\n+    });\n+\n+    test(\"nothing is started when whether a run is working cannot be read\", async () => {\n+      const refused = await launch({ thread: [marker, took], runs: null });\n+      expect(refused.started).toBe(false);\n+      expect(refused.result.isError).toBe(true);\n+      expect(refused.text).toContain(\"could not be read\");\n+    });\n+  });\n+\n   /**\n    * #1283, the parent end of the ordering: a parent that has finished does not start a\n    * child.\n@@ -8228,6 +8329,7 @@ describe(\"mcp/atomaton.ts\", () => {\n           ...fakeGhSeam(),\n           FAKE_GH_LOG: log,\n           FAKE_GH_RESPONSES: JSON.stringify([\n+            { match: [\"run\", \"list\"], stdout: \"[]\" },\n             ...issueLinksGraphql(7),\n             // The dispatch marker, posted first, and the thread read that follows it.\n             // Listed before the state rule, whose `[\"api\", \"issues\"]` is a substring\n```",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_diff",
+        "id": "pr-2393-diff",
+        "author": "github",
+        "created_at": "2026-12-26T15:20:06Z",
+        "sha": "2c744521"
+      }
+    },
+    {
+      "role": "user",
+      "content": "Atomaton: CI concluded failure.\nFailing run: https://github.com/yuma-seno/atomaton/actions/runs/51965142879\nTo re-check, re-run this validation, not the run above (re-running that alone does not update the pull request's `atomaton-check`): https://github.com/yuma-seno/atomaton/actions/runs/51966967423",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "pr_comment",
+        "id": 8096408470,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T15:20:06Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "d8c9574a0389edb65e1ea521ee7e3972980e841cef532d0d114455cd557eb4b6",
+      "event_count": 7,
+      "agent": "reviewer"
+    }
+  }
+}
