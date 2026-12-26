@@ -22076,7 +22076,10 @@
       "parentReadAt": "2026-12-26T03:12:02.188Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T04:07:50Z"
+      },
       "number": 2364,
       "title": "行の側の理由で run が失敗したら、models.yaml の次の行で同じ run をやり直す",
       "labels": [
