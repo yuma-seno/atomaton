@@ -135517,6 +135517,32 @@
       "runs": []
     },
     {
+      "path": "sessions/issue-2372/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 4,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/issue-2372/archive/engineer-2.json",
+      "agent": "engineer",
+      "messages": 4,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
       "path": "sessions/issue-2372/atomaton.json",
       "agent": "atomaton",
       "messages": 43,
@@ -135552,6 +135578,56 @@
             },
             "shell": {
               "bash": 20
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2372/engineer.json",
+      "agent": "engineer",
+      "messages": 78,
+      "calls": 38,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": false,
+      "tools": {
+        "bash": 31,
+        "read": 2,
+        "get_issue_comments": 2,
+        "load_skill": 1,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "other": 26,
+        "edit": 4,
+        "search": 1
+      },
+      "runs": [
+        {
+          "started": "2026-12-26T12:04:20Z",
+          "ended": "2026-12-26T12:11:39Z",
+          "seconds": 439,
+          "ended_because": "completed",
+          "messages": 78,
+          "compactions": 2,
+          "iterations": 57,
+          "server_calls": {
+            "files": {
+              "read": 15
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue_comments": 3
+            },
+            "shell": {
+              "bash": 56
             }
           },
           "loop_recoveries": 0
