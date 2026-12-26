@@ -209,6 +209,7 @@ import {
   pendingMirrorOutput,
   type CheckRunFields,
 } from "../../adapters/github/mirror-checks.ts";
+import { capped } from "../../adapters/runner/pause.ts";
 
 export interface ValidatePullRequestArgs {
   repo: string;
@@ -1167,7 +1168,10 @@ function runCiAndWait(
   while (Date.now() < deadline) {
     // Capped at the time left, so the last read is not slept past the deadline.
     const interval = lateConclusionReads > 0 ? LATE_CONCLUSION_POLL_SECONDS : ownCiPollSeconds();
-    Bun.sleepSync(Math.max(0, Math.min(interval * 1000, deadline - Date.now())));
+    // Only the re-read of a late conclusion is a retry. The ordinary poll is not capped:
+    // it asks until the deadline, so a shorter interval is that many more calls.
+    const intervalMs = lateConclusionReads > 0 ? capped(interval * 1000) : interval * 1000;
+    Bun.sleepSync(Math.max(0, Math.min(intervalMs, deadline - Date.now())));
     // A run that was already going is matched by id, not by `since`: it started
     // before this validation did, so `pickDispatchedRun`'s start-time filter would
     // never see it.

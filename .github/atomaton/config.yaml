@@ -59,9 +59,11 @@ checks:
   # default branch's tree instead, where its relative paths are the released
   # files and the pull request sits as data at $ATOMATON_PR_TREE, not to execute.
   jobs:
-    # One job, because these run in order and each needs what the one before it
-    # built: `synth` writes what `test` reads. Splitting them would mean building
-    # the tree again in every job to save nothing.
+    # The suite is eight jobs beside `verify`, because it is most of a pull request's
+    # wait and each job rebuilds what it reads (`pretest` runs `synth`). The rest
+    # stays one job: these run in order and each needs what the one before built.
+    # `verify` keeps its name, which the update pull request's check counts as a
+    # check of its own.
     - name: verify
       commands:
         # A script a check runs comes from `$ATOMATON_MACHINERY_ROOT`, the default
@@ -78,7 +80,36 @@ checks:
         # What `synth` wrote is what ships; a workflow GitHub rejects must fail here,
         # not after release.
         - '"${ATOMATON_MACHINERY_ROOT:-.}/tests/workflow-lint/lint-workflows.sh"'
-        - "bun run test"
+
+    # `--shard` with `--timings` deals the files out by recorded time, so the slow ones
+    # do not land together; a file with no record still lands in one shard. To
+    # re-measure, run the suite with `--timings=tests/test-timings.json
+    # --update-timings` and neither `--shard` nor `--parallel`, a directory at a time
+    # (the whole suite in one shell call has hung: #2125, #2133).
+    - name: test-1
+      commands:
+        - "bun run test --timings=tests/test-timings.json --shard=1/8"
+    - name: test-2
+      commands:
+        - "bun run test --timings=tests/test-timings.json --shard=2/8"
+    - name: test-3
+      commands:
+        - "bun run test --timings=tests/test-timings.json --shard=3/8"
+    - name: test-4
+      commands:
+        - "bun run test --timings=tests/test-timings.json --shard=4/8"
+    - name: test-5
+      commands:
+        - "bun run test --timings=tests/test-timings.json --shard=5/8"
+    - name: test-6
+      commands:
+        - "bun run test --timings=tests/test-timings.json --shard=6/8"
+    - name: test-7
+      commands:
+        - "bun run test --timings=tests/test-timings.json --shard=7/8"
+    - name: test-8
+      commands:
+        - "bun run test --timings=tests/test-timings.json --shard=8/8"
 
   # your_workflow: ci.yml
 

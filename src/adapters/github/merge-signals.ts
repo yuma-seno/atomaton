@@ -56,6 +56,7 @@ import {
   type FileStatus,
   type MergeGateMatch,
 } from "../../domain/delivery/merge-gates.ts";
+import { pause } from "../runner/pause.ts";
 
 export interface PullRequestRefs {
   headRefName: string;
@@ -602,7 +603,7 @@ export function gatherMergeSignals(
     view.mergeStateStatus === undefined ? readMergeState() : { known: true, value: view };
   for (const delay of MERGE_STATE_RETRY_DELAY_MS) {
     if (view.state !== "OPEN" || !mergeState.known || mergeState.value.mergeStateStatus !== "UNKNOWN") break;
-    Bun.sleepSync(delay);
+    pause(delay);
     mergeState = readMergeState();
   }
   if (!mergeState.known) log(`WARN ${mergeState.why}`);

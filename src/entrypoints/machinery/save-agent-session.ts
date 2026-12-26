@@ -38,6 +38,7 @@ import { ghRead } from "../../adapters/github/gh.ts";
 import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
 import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { pause } from "../../adapters/runner/pause.ts";
 
 export interface SaveAgentSessionArgs {
   session: string;
@@ -112,7 +113,7 @@ function postNotice(repo: string, number: string, body: string): void {
     if (read.code === 0 && SESSION_UNSAVED_TAG.hasProse(read.stdout ?? "")) return;
     const delay = READ_DELAYS_MS[attempt];
     if (delay === undefined) break;
-    Bun.sleepSync(delay);
+    pause(delay);
   }
   throw new Error(
     `the notice that this run's session was not saved (comment ${commentId} on #${number}) did not read back after ${READ_DELAYS_MS.length + 1} reads. Check whether the comment exists; the session is not saved`,

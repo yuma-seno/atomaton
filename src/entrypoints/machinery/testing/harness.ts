@@ -17,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { CONFIG_FILE } from "../../../domain/machinery/machinery-layout.ts";
 
 import { fakeGhEnv } from "./fake-gh-env.ts";
+import { PAUSE_CAP_VAR } from "../../../adapters/runner/pause.ts";
 
 export interface FakeGhRule {
   /** Every one of these substrings must appear in at least one argv element for this rule to match. */
@@ -207,7 +208,7 @@ export function runWithFakeGh(
       env: {
         ...hermeticEnv(),
         ...opts.env,
-        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath),
+        ...fakeGhEnv(dir, withReadBack(opts.rules), logPath, opts.env?.[PAUSE_CAP_VAR]),
       },
     });
     const ghCalls = readFileSync(logPath, "utf8")
