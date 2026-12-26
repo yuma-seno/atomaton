@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2398: 段 2 子 5: dispatch 側と子の起動の確認を standNode の番に移す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2350\n\n## 目的\ndispatch 側の読みと、子の起動の前の確認が、自前の判定をやめて `standNode` の番を読むようにする。\n\n## 先に読むもの\n- architect の決定: https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087261721 （決定 1〜3 と「子 5」）\n- 子 1（#2370、PR #2371）と子 2（#2372、PR #2373）。どちらも `atomaton/issue-2350` にマージ済み。`standNode` とまとめ読みはこれを使う。\n\n`pending` で預かる、`standRun` を切り出す、という古い方針には従わない。\n\n## 範囲\n- `dispatch.ts`（1058 行付近）、`dispatch-agent.ts`（425 行付近）、`busy-descendants.ts`、`sibling-check.ts`、`resume-waiting-issue.ts`、`validate-pull-request.ts` の番の読みを移す。行番号は段 2 の着手前のもの。\n- 自分が書いたばかりの起動の印を、依頼として数えない（#986）。\n- `src/entrypoints/tools/lib/launch-readiness.ts`（architect の分け方に無かったので追加）。親が完了済みかを `readThreadStanding` で読んでいる。2026-12-26 に #2350 で、オーナーの `/atomaton` の後なのに「新しい依頼がない」として `launch_sub_agent` が断られた。原因は、閉じていない claim か開始待ちの依頼がある間の人のコメントを読み落とすこと（`src/domain/work/thread.ts` の `shapedThread`）だと推測しているが、確かめていない。まず試験で再現を試み、再現しなければそう報告する。起動の場所の一本化は段 3 なので行わない。\n\n## 兄弟との分担（並行して進む）\n- 子 3: `patrol-turns.ts`。触らない。\n- 子 4: 終了処理、Run Watch、`lib/validation-failure.ts`、`notify-*`、`report-*`、run 名の読み解き。\n- `lib/thread-standing.ts`、`node-lock.ts` の判定、ラベル、ダッシュボードは後の子 6 で消す。ここでは削除しない。\n\n## 受け入れ条件\n1. 上の読み手は `standNode` の結果だけから番を判断し、ラベルを判断の入力にしない。\n2. 試験: 自分が書いたばかりの起動の印が依頼に数えられない。\n3. 試験: 完了の後に人の `/<agent>` がある親からは、子を起動できる。完了の後に新しい依頼がない親は、今までどおり断る。\n4. API 呼び出し回数がどの場面でも増えない。#1960 の数え方で、同じ計測による前後を場面ごとに PR 本文に書く。増える形になったら、実装を止めて報告する。\n5. lint と試験が通る。段 3 の作業（`Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除）はしない。\n\n## 閉じる条件\nPR が `atomaton/issue-2350` にマージされ、その head で 1〜5 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2398",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T15:29:02Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "21bfc8f6387a9507708bf286bd2b0ffb8bc58a8973ec63603e0915aff403dc96",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
