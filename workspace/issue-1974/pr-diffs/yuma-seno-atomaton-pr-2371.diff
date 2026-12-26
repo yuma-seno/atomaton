@@ -1,5 +1,5 @@
 diff --git a/src/adapters/github/node-snapshot.test.ts b/src/adapters/github/node-snapshot.test.ts
-index ebc1b43d62..df1ad14476 100644
+index ebc1b43d62..4fcb98f181 100644
 --- a/src/adapters/github/node-snapshot.test.ts
 +++ b/src/adapters/github/node-snapshot.test.ts
 @@ -2,22 +2,43 @@ import { describe, expect, test } from "bun:test";
@@ -54,7 +54,7 @@ index ebc1b43d62..df1ad14476 100644
      expect(run.status).toBe(0);
      return { standing: JSON.parse(run.stdout), calls: run.ghCalls.map((argv) => argv.join(" ")) };
    } finally {
-@@ -25,107 +46,105 @@ console.log(JSON.stringify(restand("owner/repo", 7)));\n`,
+@@ -25,107 +46,122 @@ console.log(JSON.stringify(restand("owner/repo", 7)));\n`,
    }
  }
  
@@ -81,16 +81,16 @@ index ebc1b43d62..df1ad14476 100644
 -const listings = (calls: string[]) => calls.filter((call) => call.startsWith("run list"));
 +const canWrite: FakeGhRule = { match: ["collaborators/owner/permission"], stdout: "write" };
 +const PR = { pullRequest: { head: HEAD, base: "main" } };
-+
+ 
+-describe("readNodeSnapshot through restand", () => {
+-  test("a pull request waiting on its checks and its base, in a fixed number of reads", () => {
 +describe("restand", () => {
 +  test("an idle node is one read", () => {
 +    const { standing, calls } = restandWith([nodeThreadRule(7, [person(1, "a note")])]);
 +    expect(standing).toEqual(settled({ holder: "person" }));
 +    expect(calls).toHaveLength(1);
 +  });
- 
--describe("readNodeSnapshot through restand", () => {
--  test("a pull request waiting on its checks and its base, in a fixed number of reads", () => {
++
 +  test("a claim adds the read of its run alone", () => {
      const { standing, calls } = restandWith([
 -      state({ state: "open", pull_request: {} }),
@@ -108,42 +108,25 @@ index ebc1b43d62..df1ad14476 100644
 -    expect(standing.waitingOn).toEqual([
 -      { on: "checks", sha: "abc", pending: ["atomaton-check"] },
 -      { on: "base", base: "main", why: "conflict" },
--    ]);
--    expect(listings(calls)).toHaveLength(4);
--    expect(calls).toHaveLength(9);
 +    expect(standing).toEqual(settled({ holder: "machine", on: "run" }));
 +    expect(calls).toHaveLength(2);
-   });
- 
--  test("a running agent run holds an issue", () => {
--    const { standing, calls } = restandWith([
--      state({ state: "open" }),
--      thread(),
--      runList("atomaton-runner.yml", [
--        { databaseId: 5, displayTitle: "engineer on #7", status: "in_progress", createdAt: "2026-01-01T00:00:00Z" },
--      ]),
++  });
++
 +  test("a claim whose run is over holds nothing", () => {
 +    const { standing } = restandWith([
 +      nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]),
 +      runStatus(7, "completed"),
-     ]);
--    expect(standing.turn).toEqual({ holder: "agent", agent: "engineer", run: 5 });
--    // The node, 4 listings, the thread, then the links and their one history batch.
--    expect(calls).toHaveLength(8);
++    ]);
 +    expect(standing).toEqual(settled({ holder: "person" }));
-   });
- 
--  test("a comment's run is the agent's once its claim names it", () => {
++  });
++
 +  test("a claim's run that cannot be read is unreadable", () => {
-     const { standing } = restandWith([
--      state({ state: "open" }),
--      thread(comment(1, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:took=1 run=5 -->")),
--      runList("atomaton-manual-comment.yml", [
--        { databaseId: 5, displayTitle: "#7 [manual-comment]", status: "in_progress", createdAt: "2026-01-01T00:00:00Z" },
--      ]),
++    const { standing } = restandWith([
 +      nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]),
 +      { match: ["actions/runs/7"], code: 1 },
-+    ]);
+     ]);
+-    expect(listings(calls)).toHaveLength(4);
+-    expect(calls).toHaveLength(9);
 +    expect(standing.kind).toBe("unreadable");
 +    expect(standing.why).not.toBe("");
 +  });
@@ -152,8 +135,9 @@ index ebc1b43d62..df1ad14476 100644
 +    const { standing } = restandWith([{ match: ["graphql", "NodeThread"], code: 1 }]);
 +    expect(standing.kind).toBe("unreadable");
 +    expect(standing.why).not.toBe("");
-+  });
-+
+   });
+ 
+-  test("a running agent run holds an issue", () => {
 +  test("a command from a writer is waiting to start", () => {
 +    const { standing, calls } = restandWith([nodeThreadRule(7, [person(1, "/engineer", 0)]), canWrite]);
 +    expect(standing).toEqual(settled({ holder: "machine", on: "start" }));
@@ -161,17 +145,59 @@ index ebc1b43d62..df1ad14476 100644
 +  });
 +
 +  test("an older request reads the runs since it in one call", () => {
-+    const { standing, calls } = restandWith([
+     const { standing, calls } = restandWith([
+-      state({ state: "open" }),
+-      thread(),
+-      runList("atomaton-runner.yml", [
+-        { databaseId: 5, displayTitle: "engineer on #7", status: "in_progress", createdAt: "2026-01-01T00:00:00Z" },
+-      ]),
 +      nodeThreadRule(7, [person(1, "/engineer", 120)]),
 +      canWrite,
 +      runsSince(
 +        { id: 500, display_title: "#7", status: "in_progress", created_at: ago(1), path: ".github/workflows/atomaton-manual-comment.yml" },
 +      ),
      ]);
--    expect(standing.turn).toEqual({ holder: "agent", run: 5 });
+-    expect(standing.turn).toEqual({ holder: "agent", agent: "engineer", run: 5 });
+-    // The node, 4 listings, the thread, then the links and their one history batch.
+-    expect(calls).toHaveLength(8);
 +    // The run asking is not the run asked for.
 +    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
 +    expect(calls).toHaveLength(3);
+   });
+ 
+-  test("a comment's run is the agent's once its claim names it", () => {
++  test("a queued run since the request is coming", () => {
+     const { standing } = restandWith([
+-      state({ state: "open" }),
+-      thread(comment(1, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:took=1 run=5 -->")),
+-      runList("atomaton-manual-comment.yml", [
+-        { databaseId: 5, displayTitle: "#7 [manual-comment]", status: "in_progress", createdAt: "2026-01-01T00:00:00Z" },
+-      ]),
++      nodeThreadRule(7, [person(1, "/engineer", 120)]),
++      canWrite,
++      runsSince({ id: 8, display_title: "#7", status: "queued", created_at: ago(1), path: ".github/workflows/atomaton-runner.yml" }),
+     ]);
+-    expect(standing.turn).toEqual({ holder: "agent", run: 5 });
++    expect(standing).toEqual(settled({ holder: "machine", on: "start" }));
++  });
++
++  test("a pull request's wait for CI, with the queue and head from the one read", () => {
++    const { standing, calls } = restandWith([nodeThreadRule(7, [bot(1, HOLD, 0)], PR)]);
++    expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
++    expect(calls).toHaveLength(1);
++  });
++
++  test("a queue record under a bot's GraphQL login is honoured", () => {
++    const entered = `<!-- atomaton:queue=entered at=1 head=${HEAD} base=main -->\nAtomaton: queued.`;
++    const { standing } = restandWith([nodeThreadRule(7, [bot(1, entered)], PR)]);
++    expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
++  });
++
++  test("an issue whose child launch waits for CI", () => {
++    const record = `<!-- atomaton:launch-gate=g1 sha=${HEAD} by=atomaton reds=0 tasks=12:engineer -->\nAtomaton: held.`;
++    const waiting = "<!-- atomaton:ended=waiting answers=1 run=7 -->";
++    const { standing } = restandWith([nodeThreadRule(7, [bot(1, CLAIM), bot(2, record), bot(3, waiting)])]);
++    expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
    });
  
 -  test("a pull request closed unmerged before the wait does not wake it", () => {
@@ -184,7 +210,7 @@ index ebc1b43d62..df1ad14476 100644
 -      closedAt: "2025-01-01T00:00:00Z",
 -      body: "<!-- atomaton:parent-issue=7 -->",
 -    };
-+  test("a queued run since the request is coming", () => {
++  test("a queued run with no jobs is not coming", () => {
      const { standing } = restandWith([
 -      state({ state: "open" }),
 -      thread(comment(1, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=3 -->")),
@@ -205,23 +231,12 @@ index ebc1b43d62..df1ad14476 100644
 -      },
 +      nodeThreadRule(7, [person(1, "/engineer", 120)]),
 +      canWrite,
-+      runsSince({ id: 8, display_title: "#7", status: "queued", created_at: ago(1), path: ".github/workflows/atomaton-runner.yml" }),
++      runsSince({ id: 8, display_title: "#7", status: "queued", created_at: ago(30), path: ".github/workflows/atomaton-runner.yml" }),
++      { match: ["actions/runs/8/jobs"], stdout: JSON.stringify({ total_count: 0, jobs: [] }) },
      ]);
 -    expect(standing.turn).toEqual({ holder: "person" });
 -    expect(standing.due).toEqual({ kind: "nothing" });
-+    expect(standing).toEqual(settled({ holder: "machine", on: "start" }));
-+  });
-+
-+  test("a pull request's wait for CI, with the queue and head from the one read", () => {
-+    const { standing, calls } = restandWith([nodeThreadRule(7, [bot(1, HOLD, 0)], PR)]);
-+    expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
-+    expect(calls).toHaveLength(1);
-+  });
-+
-+  test("a queue record under a bot's GraphQL login is honoured", () => {
-+    const entered = `<!-- atomaton:queue=entered at=1 head=${HEAD} base=main -->\nAtomaton: queued.`;
-+    const { standing } = restandWith([nodeThreadRule(7, [bot(1, entered)], PR)]);
-+    expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
++    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
    });
  
 -  test("a closed issue reads nothing under it", () => {
@@ -1246,18 +1261,19 @@ index bf9d9e4a9d..5c184a3818 100644
 +  return [];
  }
 diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-index 68a5f5885b..36efde7473 100644
+index 68a5f5885b..7e3fe1fe37 100644
 --- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
 +++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
-@@ -1,6 +1,6 @@
+@@ -1,6 +1,7 @@
  import { describe, expect, test } from "bun:test";
  import { rmSync } from "node:fs";
 -import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 +import { linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { recordBody } from "../../adapters/github/launch-gate-thread.ts";
  import { isQuotation } from "../../adapters/github/tags.ts";
  import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
  
-@@ -60,19 +60,19 @@ const AWAITING_CHECKS =
+@@ -60,19 +61,19 @@ const AWAITING_CHECKS =
   */
  const bot = (body: string): { body: string; bot: true } => ({ body, bot: true });
  
@@ -1290,7 +1306,7 @@ index 68a5f5885b..36efde7473 100644
  
  /**
   * The same comment list, with each comment's author named, for the tests that need the
-@@ -81,19 +81,19 @@ const thread = (body: string, comments: ReadonlyArray<string | { body: string; b
+@@ -81,19 +82,19 @@ const thread = (body: string, comments: ReadonlyArray<string | { body: string; b
   * (a park's grace) supply — the walk reads the field as "when it was written, or
   * absent when the read did not have it".
   */
@@ -1323,7 +1339,33 @@ index 68a5f5885b..36efde7473 100644
  
  /**
   * The one comment the guard reads back before deleting it, as
-@@ -138,6 +138,30 @@ const noticeOf = (calls: string[][]): string => {
+@@ -130,6 +131,25 @@ const runList = (answers: { runner?: string; entry?: string; manual?: string; va
+   { match: ["run", "list", "atomaton-validate-pr.yml"], stdout: answers.validation ?? "[]" },
+ ];
+ 
++/** The claim's run 7, still going. A run nobody can be asked about fails the guard. */
++const RUN_7_ALIVE = { match: ["actions/runs/7"], stdout: '{"status":"in_progress"}' };
++
++/** The one read of the runs started since a request that no run has claimed. */
++const runsSince = (...runs: object[]) => ({
++  match: ["actions/runs?created="],
++  stdout: JSON.stringify({ workflow_runs: runs }),
++});
++const run = (id: number, workflow: string, status: string, minutesAgo: number) => ({
++  id,
++  display_title: "#9",
++  status,
++  created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
++  path: `.github/workflows/${workflow}.yml`,
++});
++/** The run this guard is a step of, which is never the run a request is waiting for. */
++const SELF = run(500, "atomaton-manual-comment", "in_progress", 1);
++const queuedRun = (minutesAgo: number) => run(501, "atomaton-entry", "queued", minutesAgo);
++
+ /** The exact `--body` of the notice the guard posted, or "" when it posted none. */
+ const noticeOf = (calls: string[][]): string => {
+   const call = calls.find((c) => c.includes("comment"));
+@@ -138,6 +158,30 @@ const noticeOf = (calls: string[][]): string => {
  };
  
  describe("guard-comment-during-run.ts", () => {
@@ -1354,7 +1396,23 @@ index 68a5f5885b..36efde7473 100644
    // The window this exists to close: a person asked for an agent, and before the
    // runner started another person commented. The ball is still the agent's.
    //
-@@ -401,41 +425,6 @@ describe("guard-comment-during-run.ts", () => {
+@@ -155,6 +199,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "my careful note"),
+             { match: ["api", "DELETE"] },
+@@ -273,6 +318,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...threadAs([
+               ["/engineer", true],
+               [OPEN_CLAIM, false],
+@@ -401,41 +447,6 @@ describe("guard-comment-during-run.ts", () => {
      }
    });
  
@@ -1396,7 +1454,58 @@ index 68a5f5885b..36efde7473 100644
  
    // The parse step does not run for somebody who is not a repository member, so their
    // comment is never dispatched: deleting it and saying "it would have started the
-@@ -693,54 +682,38 @@ describe("guard-comment-during-run.ts", () => {
+@@ -502,6 +513,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...threadAs([["/engineer", true], [OPEN_CLAIM, false]]),
+             readBack(123, "/engineer\n/reviewer"),
+             { match: ["api", "DELETE"] },
+@@ -557,6 +569,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "my careful note"),
+             { match: ["api", "DELETE"] },
+@@ -604,11 +617,10 @@ describe("guard-comment-during-run.ts", () => {
+ 
+   /**
+    * The same answer where the request is a person's own command and nothing has claimed
+-   * it yet (#965): the dispatch went out when the command was read, so a comment arriving
+-   * before the run starts is an interruption of a turn that is starting — #285 said it
+-   * was kept, and that is the answer this issue overturns.
++   * it yet (#965): the run is on its way, so a comment arriving before it starts is an
++   * interruption of a turn that is starting.
+    */
+-  test("keeps a person's comment after a command alone, which is no request", () => {
++  test("takes down a comment after a writer's command that no run has started yet", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const r = runWithFakeGh(
+@@ -618,14 +630,16 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
+-            ...thread("", ["/engineer"]),
++            runsSince(),
++            ...threadAs([["/engineer", true]]),
+             readBack(123, "wait, actually"),
++            { match: ["api", "DELETE"] },
++            { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+-      expect(noticeOf(r.ghCalls)).toBe("");
++      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -693,54 +707,38 @@ describe("guard-comment-during-run.ts", () => {
      }
    });
  
@@ -1470,7 +1579,79 @@ index 68a5f5885b..36efde7473 100644
      } finally {
        rmSync(configDir, { recursive: true, force: true });
      }
-@@ -1036,7 +1009,7 @@ describe("guard-comment-during-run.ts", () => {
+@@ -784,11 +782,10 @@ describe("guard-comment-during-run.ts", () => {
+   });
+ 
+   /**
+-   * The same thread and the same comment, with the ending the expiry wrote until #1265: it
+-   * answers nothing, the claim stays open, and the comment is taken down. The bug was the
+-   * ending's identity, not the guard's reading.
++   * The same thread with the ending the expiry wrote until #1265, which answers nothing.
++   * The run's own waiting ending already closed its claim, so no run holds the node.
+    */
+-  test("takes down the same comment under an expiry ending that answered nothing (#1265)", () => {
++  test("keeps the comment under an expiry ending that answered nothing: the waiting ending closed the claim (#1265)", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const unanswered =
+@@ -802,13 +799,12 @@ describe("guard-comment-during-run.ts", () => {
+           rules: [
+             ...threadAs([[OPEN_CLAIM, false], [AWAITING_CHECKS, false], [unanswered, false], ["/atomaton", true]]),
+             readBack(103, "/atomaton"),
+-            { match: ["api", "DELETE"] },
+-            { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/103"))).toBe(true);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(noticeOf(r.ghCalls)).toBe("");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -849,6 +845,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "my careful note"),
+             { match: ["api", "DELETE"] },
+@@ -881,6 +878,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "look:\n\n```\nsome code\n```\n\ndone"),
+             { match: ["api", "DELETE"] },
+@@ -911,6 +909,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "", 1),
+             { match: ["api", "DELETE"] },
+@@ -941,6 +940,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "my careful note"),
+             { match: ["api", "DELETE"], code: 1 },
+@@ -1026,7 +1026,7 @@ describe("guard-comment-during-run.ts", () => {
+           rules: [
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "my careful note"),
+-            { match: ["actions/runs/7"], stdout: "in_progress" },
++            RUN_7_ALIVE,
+             { match: ["api", "DELETE"] },
+             { match: ["issue", "comment"] },
+           ],
+@@ -1036,7 +1036,7 @@ describe("guard-comment-during-run.ts", () => {
        const line = (call: string[]): string => call.join(" ");
        const deletes = r.ghCalls.findIndex((c) => c.includes("DELETE"));
        expect(deletes, "the comment was not deleted, so this test proves nothing").toBeGreaterThanOrEqual(0);
@@ -1479,7 +1660,7 @@ index 68a5f5885b..36efde7473 100644
        expect(beforeDelete.length, "the decision and its gate ride one read of the thread").toBe(1);
        // The canonical fact has two halves, and the presence half is a listing by design:
        // what this pins is that the claim's own run is asked about directly, which is the
-@@ -1085,31 +1058,26 @@ describe("guard-comment-during-run.ts", () => {
+@@ -1085,31 +1085,26 @@ describe("guard-comment-during-run.ts", () => {
      }
    });
  
@@ -1517,7 +1698,7 @@ index 68a5f5885b..36efde7473 100644
      } finally {
        rmSync(configDir, { recursive: true, force: true });
      }
-@@ -1173,15 +1141,7 @@ describe("guard-comment-during-run.ts", () => {
+@@ -1173,15 +1168,7 @@ describe("guard-comment-during-run.ts", () => {
      }
    });
  
@@ -1534,7 +1715,7 @@ index 68a5f5885b..36efde7473 100644
      const configDir = makeConfigDir({});
      try {
        const r = runWithFakeGh(
-@@ -1193,44 +1153,25 @@ describe("guard-comment-during-run.ts", () => {
+@@ -1193,44 +1180,61 @@ describe("guard-comment-during-run.ts", () => {
            rules: [
              ...threadAs([
                [OPEN_CLAIM, false],
@@ -1582,11 +1763,47 @@ index 68a5f5885b..36efde7473 100644
    });
  
 -  test("keeps deleting on a park with work still open under it", () => {
++  test("keeps a command on an issue whose child launch waits for CI", () => {
++    const configDir = makeConfigDir({});
++    const record = recordBody(
++      { id: "g1", sha: "a".repeat(40), by: "atomaton", reds: 0, tasks: [{ issue: 12, agent: "engineer" }] },
++      "Launch held until CI is green.",
++    );
++    const ending = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->";
++    try {
++      const r = runWithFakeGh(
++        scriptPath("guard-comment-during-run.ts"),
++        ["--number", "9", "--comment-id", "103", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
++        {
++          cwd: configDir,
++          env: { GITHUB_REPOSITORY: "owner/repo" },
++          rules: [
++            ...threadAs([
++              [OPEN_CLAIM, false],
++              [record, false],
++              [ending, false, new Date(Date.now() - 5 * 60_000).toISOString()],
++              ["/reviewer", true],
++            ]),
++            ...NO_LINKS,
++            readBack(103, "/reviewer"),
++            { match: ["api", "DELETE"] },
++            { match: ["issue", "comment"] },
++          ],
++        },
++      );
++      expect(r.status).toBe(0);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(noticeOf(r.ghCalls)).toBe("");
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  });
++
 +  test("keeps a command on the child's turn", () => {
      const configDir = makeConfigDir({});
      try {
        const r = runWithFakeGh(
-@@ -1242,15 +1183,9 @@ describe("guard-comment-during-run.ts", () => {
+@@ -1242,15 +1246,9 @@ describe("guard-comment-during-run.ts", () => {
            rules: [
              ...threadAs([
                [OPEN_CLAIM, false],
@@ -1604,7 +1821,7 @@ index 68a5f5885b..36efde7473 100644
              linkHistoryRule(9, null),
              linkHistoryRule(12, 9, {
                title: "child",
-@@ -1277,15 +1212,15 @@ describe("guard-comment-during-run.ts", () => {
+@@ -1277,15 +1275,15 @@ describe("guard-comment-during-run.ts", () => {
                  },
                }),
              },
@@ -1623,7 +1840,74 @@ index 68a5f5885b..36efde7473 100644
      } finally {
        rmSync(configDir, { recursive: true, force: true });
      }
-@@ -1500,39 +1435,30 @@ describe("guard-comment-during-run.ts", () => {
+@@ -1316,6 +1314,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+           rules: [
++            runsSince(SELF),
+             ...threadAs([
+               // The hand-off's result comment: the directive for the next agent, and the
+               // ending of the run that wrote it. Seventy minutes old — past the grace.
+@@ -1351,6 +1350,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+           rules: [
++            runsSince(queuedRun(1)),
+             ...threadAs([
+               ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
+               ["my careful note", true],
+@@ -1371,10 +1371,8 @@ describe("guard-comment-during-run.ts", () => {
+   });
+ 
+   /**
+-   * The guard holds a comment only for a request `requestOf` returns as waiting inside the
+-   * stale-ask grace, or a live claim. A queued run does not extend that: past the grace the
+-   * person's `/reviewer` is kept whether or not the run has jobs, and inside it the comment
+-   * is taken down as before.
++   * A queued run that has jobs is the run a request is waiting for, however old the request.
++   * One with no jobs will never start, so past the grace nothing is coming.
+    */
+   describe("a run queued for the node past the patrol's threshold", () => {
+     const attempt = (jobs: number, askedMinutesAgo = 70) => {
+@@ -1387,6 +1385,7 @@ describe("guard-comment-during-run.ts", () => {
+             cwd: configDir,
+             env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+             rules: [
++              runsSince(queuedRun(30)),
+               ...threadAs([
+                 ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - askedMinutesAgo * 60_000).toISOString()],
+                 ["/reviewer", true],
+@@ -1421,11 +1420,10 @@ describe("guard-comment-during-run.ts", () => {
+       expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
+     });
+ 
+-    // This ask is past the grace, so the queued run that has jobs does not hold it.
+-    test("with jobs does not hold an expired request: the comment is kept", () => {
++    test("with jobs is coming even past the grace: the comment is taken down", () => {
+       const r = attempt(1);
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/101"))).toBe(true);
+     });
+   });
+ 
+@@ -1452,6 +1450,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+           rules: [
++            runsSince(SELF),
+             ...threadAs([
+               [RESTART_MARKER, false, new Date(Date.now() - 70 * 60_000).toISOString()],
+               ["my careful note", true],
+@@ -1482,6 +1481,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
+           rules: [
++            RUN_7_ALIVE,
+             ...threadAs([
+               [`${RESTART_MARKER}\n<!-- atomaton:took=100 run=7 -->`, false, new Date(Date.now() - 5 * 60_000).toISOString()],
+               ["my careful note", true],
+@@ -1500,39 +1500,30 @@ describe("guard-comment-during-run.ts", () => {
      }
    });
  
@@ -1673,6 +1957,84 @@ index 68a5f5885b..36efde7473 100644
      } finally {
        rmSync(configDir, { recursive: true, force: true });
      }
+@@ -1551,6 +1542,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "x".repeat(30_001)),
+             { match: ["api", "DELETE"] },
+@@ -1586,6 +1578,7 @@ describe("guard-comment-during-run.ts", () => {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
++            RUN_7_ALIVE,
+             ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+             readBack(123, "my careful note"),
+             { match: ["api", "DELETE"] },
+@@ -1641,7 +1634,7 @@ describe("guard-comment-during-run.ts", () => {
+     const order = (calls: readonly (readonly string[])[]) => ({
+       deletes: calls.findIndex((call) => call.includes("DELETE")),
+       reads: calls.reduce(
+-        (last, call, index) => (call.includes("--paginate") && call.some((a) => a.includes("/comments")) ? index : last),
++        (last, call, index) => (call.some((a) => a.includes("NodeThread")) ? index : last),
+         -1,
+       ),
+       post: calls.findIndex((call) => call.includes("comment")),
+@@ -1656,7 +1649,7 @@ describe("guard-comment-during-run.ts", () => {
+           {
+             cwd: configDir,
+             env: { GITHUB_REPOSITORY: "owner/repo" },
+-            rules: rules(
++            rules: [RUN_7_ALIVE, ...rules(
+               [
+                 ["/engineer", true],
+                 [OPEN_CLAIM, false],
+@@ -1667,7 +1660,7 @@ describe("guard-comment-during-run.ts", () => {
+                 [HANDED_BACK[0][0], false],
+                 [HANDED_BACK[1][0], false],
+               ],
+-            ),
++            )],
+           },
+         );
+         expect(r.status, r.stderr).toBe(0);
+@@ -1692,7 +1685,7 @@ describe("guard-comment-during-run.ts", () => {
+           {
+             cwd: configDir,
+             env: { GITHUB_REPOSITORY: "owner/repo" },
+-            rules: rules(
++            rules: [RUN_7_ALIVE, ...rules(
+               [
+                 ["/engineer", true],
+                 [OPEN_CLAIM, false],
+@@ -1703,7 +1696,7 @@ describe("guard-comment-during-run.ts", () => {
+                 [OPEN_CLAIM, false],
+                 [REMOVED, false],
+               ],
+-            ),
++            )],
+           },
+         );
+         expect(r.status, r.stderr).toBe(0);
+@@ -1732,6 +1725,7 @@ describe("guard-comment-during-run.ts", () => {
+             cwd: configDir,
+             env: { GITHUB_REPOSITORY: "owner/repo" },
+             rules: [
++              RUN_7_ALIVE,
+               ...threadAs([
+                 ["/engineer", true],
+                 [OPEN_CLAIM, false],
+@@ -1739,7 +1733,7 @@ describe("guard-comment-during-run.ts", () => {
+               ]).map((rule) => ({ ...rule, attempt: 1 })),
+               // The second read fails outright. A non-5xx: nothing here is retried, and the
+               // guard is the thing under test rather than `ghRead`.
+-              { match: ["api", "/issues/9/comments"], attempt: 2, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
++              { match: ["graphql", "NodeThread"], attempt: 2, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+               readBack(123, REMOVED),
+               { match: ["api", "DELETE"] },
+               { match: ["issue", "comment", "--body"] },
 diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
 index cfbee76342..a767696dd9 100644
 --- a/src/entrypoints/machinery/testing/harness.ts
