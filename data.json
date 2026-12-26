@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:59:10.648Z",
+  "generatedAt": "2026-12-26T17:00:25.935Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4621",
+  "runNumber": "4630",
   "truncated": [],
   "issues": [
     {
@@ -281,6 +281,39 @@
       "prs": []
     },
     {
+      "number": 2286,
+      "title": "取り込みで定義が古くなる問題の対処の方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T16:45:36Z"
+      },
+      "agent": "architect",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T17:00:17Z",
+      "prs": []
+    },
+    {
       "number": 2381,
       "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2381",
@@ -514,20 +547,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T14:56:27Z",
+          "updatedAt": "2026-12-26T16:59:35Z",
           "prs": [
             {
               "number": 2391,
               "title": "取得で止まった job を「定義の不整合」と報告しない",
               "url": "https://github.com/yuma-seno/atomaton/pull/2391",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-26T16:58:05Z",
+              "labels": [],
+              "updatedAt": "2026-12-26T17:00:22Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -781,7 +812,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T16:58:27Z",
+                  "updatedAt": "2026-12-26T16:59:25Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1223,39 +1254,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-26T06:16:03Z",
-      "prs": []
-    },
-    {
-      "number": 2286,
-      "title": "取り込みで定義が古くなる問題の対処の方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [
-        "atomaton/waiting-for-retry"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T16:45:36Z"
-      },
-      "agent": "architect",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T16:58:19Z",
       "prs": []
     },
     {
