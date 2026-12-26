@@ -1,11 +1,68 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:36:09.272Z",
+  "generatedAt": "2026-12-26T19:37:23.279Z",
   "fullReadAt": "2026-12-26T19:15:07.982Z",
   "runNumber": "4690",
   "truncated": [],
   "issues": [
+    {
+      "number": 2416,
+      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T17:57:57Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T19:37:21Z",
+      "prs": [
+        {
+          "number": 2420,
+          "title": "ダッシュボードの data.json から、閉じて 14 日を超えて動きのないツリーを外す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2420",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T19:32:24Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2416
+          ]
+        }
+      ]
+    },
     {
       "number": 1915,
       "title": "atoma の run の終わり方を、run の結論でなく ending で判定する",
@@ -955,14 +1012,13 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T19:21:24Z",
+                  "updatedAt": "2026-12-26T19:37:08Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
-                  "agent": "reviewer",
                   "issues": [
                     2396
                   ]
@@ -1347,63 +1403,6 @@
       },
       "updatedAt": "2026-12-26T06:16:03Z",
       "prs": []
-    },
-    {
-      "number": 2416,
-      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T17:57:57Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T19:35:38Z",
-      "prs": [
-        {
-          "number": 2420,
-          "title": "ダッシュボードの data.json から、閉じて 14 日を超えて動きのないツリーを外す",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2420",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T19:32:24Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2416
-          ]
-        }
-      ]
     },
     {
       "number": 2406,
@@ -50922,11 +50921,13 @@
       "title": "Take Atomaton v0.45.50 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2428",
       "state": "OPEN",
-      "turnState": "open",
+      "turnState": "running",
       "draft": false,
       "checks": "PENDING",
-      "labels": [],
-      "updatedAt": "2026-12-26T19:32:48Z",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-26T19:36:23Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
