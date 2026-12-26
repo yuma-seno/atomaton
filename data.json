@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:35:53.557Z",
+  "generatedAt": "2026-12-26T15:40:29.936Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "2276",
+  "runNumber": "4598",
   "truncated": [],
   "issues": [
     {
@@ -102,7 +102,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T15:35:23Z",
+      "updatedAt": "2026-12-26T15:39:57Z",
       "prs": []
     },
     {
@@ -164,11 +164,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "SUCCESS",
+              "checks": "NONE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T15:27:15Z",
+              "updatedAt": "2026-12-26T15:40:29Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -297,7 +297,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -410,7 +410,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -1106,6 +1106,28 @@
         "total": 3
       },
       "updatedAt": "2026-12-26T06:16:03Z",
+      "prs": []
+    },
+    {
+      "number": 2400,
+      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2400",
+      "state": "open",
+      "subtreeState": "open",
+      "labels": [],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T15:38:42Z",
       "prs": []
     },
     {
@@ -50277,6 +50299,26 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2394,
+      "title": "Take Atomaton v0.45.48 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2394",
+      "state": "OPEN",
+      "turnState": "running",
+      "draft": false,
+      "checks": "PENDING",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "updatedAt": "2026-12-26T15:36:37Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
       "number": 2399,
       "title": "release: v0.45.49",
       "url": "https://github.com/yuma-seno/atomaton/pull/2399",
@@ -50319,24 +50361,6 @@
         "at": "2026-12-26T15:26:52Z"
       },
       "agent": "reviewer",
-      "issues": []
-    },
-    {
-      "number": 2394,
-      "title": "Take Atomaton v0.45.48 onto this tree",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2394",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-26T15:32:05Z",
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
       "issues": []
     },
     {
