@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T12:03:37.794Z",
+  "generatedAt": "2026-12-26T12:12:11.058Z",
   "fullReadAt": "2026-12-26T11:09:26.073Z",
   "runNumber": "4547",
   "truncated": [],
@@ -107,15 +107,36 @@
                 "login": "yuma-seno",
                 "at": "2026-12-26T11:49:51Z"
               },
-              "agent": "atomaton",
+              "agent": "engineer",
               "parent": 2350,
               "children": [],
               "progress": {
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T12:03:08Z",
-              "prs": []
+              "updatedAt": "2026-12-26T12:11:42Z",
+              "prs": [
+                {
+                  "number": 2373,
+                  "title": "!stop・close・prune・PR を閉じたときの停止を standNode の番に移す",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2373",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T12:11:38Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2372
+                  ]
+                }
+              ]
             },
             {
               "number": 2370,
