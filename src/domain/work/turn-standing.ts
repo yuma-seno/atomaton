@@ -22,7 +22,7 @@
  *
  * | signal | read from |
  * | --- | --- |
- * | `chainContinues` / `…Unread` | the thread asks with nobody claiming it, and the run infrastructure lists a live run for the node |
+ * | `chainContinues` / `…Unread` | whose turn `standNode` says the node is (`RunWord.turn`) |
  * | `openUnder` / `…Unread` | the standing's read of the issue tree, counting what is still open |
  * | `checksNotLanded` / `checksUnread` | the pull request's own record of its head and its required checks |
  * | `merged` | the node's closure — the record a merge leaves |
@@ -33,14 +33,13 @@
  * that boundary is `domain/work/turn.ts`'s and stays there. Everything a judgment about
  * the NODE needs comes from the standing beside it.
  *
- * ## Why the dispatch is read off the run infrastructure
+ * ## Why the dispatch is read off `standNode`
  *
- * "A run this turn started is still on its way" is a claim about a run, so the thread
- * can only say half of it: an ask standing with no claim is a request nothing has taken
- * up. Whether anything is coming is the run listing's answer (`RunLiveness.node`), and
- * `source: "run-infrastructure"` is on the type so this cannot be read as the thread's
- * own word. A listing nobody could read is `unknown`, which holds — the direction that
- * costs a label, where releasing the node a dispatch is about to take costs the work.
+ * "A run this turn started is still on its way" is the machine holding the node, once the
+ * ending run is counted as over. `standNode` answers that for every reader, so it is not
+ * judged a second time here. A turn nobody could read is `unknown`, which holds — the
+ * direction that costs a label, where releasing the node a dispatch is about to take costs
+ * the work.
  */
 
 import type { Addressee } from "./addressee.ts";
