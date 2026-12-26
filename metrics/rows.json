@@ -135000,24 +135000,21 @@
     {
       "path": "sessions/issue-2370/engineer.json",
       "agent": "engineer",
-      "messages": 62,
-      "calls": 30,
-      "failed": 1,
+      "messages": 46,
+      "calls": 18,
+      "failed": 0,
       "refused": 0,
-      "skills": [
-        "japanese"
-      ],
-      "reported": false,
+      "skills": [],
+      "reported": true,
       "tools": {
-        "bash": 21,
-        "read": 6,
-        "load_skill": 1,
+        "bash": 13,
+        "read": 3,
         "commit_and_push": 1,
-        "create_pr": 1
+        "update_pr": 1
       },
       "acts": {
-        "other": 16,
-        "edit": 5
+        "other": 12,
+        "edit": 1
       },
       "runs": [
         {
@@ -135045,6 +135042,28 @@
             },
             "web": {
               "fetch": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T08:22:09Z",
+          "ended": "2026-12-26T08:37:35Z",
+          "seconds": 926,
+          "ended_because": "completed",
+          "messages": 46,
+          "compactions": 1,
+          "iterations": 18,
+          "server_calls": {
+            "files": {
+              "read": 3
+            },
+            "github": {
+              "commit_and_push": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 13
             }
           },
           "loop_recoveries": 0
@@ -217237,6 +217256,60 @@
               "get_pr": 1,
               "get_pr_diff": 1,
               "list_workflow_runs": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2371/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 69,
+      "calls": 30,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": false,
+      "tools": {
+        "bash": 21,
+        "read": 6,
+        "load_skill": 1,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "other": 16,
+        "edit": 5
+      },
+      "runs": [
+        {
+          "started": "2026-12-26T07:21:59Z",
+          "ended": "2026-12-26T07:51:57Z",
+          "seconds": 1798,
+          "ended_because": "completed",
+          "messages": 62,
+          "compactions": 6,
+          "iterations": 119,
+          "server_calls": {
+            "files": {
+              "read": 40,
+              "write": 3
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue": 1,
+              "get_issue_comments": 4,
+              "get_issue_family": 1
+            },
+            "shell": {
+              "bash": 91
+            },
+            "web": {
+              "fetch": 3
             }
           },
           "loop_recoveries": 0
