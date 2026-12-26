@@ -49522,7 +49522,7 @@
     {
       "lastHumanComment": {
         "login": "yuma-seno",
-        "at": "2026-12-26T03:10:07Z"
+        "at": "2026-12-26T05:21:52Z"
       },
       "number": 2359,
       "title": "段 2-A: guard と !stop を standNode に移し、pending を run の終了後に渡す",
