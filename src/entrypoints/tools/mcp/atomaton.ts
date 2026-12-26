@@ -309,8 +309,8 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
       if (refusal) throw new Error(`${refusal} Pass one of those as \`agent\`.`);
       const addressee = acceptedAddressee(resolution);
       if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${agent}`);
-      dispatchSubAgent(issue, addressee, notify);
-      dispatched.push(`#${issue}→${agent}`);
+      const { alreadyStarted } = dispatchSubAgent(issue, addressee, notify);
+      dispatched.push(alreadyStarted ? `#${issue} (already started; ${agent} was not started again)` : `#${issue}→${agent}`);
     } catch (e) {
       const message = (e as Error).message ?? String(e);
       log(`dispatchSubAgent failed for #${issue}: ${message}`);

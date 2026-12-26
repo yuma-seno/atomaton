@@ -226,6 +226,11 @@ export interface ValidationInput {
    */
   cannotCheck?: string;
   /**
+   * Why a job did not finish, when that left nothing judged (`delivery/unfetched.ts`).
+   * Said as it stands, and nobody is asked for a fix: the answer is to run it again.
+   */
+  unfinished?: string;
+  /**
    * GitHub's status word for the run the wait was on — `queued`, `in_progress`, or
    * `completed` for a run that ended without a conclusion. "" means no run of the check
    * workflow could be found for this commit at all.
@@ -444,6 +449,10 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   // dispatched on it -- there is no defect for an agent to fix, and the request the thread
   // carries cannot be answered by starting one of them -- so `next` is not spread and the
   // person-ward clause is always the summary's own.
+  const unfinished = (input.unfinished ?? "").trim();
+  if (unfinished) {
+    return { verdict: "deliverable-unchecked", summary: `${unfinished}. Nothing was dispatched.` };
+  }
   const cannotCheck = (input.cannotCheck ?? "").trim();
   if (cannotCheck) {
     return {

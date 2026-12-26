@@ -85,10 +85,10 @@ export function defaultBranchCheckout(name: string): ActionsCheckoutV4 {
  *
  * `path` is required, so this cannot be the working tree by omission.
  *
- * `fetch-depth` is the one thing a caller may add, and only for a reader that needs the
- * tree's HISTORY rather than its content: the update-overwrite check finds the commit
- * that wrote the tree by its trailer, so its checkout is a full clone. Everything else
- * reads files, and a shallow clone is what keeps those minutes off the job.
+ * `fetch-depth` is the one thing a caller may add, and only for a job that needs the
+ * tree's HISTORY on every run. Everything else takes the shallow default, which keeps
+ * minutes off the job; a reader that needs history only sometimes fetches it itself
+ * (`verify-update-overwrite.ts`).
  */
 export function dataCheckout(
   name: string,

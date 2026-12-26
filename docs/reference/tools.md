@@ -15,7 +15,7 @@ The set is `tools.servers` in `.github/atomaton-runtime/defaults.yaml`. That fil
 | `github_public` | Another repository's issues and pull requests: `search_public_issues` finds one by keyword, `read_public_thread` reads a thread whole. Read-only by construction. | `GH_TOKEN` | default |
 | `web` | Fetches a URL. Searching the web is a skill, not a tool. | none | default |
 | `search` | Ranked search over your repository's issues and code (`search_issues`, `search_code`). | `GH_TOKEN` | 300 |
-| `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. | `GH_TOKEN` | default |
+| `atomaton` | Atomaton's own operations: sub-issues, handoffs, stopping a run. | `GH_TOKEN` | 600 |
 | `attachments` | `fetch_attachment` saves a file a person attached on GitHub under `/tmp`; `publish_draft` puts drafts on an orphan branch and returns a URL for each. | none | 180 |
 | `atomaton_env` | Rebuilding the run's environment, and concluding the run's own issue. | `GH_TOKEN` | default |
 | `delegate` | Runs one small piece of work in a sub-run and returns what it found. Offers the writing pair from `delegates.yaml`. | the provider credentials | 660 |
