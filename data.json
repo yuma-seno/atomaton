@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:06:33.232Z",
+  "generatedAt": "2026-12-26T16:07:41.272Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4610",
+  "runNumber": "4609",
   "truncated": [],
   "issues": [
     {
@@ -244,7 +244,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T16:05:39Z",
+              "updatedAt": "2026-12-26T16:07:10Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -364,20 +364,20 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T14:57:48Z",
+          "updatedAt": "2026-12-26T16:07:40Z",
           "prs": [
             {
               "number": 2392,
               "title": "テスト内の固定待ちを消す（再試行の待ちに上限を掛けられるようにする）",
               "url": "https://github.com/yuma-seno/atomaton/pull/2392",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T16:06:04Z",
+              "updatedAt": "2026-12-26T16:07:40Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
