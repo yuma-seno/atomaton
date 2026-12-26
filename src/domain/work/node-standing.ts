@@ -64,6 +64,8 @@ export interface NodeSnapshot {
   /** The pull request stands in the merge queue. */
   readonly queued?: true;
   /** One of these runs that is not over, if any. */
+  /** The run whose ending is being handled, listed by `runsSince` as one that is over. */
+  readonly endingRun?: number;
   readonly liveRun: (runs: readonly number[]) => number | undefined;
   /** This node's runs created at or after `at`. */
   readonly runsSince: (at: string) => readonly RunRecord[];
@@ -198,9 +200,14 @@ function judgeAsk(node: NodeSnapshot, ask: Ask, nowMs: number): Judged {
   // A pull request's request goes through CI, until the start mark.
   const waiting = machine(node.isPullRequest && !ask.marked ? "checks" : "start");
   // A run for a request this young may not be listed yet.
-  if (ask.at === undefined || nowMs - Date.parse(ask.at) < ASK_UNSEEN_GRACE_SECONDS * 1000) return waiting;
+  if (ask.at === undefined) return waiting;
+  const young = nowMs - Date.parse(ask.at) < ASK_UNSEEN_GRACE_SECONDS * 1000;
+  if (young && node.endingRun === undefined) return waiting;
 
   const runs = node.runsSince(ask.at);
+  // An ending run made since the request is the run that was for it, so none is on its way.
+  // An older one says nothing about a request written while it was finishing.
+  if (young && !runs.some((run) => run.id === node.endingRun && run.workflow === "agent")) return waiting;
   const live = runs.filter((run) => run.live);
   if (live.length > 0) return live.some((run) => run.workflow === "agent") ? machine("start") : waiting;
   // A run that ended without taking the request up is not started again: a person cancelled

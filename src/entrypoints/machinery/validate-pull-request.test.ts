@@ -14,6 +14,8 @@ import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HE
 import {
   hermeticEnv,
   makeConfigDir,
+  nodeThreadRule,
+  type NodeThreadComment,
   parseGithubOutput,
   removeTemp,
   runWithFakeGh,
@@ -546,6 +548,7 @@ describe("notifyCiWaiting, through the whole script", () => {
       // a conclusion overrides this rule ahead of it.
       { ...runsRule, stdout: runs([ciActionRun("in_progress", null)]), attempt: 3 },
       { match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) },
+      nodeThreadRule(7, thread as NodeThreadComment[], { pullRequest: { head: HEAD, base: "main" } }),
       { match: ["repos/o/r/issues/7"], stdout: "just a body" },
       // Two projections of one pull request, so two rules: the commit and base branch
       // this validation works against, and the body the origin agent is read out of.
