@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T19:37:23.279Z",
+  "generatedAt": "2026-12-26T19:42:51.456Z",
   "fullReadAt": "2026-12-26T19:15:07.982Z",
-  "runNumber": "4690",
+  "runNumber": "4691",
   "truncated": [],
   "issues": [
     {
@@ -46,10 +46,8 @@
           "turnState": "done",
           "draft": false,
           "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T19:32:24Z",
+          "labels": [],
+          "updatedAt": "2026-12-26T19:37:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -577,11 +575,11 @@
           "state": "OPEN",
           "turnState": "needs",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/waiting-for-person"
           ],
-          "updatedAt": "2026-12-26T19:22:46Z",
+          "updatedAt": "2026-12-26T19:41:04Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -865,10 +863,8 @@
                   "turnState": "done",
                   "draft": false,
                   "checks": "SUCCESS",
-                  "labels": [
-                    "atomaton/in-progress"
-                  ],
-                  "updatedAt": "2026-12-26T19:19:34Z",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T19:37:49Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -999,20 +995,20 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T15:59:44Z",
+              "updatedAt": "2026-12-26T19:42:23Z",
               "prs": [
                 {
                   "number": 2405,
                   "title": "巡回（patrol-turns）を standNode の番に移す (#2396)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2405",
-                  "state": "OPEN",
-                  "turnState": "running",
+                  "state": "MERGED",
+                  "turnState": "done",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "SUCCESS",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T19:37:08Z",
+                  "updatedAt": "2026-12-26T19:39:02Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
