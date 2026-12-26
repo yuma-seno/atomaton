@@ -24,6 +24,7 @@ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts"
 import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+import type { RunJob } from "../../domain/delivery/unfetched.ts";
 import { findReusableCiRun, pickDispatchedRun } from "./validate-pull-request.ts";
 import { ASSET_NAME } from "./lib/release-files.ts";
 import { BASE, TARGET, overwriteHistory } from "./testing/overwrite-history.ts";
@@ -322,6 +323,22 @@ describe("findReusableCiRun", () => {
  */
 describe("notifyCiWaiting, through the whole script", () => {
   const RUN_ID = 4242;
+  const OWN_RUN_ID = 999;
+
+  /** The answer to the read of a run's jobs with their steps, one job per line. */
+  const jobRules = (run: number, jobs: RunJob[] | undefined): FakeGhRule[] =>
+    jobs === undefined
+      ? []
+      : [{ match: [`actions/runs/${run}/jobs`, "steps"], stdout: jobs.map((job) => JSON.stringify(job)).join("\n") }];
+
+  const stoppedAt = (name: string, step: string, conclusion = "cancelled"): RunJob => ({
+    name,
+    conclusion,
+    steps: [
+      { name: "Set up job", conclusion: "success" },
+      { name: step, conclusion },
+    ],
+  });
   const HEAD = "abc123def4567890abcdef1234567890abcdef12";
 
   /** One run as the Actions API lists it. */
@@ -440,6 +457,12 @@ describe("notifyCiWaiting, through the whole script", () => {
      * request, so on every other tree its report is a file that is there and empty.
      */
     definitionsProblems?: string;
+    /** What the two jobs ahead of the validation came to, as `needs.<job>.result`. */
+    results?: { machinery?: string; definitions?: string };
+    /** The jobs of the validation's own run, with their steps. */
+    ownJobs?: RunJob[];
+    /** The jobs of the CI run the validation reads, with their steps. */
+    ciJobs?: RunJob[];
     /**
      * What `verify-update-overwrite.ts` wrote, in place of the ordinary pull request's two
      * empty files: a refusal naming the paths that differ, or an exemption saying why the
@@ -504,6 +527,8 @@ describe("notifyCiWaiting, through the whole script", () => {
     const rules = [
       // A test's own answers come first: first-match-wins, so an override of one of the
       // fixtures below has to be in front of it.
+      ...jobRules(OWN_RUN_ID, options.ownJobs),
+      ...jobRules(RUN_ID, options.ciJobs),
       ...(resumed
         ? [
             {
@@ -650,6 +675,8 @@ describe("notifyCiWaiting, through the whole script", () => {
           "--cannot-check", cannotCheck,
           "--head-tree", history ?? headTreeDir,
           "--definitions-report", definitionsReport,
+          ...(options.results?.machinery === undefined ? [] : ["--machinery-result", options.results.machinery]),
+          ...(options.results?.definitions === undefined ? [] : ["--definitions-result", options.results.definitions]),
           "--update-report", updateReport,
           "--update-exempt", updateExempt,
           "--asked-by-person", asked ? "true" : "false",
@@ -660,7 +687,7 @@ describe("notifyCiWaiting, through the whole script", () => {
         {
           rules,
           // Three retries of a failed check write, none of them waited for.
-          env: { GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0", ATOMATON_CI_POLL_SECONDS: "1" },
+          env: { GITHUB_RUN_ID: String(OWN_RUN_ID), GITHUB_OUTPUT: outputFile, ATOMATON_MACHINERY_ROOT: configDir, ATOMATON_CHECK_WRITE_BACKOFF_SECONDS: "0,0,0", ATOMATON_CI_POLL_SECONDS: "1" },
         },
       );
       if (result.status !== (options.exit ?? 0)) throw new Error(`script failed: ${result.stderr}`);
@@ -838,6 +865,22 @@ describe("notifyCiWaiting, through the whole script", () => {
     },
     30_000,
   );
+
+  // The queue sends a head with failing checks back to its author, so a head whose CI only
+  // stopped at a fetch is taken out of it before the queue reads it (#2377).
+  test("a queued head whose CI stopped at a fetch leaves the queue for a person", () => {
+    const v = runValidation({
+      ...redVerdict,
+      asked: false,
+      thread: queuedThread,
+      extraRules: [...approvedRules, { match: ["issue", "comment", "--body"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" }],
+      ciJobs: [stoppedAt("checks-w1 (test)", "Setup Bun")],
+    });
+    expect(startedQueue(v.ghCalls)).toBe(false);
+    const posted = v.ghCalls.map((call) => call.join(" "));
+    expect(posted.some((call) => call.includes("atomaton:queue=left"))).toBe(true);
+    expect(v.out.next_agent).toBe("");
+  }, 30_000);
 
   // The validation hold is given back with a record that calls the turn a person's, which a
   // queued head's is not.
@@ -1341,6 +1384,97 @@ jobs:
     expect(v.out.summary).toContain("CI concluded success");
     expect(v.out.summary).toContain(`The deliverable check did not run: ${exempt}.`);
   }, WAIT);
+
+  /**
+   * A job ahead of the validation that did not finish has judged nothing (#2377): it is
+   * neither a defect of the definitions nor anything an agent is asked to fix.
+   */
+  describe("a job that stopped before the definitions were judged", () => {
+    const update = { exempt: "the machinery this pull request carries is v0.43.0's, byte for byte (3 path(s))" };
+    const stopped = [
+      {
+        what: "Setup Bun was cancelled",
+        results: { machinery: "cancelled", definitions: "skipped" },
+        job: stoppedAt("machinery", "Setup Bun"),
+      },
+      {
+        what: "the Atoma CLI fetch was cancelled",
+        results: { machinery: "success", definitions: "cancelled" },
+        job: stoppedAt("definitions", "Install Atoma CLI"),
+      },
+    ];
+
+    for (const { what, results, job } of stopped) {
+      test(`${what}: the fetch is reported, not the definitions`, () => {
+        const v = runValidation({ asked: false, existing: ciActionRun("completed", "success"), update, results, ownJobs: [job] });
+        expect(v.comments.join("\n")).toContain("CI did not run. The fetch did not finish");
+        expect(v.comments.join("\n")).toContain("Re-run");
+        expect(v.comments.join("\n")).not.toContain("not internally consistent");
+        expect(v.comments.join("\n")).not.toContain("/engineer");
+        expect(v.out.next_agent).toBe("");
+        expect(v.out.cannot_check).toBe("true");
+        expect(dispatchedCi(v.ghCalls)).toBe(false);
+        expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+      }, WAIT);
+    }
+
+    test("a stop that was not a fetch is only reported as unfinished", () => {
+      const v = runValidation({
+        asked: false,
+        update,
+        results: { machinery: "success", definitions: "failure" },
+        ownJobs: [stoppedAt("definitions", "Judge this tree's definitions with the release's own verifier", "failure")],
+      });
+      expect(v.comments.join("\n")).toContain("the `definitions` job did not finish (failure)");
+      expect(v.comments.join("\n")).not.toContain("fetch");
+      expect(v.comments.join("\n")).not.toContain("not internally consistent");
+      expect(v.out.cannot_check).toBe("true");
+    }, WAIT);
+
+    test("problems the release's verifier did report are still reported as an inconsistency", () => {
+      const v = runValidation({
+        asked: false,
+        update,
+        results: { machinery: "success", definitions: "failure" },
+        definitionsProblems: "agent-definitions/engineer.md names a tool that does not exist",
+      });
+      expect(v.comments.join("\n")).toContain("not internally consistent");
+    }, WAIT);
+    test("an ordinary pull request's skipped `definitions` job is not an unfinished one", () => {
+      const v = runValidation({
+        asked: false,
+        existing: ciActionRun("completed", "success"),
+        results: { machinery: "success", definitions: "skipped" },
+      });
+      expect(v.out.summary).toContain("CI concluded success");
+      expect(v.out.cannot_check).not.toBe("true");
+      expect(mirrored(v.ghCalls)).toContain("conclusion=success");
+    }, WAIT);
+
+  });
+
+  describe("a CI run that stopped while fetching", () => {
+    test("is reported as a fetch that did not finish, and starts nobody", () => {
+      const v = runValidation({
+        ...redVerdict,
+        agents: ["reviewer", "engineer"],
+        thread: requestWaiting(),
+        ciJobs: [stoppedAt("checks-w1 (test)", "Setup Bun"), stoppedAt(CHECK_JOB_NAME, "Judge the checks", "failure")],
+      });
+      expect(v.comments.join("\n")).toContain("CI did not run. The fetch did not finish");
+      expect(v.out.next_agent).toBe("");
+      expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+    }, WAIT);
+    test("stays a red verdict when a check failed beside it", () => {
+      const v = runValidation({
+        ...redVerdict,
+        ciJobs: [stoppedAt("checks-w1 (test)", "Setup Bun"), stoppedAt("checks-w1 (lint)", "Run this check's commands", "failure")],
+      });
+      expect(v.comments.join("\n")).toContain("CI concluded failure");
+      expect(v.comments.join("\n")).not.toContain("fetch");
+    }, WAIT);
+
+  });
 
   test("a machinery that is not the release's is a red verdict naming the paths", () => {
     const v = runValidation({

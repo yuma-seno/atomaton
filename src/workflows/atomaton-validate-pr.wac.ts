@@ -395,9 +395,6 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyFollowedDefinitionsRef, {
   "release-dir": RELEASE_DIR,
   report: DEFINITIONS_REPORT,
 })} || STATUS=\$?
-if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$STATUS" -ne 0 ]; then
-  printf '%s\\n' "the release's own check did not run: see the log above" > "${DEFINITIONS_REPORT}"
-fi
 echo "problems=\$(base64 -w0 < "${DEFINITIONS_REPORT}")" >> "\$GITHUB_OUTPUT"
 exit \$STATUS
 `,
@@ -447,23 +444,12 @@ const definitionsJob = new DefinedJob(
 );
 
 /**
- * The shell that puts the two jobs' answers where the verdict reads them.
+ * The shell that puts the second stage's problems where the verdict reads them.
  *
- * Written before the script runs rather than exported as a flag, because a file is what this
- * script reads for every other check and because the absent/empty distinction is the whole of
- * what keeps "did not run" apart from "found nothing". Two of the paths below are failures of
- * the machinery rather than verdicts about the tree, and both say so in the file the verdict
- * renders instead of failing the job: a job that dies here writes no check run and leaves the
- * pull request with a required context that never moves.
+ * A file, as for every other check, and only what the stage itself found: a stage that did
+ * not finish is told to the script by the two results, never written here as a problem.
  */
-const DEFINITIONS_SHELL = `if [ "\$MACHINERY_RESULT" != "success" ]; then
-  printf '%s\\n' "the release's definitions were not judged: the step that establishes which program judges them did not finish (\$MACHINERY_RESULT)" > "${DEFINITIONS_REPORT}"
-else
-  printf '%s' "\$DEFINITIONS_PROBLEMS" | base64 -d > "${DEFINITIONS_REPORT}"
-  if [ ! -s "${DEFINITIONS_REPORT}" ] && [ "\$DEFINITIONS_RESULT" != "success" ] && [ "\$DEFINITIONS_RESULT" != "skipped" ]; then
-    printf '%s\\n' "the release's own check did not complete (\$DEFINITIONS_RESULT): see the run's log" > "${DEFINITIONS_REPORT}"
-  fi
-fi
+const DEFINITIONS_SHELL = `printf '%s' "\$DEFINITIONS_PROBLEMS" | base64 -d > "${DEFINITIONS_REPORT}"
 `;
 
 const validateStep = new TypedOutputsStep(
@@ -473,11 +459,7 @@ const validateStep = new TypedOutputsStep(
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",
-      // The two jobs ahead of this one, as the three strings a runner boundary can carry: a
-      // result each (so "passed with nothing to judge" and "never got there" stay apart) and
-      // the encoded problem list, empty when the stage that would have written it was skipped.
-      MACHINERY_RESULT: `\${{ ${machineryJob.rawResult} }}`,
-      DEFINITIONS_RESULT: `\${{ ${definitionsJob.rawResult} }}`,
+      // The encoded problem list, empty when the stage that would have written it was skipped.
       DEFINITIONS_PROBLEMS: definitionsJob.outputs.problems,
     },
     run: `${DEFINITIONS_SHELL}${scriptCommandWithArgs(WORKTREE_MACHINERY, validatePullRequestRef, {
@@ -498,6 +480,8 @@ const validateStep = new TypedOutputsStep(
       // request a body-only pull request carries is read off the thread (#1230).
       ask: "${{ inputs.ask }}",
       "ci-run": "${{ inputs.ci_run }}",
+      "machinery-result": `\${{ ${machineryJob.rawResult} }}`,
+      "definitions-result": `\${{ ${definitionsJob.rawResult} }}`,
       "deliverable-report": DELIVERABLE_REPORT,
       // Why the check could not be performed, when it could not: a verdict of its own,
       // and the one that stops a person's command being left with nothing behind it.
