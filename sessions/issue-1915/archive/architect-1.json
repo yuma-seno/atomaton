@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #1915: atoma の run の終わり方を、run の結論でなく ending で判定する\n\n## 何が起きているか\n\natoma の run がどう終わったかを判断するときに、atomaton は run の結論（conclusion）を読んでいる場所があります。でも atoma の run の結論は、通知の色を決めるためにわざと緑（`success`）にしてあります。LLM が落ちた run も `success` です（runner の finish に `continue-on-error`、`colourForStepFailure`。実例は hub の run 50210750449）。\n\nその結果、`reconcile-run-ending.ts` の「provider の一時的な失敗なら人に知らせず、patrol に任せる」（#1887）は `if (conclusion === \"failure\")` の中にしかなく、本物の一時障害ではこの分岐に入りません。代わりに `waiting-for-person` が付き、人に知らせが行く見込みです（コードを読んだうえでの推論で、本物の障害ではまだ確かめていません）。#1799 の確かめで見つかりました。\n\nいまは、終わり方という 1 つの事実を、run の結論・ending・ログの文字（`ATOMA_LLM_ERROR`）の 3 か所が別々に持っています。\n\n## あるべき姿\n\natoma の run がどう終わったか（成功・上限・一時的な provider の失敗・その他の失敗）は、atoma が記録する ending だけが持つ。atomaton はそれだけを読み、run の結論もログの文字も判定に使わない。\n\n## 受け入れ条件\n\n- provider の失敗かどうかの判定は、run の結論にもログの文字にも頼らず、atoma が記録した ending で行う。一時的な失敗が ending で区別できないなら、atoma の側で記録を足す（#1888 と同じ方向）。\n- atoma の run の結論を読んで判断している場所を全部洗い出し、ending を読む形にそろえる。\n- 試験は実際の形で書く（結論は `success`、ending は一時的な失敗）。今の `failedRun(\"failure\")` を前提にしたテストも直す。\n\n## 進め方\n\n#1888（atoma と atomaton の境の約束）は閉じた。その決着に沿って進める。\n\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-1915",
+        "author": "yuma-seno",
+        "created_at": "2026-12-21T03:24:26Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/architect\n待っていた #1888 が閉じました。その決着を踏まえて設計してください。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8096446044,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T15:21:56Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "b5bd79bbb09a8f2e3b3a6f2e8110150c30b9b25cc5d74385d1116a497a57ddcb",
+      "event_count": 2,
+      "agent": "architect"
+    }
+  }
+}
