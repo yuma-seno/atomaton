@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T18:31:46.610Z",
+  "generatedAt": "2026-12-26T18:32:03.968Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4654",
+  "runNumber": "4661",
   "truncated": [],
   "issues": [
     {
@@ -370,10 +370,83 @@
       },
       "agent": "architect",
       "parent": null,
-      "children": [],
+      "children": [
+        {
+          "number": 2424,
+          "title": "新しい取り込み PR が開いたら古い取り込み PR を閉じ、差分の欠けた PR では engineer を起動しない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2424",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2286,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T18:31:59Z",
+          "prs": []
+        },
+        {
+          "number": 2423,
+          "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2423",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2286,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T18:31:55Z",
+          "prs": []
+        },
+        {
+          "number": 2422,
+          "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2422",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2286,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T18:31:49Z",
+          "prs": []
+        }
+      ],
       "progress": {
         "done": 0,
-        "total": 0
+        "total": 3
       },
       "updatedAt": "2026-12-26T18:28:15Z",
       "prs": []
@@ -698,7 +771,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T18:31:16Z",
+          "updatedAt": "2026-12-26T18:31:53Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
