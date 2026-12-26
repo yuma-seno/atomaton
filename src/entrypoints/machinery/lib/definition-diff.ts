@@ -32,6 +32,16 @@ export function changedDefinitionPaths(
   return [...paths].filter((path) => isDefinitionPath(path) && from.get(path) !== to.get(path)).sort();
 }
 
+/** A diff as the pull request carries it: what its body holds, then one string per comment. */
+export interface SplitDiff {
+  readonly body: string;
+  readonly comments: readonly string[];
+}
+
+export function splitDefinitionDiff(_diff: string): SplitDiff {
+  return { body: "", comments: [] };
+}
+
 /**
  * The unified diff of the definitions from `from` to `to`, or "" when they are the same.
  *
