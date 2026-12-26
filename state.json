@@ -22677,7 +22677,10 @@
       "parentReadAt": "2026-12-26T21:10:14.414Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T21:22:07Z"
+      },
       "number": 2422,
       "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
       "labels": [
