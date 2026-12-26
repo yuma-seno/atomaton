@@ -50896,7 +50896,10 @@
       "readAt": "2026-12-26T21:10:14.414Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T21:22:11Z"
+      },
       "number": 2425,
       "title": "終了時の「次の run が来るか」を standNode の番から読む (#2397)",
       "state": "OPEN",
