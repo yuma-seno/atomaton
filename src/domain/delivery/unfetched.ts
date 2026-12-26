@@ -22,6 +22,7 @@ const FETCH_STEPS = new Set([
   "Install Atoma CLI",
   "Restore the environment extras' cache",
   "Receive the release's program, extracted from its asset",
+  "Stop where the fetch for the update check did not finish",
 ]);
 
 export function isFetchStep(name: string): boolean {
@@ -42,6 +43,11 @@ function fetchStopOf(job: RunJob): string | undefined {
 
 const unfetched = (stop: string, rerun: string): string =>
   `CI did not run. The fetch did not finish: ${stop}. ${rerun} is expected to fix it`;
+
+/** Why this validation judged nothing, for a fetch a step reported itself. No full stop at the end. */
+export function reportedStopWhy(stop: string): string {
+  return unfetched(stop, "Re-running this validation");
+}
 
 /** Why the job named `job` of this validation did not finish. No full stop at the end. */
 export function ownStopWhy(job: string, jobs: readonly RunJob[]): string | undefined {

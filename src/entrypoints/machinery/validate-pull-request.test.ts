@@ -6,7 +6,7 @@ import { askStanding, latestRequest } from "../../domain/work/thread.ts";
 import { requestEntryOfBody } from "../../adapters/github/request-thread.ts";
 import { requestOf } from "../../domain/work/request.ts";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
@@ -472,7 +472,7 @@ describe("notifyCiWaiting, through the whole script", () => {
      * or not `produced` is set — which is the state the script has to read as a decision
      * rather than as a step that died.
      */
-    update?: { report?: string; exempt?: string };
+    update?: { report?: string; exempt?: string; unfetched?: string };
     /**
      * The CI wait's own ceiling, in seconds. The default is 1 — "there is no wait" — so
      * every test here reaches the read past the wait; a test about the wait's loop itself
@@ -626,6 +626,8 @@ describe("notifyCiWaiting, through the whole script", () => {
       // ordinary pull request whose deliverable check has not been skipped.
       writeFileSync(updateReport, options.update?.report ?? "");
       writeFileSync(updateExempt, options.update?.exempt ?? "");
+      const updateUnfetched = join(dir, "update-unfetched");
+      writeFileSync(updateUnfetched, options.update?.unfetched ?? "");
       if (options.produced === undefined && options.update === undefined) {
         writeFileSync(report, "");
         // The other answer the same check gives: empty is "it ran", and a sentence is why it
@@ -679,6 +681,7 @@ describe("notifyCiWaiting, through the whole script", () => {
           ...(options.results?.definitions === undefined ? [] : ["--definitions-result", options.results.definitions]),
           "--update-report", updateReport,
           "--update-exempt", updateExempt,
+          "--update-unfetched", updateUnfetched,
           "--asked-by-person", asked ? "true" : "false",
           ...(options.ask === undefined ? [] : ["--ask", String(options.ask)]),
           "--timeout-seconds", options.timeoutSeconds ?? "1",
@@ -879,6 +882,18 @@ describe("notifyCiWaiting, through the whole script", () => {
     expect(startedQueue(v.ghCalls)).toBe(false);
     const posted = v.ghCalls.map((call) => call.join(" "));
     expect(posted.some((call) => call.includes("atomaton:queue=left"))).toBe(true);
+    expect(v.out.next_agent).toBe("");
+  }, 30_000);
+
+  test("a queued head that nothing judged, for a fetch, leaves the queue for a person", () => {
+    const v = runValidation({
+      asked: false,
+      thread: queuedThread,
+      extraRules: [...approvedRules, { match: ["issue", "comment", "--body"], stdout: "https://github.com/o/r/issues/7#issuecomment-700" }],
+      update: { unfetched: "fetch the pull request's history: timed out" },
+    });
+    expect(startedQueue(v.ghCalls)).toBe(false);
+    expect(v.ghCalls.some((call) => call.join(" ").includes("atomaton:queue=left"))).toBe(true);
     expect(v.out.next_agent).toBe("");
   }, 30_000);
 
@@ -1451,6 +1466,97 @@ jobs:
       expect(mirrored(v.ghCalls)).toContain("conclusion=success");
     }, WAIT);
 
+  });
+
+  /**
+   * The update check's own fetches, from the failed fetch through to what the pull request is
+   * told: the machinery was never compared, so nothing may say that it differs.
+   */
+  describe("an update check whose fetch did not finish", () => {
+    const manifestAt = ".github/atomaton-release.json";
+
+    /** A one-commit-deep clone, naming another release than the base's, whose origin is gone. */
+    function unreachableShallowClone(): { root: string; remove: () => void } {
+      const origin = mkdtempSync(join(tmpdir(), "atomaton-unfetched-origin-"));
+      const root = mkdtempSync(join(tmpdir(), "atomaton-unfetched-"));
+      const git = (cwd: string, ...args: string[]) =>
+        expect(spawnSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.test", ...args], { cwd, env: hermeticEnv() }).status).toBe(0);
+      git(origin, "init", "-q", "-b", "main");
+      mkdirSync(join(origin, ".github"));
+      writeFileSync(join(origin, manifestAt), JSON.stringify({ version: "v2.0.0", files: [] }));
+      git(origin, "add", "-A");
+      git(origin, "commit", "-q", "-m", "one");
+      git(origin, "commit", "-q", "--allow-empty", "-m", "two");
+      git(root, "clone", "-q", "--depth=1", `file://${origin}`, ".");
+      git(root, "remote", "set-url", "origin", `file://${join(origin, "gone")}`);
+      return {
+        root,
+        remove: () => {
+          for (const dir of [origin, root]) rmSync(dir, { recursive: true, force: true });
+        },
+      };
+    }
+
+    const cases = [
+      {
+        what: "the history",
+        verdict: () => {
+          const clone = unreachableShallowClone();
+          try {
+            return verifyOverwrite({ root: clone.root, baseRoot: clone.root, baseVersion: "v1.0.0" });
+          } finally {
+            clone.remove();
+          }
+        },
+        said: "fetch the pull request's history",
+      },
+      {
+        what: "the release asset",
+        verdict: () => {
+          const clone = unreachableShallowClone();
+          try {
+            // A complete clone needs no history, so the asset is the first fetch.
+            rmSync(join(clone.root, ".git", "shallow"));
+            return verifyOverwrite({
+              root: clone.root,
+              baseRoot: clone.root,
+              baseVersion: "v1.0.0",
+              release: () => ({ why: "could not download v2.0.0's asset: i/o timeout", unfetched: true }),
+            });
+          } finally {
+            clone.remove();
+          }
+        },
+        said: "i/o timeout",
+      },
+    ];
+
+    for (const { what, verdict, said } of cases) {
+      test(`${what}: reported as a fetch, with nobody started and the check failing`, () => {
+        const reports = reportsFor(verdict());
+        const v = runValidation({
+          asked: false,
+          agents: ["reviewer", "engineer"],
+          thread: requestWaiting(),
+          existing: ciActionRun("completed", "success"),
+          update: {
+            report: reports.problems.join("\n"),
+            exempt: reports.exempt.join("\n"),
+            unfetched: reports.unfetched.join("\n"),
+          },
+        });
+        const said_ = v.comments.join("\n");
+        expect(said_).toContain("CI did not run. The fetch did not finish");
+        expect(said_).toContain(said);
+        expect(said_).toContain("Re-running this validation");
+        expect(said_).not.toContain("is not the release");
+        expect(said_).not.toContain("/engineer");
+        expect(v.out.next_agent).toBe("");
+        expect(v.out.cannot_check).toBe("true");
+        expect(dispatchedCi(v.ghCalls)).toBe(false);
+        expect(mirrored(v.ghCalls)).toContain("conclusion=failure");
+      }, WAIT);
+    }
   });
 
   describe("a CI run that stopped while fetching", () => {

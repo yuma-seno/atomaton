@@ -135,7 +135,7 @@
  * Usage:
  *   validate-pull-request.ts --repo owner/name --number N --branch atomaton/issue-N
  *     --def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR
- *     --update-report FILE --update-exempt FILE --definitions-report FILE
+ *     --update-report FILE --update-exempt FILE --update-unfetched FILE --definitions-report FILE
  *     [--asked-by-person true] [--ask ID] [--timeout-seconds SECONDS]
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -166,7 +166,7 @@ import {
   readVerdictJob,
   type RunRef,
 } from "../../adapters/actions/ci-run.ts";
-import { ciFetchStopWhy, ownStopWhy, unfinishedStage } from "../../domain/delivery/unfetched.ts";
+import { ciFetchStopWhy, ownStopWhy, reportedStopWhy, unfinishedStage } from "../../domain/delivery/unfetched.ts";
 import { ciWaitExpired, ciWaitSummary, pendingCiWait, readCiWaitSummary } from "../../domain/delivery/ci-wait.ts";
 
 // Kept importable from here: the validation's own tests and the update machinery name them here.
@@ -295,6 +295,8 @@ export interface ValidatePullRequestArgs {
    * found nothing.
    */
   "definitions-report": string;
+  /** File `verify-update-overwrite.ts` wrote: which fetch kept it from judging the tree. */
+  "update-unfetched": string;
   /** `needs.machinery.result` and `needs.definitions.result`: what tells a stage that never ran from a pass. */
   "machinery-result": string;
   "definitions-result": string;
@@ -1291,7 +1293,7 @@ function leaveQueueUnfetched(repo: string, number: string): void {
       turnCommentBody({
         ended: "done",
         audience: "person",
-        body: `${mention}Atomaton: this pull request left the merge queue, because the fetch did not finish. It is yours to take up.`,
+        body: `${mention}Atomaton: this pull request left the merge queue, because CI did not run. It is yours to take up.`,
       }),
     ),
   );
@@ -1382,6 +1384,7 @@ function main(): void {
       "cannot-check": { type: "string" },
       "update-report": { type: "string" },
       "update-exempt": { type: "string" },
+      "update-unfetched": { type: "string" },
       "head-tree": { type: "string" },
       "definitions-report": { type: "string" },
       "machinery-result": { type: "string" },
@@ -1421,7 +1424,7 @@ function validate(values: Record<string, string | undefined>): void {
     console.error(
       "usage: validate-pull-request.ts --repo owner/name --number N --branch B " +
         "--def-dir DIR --deliverable-report FILE --cannot-check FILE --head-tree DIR " +
-        "--update-report FILE --update-exempt FILE --definitions-report FILE",
+        "--update-report FILE --update-exempt FILE --update-unfetched FILE --definitions-report FILE",
     );
     process.exit(1);
   }
@@ -1474,13 +1477,24 @@ function validate(values: Record<string, string | undefined>): void {
   const updateExempt = readFileSync(updateExemptPath, "utf8").trim();
   if (updateExempt !== "") log(`the deliverable check does not apply: ${updateExempt}`);
 
+  const updateUnfetchedPath = values["update-unfetched"] ?? "";
+  if (!updateUnfetchedPath) {
+    console.error("usage: validate-pull-request.ts ... --update-unfetched FILE");
+    process.exit(1);
+  }
+  if (!existsSync(updateUnfetchedPath)) {
+    log(`cannot validate: no update fetch report at ${updateUnfetchedPath}`);
+    process.exit(1);
+  }
+  const updateUnfetched = readFileSync(updateUnfetchedPath, "utf8").trim();
+
   // Whether the deliverable step ran. It was skipped for an update pull request, and it
-  // was skipped for one of the two answers above: exempted, where the machinery is a newer
+  // was skipped for one of the three answers above: not judged, exempted, where the machinery is a newer
   // release's and so are the definitions this validator is too old to judge, or refused,
   // where the differing paths are the verdict instead. Both of its files are absent BY
   // DESIGN in either case, which is why their absence is an error only when this says the
   // step should have run.
-  const deliverableRan = machineryProblems.length === 0 && updateExempt === "";
+  const deliverableRan = machineryProblems.length === 0 && updateExempt === "" && updateUnfetched === "";
 
   // Read before anything is decided, and an absent file stops the run. The step
   // that writes it writes it unconditionally, including empty, so absence means the
@@ -1573,16 +1587,18 @@ function validate(values: Record<string, string | undefined>): void {
     deliverableProblems.push(...definitionsProblems);
   }
 
-  // A stage that did not finish judged nothing, which is not a problem with the tree.
+  // A fetch or a stage that did not finish judged nothing, which is not a problem with the tree.
   let unfinished = "";
   const stage = unfinishedStage(values["machinery-result"] ?? "", values["definitions-result"] ?? "");
-  if (stage !== undefined && machineryProblems.length === 0 && deliverableProblems.length === 0) {
+  if ((updateUnfetched !== "" || stage !== undefined) && machineryProblems.length === 0 && deliverableProblems.length === 0) {
     const ownRun = Number(process.env.GITHUB_RUN_ID ?? "");
-    const fetch = ownStopWhy(stage.job, readRunJobs(repo, ownRun));
-    unfinished =
-      fetch === undefined
-        ? `CI did not run: the \`${stage.job}\` job did not finish (${stage.result}), so the release's definitions were not judged`
-        : fetch;
+    if (updateUnfetched !== "") {
+      unfinished = reportedStopWhy(updateUnfetched);
+    } else if (stage !== undefined) {
+      unfinished =
+        ownStopWhy(stage.job, readRunJobs(repo, ownRun)) ??
+        `CI did not run: the \`${stage.job}\` job did not finish (${stage.result}), so the release's definitions were not judged`;
+    }
     unfinished += `. [This validation](https://github.com/${repo}/actions/runs/${ownRun}) has the log`;
     log(unfinished);
   }
@@ -1674,11 +1690,9 @@ function validate(values: Record<string, string | undefined>): void {
   }
   const { conclusion, runId, runStatus, runUrl } = ci;
   // A CI run whose every stopped job stopped at a fetch judged nothing either.
-  let ciUnfetched = false;
   if (runId > 0 && conclusion !== "" && conclusion !== "success") {
     const why = ciFetchStopWhy(readRunJobs(repo, runId), CHECK_JOB_NAME);
     if (why !== undefined) {
-      ciUnfetched = true;
       const validation = `https://github.com/${repo}/actions/runs/${process.env.GITHUB_RUN_ID ?? ""}`;
       unfinished = `${why}. [The CI run](${runUrl}), [this validation](${validation})`;
       log(unfinished);
@@ -1776,14 +1790,14 @@ function validate(values: Record<string, string | undefined>): void {
   // A head the merge queue holds (#2190): the queue decides what follows, on green and on
   // red, so this run starts nobody and lifts no wait. A person's command still gets its own
   // answer, and a verdict with no conclusion is nothing the queue can act on.
+  const nothingJudged = unfinished !== "";
   const approved =
-    conclusion !== "" &&
-    (ciUnfetched || !isTrue(values["asked-by-person"])) &&
+    (nothingJudged || (conclusion !== "" && !isTrue(values["asked-by-person"]))) &&
     queuedApproval(repo, Number(values.number), baseRef, headSha) !== undefined;
-  const queued = approved && !ciUnfetched;
+  const queued = approved && !nothingJudged;
   // The queue sends a head with failing checks back to its author, whoever asked for this
-  // run, so an unfetched one is taken out before the queue can read it.
-  if (approved && ciUnfetched) leaveQueueUnfetched(repo, values.number ?? "");
+  // run, so one that nothing judged is taken out before the queue can read it.
+  if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
   let outcome = decideValidationOutcome(decisionInput);
   if (outcome.repair !== undefined && !queued) {
     const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
@@ -1938,9 +1952,9 @@ function validate(values: Record<string, string | undefined>): void {
       repo,
       values.number ?? "",
       headSha,
-      // The sentence for an unfetched run links it itself; the brief's own lines would
+      // The sentence for an unjudged run links it itself; the brief's own lines would
       // call it a failing run and say re-running it is not the way.
-      ciUnfetched ? "" : runUrl,
+      nothingJudged ? "" : runUrl,
       brief,
       [...machineryProblems, ...deliverableProblems],
       runLabel,

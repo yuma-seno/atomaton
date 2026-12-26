@@ -703,6 +703,9 @@ describe("generated workflows", () => {
     const validate = steps.find((candidate) => scriptsOf(candidate).includes("validate-pull-request.ts"));
     expect(argument(validate, "--update-report"), "the verdict reads the refusal").toBe(report);
     expect(argument(validate, "--update-exempt"), "and the exemption").toBe(exempt);
+    expect(argument(validate, "--update-unfetched"), "and a fetch that did not finish").toBe(
+      argument(check, "--unfetched"),
+    );
 
     // A refusal exits 1 and must not kill the job: the check run and the comment are
     // written by the next step, and a job that dies leaves the context pending forever.
@@ -712,6 +715,20 @@ describe("generated workflows", () => {
     expect(at(steps, check?.name ?? ""), "the judgement comes before what it replaces").toBeLessThan(
       at(steps, "Validate the deliverable this pull request would merge"),
     );
+  });
+
+  /**
+   * A comparison that could not fetch publishes no exemption, which alone reads as an
+   * ordinary pull request: `definitions` is skipped, and a verdict job whose own fetch
+   * answers would exempt a tree nobody judged.
+   */
+  test("the machinery job fails where its update check did not finish fetching", () => {
+    const steps = stepsIn("atomaton-validate-pr.yml", "machinery");
+    const stop = steps.findIndex((step) => step.if === "steps.overwrite.outputs.unfetched == 'true'");
+    expect(stop, "no step stops the job").toBeGreaterThan(-1);
+    expect(executed(steps[stop])).toContain("exit 1");
+    expect(stop).toBeLessThan(steps.findIndex((step) => step.id === "entry"));
+    expect(executed(steps.find((step) => step.id === "overwrite"))).toContain('echo "unfetched=true" >> "$GITHUB_OUTPUT"');
   });
 
   /**

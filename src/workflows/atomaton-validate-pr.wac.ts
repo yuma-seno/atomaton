@@ -98,7 +98,7 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
  * Where the update-overwrite check writes what it found, before the deliverable check
  * is either run or skipped.
  *
- * Two files, both written on every path the check reaches, for the reason the two above
+ * Three files, all written on every path the check reaches, for the reason the two above
  * are files: one of them is a list of paths, and an absent file means the step did not
  * run. They are handed to `validate-pull-request.ts`, which is what turns them into
  * failing checks and a comment — so the step that writes them must not be the step that
@@ -106,6 +106,7 @@ const CANNOT_CHECK_REPORT = "${RUNNER_TEMP}/atomaton-deliverable-cannot-check.tx
  */
 const UPDATE_REPORT = "${RUNNER_TEMP}/atomaton-update-overwrite-problems.txt";
 const UPDATE_EXEMPT = "${RUNNER_TEMP}/atomaton-update-exempt.txt";
+const UPDATE_UNFETCHED = "${RUNNER_TEMP}/atomaton-update-unfetched.txt";
 /**
  * Where the release's program is extracted, by the job that downloaded the asset, and where
  * the job that runs it receives it as an artifact.
@@ -167,19 +168,23 @@ ${scriptCommandWithArgs(WORKTREE_MACHINERY, verifyUpdateOverwriteRef, {
     number: "${{ inputs.number }}",
     report: UPDATE_REPORT,
     exempt: UPDATE_EXEMPT,
+    unfetched: UPDATE_UNFETCHED,
   })} || STATUS=\$?
-if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ]; then
+if [ "\$STATUS" -ne 0 ] && [ ! -s "${UPDATE_REPORT}" ] && [ ! -s "${UPDATE_UNFETCHED}" ]; then
   echo "::error::the update overwrite check did not run and gave no reason; see the log above"
   exit 1
 fi
-if [ -s "${UPDATE_EXEMPT}" ] || [ -s "${UPDATE_REPORT}" ]; then
+if [ -s "${UPDATE_UNFETCHED}" ]; then
+  echo "unfetched=true" >> "\$GITHUB_OUTPUT"
+fi
+if [ -s "${UPDATE_EXEMPT}" ] || [ -s "${UPDATE_REPORT}" ] || [ -s "${UPDATE_UNFETCHED}" ]; then
   echo "deliverable=false" >> "\$GITHUB_OUTPUT"
 else
   echo "deliverable=true" >> "\$GITHUB_OUTPUT"
 fi
 `,
   },
-  ["deliverable"] as const,
+  ["deliverable", "unfetched"] as const,
 );
 
 /**
@@ -295,6 +300,22 @@ echo "entry=\$(cat "${VERIFY_ENTRY}")" >> "\$GITHUB_OUTPUT"
 );
 
 /**
+ * Fail the `machinery` job where its comparison could not fetch what it compares.
+ *
+ * Left green, the job publishes no exemption and `definitions` is skipped — and the verdict
+ * job, whose own fetch may answer, would exempt a tree whose definitions nobody judged.
+ * The step's name is one of `delivery/unfetched.ts`'s fetches, so the report says so.
+ */
+const unfetchedStep = new TypedOutputsStep({
+  name: "Stop where the fetch for the update check did not finish",
+  shell: "bash",
+  if: `${overwriteStep.rawOutputs.unfetched} == 'true'`,
+  run: `cat "${UPDATE_UNFETCHED}"
+exit 1
+`,
+});
+
+/**
  * Hand the extracted release to the job that runs it.
  *
  * Only where the tree was exempted: a refusal publishes no entry, and the job below never
@@ -359,6 +380,7 @@ const machineryJob = new DefinedJob(
     }),
     ...setupBunSteps(),
     overwriteStep,
+    unfetchedStep,
     entryStep,
     uploadReleaseStep,
   ],
@@ -498,6 +520,7 @@ const validateStep = new TypedOutputsStep(
       "definitions-report": DEFINITIONS_REPORT,
       "update-report": UPDATE_REPORT,
       "update-exempt": UPDATE_EXEMPT,
+      "update-unfetched": UPDATE_UNFETCHED,
     })}\n`,
   },
   // `ci_run` is the run this wait was on, and one reader below needs it: the expiry that
