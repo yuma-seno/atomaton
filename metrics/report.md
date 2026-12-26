@@ -862,13 +862,13 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Sub-Issue Closed | `issue comment` | 2 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/git/matching-refs/heads/atomaton/issue-2374` | 1 |
 | Atomaton Sub-Issue Closed | `api repos/:repo/issues/:n/labels/atomaton%2Fwaiting-for-person` | 1 |
-| **Atomaton Check** | (all) | 81 |
-| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 11 |
+| **Atomaton Check** | (all) | 79 |
 | Atomaton Check | `api repos/:repo/pulls/:n/files` | 11 |
 | Atomaton Check | `pr view` | 11 |
 | Atomaton Check | `run list` | 11 |
 | Atomaton Check | `workflow run` | 11 |
-| Atomaton Check | `api repos/:repo/issues/:n/comments` | 10 |
+| Atomaton Check | `api repos/:repo/commits/:sha/branches-where-head` | 10 |
+| Atomaton Check | `api repos/:repo/issues/:n/comments` | 9 |
 | Atomaton Check | `api repos/:repo/actions/runs/:n/jobs` | 5 |
 | Atomaton Check | `api repos/:repo/commits/0d62e4d136de2b5ec122567f27a058a85c62d449/check-runs` | 1 |
 | Atomaton Check | `api repos/:repo/commits/16962575b6ea7ec9f475c8e893f13a97551c0cff/check-runs` | 1 |
@@ -916,7 +916,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton New Release | `workflow run` | 1 |
 | **Atomaton Deploy Entry** | (all) | 0 |
 
-Total: 6454 calls.
+Total: 6452 calls.
 
 ### By hour
 
