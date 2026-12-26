@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:41:13.595Z",
+  "generatedAt": "2026-12-26T16:41:42.180Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4623",
+  "runNumber": "4624",
   "truncated": [],
   "issues": [
     {
@@ -183,6 +183,63 @@
       },
       "updatedAt": "2026-12-26T15:29:25Z",
       "prs": []
+    },
+    {
+      "number": 2319,
+      "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2319",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T14:03:18Z"
+      },
+      "agent": "engineer",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T16:41:42Z",
+      "prs": [
+        {
+          "number": 2393,
+          "title": "fix: 実行中の run がある子を launch_sub_agent が二重に起動しないようにする (#2319)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2393",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-26T16:41:39Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2319
+          ]
+        }
+      ]
     },
     {
       "number": 2381,
@@ -467,63 +524,6 @@
       ]
     },
     {
-      "number": 2319,
-      "title": "動いている run がある子 Issue を、親の launch_sub_agent が断らずに起こせてしまう",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2319",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T14:03:18Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T15:00:13Z",
-      "prs": [
-        {
-          "number": 2393,
-          "title": "fix: 実行中の run がある子を launch_sub_agent が二重に起動しないようにする (#2319)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2393",
-          "state": "OPEN",
-          "turnState": "running",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-26T16:20:13Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2319
-          ]
-        }
-      ]
-    },
-    {
       "number": 2374,
       "title": "回線の遅い runner で、配布物の CI が取得の途中で止まり、定義の不整合と誤って報告する",
       "url": "https://github.com/yuma-seno/atomaton/issues/2374",
@@ -789,7 +789,7 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T16:37:34Z",
+                  "updatedAt": "2026-12-26T16:41:18Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
