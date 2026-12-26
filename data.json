@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:16:25.167Z",
+  "generatedAt": "2026-12-26T14:19:06.615Z",
   "fullReadAt": "2026-12-26T14:11:22.737Z",
-  "runNumber": "4571",
+  "runNumber": "4569",
   "truncated": [],
   "issues": [
     {
@@ -99,6 +99,54 @@
       "parent": null,
       "children": [
         {
+          "number": 2385,
+          "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2385",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2381,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T14:18:40Z",
+          "prs": [
+            {
+              "number": 2388,
+              "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2388",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-26T14:18:38Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2385
+              ]
+            }
+          ]
+        },
+        {
           "number": 2384,
           "title": "エージェントの run に、版を固定した Noto フォントを入れる段を足す",
           "url": "https://github.com/yuma-seno/atomaton/issues/2384",
@@ -131,7 +179,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-26T14:15:09Z",
               "author": {
@@ -145,32 +193,6 @@
               ]
             }
           ]
-        },
-        {
-          "number": 2385,
-          "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2385",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2381,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T14:12:01Z",
-          "prs": []
         }
       ],
       "progress": {
@@ -506,18 +528,18 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "FAILURE",
+                  "checks": "NONE",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T13:13:28Z",
+                  "updatedAt": "2026-12-26T14:19:05Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
-                  "agent": "reviewer",
+                  "agent": "engineer",
                   "issues": [
                     2372
                   ]
@@ -50037,6 +50059,24 @@
     }
   ],
   "unlinkedPrs": [
+    {
+      "number": 2387,
+      "title": "Raise the Atoma pin to v0.12.15",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2387",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T14:18:09Z",
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
     {
       "number": 2366,
       "title": "context_limit を全行 200000 にそろえる",
