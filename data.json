@@ -1,17 +1,49 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T10:15:51.390Z",
+  "generatedAt": "2026-12-26T10:16:46.901Z",
   "fullReadAt": "2026-12-26T10:09:57.684Z",
-  "runNumber": "4546",
   "truncated": [],
   "issues": [
+    {
+      "number": 1866,
+      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
+      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [
+        {
+          "login": "yuma-seno",
+          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-24T04:38:36Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-24T09:38:47Z",
+      "prs": []
+    },
     {
       "number": 1974,
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
       "state": "running",
-      "subtreeState": "needs",
+      "subtreeState": "running",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -37,7 +69,7 @@
           "title": "段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2350",
           "state": "running",
-          "subtreeState": "needs",
+          "subtreeState": "running",
           "labels": [
             "atomaton/in-progress",
             "atomaton/sub-issue",
@@ -59,11 +91,10 @@
               "number": 2370,
               "title": "段 2 子 1: standNode の答えを機械・子・人の 3 つの番にし、guard を移す",
               "url": "https://github.com/yuma-seno/atomaton/issues/2370",
-              "state": "needs",
-              "subtreeState": "needs",
+              "state": "done",
+              "subtreeState": "done",
               "labels": [
-                "atomaton/sub-issue",
-                "atomaton/waiting-for-person"
+                "atomaton/sub-issue"
               ],
               "author": {
                 "login": "github-actions",
@@ -86,7 +117,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T10:08:39Z",
+              "updatedAt": "2026-12-26T10:16:33Z",
               "prs": [
                 {
                   "number": 2371,
@@ -298,7 +329,7 @@
             }
           ],
           "progress": {
-            "done": 6,
+            "done": 7,
             "total": 7
           },
           "updatedAt": "2026-12-26T10:15:19Z",
@@ -383,39 +414,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-26T06:16:03Z",
-      "prs": []
-    },
-    {
-      "number": 1866,
-      "title": "Atomaton: workflow runs with no jobs are stuck and cannot be cleared",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1866",
-      "state": "needs",
-      "subtreeState": "needs",
-      "labels": [
-        "atomaton/waiting-for-person"
-      ],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [
-        {
-          "login": "yuma-seno",
-          "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-24T04:38:36Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-24T09:38:47Z",
       "prs": []
     },
     {
