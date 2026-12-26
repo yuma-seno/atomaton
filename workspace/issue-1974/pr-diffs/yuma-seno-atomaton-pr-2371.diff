@@ -1,0 +1,1728 @@
+diff --git a/src/adapters/github/node-snapshot.test.ts b/src/adapters/github/node-snapshot.test.ts
+index ebc1b43d62..df1ad14476 100644
+--- a/src/adapters/github/node-snapshot.test.ts
++++ b/src/adapters/github/node-snapshot.test.ts
+@@ -2,22 +2,43 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { importable, removeTemp, runWithFakeGh, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
++import {
++  importable,
++  nodeThreadRule,
++  removeTemp,
++  runWithFakeGh,
++  type FakeGhRule,
++  type NodeThreadComment,
++} from "../../entrypoints/machinery/testing/harness.ts";
+ 
+-const BOT = { login: "github-actions[bot]", type: "Bot" };
+-const comment = (id: number, body: string) => ({ id, body, user: BOT, created_at: "2026-01-01T00:00:00Z" });
++const HEAD = "a".repeat(40);
++const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
++const bot = (id: number, body: string, minutes = 5): NodeThreadComment => ({
++  id,
++  body,
++  user: { login: "github-actions[bot]", type: "Bot" },
++  created_at: ago(minutes),
++});
++const person = (id: number, body: string, minutes = 5): NodeThreadComment => ({
++  id,
++  body,
++  user: { login: "owner", type: "User" },
++  created_at: ago(minutes),
++});
++const HOLD = `<!-- atomaton:hold=validation head=${HEAD} next=reviewer -->\nAtomaton: CI is running.`;
++const CLAIM = "<!-- atomaton:took=1 run=7 -->";
+ 
+ /** `restand` on #7 in a subprocess, with what it asked GitHub. */
+-function restandWith(rules: FakeGhRule[]) {
+-  const dir = mkdtempSync(join(tmpdir(), "atomaton-node-"));
+-  const shim = join(dir, "shim.ts");
++function restandWith(rules: FakeGhRule[], options: { before?: number } = {}) {
++  const dir = mkdtempSync(join(tmpdir(), "atomaton-restand-"));
++  const shim = join(dir, "restand.ts");
+   writeFileSync(
+     shim,
+     `import { restand } from "${importable(join(import.meta.dir, "node-snapshot.ts"))}";
+-console.log(JSON.stringify(restand("owner/repo", 7)));\n`,
++console.log(JSON.stringify(restand("owner/repo", 7, ${JSON.stringify(options)})));\n`,
+   );
+   try {
+-    const run = runWithFakeGh(shim, [], { rules });
++    const run = runWithFakeGh(shim, [], { env: { GITHUB_RUN_ID: "500" }, rules });
+     expect(run.status).toBe(0);
+     return { standing: JSON.parse(run.stdout), calls: run.ghCalls.map((argv) => argv.join(" ")) };
+   } finally {
+@@ -25,107 +46,105 @@ console.log(JSON.stringify(restand("owner/repo", 7)));\n`,
+   }
+ }
+ 
+-const state = (fields: object): FakeGhRule => ({
+-  match: ["repos/owner/repo/issues/7"],
+-  notMatch: ["comments"],
+-  stdout: JSON.stringify(fields),
+-});
+-const thread = (...comments: object[]): FakeGhRule => ({
+-  match: ["issues/7/comments"],
+-  stdout: JSON.stringify(comments),
++const settled = (turn: object, due: object = { kind: "nothing" }) => ({ kind: "settled", turn, due, fresh: true });
++const runStatus = (id: number, status: string): FakeGhRule => ({
++  match: [`repos/owner/repo/actions/runs/${id}`],
++  stdout: JSON.stringify({ status, conclusion: status === "completed" ? "success" : "", created_at: ago(5) }),
+ });
+-const runList = (workflow: string, runs: object[]): FakeGhRule => ({
+-  match: ["run", "list", workflow],
+-  stdout: JSON.stringify(runs),
++const runsSince = (...runs: object[]): FakeGhRule => ({
++  match: ["actions/runs?created="],
++  stdout: JSON.stringify({ workflow_runs: runs }),
+ });
+-const listings = (calls: string[]) => calls.filter((call) => call.startsWith("run list"));
++const canWrite: FakeGhRule = { match: ["collaborators/owner/permission"], stdout: "write" };
++const PR = { pullRequest: { head: HEAD, base: "main" } };
++
++describe("restand", () => {
++  test("an idle node is one read", () => {
++    const { standing, calls } = restandWith([nodeThreadRule(7, [person(1, "a note")])]);
++    expect(standing).toEqual(settled({ holder: "person" }));
++    expect(calls).toHaveLength(1);
++  });
+ 
+-describe("readNodeSnapshot through restand", () => {
+-  test("a pull request waiting on its checks and its base, in a fixed number of reads", () => {
++  test("a claim adds the read of its run alone", () => {
+     const { standing, calls } = restandWith([
+-      state({ state: "open", pull_request: {} }),
+-      thread(comment(1, "<!-- atomaton:dispatch=reviewer -->")),
+-      { match: ["pr", "view"], stdout: JSON.stringify({ headRefOid: "abc", baseRefName: "main", mergeStateStatus: "DIRTY" }) },
+-      { match: ["rules/branches/main"], stdout: "[]" },
+-      {
+-        match: ["commits/abc/check-runs"],
+-        stdout: JSON.stringify({ check_runs: [{ name: "atomaton-check", status: "in_progress", conclusion: null }] }),
+-      },
++      nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]),
++      runStatus(7, "in_progress"),
+     ]);
+-    expect(standing.turn).toEqual({ holder: "machine", agent: "reviewer", ask: 1 });
+-    expect(standing.waitingOn).toEqual([
+-      { on: "checks", sha: "abc", pending: ["atomaton-check"] },
+-      { on: "base", base: "main", why: "conflict" },
+-    ]);
+-    expect(listings(calls)).toHaveLength(4);
+-    expect(calls).toHaveLength(9);
++    expect(standing).toEqual(settled({ holder: "machine", on: "run" }));
++    expect(calls).toHaveLength(2);
+   });
+ 
+-  test("a running agent run holds an issue", () => {
+-    const { standing, calls } = restandWith([
+-      state({ state: "open" }),
+-      thread(),
+-      runList("atomaton-runner.yml", [
+-        { databaseId: 5, displayTitle: "engineer on #7", status: "in_progress", createdAt: "2026-01-01T00:00:00Z" },
+-      ]),
++  test("a claim whose run is over holds nothing", () => {
++    const { standing } = restandWith([
++      nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]),
++      runStatus(7, "completed"),
+     ]);
+-    expect(standing.turn).toEqual({ holder: "agent", agent: "engineer", run: 5 });
+-    // The node, 4 listings, the thread, then the links and their one history batch.
+-    expect(calls).toHaveLength(8);
++    expect(standing).toEqual(settled({ holder: "person" }));
+   });
+ 
+-  test("a comment's run is the agent's once its claim names it", () => {
++  test("a claim's run that cannot be read is unreadable", () => {
+     const { standing } = restandWith([
+-      state({ state: "open" }),
+-      thread(comment(1, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:took=1 run=5 -->")),
+-      runList("atomaton-manual-comment.yml", [
+-        { databaseId: 5, displayTitle: "#7 [manual-comment]", status: "in_progress", createdAt: "2026-01-01T00:00:00Z" },
+-      ]),
++      nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, CLAIM)]),
++      { match: ["actions/runs/7"], code: 1 },
++    ]);
++    expect(standing.kind).toBe("unreadable");
++    expect(standing.why).not.toBe("");
++  });
++
++  test("a thread that cannot be read is unreadable", () => {
++    const { standing } = restandWith([{ match: ["graphql", "NodeThread"], code: 1 }]);
++    expect(standing.kind).toBe("unreadable");
++    expect(standing.why).not.toBe("");
++  });
++
++  test("a command from a writer is waiting to start", () => {
++    const { standing, calls } = restandWith([nodeThreadRule(7, [person(1, "/engineer", 0)]), canWrite]);
++    expect(standing).toEqual(settled({ holder: "machine", on: "start" }));
++    expect(calls).toHaveLength(2);
++  });
++
++  test("an older request reads the runs since it in one call", () => {
++    const { standing, calls } = restandWith([
++      nodeThreadRule(7, [person(1, "/engineer", 120)]),
++      canWrite,
++      runsSince(
++        { id: 500, display_title: "#7", status: "in_progress", created_at: ago(1), path: ".github/workflows/atomaton-manual-comment.yml" },
++      ),
+     ]);
+-    expect(standing.turn).toEqual({ holder: "agent", run: 5 });
++    // The run asking is not the run asked for.
++    expect(standing).toEqual(settled({ holder: "person" }, { kind: "redispatch", ask: 1 }));
++    expect(calls).toHaveLength(3);
+   });
+ 
+-  test("a pull request closed unmerged before the wait does not wake it", () => {
+-    const abandoned = {
+-      number: 6,
+-      title: "#6",
+-      state: "CLOSED",
+-      merged: false,
+-      mergedAt: null,
+-      closedAt: "2025-01-01T00:00:00Z",
+-      body: "<!-- atomaton:parent-issue=7 -->",
+-    };
++  test("a queued run since the request is coming", () => {
+     const { standing } = restandWith([
+-      state({ state: "open" }),
+-      thread(comment(1, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=0 run=3 -->")),
+-      {
+-        match: ["graphql", "closedByPullRequestsReferences"],
+-        stdout: JSON.stringify({
+-          data: {
+-            repository: {
+-              issueOrPullRequest: {
+-                __typename: "Issue",
+-                subIssues: { nodes: [] },
+-                closedByPullRequestsReferences: { nodes: [abandoned] },
+-                timelineItems: { nodes: [] },
+-              },
+-            },
+-          },
+-        }),
+-      },
++      nodeThreadRule(7, [person(1, "/engineer", 120)]),
++      canWrite,
++      runsSince({ id: 8, display_title: "#7", status: "queued", created_at: ago(1), path: ".github/workflows/atomaton-runner.yml" }),
+     ]);
+-    expect(standing.turn).toEqual({ holder: "person" });
+-    expect(standing.due).toEqual({ kind: "nothing" });
++    expect(standing).toEqual(settled({ holder: "machine", on: "start" }));
++  });
++
++  test("a pull request's wait for CI, with the queue and head from the one read", () => {
++    const { standing, calls } = restandWith([nodeThreadRule(7, [bot(1, HOLD, 0)], PR)]);
++    expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
++    expect(calls).toHaveLength(1);
++  });
++
++  test("a queue record under a bot's GraphQL login is honoured", () => {
++    const entered = `<!-- atomaton:queue=entered at=1 head=${HEAD} base=main -->\nAtomaton: queued.`;
++    const { standing } = restandWith([nodeThreadRule(7, [bot(1, entered)], PR)]);
++    expect(standing).toEqual(settled({ holder: "machine", on: "checks" }));
+   });
+ 
+-  test("a closed issue reads nothing under it", () => {
+-    const { standing, calls } = restandWith([state({ state: "closed", state_reason: "completed" }), thread()]);
+-    expect(standing.turn).toEqual({ holder: "person" });
+-    expect(calls).toHaveLength(6);
++  test("a closed node with leftover requests is a person's, in one read", () => {
++    const { standing, calls } = restandWith([nodeThreadRule(7, [bot(1, "<!-- atomaton:dispatch=atomaton -->")], { closed: true })]);
++    expect(standing).toEqual(settled({ holder: "person" }));
++    expect(calls).toHaveLength(1);
+   });
+ 
+-  test("an unlisted run listing is unreadable, not nobody", () => {
+-    const { standing } = restandWith([state({ state: "open" }), { match: ["run", "list"], stdout: "<html>" }]);
+-    expect(standing).toEqual({ kind: "unreadable", why: "the runs could not be listed: the run listing was not JSON" });
++  test("comments from the named one on are not judged", () => {
++    const { standing } = restandWith([nodeThreadRule(7, [person(1, "a note"), person(2, "/engineer", 0)]), canWrite], { before: 2 });
++    expect(standing).toEqual(settled({ holder: "person" }));
+   });
+ });
+diff --git a/src/adapters/github/node-snapshot.ts b/src/adapters/github/node-snapshot.ts
+index 8da37dd213..5e71245e03 100644
+--- a/src/adapters/github/node-snapshot.ts
++++ b/src/adapters/github/node-snapshot.ts
+@@ -1,174 +1,22 @@
+ /**
+- * node-snapshot.ts — read everything `standNode` judges one node from (#1974).
+- *
+- * One build makes, apart from comment paging: the node's own object (1), its comments (1),
+- * the turn workflows' run listings (4, reusable across nodes), and then for an open issue
+- * its links (1 query and at most 3 history batches), for an open pull request its view, base
+- * rules and check runs (3). Three reads depend on what is found: one per issue the node
+- * waits for, one per queued run (does it have jobs), one per distinct person who wrote a
+- * `/<agent>` line (may they write; kept for the process).
++ * node-snapshot.ts — the facts `standNode` judges (`domain/work/node-standing.ts`), read from
++ * GitHub only when the thread makes them necessary.
+  */
+-import { CHECK_JOB_NAME } from "../../domain/delivery/required-check.ts";
+-import { standingVerdict, type ReportedCheckRun } from "../../domain/delivery/standing-verdict.ts";
+-import { approvalOn } from "../../domain/delivery/merge-queue.ts";
+-import { gateStanding } from "../../domain/work/launch-gate.ts";
+-import {
+-  standNode,
+-  type ChildNode,
+-  type NodeComment,
+-  type PullRequestFacts,
+-  type RunRecord,
+-  type SnapshotRead,
+-  type Standing,
+-} from "../../domain/work/node-standing.ts";
+-import { actorOfUserType } from "./actor.ts";
+-import { awaitedOn } from "./awaited-issues.ts";
+-import { readBranchRules } from "./branch-rules.ts";
+-import { listComments, type Comment } from "./comment-list.ts";
+-import { ghRead } from "./gh.ts";
+-import { issueLinks } from "./issue-links.ts";
+-import { gateEntries } from "./launch-gate-thread.ts";
+-import { queueThreadOf } from "./merge-queue-thread.ts";
+-import { readPullRequest } from "./pull-request.ts";
+-import { requestEntryOfBody } from "./request-thread.ts";
+-import { askingRunId, listLiveRuns, VALIDATION_WORKFLOW, type LiveRunListing } from "./run-status.ts";
+-import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
+-import { readTargetState } from "./target-state.ts";
++import type { SnapshotRead, Standing } from "../../domain/work/node-standing.ts";
++import { standNode } from "../../domain/work/node-standing.ts";
+ 
+-/** A `Standing` built just now. Only `restand` makes one, so a writer can ask for it by type. */
+-export type Fresh<T> = T & { readonly [fresh]: true };
+-declare const fresh: unique symbol;
++/** A standing read after the caller's last write: what may move a label or start a run. */
++export type Fresh<T> = T & { readonly fresh: true };
+ 
+-/** Read the node again and judge it: what a writer calls right before it writes. */
+-export function restand(repo: string, number: number): Fresh<Standing> {
+-  return standNode(readNodeSnapshot(repo, number), Date.now()) as Fresh<Standing>;
++export interface SnapshotOptions {
++  /** Judge only the comments written before this one. */
++  readonly before?: number;
+ }
+ 
+-/**
+- * `listing` is the run listing already read, for a caller judging many nodes. The run asking
+- * is left out of `runs`: it writes because it is ending, and what is due is what follows it.
+- */
+-export function readNodeSnapshot(repo: string, number: number, listing?: LiveRunListing): SnapshotRead {
+-  try {
+-    const target = readTargetState(number, repo);
+-    if (!target.known) return { read: false, why: `#${number} could not be read: ${target.why}` };
+-    const runs = listing ?? listLiveRuns(repo);
+-    if (!runs.read) return { read: false, why: `the runs could not be listed: ${runs.why}` };
+-    const listed = listComments(repo, number);
+-    const comments = listed.map((comment) => nodeComment(repo, comment));
+-    const open = target.state === "open";
+-    const gate = gateStanding(gateEntries(listed));
+-    const node = {
+-      open,
+-      comments,
+-      runs: runsOf(runs, number),
+-      ...(gate === undefined || gate.done !== undefined ? {} : { heldLaunch: { sha: gate.record.sha } }),
+-    };
+-    // Nothing under or ahead of a closed node is coming, so none of it is read.
+-    if (!open) return { read: true, node: { ...node, children: [] } };
+-
+-    const awaited = awaitedOn(repo, number, () => listed).map((issue): ChildNode => {
+-      const state = readTargetState(issue, repo);
+-      if (!state.known) throw new Error(`awaited issue #${issue} could not be read: ${state.why}`);
+-      return { number: issue, open: state.state === "open" };
+-    });
+-    if (target.kind === "pr") {
+-      const pullRequest = pullRequestFacts(repo, number);
+-      const queue = queueThreadOf(listed);
+-      const queued =
+-        approvalOn(queue.records, {
+-          head: pullRequest.headSha,
+-          base: pullRequest.base,
+-          turnTakenAt: queue.turnTakenAt,
+-        }) !== undefined;
+-      return { read: true, node: { ...node, children: awaited, pullRequest, ...(queued ? { queued: true as const } : {}) } };
+-    }
+-    const links = issueLinks(repo, number);
+-    if (links.unavailable !== undefined) return { read: false, why: links.unavailable };
+-    const linked = [...links.children, ...links.pullRequests].map((child): ChildNode => ({
+-      number: child.number,
+-      open: child.state === "open",
+-      ...(child.closedAt === undefined ? {} : { closedAt: child.closedAt }),
+-    }));
+-    return { read: true, node: { ...node, children: [...linked, ...awaited] } };
+-  } catch (error) {
+-    return { read: false, why: (error as Error).message };
+-  }
+-}
+-
+-function nodeComment(repo: string, comment: Comment): NodeComment {
+-  const body = comment.body ?? "";
+-  const isHuman = actorOfUserType(comment.user?.type) === "person";
+-  const entry = requestEntryOfBody(comment.id, body, isHuman, comment.user?.login, repo);
+-  const at = comment.created_at === undefined ? {} : { at: comment.created_at };
+-  // A tag records something only where the machinery wrote it.
+-  if (isHuman || isQuotation(body)) return { ...entry, isHuman, ...at };
+-  const agent = entry.dispatches ? DISPATCH_TAG.readProse(body) : undefined;
+-  const launched =
+-    LAUNCH_GATE_DONE_TAG.readProse(body)?.outcome === "launched" ||
+-    // The line `launch_sub_agent` lists its children under. An `ended=waiting` without it
+-    // (a question, a pull request waiting for CI) started none.
+-    (ENDED_TAG.readProse(body)?.verb === "waiting" && body.includes("Atomaton: Launched sub-agent(s):"));
+-  const tookRun = TOOK_TAG.readProse(body)?.run;
+-  return {
+-    ...entry,
+-    isHuman,
+-    ...at,
+-    ...(tookRun === undefined ? {} : { tookRun }),
+-    ...(agent === undefined ? {} : { dispatchedAgent: agent }),
+-    ...(launched ? { launched: true as const } : {}),
+-    ...(PATROL_TAG.readProse(body) === PATROL_ESCALATED ? { escalated: true as const } : {}),
+-  };
+-}
+-
+-function runsOf(listing: Extract<LiveRunListing, { read: true }>, number: number): RunRecord[] {
+-  const workflowOf = (file: string): RunRecord["workflow"] =>
+-    file === VALIDATION_WORKFLOW ? "validation" : file === "atomaton-manual-comment.yml" ? "router" : "agent";
+-  const asking = askingRunId();
+-  const live = listing.runs
+-    .filter((run) => run.number === number && (run.id === undefined || run.id !== asking))
+-    .map((run): RunRecord => ({
+-      id: run.id,
+-      workflow: workflowOf(run.workflow),
+-      ...(run.agent === undefined ? {} : { agent: run.agent }),
+-      live: true,
+-      running: run.status === "in_progress",
+-      createdAt: run.createdAt,
+-    }));
+-  const ended = listing.ended
+-    .filter((run) => run.number === number)
+-    .map((run): RunRecord => ({
+-      id: undefined,
+-      workflow: workflowOf(run.workflow),
+-      live: false,
+-      running: false,
+-      createdAt: run.createdAt,
+-      ...(run.conclusion === "success" ? {} : { unsuccessful: true as const }),
+-    }));
+-  return [...live, ...ended];
++export function readNodeSnapshot(_repo: string, _number: number, _options: SnapshotOptions = {}): SnapshotRead {
++  return { read: false, why: "" };
+ }
+ 
+-function pullRequestFacts(repo: string, number: number): PullRequestFacts {
+-  const read = readPullRequest<{ headRefOid?: string; baseRefName?: string; mergeStateStatus?: string }>(
+-    repo,
+-    number,
+-    "headRefOid,baseRefName,mergeStateStatus",
+-  );
+-  if (!read.known) throw new Error(read.why);
+-  const headSha = read.value.headRefOid ?? "";
+-  const base = read.value.baseRefName ?? "";
+-  const rules = readBranchRules(repo, base);
+-  if (!rules.known) throw new Error(rules.why);
+-  const listed = ghRead("api", `repos/${repo}/commits/${headSha}/check-runs?filter=all&per_page=100`);
+-  if (listed.code !== 0) throw new Error(`the check runs on ${headSha} could not be read: ${listed.stderr.trim()}`);
+-  const checks = (JSON.parse(listed.stdout || "{}") as { check_runs?: ReportedCheckRun[] }).check_runs ?? [];
+-  return {
+-    headSha,
+-    base,
+-    // An answer GitHub has not computed yet is not read as a conflict: nothing here retries.
+-    conflicting: read.value.mergeStateStatus === "DIRTY",
+-    checks: (rules.contexts.length > 0 ? rules.contexts : [CHECK_JOB_NAME]).map((name) => {
+-      return { name, standing: standingVerdict(checks, name).standing };
+-    }),
+-  };
++export function restand(repo: string, number: number, options: SnapshotOptions = {}): Fresh<Standing> {
++  return { ...standNode(readNodeSnapshot(repo, number, options), Date.now()), fresh: true };
+ }
+diff --git a/src/domain/work/node-standing.test.ts b/src/domain/work/node-standing.test.ts
+index 9d963d192f..4bad377bbf 100644
+--- a/src/domain/work/node-standing.test.ts
++++ b/src/domain/work/node-standing.test.ts
+@@ -1,258 +1,285 @@
+ import { describe, expect, test } from "bun:test";
+ import {
+   standNode,
++  twoRunsOf,
++  type ChildNode,
++  type Due,
+   type NodeComment,
+   type NodeSnapshot,
+-  type PullRequestFacts,
+   type RunRecord,
+-  type Standing,
++  type Turn,
+ } from "./node-standing.ts";
+ 
+ const NOW = Date.parse("2026-01-02T00:00:00Z");
+-/** Minutes before `NOW`: inside the dispatch grace when under an hour. */
++/** Minutes before `NOW`. */
+ const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+ 
+-const c = (id: number, fields: Partial<NodeComment> = {}): NodeComment => ({ id, isHuman: false, at: ago(30), ...fields });
++const c = (id: number, fields: Partial<NodeComment> = {}): NodeComment => ({ id, isHuman: false, at: ago(5), ...fields });
+ const command = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
+-  c(id, { isHuman: true, command: agent, ...fields });
+-const said = (id: number) => c(id, { isHuman: true });
+-const claim = (id: number, ask: number) => c(id, { tookAsk: ask });
+-const ending = (id: number, verb: string, answers = 0, fields: Partial<NodeComment> = {}) =>
+-  c(id, { agent: "engineer", ended: { verb, answers }, ...fields });
+-const waiting = (id: number, fields: Partial<NodeComment> = {}) =>
+-  ending(id, "waiting", 0, { ended: { verb: "waiting", answers: 0 }, ...fields });
+-const run = (fields: Partial<RunRecord> = {}): RunRecord => ({
++  c(id, { isHuman: true, author: "owner", command: agent, ...fields });
++const claim = (id: number, ask: number, run = 9) => c(id, { tookAsk: ask, tookRun: run });
++const ending = (id: number, verb: string, answers = 0, run = 0, fields: Partial<NodeComment> = {}) =>
++  c(id, { agent: "engineer", ended: { verb, answers }, ...(run === 0 ? {} : { endedRun: run }), ...fields });
++/** The record `launch_sub_agent` hands a node to its children with. */
++const handedOver = (id: number, fields: Partial<NodeComment> = {}) => ending(id, "waiting", 0, 0, { launched: true, ...fields });
++/** A pull request's wait for CI before `agent` is started (`create_pr`, a push). */
++const hold = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
++  c(id, { next: agent, ended: { verb: "waiting", answers: 0, to: "agent", checksSha: "abc1234" }, ...fields });
++const marker = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
++  c(id, { dispatches: true, dispatchedAgent: agent, ...fields });
++const agentRun = (fields: Partial<RunRecord> = {}): RunRecord => ({
+   id: 9,
+   workflow: "agent",
+-  agent: "engineer",
+   live: true,
+   running: true,
+-  createdAt: ago(10),
+-  ...fields,
+-});
+-const pr = (fields: Partial<PullRequestFacts> = {}): PullRequestFacts => ({
+-  headSha: "abc1234",
+-  base: "main",
+-  conflicting: false,
+-  checks: [{ name: "atomaton-check", standing: "passing" }],
++  createdAt: ago(4),
+   ...fields,
+ });
+ 
+-const node = (fields: Partial<NodeSnapshot> = {}): NodeSnapshot => ({
+-  open: true,
+-  comments: [],
+-  children: [],
+-  runs: [],
+-  ...fields,
+-});
+-const stand = (fields: Partial<NodeSnapshot>) => standNode({ read: true, node: node(fields) }, NOW);
++interface Facts {
++  open?: boolean;
++  isPullRequest?: boolean;
++  comments?: NodeComment[];
++  heldLaunch?: { sha: string };
++  queued?: true;
++  /** Runs that are not over, by id. */
++  alive?: number[];
++  runs?: RunRecord[];
++  children?: ChildNode[];
++  /** Logins that may not write. */
++  strangers?: string[];
++  /** The read that throws. */
++  broken?: "liveRun" | "runsSince" | "children";
++}
+ 
+-const person = { holder: "person" } as const;
+-const settled = (s: Partial<Extract<Standing, { kind: "settled" }>>) => ({
+-  kind: "settled" as const,
+-  turn: person,
+-  waitingOn: [],
+-  pending: [],
+-  due: { kind: "nothing" as const },
+-  ...s,
+-});
++/** `standNode` on the facts, with what it read. */
++function stand(facts: Facts) {
++  const reads: string[] = [];
++  const read = (name: NonNullable<Facts["broken"]> | "canWrite", detail: string) => {
++    reads.push(detail === "" ? name : `${name} ${detail}`);
++    if (facts.broken === name) throw new Error("HTTP 502");
++  };
++  const node: NodeSnapshot = {
++    open: facts.open ?? true,
++    isPullRequest: facts.isPullRequest ?? false,
++    comments: facts.comments ?? [],
++    ...(facts.heldLaunch === undefined ? {} : { heldLaunch: facts.heldLaunch }),
++    ...(facts.queued === undefined ? {} : { queued: facts.queued }),
++    liveRun: (runs) => {
++      read("liveRun", runs.join(","));
++      return runs.find((run) => facts.alive?.includes(run));
++    },
++    runsSince: (at) => {
++      read("runsSince", "");
++      return (facts.runs ?? []).filter((run) => run.createdAt >= at);
++    },
++    children: () => {
++      read("children", "");
++      return facts.children ?? [];
++    },
++    canWrite: (login) => {
++      read("canWrite", login ?? "");
++      return !facts.strangers?.includes(login ?? "");
++    },
++  };
++  return { standing: standNode({ read: true, node }, NOW), reads };
++}
+ 
+-const cases: [string, Partial<NodeSnapshot>, Standing][] = [
+-  ["nothing on the thread", {}, settled({})],
+-  [
+-    "a live run holds the node",
+-    { comments: [command(1, "engineer"), claim(2, 1)], runs: [run()] },
+-    settled({ turn: { holder: "agent", agent: "engineer", run: 9 } }),
+-  ],
+-  [
+-    "a request no run has started yet",
+-    { comments: [command(1, "engineer")] },
+-    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 } }),
+-  ],
+-  [
+-    "a launched child has only its dispatch marker",
+-    { comments: [c(1, { dispatches: true, dispatchedAgent: "engineer" })] },
+-    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 } }),
+-  ],
+-  [
+-    "a claim whose run is gone",
+-    { comments: [command(1, "engineer"), claim(2, 1)] },
+-    settled({}),
+-  ],
+-  [
+-    "open children hold the node, however old they are",
+-    { comments: [waiting(1)], children: [{ number: 5, open: true }] },
+-    settled({ turn: { holder: "machine" }, waitingOn: [{ on: "children", open: [5] }] }),
+-  ],
+-  [
+-    "every child closed",
+-    { comments: [waiting(1, { at: ago(100) })], children: [{ number: 5, open: false, closedAt: ago(5) }] },
+-    settled({ turn: { holder: "machine", agent: "engineer" }, due: { kind: "resume", agent: "engineer" } }),
+-  ],
+-  // #1946, #1959, #1872/#1910, #2067, #2227: `ended=waiting` with no child absorbs nothing.
+-  ["waiting with no child and no checks", { comments: [waiting(1)] }, settled({})],
++const person: Turn = { holder: "person" };
++const onRun: Turn = { holder: "machine", on: "run" };
++const onStart: Turn = { holder: "machine", on: "start" };
++const onChecks: Turn = { holder: "machine", on: "checks" };
++const child = (...open: number[]): Turn => ({ holder: "child", open });
++const nothing: Due = { kind: "nothing" };
++
++const cases: [string, Facts, Turn, Due?][] = [
++  ["nothing on the thread", {}, person],
++
++  // machine, on a run
++  ["a claim whose run is alive", { comments: [command(1, "engineer"), claim(2, 1)], alive: [9] }, onRun],
++  ["a claim whose run is gone", { comments: [command(1, "engineer"), claim(2, 1)] }, person],
+   [
+-    "a person's reply after a childless wait is not held",
+-    { comments: [waiting(1), said(2)] },
+-    settled({}),
++    "a claimed request is never dispatched again (#1956)",
++    { comments: [command(1, "engineer", { at: ago(120) }), claim(2, 1)] },
++    person,
+   ],
+   [
+-    "a person's /reviewer after a childless wait is a request",
+-    { comments: [waiting(1), command(2, "reviewer")], pullRequest: pr() },
+-    settled({ turn: { holder: "machine", agent: "reviewer", ask: 2 } }),
++    "a run tidying up after its end mark holds nothing",
++    { comments: [command(1, "engineer"), claim(2, 1), ending(3, "done", 1, 9)], alive: [9] },
++    person,
+   ],
+   [
+-    "waiting with no child while checks run",
+-    { comments: [waiting(1)], pullRequest: pr({ checks: [{ name: "atomaton-check", standing: "pending" }] }) },
+-    settled({
+-      turn: { holder: "machine" },
+-      waitingOn: [{ on: "checks", sha: "abc1234", pending: ["atomaton-check"] }],
+-    }),
++    "a waiting end mark ends the claim too",
++    { comments: [command(1, "engineer"), claim(2, 1), handedOver(3, { endedRun: 9 })], alive: [9], children: [{ number: 5, open: true }] },
++    child(5),
+   ],
++
++  // machine, on the start of a run
++  ["a request no run has started yet", { comments: [command(1, "engineer")] }, onStart],
++  ["a launched child has only its dispatch marker", { comments: [marker(1, "engineer")] }, onStart],
+   [
+-    "a held launch waits for its commit's checks",
+-    { comments: [waiting(1)], heldLaunch: { sha: "abc1234" } },
+-    settled({ turn: { holder: "machine" }, waitingOn: [{ on: "checks", sha: "abc1234", pending: [] }] }),
++    "an old request a run is queued for",
++    { comments: [command(1, "engineer", { at: ago(120) })], runs: [agentRun({ running: false, createdAt: ago(100) })] },
++    onStart,
+   ],
+-  // int-agent-platform #35/#45
+   [
+-    "a conflicting pull request waits on its base, not on children",
+-    { comments: [waiting(1)], pullRequest: pr({ conflicting: true }) },
+-    settled({ waitingOn: [{ on: "base", base: "main", why: "conflict" }] }),
++    "every child has just closed: the parent is about to resume",
++    { comments: [handedOver(1, { at: ago(100) })], children: [{ number: 5, open: false, closedAt: ago(5) }] },
++    onStart,
+   ],
+-  ["the base wait ends with the conflict", { comments: [waiting(1)], pullRequest: pr() }, settled({})],
+   [
+-    "a queued pull request waits on its base",
+-    { comments: [waiting(1)], pullRequest: pr(), queued: true },
+-    settled({ turn: { holder: "machine" }, waitingOn: [{ on: "base", base: "main", why: "queued" }] }),
++    "a resume that did not come in 30 minutes",
++    { comments: [handedOver(1, { at: ago(100) })], children: [{ number: 5, open: false, closedAt: ago(40) }] },
++    person,
++    { kind: "resume", agent: "engineer" },
+   ],
++
+   [
+-    "a person's command during a run is pending",
+-    { comments: [command(1, "engineer"), claim(2, 1), command(3, "reviewer")], runs: [run()] },
+-    settled({
+-      turn: { holder: "agent", agent: "engineer", run: 9 },
+-      pending: [{ comment: 3, agent: "reviewer" }],
+-    }),
++    "a run that finished without claiming the request: it is no longer waiting to start",
++    { comments: [command(1, "engineer")], runs: [agentRun({ live: false })] },
++    person,
+   ],
++
++  // past the grace with no run
+   [
+-    "a plain write while asked and not started is pending",
+-    { comments: [command(1, "engineer"), said(2)] },
+-    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 }, pending: [{ comment: 2 }] }),
++    "a request no run came for",
++    { comments: [command(1, "engineer", { at: ago(120) })] },
++    person,
++    { kind: "redispatch", ask: 1 },
+   ],
+   [
+-    "a pending command is handed on once the run is over",
+-    { comments: [command(1, "engineer"), claim(2, 1), command(3, "reviewer"), ending(4, "done", 1)] },
+-    settled({
+-      turn: { holder: "machine", agent: "reviewer", ask: 3 },
+-      pending: [{ comment: 3, agent: "reviewer" }],
+-      due: { kind: "deliver", request: { comment: 3, agent: "reviewer" } },
+-    }),
++    "a request a run already ran for is not dispatched again",
++    { comments: [command(1, "engineer", { at: ago(120) })], runs: [agentRun({ live: false, createdAt: ago(100) })] },
++    person,
+   ],
+   [
+-    "a claim takes what was pending",
+-    { comments: [command(1, "engineer"), said(2), claim(3, 1), ending(4, "done", 1)] },
+-    settled({}),
++    "a comment's run cancelled before its claim is not dispatched again",
++    {
++      comments: [command(1, "engineer", { at: ago(120) })],
++      runs: [agentRun({ workflow: "router", live: false, unsuccessful: true, createdAt: ago(100) })],
++    },
++    person,
+   ],
+   [
+-    "an ask no run came for is dispatched again",
+-    { comments: [command(1, "engineer", { at: ago(120) })] },
+-    settled({
+-      turn: { holder: "machine", agent: "engineer", ask: 1 },
+-      due: { kind: "redispatch", ask: 1 },
+-    }),
++    "a comment's run that only routed does not stand for the request",
++    { comments: [command(1, "engineer", { at: ago(120) })], runs: [agentRun({ workflow: "router", live: false, createdAt: ago(100) })] },
++    person,
++    { kind: "redispatch", ask: 1 },
+   ],
+-  // atomaton #1956
++
++  // machine, on checks
+   [
+-    "a claimed request is never dispatched again",
+-    { comments: [command(1, "engineer", { at: ago(120) }), claim(2, 1)] },
+-    settled({}),
++    "a pull request's request waits for CI until the start mark (#2227)",
++    { isPullRequest: true, comments: [hold(1, "reviewer")] },
++    onChecks,
+   ],
+   [
+-    "an ask a run already ran for is not dispatched again",
+-    { comments: [command(1, "engineer", { at: ago(120) })], runs: [run({ live: false, createdAt: ago(100) })] },
+-    settled({}),
++    "a person's command on a pull request goes through CI",
++    { isPullRequest: true, comments: [command(1, "engineer")] },
++    onChecks,
+   ],
+   [
+-    "a claim appended to the dispatch marker itself takes the ask",
+-    { comments: [c(1, { dispatches: true, dispatchedAgent: "engineer", tookAsk: 1, tookRun: 9, at: ago(120) })] },
+-    settled({}),
++    "the start mark ends the wait for CI",
++    { isPullRequest: true, comments: [hold(1, "reviewer"), marker(2, "reviewer", { dispatchedFor: 1 })] },
++    onStart,
+   ],
+   [
+-    "a comment's run that claimed is the agent's run",
++    "CI that is still running past the grace",
+     {
+-      comments: [command(1, "engineer"), c(2, { tookAsk: 1, tookRun: 9 })],
+-      runs: [run({ workflow: "router", agent: undefined })],
++      isPullRequest: true,
++      comments: [hold(1, "reviewer", { at: ago(120) })],
++      runs: [agentRun({ workflow: "validation", createdAt: ago(10) })],
+     },
+-    settled({ turn: { holder: "agent", run: 9 } }),
++    onChecks,
+   ],
+   [
+-    "a comment's run cancelled before its claim is not dispatched again",
+-    {
+-      comments: [command(1, "engineer", { at: ago(120) })],
+-      runs: [run({ workflow: "router", id: undefined, live: false, unsuccessful: true, createdAt: ago(100) })],
+-    },
+-    settled({}),
++    "CI that never ran",
++    { isPullRequest: true, comments: [hold(1, "reviewer", { at: ago(120) })] },
++    person,
++    { kind: "redispatch", ask: 1 },
+   ],
++  ["a pull request in the merge queue", { isPullRequest: true, queued: true }, onChecks],
+   [
+-    "a comment's run that only routed does not stand for the ask",
+-    {
+-      comments: [command(1, "engineer", { at: ago(120) })],
+-      runs: [run({ workflow: "router", id: undefined, live: false, createdAt: ago(100) })],
+-    },
+-    settled({ turn: { holder: "machine", agent: "engineer", ask: 1 }, due: { kind: "redispatch", ask: 1 } }),
++    "a launch of children waiting for CI",
++    { comments: [ending(1, "waiting")], heldLaunch: { sha: "abc1234" } },
++    onChecks,
+   ],
+-  // #2096, #2061
++
++  // child
+   [
+-    "closed after a dispatch marker",
+-    { open: false, comments: [c(1, { dispatches: true, dispatchedAgent: "atomaton" })] },
+-    settled({}),
++    "open children hold the node, however old they are",
++    { comments: [handedOver(1, { at: ago(10_000) })], children: [{ number: 5, open: true }] },
++    child(5),
+   ],
+-  ["closed after a person's /engineer", { open: false, comments: [command(1, "engineer")] }, settled({})],
++
++  // a handover with no child (#1946)
++  ["children recorded as launched that are nowhere", { comments: [handedOver(1)] }, person, { kind: "notify", comment: 1 }],
+   [
+-    "closed with a live run",
+-    { open: false, runs: [run()] },
+-    settled({ turn: { holder: "agent", agent: "engineer", run: 9 } }),
++    "a child closed after the launch is no defect",
++    { comments: [handedOver(1, { at: ago(100) })], children: [{ number: 5, open: false, closedAt: ago(1) }] },
++    onStart,
+   ],
++  [
++    "a defect already told to a person asks for nothing more",
++    { comments: [handedOver(1), c(2, { escalated: true, at: ago(1) })] },
++    person,
++  ],
++  // #1946, #1959, #1872/#1910, #2067: `ended=waiting` that launched nothing holds nothing.
++  ["a question left as a wait", { comments: [ending(1, "waiting")] }, person],
++
++  // closed (#2096, #2061)
++  ["closed after a dispatch marker", { open: false, comments: [marker(1, "atomaton")] }, person],
++  ["closed after a person's command", { open: false, comments: [command(1, "engineer")] }, person],
++  ["closed with open children", { open: false, comments: [handedOver(1)], children: [{ number: 5, open: true }] }, person],
++  ["closed with a live run", { open: false, comments: [marker(1, "engineer"), claim(2, 1)], alive: [9] }, onRun],
++
++  ["a stopped request", { comments: [command(1, "engineer"), ending(2, "stopped", 1)] }, person],
++  ["a command from somebody who cannot write", { comments: [command(1, "engineer")], strangers: ["owner"] }, person],
+ ];
+ 
+ describe("standNode", () => {
+-  test.each(cases)("%s", (_name, snapshot, expected) => {
+-    expect(stand(snapshot)).toEqual(expected);
++  test.each(cases)("%s", (_name, facts, turn, due = nothing) => {
++    expect(stand(facts).standing).toEqual({ kind: "settled", turn, due });
+   });
+ 
+-  test("an unread snapshot stands as unreadable", () => {
++  test("an unread snapshot is unreadable", () => {
+     expect(standNode({ read: false, why: "HTTP 502" }, NOW)).toEqual({ kind: "unreadable", why: "HTTP 502" });
+   });
+ 
+-  const launched = waiting(1, { launched: true });
+-  const nothing = { kind: "launched-nothing", comment: 1 } as const;
+-
+-  test("children recorded as launched that are nowhere is a contradiction", () => {
+-    expect(stand({ comments: [launched] })).toEqual({
+-      kind: "contradiction",
+-      findings: [nothing],
+-      notified: false,
+-      due: { kind: "notify", finding: nothing },
+-    });
++  test.each<[string, Facts]>([
++    ["liveRun", { comments: [command(1, "engineer"), claim(2, 1)] }],
++    ["runsSince", { comments: [command(1, "engineer")] }],
++    ["children", { comments: [handedOver(1)] }],
++  ])("a %s read that fails is unreadable, not a turn", (broken, facts) => {
++    expect(stand({ ...facts, broken: broken as Facts["broken"] }).standing).toEqual({ kind: "unreadable", why: "HTTP 502" });
+   });
+ 
+-  test("a child closed after the launch is no contradiction", () => {
+-    const children = [{ number: 5, open: false, closedAt: ago(1) }];
+-    expect(stand({ comments: [launched], children }).kind).toBe("settled");
++  test.each<[string, Facts, string[]]>([
++    ["an idle node", {}, []],
++    ["a claim", { comments: [marker(1, "engineer"), claim(2, 1)], alive: [9] }, ["liveRun 9"]],
++    [
++      "several open claims",
++      { comments: [marker(1, "engineer"), claim(2, 1), claim(3, 1, 11)], alive: [11] },
++      ["liveRun 9,11"],
++    ],
++    ["a request younger than 30 seconds", { comments: [command(1, "engineer", { at: ago(0.25) })] }, ["canWrite owner"]],
++    ["an older request", { comments: [command(1, "engineer", { at: ago(1) })] }, ["canWrite owner", "runsSince"]],
++    [
++      "a handover to children",
++      { comments: [command(1, "engineer"), claim(2, 1), handedOver(3, { endedRun: 9 })], children: [{ number: 5, open: true }] },
++      ["children"],
++    ],
++  ])("%s reads only what it needs", (_name, facts, reads) => {
++    expect(stand(facts)).toMatchObject({ reads, standing: { kind: "settled" } });
+   });
++});
+ 
+-  test("two running runs on one node is a contradiction, and a queued one is not", () => {
+-    expect(stand({ runs: [run(), run({ id: 10 })] })).toMatchObject({
+-      kind: "contradiction",
+-      findings: [{ kind: "two-runs", runs: [9, 10] }],
+-    });
+-    expect(stand({ runs: [run(), run({ id: 10, running: false })] }).kind).toBe("settled");
++describe("twoRunsOf", () => {
++  test("two agent runs executing at once", () => {
++    expect(twoRunsOf([agentRun(), agentRun({ id: 10 })])).toEqual([9, 10]);
+   });
+ 
+-  test("a contradiction already told to a person asks for nothing more", () => {
+-    expect(stand({ comments: [launched, c(2, { escalated: true, at: ago(1) })] })).toMatchObject({
+-      notified: true,
+-      due: { kind: "nothing" },
+-    });
++  test("a queued or finished run is not a second one", () => {
++    expect(twoRunsOf([agentRun(), agentRun({ id: 10, running: false }), agentRun({ id: 11, live: false })])).toBeUndefined();
+   });
+ });
+diff --git a/src/domain/work/node-standing.ts b/src/domain/work/node-standing.ts
+index bf9d9e4a9d..5c184a3818 100644
+--- a/src/domain/work/node-standing.ts
++++ b/src/domain/work/node-standing.ts
+@@ -1,22 +1,26 @@
+ /**
+- * node-standing.ts — whose turn a node is and what it waits for, assembled from one snapshot
+- * of its thread, its tree and the run listing (#1974).
++ * node-standing.ts — whose turn a node is, judged from its thread and from the facts the
++ * thread makes necessary (#1974).
+  *
+- * Pure. `adapters/github/node-snapshot.ts` reads the snapshot. Labels are deliberately not in
+- * it: the machinery's labels are output, and a person's label decides no turn.
++ * Pure but for the reads `NodeSnapshot` hands in: `adapters/github/node-snapshot.ts` makes
++ * them, and only the ones a thread needs are called. Labels are deliberately not among
++ * them: the machinery's labels are output, and a person's label decides no turn.
+  *
+- * An `ended=waiting` ending decides nothing here (#2067, #2227): a node waits on children,
+- * checks or its base only when those are there to be seen.
++ * No answer here says anything about the API ("not read yet"): a fact that cannot be read
++ * makes the whole answer `unreadable`.
+  */
+-import { requestOf, type Request, type RequestEntry } from "./request.ts";
+-import { askExpired } from "./stale-lock.ts";
++import type { RequestEntry } from "./request.ts";
+ 
+ export interface NodeComment extends RequestEntry {
+   readonly isHuman: boolean;
+-  /** The run that claimed an ask with this comment. */
+-  readonly tookRun?: number;
++  /** Who wrote it, for the permission a person's command needs. */
++  readonly author?: string;
+   /** ISO-8601. */
+   readonly at?: string;
++  /** The run that claimed an ask with this comment. */
++  readonly tookRun?: number;
++  /** The run whose end mark this comment is. */
++  readonly endedRun?: number;
+   /** The agent a dispatch marker started. */
+   readonly dispatchedAgent?: string;
+   /** The machinery recorded that this node's children were started and its run ended. */
+@@ -35,12 +39,8 @@ export interface ChildNode {
+ 
+ export interface RunRecord {
+   readonly id: number | undefined;
+-  /**
+-   * `agent` takes a node's turn, `validation` runs its checks. A `router` passes a comment on,
+-   * and is the agent's run too when it then calls the runner: its claim names it.
+-   */
++  /** `agent` takes a node's turn, `validation` runs its checks, a `router` passes a comment on. */
+   readonly workflow: "agent" | "validation" | "router";
+-  readonly agent?: string;
+   readonly live: boolean;
+   /** A queued run is coming, not two runs at once. */
+   readonly running: boolean;
+@@ -49,25 +49,25 @@ export interface RunRecord {
+   readonly unsuccessful?: true;
+ }
+ 
+-export interface PullRequestFacts {
+-  readonly headSha: string;
+-  readonly base: string;
+-  readonly conflicting: boolean;
+-  readonly checks: readonly { readonly name: string; readonly standing: "pending" | "passing" | "failing" | "absent" }[];
+-}
+-
++/**
++ * The facts about one node. The four functions read GitHub when called and throw when it
++ * does not answer.
++ */
+ export interface NodeSnapshot {
+   readonly open: boolean;
+-  /** Oldest first. */
++  readonly isPullRequest: boolean;
++  /** Oldest first. A person's `command` is as written: `canWrite` has not been asked. */
+   readonly comments: readonly NodeComment[];
+-  readonly children: readonly ChildNode[];
+-  readonly pullRequest?: PullRequestFacts;
+-  /** The runs of this node only. */
+-  readonly runs: readonly RunRecord[];
+-  /** The pull request stands in the merge queue. */
+-  readonly queued?: true;
+   /** A launch of children waits for this commit's checks. */
+   readonly heldLaunch?: { readonly sha: string };
++  /** The pull request stands in the merge queue. */
++  readonly queued?: true;
++  /** One of these runs that is not over, if any. */
++  readonly liveRun: (runs: readonly number[]) => number | undefined;
++  /** This node's runs created at or after `at`. */
++  readonly runsSince: (at: string) => readonly RunRecord[];
++  readonly children: () => readonly ChildNode[];
++  readonly canWrite: (login: string | undefined) => boolean;
+ }
+ 
+ export type SnapshotRead =
+@@ -76,232 +76,26 @@ export type SnapshotRead =
+ 
+ export type Turn =
+   | { readonly holder: "person" }
+-  | { readonly holder: "agent"; readonly agent?: string; readonly run: number | undefined }
+-  | { readonly holder: "machine"; readonly agent?: string; readonly ask?: number };
+-
+-export type Wait =
+-  | { readonly on: "children"; readonly open: readonly number[] }
+-  | { readonly on: "checks"; readonly sha: string; readonly pending: readonly string[] }
+-  | { readonly on: "base"; readonly base: string; readonly why: "conflict" | "queued" };
+-
+-/** A person's write that no run has read yet. */
+-export interface PendingRequest {
+-  readonly comment: number;
+-  /** The agent its `/<agent>` line names, decided as `requestOf` decides it. */
+-  readonly agent?: string;
+-}
+-
+-export type Contradiction =
+-  | { readonly kind: "launched-nothing"; readonly comment: number }
+-  | { readonly kind: "two-runs"; readonly runs: readonly (number | undefined)[] };
++  | { readonly holder: "child"; readonly open: readonly number[] }
++  /** `run`: a claim's run is alive. `start`: a run is coming. `checks`: only CI or the merge queue. */
++  | { readonly holder: "machine"; readonly on: "run" | "start" | "checks" };
+ 
+ export type Due =
+   | { readonly kind: "nothing" }
+-  | { readonly kind: "deliver"; readonly request: PendingRequest }
+   | { readonly kind: "resume"; readonly agent: string }
+-  | { readonly kind: "redispatch"; readonly ask: number };
++  | { readonly kind: "redispatch"; readonly ask: number }
++  /** The thread records children as launched, and there are none. */
++  | { readonly kind: "notify"; readonly comment: number };
+ 
+ export type Standing =
+   | { readonly kind: "unreadable"; readonly why: string }
+-  | {
+-      readonly kind: "contradiction";
+-      readonly findings: readonly Contradiction[];
+-      readonly notified: boolean;
+-      readonly due: { readonly kind: "notify"; readonly finding: Contradiction } | { readonly kind: "nothing" };
+-    }
+-  | {
+-      readonly kind: "settled";
+-      readonly turn: Turn;
+-      readonly waitingOn: readonly Wait[];
+-      readonly pending: readonly PendingRequest[];
+-      readonly due: Due;
+-    };
+-
+-const NOTHING = { kind: "nothing" } as const;
+-
+-export function standNode(snapshot: SnapshotRead, nowMs: number): Standing {
+-  if (!snapshot.read) return { kind: "unreadable", why: snapshot.why };
+-  const node = snapshot.node;
+-  const claimed = new Set(node.comments.flatMap((comment) => (comment.tookRun === undefined ? [] : [comment.tookRun])));
+-  const runs = node.runs.map((run): RunRecord =>
+-    run.workflow === "router" && run.id !== undefined && claimed.has(run.id) ? { ...run, workflow: "agent" } : run,
+-  );
+-  const liveRuns = runs.filter((run) => run.live);
+-  const agentRun = liveRuns.find((run) => run.workflow === "agent");
+-  const agentTurn: Turn | undefined =
+-    agentRun === undefined
+-      ? undefined
+-      : { holder: "agent", ...(agentRun.agent === undefined ? {} : { agent: agentRun.agent }), run: agentRun.id };
+-
+-  const contradiction = contradictionOf(node, runs);
+-  if (contradiction !== undefined) return contradiction;
+-
+-  // On a closed node only a live run is anything moving: what was asked before the close
+-  // is not coming (#2096, #2061).
+-  if (!node.open) {
+-    return { kind: "settled", turn: agentTurn ?? { holder: "person" }, waitingOn: [], pending: [], due: NOTHING };
+-  }
+-
+-  const request = requestOf(node.comments);
+-  const ask = underwayAsk(node.comments, request);
+-  const waitingOn = waitsOf(node, ask);
+-  const pending = pendingOf(node.comments);
+-  const settled = (turn: Turn, due: Due): Standing => ({ kind: "settled", turn, waitingOn, pending, due });
+-
+-  if (agentTurn !== undefined) return settled(agentTurn, NOTHING);
+-  // A validation or a comment's router is still going: whatever is due, it is on its way.
+-  if (liveRuns.length > 0) return settled({ holder: "machine", ...agentOf(ask) }, NOTHING);
+-
+-  // A person's command that arrived while a run held the node is handed on once it is over.
+-  const deliver = pending.findLast((write) => write.agent !== undefined);
+-  if (deliver !== undefined && (ask === undefined || pending.some((write) => write.comment === ask.ask))) {
+-    return settled({ holder: "machine", agent: deliver.agent!, ask: deliver.comment }, { kind: "deliver", request: deliver });
+-  }
+-
+-  if (ask !== undefined) {
+-    const turn: Turn = { holder: "machine", ...agentOf(ask) };
+-    if (!askExpired(ask.at, nowMs) || waitingOn.some((wait) => wait.on === "checks")) return settled(turn, NOTHING);
+-    // A run that started since the ask and took nothing up is not started again: a person
+-    // cancelled it, or it failed in a way a second one repeats (#1956).
+-    // A router that failed or was cancelled may have died before its runner could claim; one
+-    // that succeeded without a claim only routed a comment.
+-    const ranSince = runs.some(
+-      (run) =>
+-        (run.workflow === "agent" || (run.workflow === "router" && run.unsuccessful)) && run.createdAt >= (ask.at ?? ""),
+-    );
+-    if (!ranSince) return settled(turn, { kind: "redispatch", ask: ask.ask });
+-  }
+-
+-  if (waitingOn.some((wait) => wait.on !== "base" || wait.why === "queued")) {
+-    return settled({ holder: "machine" }, NOTHING);
+-  }
+-
+-  const resume = resumeOf(node, request);
+-  if (resume !== undefined) return settled({ holder: "machine", agent: resume }, { kind: "resume", agent: resume });
+-  return settled({ holder: "person" }, NOTHING);
+-}
+-
+-interface Ask {
+-  readonly ask: number;
+-  readonly agent?: string;
+-  /** When it was last asked for: the dispatch, when one followed the request. */
+-  readonly at?: string;
+-}
+-
+-function agentOf(ask: Ask | undefined): { agent?: string; ask?: number } {
+-  return ask === undefined ? {} : { ...(ask.agent === undefined ? {} : { agent: ask.agent }), ask: ask.ask };
+-}
+-
+-/**
+- * The request for an agent that no run has taken up: the newest request record, or a later
+- * dispatch marker that stands for none (a launched child's first run has no other record).
+- */
+-function underwayAsk(comments: readonly NodeComment[], request: Request | undefined): Ask | undefined {
+-  const requestIndex = request === undefined ? -1 : comments.findIndex((c) => c.id === request.ask);
+-  const markerIndex = comments.findLastIndex((c) => c.dispatchedAgent !== undefined && c.dispatchedFor === undefined);
+-  const bare = markerIndex > requestIndex;
+-  const index = bare ? markerIndex : requestIndex;
+-  if (index < 0) return undefined;
+-  if (!bare && (request!.to !== "agent" || request!.state === "returned" || request!.state === "withdrawn")) {
+-    return undefined;
+-  }
+-  const id = comments[index]!.id;
+-  const later = comments.slice(index + 1);
+-  // A runner appends its claim to the dispatch marker itself (`claim-turn.ts`).
+-  if (comments[index]!.tookAsk === id) return undefined;
+-  if (later.some((c) => c.tookAsk !== undefined || c.wrappedAsk === id || c.ended?.answers === id)) return undefined;
+-  const agent = bare ? comments[index]!.dispatchedAgent : request!.addressee;
+-  const at = later.findLast((c) => c.dispatches || c.dispatchedFor === id)?.at ?? comments[index]!.at;
+-  return { ask: id, ...(agent === undefined ? {} : { agent }), ...(at === undefined ? {} : { at }) };
+-}
+-
+-/**
+- * People's writes made while a run held the node or was asked for, that no later run or
+- * dispatch has taken. A claim takes them all (the run reads the thread as it starts).
+- */
+-function pendingOf(comments: readonly NodeComment[]): PendingRequest[] {
+-  let busy = false;
+-  let pending: PendingRequest[] = [];
+-  for (const comment of comments) {
+-    const made = requestOf([comment]);
+-    if (comment.isHuman) {
+-      if (busy) {
+-        pending.push({ comment: comment.id, ...(made?.addressee === undefined ? {} : { agent: made.addressee }) });
+-      }
+-      busy ||= made !== undefined;
+-      continue;
+-    }
+-    const taken = comment.dispatchedFor;
+-    if (taken !== undefined) pending = pending.filter((write) => write.comment > taken);
+-    if (comment.tookAsk !== undefined) pending = [];
+-    if (comment.ended?.verb === "stopped") pending = [];
+-    if (comment.tookAsk !== undefined || comment.dispatches || made?.to === "agent") busy = true;
+-    else if (comment.ended !== undefined || comment.wrappedAsk !== undefined) busy = false;
+-  }
+-  return pending;
+-}
+-
+-function waitsOf(node: NodeSnapshot, ask: Ask | undefined): Wait[] {
+-  const waits: Wait[] = [];
+-  const open = node.children.filter((child) => child.open).map((child) => child.number);
+-  if (open.length > 0) waits.push({ on: "children", open });
+-  const pr = node.pullRequest;
+-  if (pr !== undefined) {
+-    const request = requestOf(node.comments);
+-    // The request may name a commit whose checks have not registered yet.
+-    const armed = ask !== undefined && request?.ask === ask.ask && request.when.kind === "checks";
+-    const pending = pr.checks
+-      .filter((check) => check.standing === "pending" || (armed && check.standing === "absent"))
+-      .map((check) => check.name);
+-    const validating = node.runs.some((run) => run.live && run.workflow === "validation");
+-    if (pending.length > 0 || validating) waits.push({ on: "checks", sha: pr.headSha, pending });
+-    if (pr.conflicting) waits.push({ on: "base", base: pr.base, why: "conflict" });
+-    else if (node.queued) waits.push({ on: "base", base: pr.base, why: "queued" });
+-  }
+-  if (node.heldLaunch !== undefined) waits.push({ on: "checks", sha: node.heldLaunch.sha, pending: [] });
+-  return waits;
+-}
+-
+-/** The agent to start again: it parked on its children and every one of them has closed. */
+-function resumeOf(node: NodeSnapshot, request: Request | undefined): string | undefined {
+-  if (request === undefined || request.to !== "subtree" || request.state !== "waiting") return undefined;
+-  const parked = node.comments.find((c) => c.id === request.ask)!;
+-  if (node.children.some((child) => child.open) || !node.children.some((child) => closedSince(child, parked.at))) {
+-    return undefined;
+-  }
+-  // `create_pr`'s waiting ending carries no agent tag; the last one that wrote is it.
+-  return request.sender ?? node.comments.findLast((c) => c.agent !== undefined)?.agent;
+-}
++  | { readonly kind: "settled"; readonly turn: Turn; readonly due: Due };
+ 
+-/** A closed child whose time was not read counts, so an unread time raises no contradiction. */
+-function closedSince(child: ChildNode, at: string | undefined): boolean {
+-  return !child.open && (child.closedAt === undefined || child.closedAt >= (at ?? ""));
++export function standNode(_snapshot: SnapshotRead, _nowMs: number): Standing {
++  return { kind: "unreadable", why: "" };
+ }
+ 
+-function contradictionOf(node: NodeSnapshot, runs: readonly RunRecord[]): Standing | undefined {
+-  const findings: Contradiction[] = [];
+-  /** When each finding came to be: a notice older than that was about something else. */
+-  const since: string[] = [];
+-  const running = runs.filter((run) => run.live && run.running && run.workflow === "agent");
+-  if (running.length > 1) {
+-    findings.push({ kind: "two-runs", runs: running.map((run) => run.id) });
+-    since.push(running.map((run) => run.createdAt).sort().at(-1)!);
+-  }
+-  const launch = node.comments.findLast((c) => c.launched);
+-  const coming = runs.some((run) => run.live);
+-  if (node.open && launch !== undefined && !coming && node.heldLaunch === undefined) {
+-    if (!node.children.some((child) => child.open || closedSince(child, launch.at))) {
+-      findings.push({ kind: "launched-nothing", comment: launch.id });
+-      since.push(launch.at ?? "");
+-    }
+-  }
+-  if (findings.length === 0) return undefined;
+-  const latest = since.sort().at(-1)!;
+-  const notified = node.comments.some((c) => c.escalated && (c.at ?? "") >= latest);
+-  return {
+-    kind: "contradiction",
+-    findings,
+-    notified,
+-    due: notified ? NOTHING : { kind: "notify", finding: findings[0]! },
+-  };
++/** Two agent runs executing on one node at once, which the patrol reports. */
++export function twoRunsOf(_runs: readonly RunRecord[]): readonly (number | undefined)[] | undefined {
++  return [];
+ }
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index 68a5f5885b..36efde7473 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { rmSync } from "node:fs";
+-import { linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+ import { isQuotation } from "../../adapters/github/tags.ts";
+ import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
+ 
+@@ -60,19 +60,19 @@ const AWAITING_CHECKS =
+  */
+ const bot = (body: string): { body: string; bot: true } => ({ body, bot: true });
+ 
+-const thread = (body: string, comments: ReadonlyArray<string | { body: string; bot: true }>) => [
+-  { match: ["api", "/issues/9", "--jq"], stdout: body },
+-  {
+-    match: ["api", "/issues/9/comments"],
+-    stdout: JSON.stringify(
+-      comments.map((comment, i) =>
+-        typeof comment === "string"
+-          ? { id: 100 + i, body: comment }
+-          : { id: 100 + i, body: comment.body, user: { type: "Bot" } },
+-      ),
+-    ),
+-  },
+-];
++const thread = (body: string, comments: ReadonlyArray<string | { body: string; bot: true }>) => {
++  const listed = comments.map((comment, i) =>
++    typeof comment === "string"
++      ? { id: 100 + i, body: comment }
++      : { id: 100 + i, body: comment.body, user: { login: "github-actions[bot]", type: "Bot" } },
++  );
++  return [
++    { match: ["api", "/issues/9", "--jq"], stdout: body },
++    { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
++    nodeThreadRule(9, listed),
++    { match: ["collaborators/owner/permission"], stdout: "write" },
++  ];
++};
+ 
+ /**
+  * The same comment list, with each comment's author named, for the tests that need the
+@@ -81,19 +81,19 @@ const thread = (body: string, comments: ReadonlyArray<string | { body: string; b
+  * (a park's grace) supply — the walk reads the field as "when it was written, or
+  * absent when the read did not have it".
+  */
+-const threadAs = (specs: ReadonlyArray<readonly [string, boolean, string?]>) => [
+-  {
+-    match: ["api", "/issues/9/comments"],
+-    stdout: JSON.stringify(
+-      specs.map(([body, human, at], i) => ({
+-        id: 100 + i,
+-        body,
+-        user: { type: human ? "User" : "Bot" },
+-        ...(at === undefined ? {} : { created_at: at }),
+-      })),
+-    ),
+-  },
+-];
++const threadAs = (specs: ReadonlyArray<readonly [string, boolean, string?]>) => {
++  const listed = specs.map(([body, human, at], i) => ({
++    id: 100 + i,
++    body,
++    user: human ? { login: "owner", type: "User" } : { login: "github-actions[bot]", type: "Bot" },
++    ...(at === undefined ? {} : { created_at: at }),
++  }));
++  return [
++    { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
++    nodeThreadRule(9, listed),
++    { match: ["collaborators/owner/permission"], stdout: "write" },
++  ];
++};
+ 
+ /**
+  * The one comment the guard reads back before deleting it, as
+@@ -138,6 +138,30 @@ const noticeOf = (calls: string[][]): string => {
+ };
+ 
+ describe("guard-comment-during-run.ts", () => {
++  const LAUNCHED =
++    "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->\n" +
++    "Atomaton: Launched sub-agent(s):\n- #12 `engineer`";
++
++  /** The history `issueLinks` replays for #9, with or without one open child. */
++  const NO_LINKS = [
++    linkHistoryRule(9, null),
++    {
++      match: ["graphql"],
++      stdout: JSON.stringify({
++        data: {
++          repository: {
++            issueOrPullRequest: {
++              __typename: "Issue",
++              subIssues: { nodes: [] },
++              closedByPullRequestsReferences: { nodes: [] },
++              timelineItems: { nodes: [] },
++            },
++          },
++        },
++      }),
++    },
++  ];
++
+   // The window this exists to close: a person asked for an agent, and before the
+   // runner started another person commented. The ball is still the agent's.
+   //
+@@ -401,41 +425,6 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
+-  // #208, #2060: a parked node holds the turn too. What it waits on may never close by
+-  // itself, so the notice says how to get out and promises no resume.
+-  test("a comment on a parked node is removed, and the notice says what it waits on and how to get out", () => {
+-    const configDir = makeConfigDir({});
+-    try {
+-      const body = "one more thing while the children run";
+-      const r = runWithFakeGh(
+-        scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "102", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+-        {
+-          cwd: configDir,
+-          env: { GITHUB_REPOSITORY: "owner/repo" },
+-          rules: [
+-            ...threadAs([
+-              ["<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:took=55 run=7 -->\nAtomaton: claimed this turn.", false],
+-              ["<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->", false],
+-              [body, true],
+-            ]),
+-            readBack(102, body),
+-            { match: ["api", "DELETE"] },
+-            { match: ["issue", "comment"] },
+-          ],
+-        },
+-      );
+-      expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
+-      const notice = noticeOf(r.ghCalls);
+-      expect(notice).toContain("waiting for the sub-issues and pull requests under it to close");
+-      expect(notice).toContain("may not start again by itself");
+-      expect(notice).toContain("a sub-issue nobody has started has to be started on its own thread");
+-      expect(notice).toContain("`!stop`");
+-    } finally {
+-      rmSync(configDir, { recursive: true, force: true });
+-    }
+-  });
+ 
+   // The parse step does not run for somebody who is not a repository member, so their
+   // comment is never dispatched: deleting it and saying "it would have started the
+@@ -693,54 +682,38 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
+-  /**
+-   * `awaiting-checks` is a park with a different wait (#937, #965): the node is held for a
+-   * validation whose CI wait is derived from the checks it runs, so the aggregation's
+-   * thirty-minute grace would release a live wait's hold — and the guard would keep a
+-   * comment the verdict is about to act on.
+-   *
+-   * The project here declares one check at the default 30 minutes, which is a 45-minute
+-   * wait and a 60-minute grace. Forty minutes in, the hold still stands.
+-   */
+-  test("keeps deleting on an awaiting-checks hold inside its own grace", () => {
+-    const configDir = makeConfigDir({ checks: { jobs: [{ name: "lint", commands: ["x"] }] } });
++  /** #2227: the pull request only waits for CI, so a command is accepted. */
++  test("keeps a command on a pull request waiting for CI (#2227)", () => {
++    const configDir = makeConfigDir({});
++    const head = "a".repeat(40);
++    const listed = [
++      {
++        id: 100,
++        body: `<!-- atomaton:hold=validation head=${head} next=reviewer -->\nAtomaton: CI is running.`,
++        user: { login: "github-actions[bot]", type: "Bot" },
++      },
++      { id: 102, body: "/reviewer", user: { login: "owner", type: "User" } },
++    ];
+     try {
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "102", "--commenter", "octocat"],
++        ["--number", "9", "--comment-id", "102", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+         {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
+-            ...threadAs([
+-              [OPEN_CLAIM, false],
+-              [AWAITING_CHECKS, false, new Date(Date.now() - 40 * 60_000).toISOString()],
+-              ["a remark", true],
+-            ]),
+-            {
+-              match: ["graphql"],
+-              stdout: JSON.stringify({
+-                data: {
+-                  repository: {
+-                    issueOrPullRequest: {
+-                      __typename: "PullRequest",
+-                      subIssues: { nodes: [] },
+-                      closedByPullRequestsReferences: { nodes: [] },
+-                      timelineItems: { nodes: [] },
+-                    },
+-                  },
+-                },
+-              }),
+-            },
+-            { match: ["actions/runs/7"], stdout: '{"status":"completed"}' },
+-            readBack(102, "a remark"),
++            { match: ["api", "/issues/9/comments"], stdout: JSON.stringify(listed) },
++            nodeThreadRule(9, listed, { pullRequest: { head, base: "main" } }),
++            { match: ["collaborators/owner/permission"], stdout: "write" },
++            readBack(102, "/reviewer"),
+             { match: ["api", "DELETE"] },
+             { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(noticeOf(r.ghCalls)).toBe("");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -1036,7 +1009,7 @@ describe("guard-comment-during-run.ts", () => {
+       const line = (call: string[]): string => call.join(" ");
+       const deletes = r.ghCalls.findIndex((c) => c.includes("DELETE"));
+       expect(deletes, "the comment was not deleted, so this test proves nothing").toBeGreaterThanOrEqual(0);
+-      const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("/issues/9/comments"));
++      const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("NodeThread"));
+       expect(beforeDelete.length, "the decision and its gate ride one read of the thread").toBe(1);
+       // The canonical fact has two halves, and the presence half is a listing by design:
+       // what this pins is that the claim's own run is asked about directly, which is the
+@@ -1085,31 +1058,26 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
+-  /**
+-   * A run status nobody could read is not a finished run. Removing a LIVE run's comments is
+-   * the harm this guard exists to prevent, so an unreadable answer keeps the old behaviour
+-   * — matching the thread it cannot read, which already has its own test.
+-   */
+-  test("keeps deleting when the run's status cannot be read", () => {
++  test("fails without deleting when the claim's run cannot be read", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "123", "--commenter", "octocat"],
++        ["--number", "9", "--comment-id", "102", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+         {
+           cwd: configDir,
+           env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
+-            ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
+-            readBack(123, "my careful note"),
++            ...threadAs([[OPEN_CLAIM, false], ["a remark", true]]),
+             { match: ["actions/runs/7"], code: 1 },
++            readBack(102, "/reviewer"),
+             { match: ["api", "DELETE"] },
+             { match: ["issue", "comment"] },
+           ],
+         },
+       );
+-      expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/123"))).toBe(true);
++      expect(r.status).not.toBe(0);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -1173,15 +1141,7 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
+-  /**
+-   * The other side of the same verdict: a park whose collection may still be coming
+-   * keeps the thread's word, and the guard deletes. Two ways for that to be true —
+-   * the grace has not passed, or work is still open under the node — and both are
+-   * pinned, because they are the checks the verdict runs in order. Each runs with a
+-   * `completed` claim run on purpose: a finished run's claim does not by itself make
+-   * the park releasable.
+-   */
+-  test("keeps deleting on a park whose grace has not passed", () => {
++  test("keeps a command when children recorded as launched are nowhere (#1946)", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const r = runWithFakeGh(
+@@ -1193,44 +1153,25 @@ describe("guard-comment-during-run.ts", () => {
+           rules: [
+             ...threadAs([
+               [OPEN_CLAIM, false],
+-              [
+-                "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->",
+-                false,
+-                // Five minutes old: well inside PARK_COLLECTION_MINUTES.
+-                new Date(Date.now() - 5 * 60_000).toISOString(),
+-              ],
+-              ["a remark", true],
++              [LAUNCHED, false, new Date(Date.now() - 2 * 60 * 60_000).toISOString()],
++              ["/reviewer", true],
+             ]),
+-            {
+-              match: ["graphql"],
+-              stdout: JSON.stringify({
+-                data: {
+-                  repository: {
+-                    issueOrPullRequest: {
+-                      __typename: "Issue",
+-                      subIssues: { nodes: [] },
+-                      closedByPullRequestsReferences: { nodes: [] },
+-                      timelineItems: { nodes: [] },
+-                    },
+-                  },
+-                },
+-              }),
+-            },
+-            readBack(102, "a remark"),
+-            { match: ["actions/runs/7"], stdout: '{"status":"completed"}' },
++            ...NO_LINKS,
++            readBack(102, "/reviewer"),
+             { match: ["api", "DELETE"] },
+             { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(noticeOf(r.ghCalls)).toBe("");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+   });
+ 
+-  test("keeps deleting on a park with work still open under it", () => {
++  test("keeps a command on the child's turn", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const r = runWithFakeGh(
+@@ -1242,15 +1183,9 @@ describe("guard-comment-during-run.ts", () => {
+           rules: [
+             ...threadAs([
+               [OPEN_CLAIM, false],
+-              [
+-                "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->",
+-                false,
+-                new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
+-              ],
+-              ["a remark", true],
++              [LAUNCHED, false, new Date(Date.now() - 2 * 60 * 60_000).toISOString()],
++              ["/reviewer", true],
+             ]),
+-            // The park reads the tree by replaying each issue's link history; #12 was
+-            // started (by the machinery) after it was linked under #9, so it counts.
+             linkHistoryRule(9, null),
+             linkHistoryRule(12, 9, {
+               title: "child",
+@@ -1277,15 +1212,15 @@ describe("guard-comment-during-run.ts", () => {
+                 },
+               }),
+             },
+-            readBack(102, "a remark"),
+-            { match: ["actions/runs/7"], stdout: '{"status":"completed"}' },
++            readBack(102, "/reviewer"),
+             { match: ["api", "DELETE"] },
+             { match: ["issue", "comment"] },
+           ],
+         },
+       );
+       expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE") && c.join(" ").includes("comments/102"))).toBe(true);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++      expect(noticeOf(r.ghCalls)).toBe("");
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+@@ -1500,39 +1435,30 @@ describe("guard-comment-during-run.ts", () => {
+     }
+   });
+ 
+-  /**
+-   * A run listing nobody could read is not "no run is coming". Removing a live run's
+-   * comments is the harm this guard exists to prevent, so the unreadable answer keeps the
+-   * old behaviour — the same asymmetry every read here has.
+-   */
+-  test("keeps deleting when the node's run listing cannot be read (#986)", () => {
++  test("fails without deleting when the runs since an old request cannot be read", () => {
+     const configDir = makeConfigDir({});
+     try {
+       const r = runWithFakeGh(
+         scriptPath("guard-comment-during-run.ts"),
+-        ["--number", "9", "--comment-id", "101", "--commenter", "octocat"],
++        ["--number", "9", "--comment-id", "102", "--commenter", "octocat", "--parsed", "true", "--state", "open"],
+         {
+           cwd: configDir,
+-          env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_RUN_ID: "500" },
++          env: { GITHUB_REPOSITORY: "owner/repo" },
+           rules: [
+             ...threadAs([
+-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
+-              ["my careful note", true],
++              ["<!-- atomaton:dispatch=engineer -->", false, new Date(Date.now() - 90 * 60_000).toISOString()],
++              ["a remark", true],
+             ]),
+-            {
+-              match: ["run", "list", "atomaton-runner.yml"],
+-              code: 1,
+-              stdout: "HTTP 403: Resource not accessible by integration",
+-            },
+-            ...runList({}),
+-            readBack(101, "my careful note"),
++            { match: ["actions/runs?created="], code: 1 },
++            { match: ["run", "list"], code: 1 },
++            readBack(102, "/reviewer"),
+             { match: ["api", "DELETE"] },
+             { match: ["issue", "comment"] },
+           ],
+         },
+       );
+-      expect(r.status).toBe(0);
+-      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(true);
++      expect(r.status).not.toBe(0);
++      expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
+     } finally {
+       rmSync(configDir, { recursive: true, force: true });
+     }
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index cfbee76342..a767696dd9 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -537,3 +537,48 @@ export function unlinkedIssue(number: number): FakeGhRule[] {
+     linkHistoryRule(number, null),
+   ];
+ }
++
++export interface NodeThreadComment {
++  id: number;
++  body: string;
++  created_at?: string;
++  user?: { login?: string; type?: string };
++}
++
++/**
++ * The answer to the one GraphQL read of a node (`NodeThread`), from the comments as the REST
++ * list would give them. GraphQL names a bot without REST's `[bot]` suffix, so it is taken off.
++ */
++export function nodeThreadRule(
++  number: number,
++  comments: readonly NodeThreadComment[],
++  node: { pullRequest?: { head: string; base: string }; closed?: boolean } = {},
++): FakeGhRule {
++  const state = node.closed ? "CLOSED" : "OPEN";
++  const fields =
++    node.pullRequest === undefined
++      ? { __typename: "Issue", issueState: state }
++      : { __typename: "PullRequest", prState: state, headRefOid: node.pullRequest.head, baseRefName: node.pullRequest.base };
++  const nodes = comments.map((comment) => ({
++    fullDatabaseId: String(comment.id),
++    body: comment.body,
++    createdAt: comment.created_at ?? new Date(Date.now() - 5 * 60_000).toISOString(),
++    author:
++      comment.user === undefined
++        ? null
++        : {
++            __typename: comment.user.type === "Bot" ? "Bot" : "User",
++            login: (comment.user.login ?? "").replace(/\[bot\]$/, ""),
++          },
++  }));
++  return {
++    match: ["graphql", "NodeThread", `number=${number}`],
++    stdout: JSON.stringify({
++      data: {
++        repository: {
++          issueOrPullRequest: { ...fields, comments: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } },
++        },
++      },
++    }),
++  };
++}
