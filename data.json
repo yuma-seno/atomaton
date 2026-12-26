@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T18:21:31.556Z",
+  "generatedAt": "2026-12-26T18:24:04.082Z",
   "fullReadAt": "2026-12-26T18:13:40.492Z",
-  "runNumber": "4655",
+  "runNumber": "4656",
   "truncated": [],
   "issues": [
     {
@@ -346,6 +346,38 @@
       ]
     },
     {
+      "number": 2395,
+      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T18:20:09Z"
+      },
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T18:23:46Z",
+      "prs": []
+    },
+    {
       "number": 2286,
       "title": "取り込みで定義が古くなる問題の対処の方向を決める",
       "url": "https://github.com/yuma-seno/atomaton/issues/2286",
@@ -375,7 +407,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-26T18:15:59Z",
+      "updatedAt": "2026-12-26T18:23:41Z",
       "prs": []
     },
     {
@@ -928,7 +960,7 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T18:20:06Z",
+              "updatedAt": "2026-12-26T18:23:37Z",
               "prs": [
                 {
                   "number": 2417,
@@ -1007,7 +1039,7 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "SUCCESS",
                   "labels": [
                     "atomaton/in-progress"
                   ],
@@ -1452,31 +1484,6 @@
         "total": 3
       },
       "updatedAt": "2026-12-26T06:16:03Z",
-      "prs": []
-    },
-    {
-      "number": 2395,
-      "title": "hub の紹介に、AI エージェント向けの CLI の呼び方を足す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2395",
-      "state": "open",
-      "subtreeState": "open",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-26T18:20:09Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T18:20:09Z",
       "prs": []
     },
     {
@@ -50750,7 +50757,7 @@
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
-      "checks": "PENDING",
+      "checks": "SUCCESS",
       "labels": [],
       "updatedAt": "2026-12-26T18:08:21Z",
       "author": {
