@@ -138250,7 +138250,7 @@
     {
       "path": "sessions/issue-2381/reviewer.json",
       "agent": "reviewer",
-      "messages": 58,
+      "messages": 77,
       "calls": 29,
       "failed": 0,
       "refused": 0,
@@ -138260,13 +138260,17 @@
         "conventions",
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
         "load_skill": 4,
-        "get_job_log": 22,
-        "read": 1,
-        "check_merge_readiness": 1,
-        "get_pr": 1
+        "read": 11,
+        "check_merge_readiness": 3,
+        "get_pr": 2,
+        "grep": 5,
+        "get_check_runs": 1,
+        "list_workflow_runs": 1,
+        "get_pr_reviews": 1,
+        "merge_pr": 1
       },
       "acts": {},
       "runs": [
@@ -138326,6 +138330,30 @@
               "get_pr_reviews": 1,
               "get_workflow_run": 2,
               "list_workflow_runs": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T22:22:26Z",
+          "ended": "2026-12-26T22:23:53Z",
+          "seconds": 87,
+          "ended_because": "completed",
+          "messages": 77,
+          "compactions": 1,
+          "iterations": 9,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 5,
+              "read": 10
+            },
+            "github": {
+              "check_merge_readiness": 2,
+              "get_check_runs": 1,
+              "get_pr": 1,
+              "get_pr_reviews": 1,
+              "list_workflow_runs": 1,
+              "merge_pr": 1
             }
           },
           "loop_recoveries": 0
@@ -228926,6 +228954,91 @@
           "compactions": 0,
           "iterations": 1,
           "server_calls": {},
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2427/archive/reviewer-3.json",
+      "agent": "reviewer",
+      "messages": 77,
+      "calls": 29,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "object-design",
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 4,
+        "get_job_log": 22,
+        "read": 1,
+        "check_merge_readiness": 1,
+        "get_pr": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T17:22:57Z",
+          "ended": "2026-12-26T17:23:44Z",
+          "seconds": 47,
+          "ended_because": "completed",
+          "messages": 67,
+          "compactions": 0,
+          "iterations": 9,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 5,
+              "read": 16
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T19:30:00Z",
+          "ended": "2026-12-26T19:30:02Z",
+          "seconds": 2,
+          "ended_because": "failed",
+          "messages": 76,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T21:44:00Z",
+          "ended": "2026-12-26T21:47:07Z",
+          "seconds": 187,
+          "ended_because": "completed",
+          "messages": 58,
+          "compactions": 2,
+          "iterations": 21,
+          "server_calls": {
+            "files_readonly": {
+              "glob": 1,
+              "grep": 5,
+              "read": 9
+            },
+            "github": {
+              "check_merge_readiness": 2,
+              "get_check_runs": 1,
+              "get_issue_comments": 2,
+              "get_job_log": 31,
+              "get_pr": 2,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 2,
+              "list_workflow_runs": 1
+            }
+          },
           "loop_recoveries": 0
         }
       ]
