@@ -1654,6 +1654,8 @@ jobs:
       });
     const requests = (v: Validation) =>
       v.ghCalls.filter((call) => call.includes("POST")).flat().filter((arg) => arg.includes("atomaton:update-adopt"));
+    /** What was posted through the API, where a comment whose id is needed goes. */
+    const posted = (v: Validation) => v.ghCalls.filter((call) => call.includes("POST")).flat().join("\n");
 
     test("a green update starts the engineer with the brief", () => {
       const v = judged();
@@ -1685,7 +1687,34 @@ jobs:
     test("with no engineer a person is told, on the thread", () => {
       const v = judged({ agents: [] });
       expect(v.out.next_agent).toBe("");
-      expect(v.comments.join("\n")).toContain("there is no `engineer` definition");
+      expect(posted(v)).toContain("there is no `engineer` definition");
+    }, WAIT);
+
+    test("a release that cannot be read leaves the pull request unchecked, not unchanged", () => {
+      const v = judged({
+        extraRules: [{ match: ["v0.2.0", "release", "download"], code: 1, stdout: "HTTP 502" }],
+      });
+      expect(v.out.cannot_check).toBe("true");
+      expect(v.out.next_agent).toBe("");
+      expect(requests(v)).toHaveLength(0);
+    }, WAIT);
+
+    test("a request that cannot be posted is told to a person", () => {
+      const v = judged({
+        extraRules: [
+          { match: ["--method", "POST", "atomaton:update-adopt"], code: 1, stdout: "HTTP 502" },
+        ],
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(posted(v)).toContain("the request could not be posted");
+    }, WAIT);
+
+    test("a thread that cannot be read counts as already asked", () => {
+      const v = judged({
+        extraRules: [{ match: ["repos/o/r/issues/7/comments", "--paginate"], code: 1, stdout: "HTTP 404: Not Found" }],
+      });
+      expect(v.out.next_agent).toBe("");
+      expect(requests(v)).toHaveLength(0);
     }, WAIT);
   });
 

@@ -474,6 +474,12 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
  * what keeps the automatic repair to one per pull request.
  */
 export const UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
+/**
+ * On the comment that starts the engineer to take a release's changes to the agent
+ * instructions in. Apart from the repair's mark, so that asking for this leaves a later
+ * red its one repair.
+ */
+export const UPDATE_ADOPT_TAG = stringTag("update-adopt", "requested");
 /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 

@@ -214,6 +214,7 @@ export interface MergeDecision {
 export function updateMergeVerdict(input: {
   /** `plan.localDifferences.length`: paths the overwrite replaced with the release's copy. */
   readonly localDifferences: number;
+  /** The release changes text an agent is instructed by (`isAgentInstructionPath`). */
   readonly instructionsChanged: boolean;
   readonly checks: ChecksVerdict;
 }): MergeDecision {
@@ -223,6 +224,12 @@ export function updateMergeVerdict(input: {
       why:
         `${input.localDifferences} path(s) this repository had written were replaced, and the follow-up ` +
         `issue names them — the merge follows the commits that restore them`,
+    };
+  }
+  if (input.instructionsChanged) {
+    return {
+      merge: false,
+      why: "the release changes what the agents are instructed by, so a person merges once this tree's definitions have taken it in",
     };
   }
   if (!input.checks.headDecides) {

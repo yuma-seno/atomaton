@@ -23,6 +23,7 @@
  */
 import { followUpBody, followUpMarker, followUpTitle, followUpTitleQuery } from "../../../domain/machinery/update-follow-up.ts";
 import { closeStandingFollowUp, ensureFollowUpIssue, type FollowUpOutcome } from "./follow-up-issue.ts";
+import { changesAgentInstructions } from "./definition-diff.ts";
 import { git } from "./git-read.ts";
 import { modifiedLeftovers, overwrittenByTheUpdate } from "./overwritten-paths.ts";
 import type { ReleaseLookup } from "./release-files.ts";
@@ -48,10 +49,11 @@ export interface FollowUpFiling {
  *
  * A tree whose overwrite replaced nothing writes nothing: that update is complete, and
  * an issue saying so would be one per release forever.
+ *
+ * `instructionsChanged` rides on the answer because the two releases are read here, and
+ * once is enough. A release that could not be read is `done: false`, never "unchanged".
  */
-export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
-  const nothing = { done: true, number: 0, opened: false } as const;
-
+export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome & { readonly instructionsChanged?: true } {
   const read = overwrittenByTheUpdate({
     root: filing.headTree,
     ...(filing.release ? { release: filing.release } : {}),
@@ -66,6 +68,10 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
     );
     return { done: false, why: read.why };
   }
+  const changed = changesAgentInstructions(read.base.files, read.target.files)
+    ? ({ instructionsChanged: true } as const)
+    : {};
+  const nothing = { done: true, number: 0, opened: false, ...changed } as const;
   const left = modifiedLeftovers({ root: filing.headTree, base: read.base, target: read.target });
   if ("why" in left) {
     // Not an empty list: an issue filed without these would read as the whole of the work.
@@ -103,11 +109,12 @@ export function fileUpdateFollowUp(filing: FollowUpFiling): FollowUpOutcome {
     modified,
     refused,
   };
-  return ensureFollowUpIssue({
+  const filed = ensureFollowUpIssue({
     repo: filing.repo,
     title: followUpTitle(request.tag),
     query: followUpTitleQuery(request.tag),
     marker: followUpMarker(request.branch, request.tag),
     body: followUpBody(request),
   });
+  return { ...filed, ...changed };
 }
