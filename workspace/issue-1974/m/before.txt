@@ -1,0 +1,47 @@
+!stop: 1 idle node | exit=0 | raw=18 | total=18 api repos/:repo/issues/:n/comments=7 run list=4 api graphql=3 api repos/:repo/issues/comments/:n=2 api repos/:repo/issues/:n=1 pr list=1
+!close_with_remove_branch: 1 idle node | exit=0 | raw=10 | total=10 api graphql=3 api repos/:repo/issues/:n=2 api repos/:repo/git/matching-refs/heads/atomaton/issue-803=1 api repos/:repo/issues/:n/comments=1 issue comment=1 pr list=1 workflow run=1
+stop-on-close: 1 idle node | exit=0 | raw=6 | total=6 api graphql=3 api repos/:repo/issues/:n=1 api repos/:repo/issues/:n/comments=1 pr list=1
+!stop: 1 running node | exit=0 | raw=24 | total=24 run list=8 api repos/:repo/issues/:n/comments=6 api graphql=4 api repos/:repo/issues/:n=2 api repos/:repo/issues/comments/:n=2 api repos/:repo/actions/runs/:n=1 pr list=1
+!close_with_remove_branch: 1 running node | exit=0 | raw=7 | total=7 api graphql=3 api repos/:repo/issues/:n=1 api repos/:repo/issues/:n/comments=1 issue comment=1 pr list=1
+stop-on-close: 1 running node | exit=0 | raw=17 | total=17 api graphql=7 api repos/:repo/issues/:n/comments=4 api repos/:repo/issues/:n=3 pr list=2 api repos/:repo/issues/comments/:n=1
+!stop: root + 1 idle sub-issue | exit=0 | raw=28 | total=28 api repos/:repo/issues/:n/comments=12 api graphql=7 run list=4 api repos/:repo/issues/comments/:n=2 pr list=2 api repos/:repo/issues/:n=1
+!close_with_remove_branch: root + 1 idle sub-issue | exit=0 | raw=17 | total=17 api graphql=7 api repos/:repo/issues/:n=2 api repos/:repo/issues/:n/comments=2 pr list=2 api repos/:repo/git/matching-refs/heads/atomaton/issue-803=1 api repos/:repo/git/matching-refs/heads/atomaton/issue-807=1 issue comment=1 workflow run=1
+stop-on-close: root + 1 idle sub-issue | exit=0 | raw=28 | total=28 api graphql=14 api repos/:repo/issues/:n/comments=6 pr list=4 api repos/:repo/issues/:n=2 api repos/:repo/issues/comments/:n=1 issue close=1
+!stop: root + 1 running sub-issue | exit=0 | raw=40 | total=40 api graphql=11 api repos/:repo/issues/:n/comments=11 run list=8 api repos/:repo/issues/:n=4 api repos/:repo/issues/comments/:n=2 pr list=2 api repos/:repo/actions/runs/:n=1 issue comment=1
+!close_with_remove_branch: root + 1 running sub-issue | exit=0 | raw=13 | total=13 api graphql=7 api repos/:repo/issues/:n/comments=2 pr list=2 api repos/:repo/issues/:n=1 issue comment=1
+stop-on-close: root + 1 running sub-issue | exit=0 | raw=36 | total=36 api graphql=18 api repos/:repo/issues/:n/comments=6 api repos/:repo/issues/:n=5 pr list=4 api repos/:repo/issues/comments/:n=1 issue close=1 issue comment=1
+!stop: root + 3 idle sub-issues | exit=0 | raw=29 | total=29 api repos/:repo/issues/:n/comments=12 api graphql=8 run list=4 api repos/:repo/issues/comments/:n=2 pr list=2 api repos/:repo/issues/:n=1
+!close_with_remove_branch: root + 3 idle sub-issues | exit=0 | raw=18 | total=18 api graphql=8 api repos/:repo/issues/:n=2 api repos/:repo/issues/:n/comments=2 pr list=2 api repos/:repo/git/matching-refs/heads/atomaton/issue-803=1 api repos/:repo/git/matching-refs/heads/atomaton/issue-807=1 issue comment=1 workflow run=1
+stop-on-close: root + 3 idle sub-issues | exit=0 | raw=30 | total=30 api graphql=16 api repos/:repo/issues/:n/comments=6 pr list=4 api repos/:repo/issues/:n=2 api repos/:repo/issues/comments/:n=1 issue close=1
+!stop: root + 3 running sub-issues | exit=0 | raw=41 | total=41 api graphql=12 api repos/:repo/issues/:n/comments=11 run list=8 api repos/:repo/issues/:n=4 api repos/:repo/issues/comments/:n=2 pr list=2 api repos/:repo/actions/runs/:n=1 issue comment=1
+!close_with_remove_branch: root + 3 running sub-issues | exit=0 | raw=14 | total=14 api graphql=8 api repos/:repo/issues/:n/comments=2 pr list=2 api repos/:repo/issues/:n=1 issue comment=1
+stop-on-close: root + 3 running sub-issues | exit=0 | raw=38 | total=38 api graphql=20 api repos/:repo/issues/:n/comments=6 api repos/:repo/issues/:n=5 pr list=4 api repos/:repo/issues/comments/:n=1 issue close=1 issue comment=1
+!stop: root + closed sub-issue with finished claim | exit=0 | raw=40 | total=40 api graphql=11 api repos/:repo/issues/:n/comments=11 run list=8 api repos/:repo/issues/:n=4 api repos/:repo/issues/comments/:n=2 pr list=2 api repos/:repo/actions/runs/:n=1 issue comment=1
+!close_with_remove_branch: root + closed sub-issue with finished claim | exit=0 | raw=19 | total=19 api graphql=7 api repos/:repo/issues/:n/comments=3 api repos/:repo/issues/:n=2 pr list=2 api repos/:repo/actions/runs/:n=1 api repos/:repo/git/matching-refs/heads/atomaton/issue-803=1 api repos/:repo/git/matching-refs/heads/atomaton/issue-807=1 issue comment=1 workflow run=1
+stop-on-close: root + closed sub-issue with finished claim | exit=0 | raw=35 | total=35 api graphql=18 api repos/:repo/issues/:n/comments=6 api repos/:repo/issues/:n=5 pr list=4 api repos/:repo/issues/comments/:n=1 issue comment=1
+!stop: root + open PR | exit=0 | raw=23 | total=23 api repos/:repo/issues/:n/comments=12 run list=4 api graphql=3 api repos/:repo/issues/comments/:n=2 api repos/:repo/issues/:n=1 pr list=1
+!close_with_remove_branch: root + open PR | exit=0 | raw=11 | total=11 api graphql=3 api repos/:repo/issues/:n=2 api repos/:repo/issues/:n/comments=2 api repos/:repo/git/matching-refs/heads/atomaton/issue-803=1 issue comment=1 pr list=1 workflow run=1
+stop-on-close: root + open PR | exit=0 | raw=18 | total=18 api graphql=6 api repos/:repo/issues/:n/comments=6 api repos/:repo/issues/:n=2 pr list=2 api repos/:repo/issues/comments/:n=1 pr close=1
+!stop: root + merged PR | exit=0 | raw=19 | total=19 api repos/:repo/issues/:n/comments=8 run list=4 api graphql=3 api repos/:repo/issues/comments/:n=2 api repos/:repo/issues/:n=1 pr list=1
+!close_with_remove_branch: root + merged PR | exit=0 | raw=11 | total=11 api graphql=3 api repos/:repo/issues/:n=2 api repos/:repo/issues/:n/comments=2 api repos/:repo/git/matching-refs/heads/atomaton/issue-803=1 issue comment=1 pr list=1 workflow run=1
+stop-on-close: root + merged PR | exit=0 | raw=7 | total=7 api graphql=3 api repos/:repo/issues/:n/comments=2 api repos/:repo/issues/:n=1 pr list=1
+stop-on-pr-close: idle, merged=true | exit=0 | raw=1 | total=1 api repos/:repo/issues/:n/comments=1
+stop-on-pr-close: idle, merged=false | exit=0 | raw=1 | total=1 api repos/:repo/issues/:n/comments=1
+stop-on-pr-close: asked, merged=true | exit=0 | raw=1 | total=1 api repos/:repo/issues/:n/comments=1
+stop-on-pr-close: asked, merged=false | exit=0 | raw=1 | total=1 api repos/:repo/issues/:n/comments=1
+stop-on-pr-close: finished, merged=true | exit=0 | raw=4 | total=4 api graphql=1 api repos/:repo/issues/:n=1 api repos/:repo/issues/:n/comments=1 issue comment=1
+stop-on-pr-close: finished, merged=false | exit=0 | raw=4 | total=4 api graphql=1 api repos/:repo/issues/:n=1 api repos/:repo/issues/:n/comments=1 issue comment=1
+stop-on-pr-close: live, merged=true | exit=0 | raw=4 | total=4 api graphql=1 api repos/:repo/issues/:n=1 api repos/:repo/issues/:n/comments=1 issue comment=1
+stop-on-pr-close: live, merged=false | exit=0 | raw=4 | total=4 api graphql=1 api repos/:repo/issues/:n=1 api repos/:repo/issues/:n/comments=1 issue comment=1
+prune: K=1 idle | exit=0 | raw=2 | total=2 api graphql=1 api repos/:repo/issues/:n/comments=1
+prune: K=1 finished claim | exit=0 | raw=2 | total=2 api graphql=1 api repos/:repo/issues/:n/comments=1
+prune: K=1 running | exit=0 | raw=2 | total=2 api graphql=1 api repos/:repo/issues/:n/comments=1
+prune: K=3 idle | exit=0 | raw=4 | total=4 api repos/:repo/issues/:n/comments=3 api graphql=1
+prune: K=3 finished claims | exit=0 | raw=4 | total=4 api repos/:repo/issues/:n/comments=3 api graphql=1
+prune: K=3 finished claims of 3 runs | exit=0 | raw=4 | total=4 api repos/:repo/issues/:n/comments=3 api graphql=1
+prune: K=30 idle | exit=0 | raw=31 | total=31 api repos/:repo/issues/:n/comments=30 api graphql=1
+resume-subtree: 1 idle node | exit=0 | raw=11 | total=11 api graphql=5 api repos/:repo/issues/:n/comments=4 api repos/:repo/issues/:n=1 pr list=1
+resume-subtree: 1 running node | exit=0 | raw=10 | total=10 api graphql=5 api repos/:repo/issues/:n/comments=3 api repos/:repo/issues/:n=1 pr list=1
+resume-subtree: root + 1 idle sub-issue | exit=0 | raw=20 | total=20 api graphql=10 api repos/:repo/issues/:n/comments=7 pr list=2 api repos/:repo/issues/:n=1
+resume-subtree: root + 1 running sub-issue | exit=0 | raw=19 | total=19 api graphql=10 api repos/:repo/issues/:n/comments=6 pr list=2 api repos/:repo/issues/:n=1
+resume-subtree: root + 3 idle sub-issues | exit=0 | raw=21 | total=21 api graphql=11 api repos/:repo/issues/:n/comments=7 pr list=2 api repos/:repo/issues/:n=1

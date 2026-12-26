@@ -1,0 +1,231 @@
+diff --git a/src/entrypoints/machinery/close-with-remove-branch.test.ts b/src/entrypoints/machinery/close-with-remove-branch.test.ts
+index c8d95d217..3837578f9 100644
+--- a/src/entrypoints/machinery/close-with-remove-branch.test.ts
++++ b/src/entrypoints/machinery/close-with-remove-branch.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { rmSync } from "node:fs";
+-import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+ import type { FakeGhRule } from "./testing/harness.ts";
+ 
+ const ROOT = 803;
+@@ -44,6 +44,18 @@ const open = (number: number): FakeGhRule => ({
+   stdout: JSON.stringify({ state: "open", labels: [] }),
+ });
+ 
++/** One thread, on both reads that can ask for it. */
++const threadOf = (number: number, stdout: string, node: Parameters<typeof nodeThreadRule>[2] = {}): FakeGhRule[] => [
++  nodeThreadRule(number, JSON.parse(stdout), node),
++  thread(number, stdout),
++];
++
++/** An approved pull request standing in the merge queue: no run, only CI is waited for. */
++const HEAD = "a".repeat(40);
++const QUEUED_THREAD = JSON.stringify([
++  { id: 1, body: `<!-- atomaton:queue=entered at=1 head=${HEAD} base=main -->\nAtomaton: queued.`, user: { type: "Bot" } },
++]);
++
+ /** `first` answers before the defaults do: the one thing a test needs to be different from an idle tree. */
+ function run(rules: FakeGhRule[], type = "issue", first: FakeGhRule[] = []) {
+   const configDir = makeConfigDir({});
+@@ -116,6 +128,37 @@ describe("close-with-remove-branch.ts", () => {
+     expect(r.dispatches).toEqual([]);
+   });
+ 
++  test("an open child whose claim's run has finished does not refuse it", () => {
++    const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD)], "issue", [
++      ...threadOf(CHILD, RUNNING_THREAD),
++      runStatus("completed"),
++    ]);
++    expect(r.said).not.toContain("!stop");
++    expect(r.closes).toHaveLength(1);
++  });
++
++  test("a pull request in the tree that only waits in the merge queue refuses it", () => {
++    const PR = 809;
++    const listed = [{ number: PR, state: "OPEN", labels: [], body: `<!-- atomaton:parent-issue=${ROOT} -->` }];
++    const r = run([open(ROOT), open(PR), tree(), refs(ROOT, `atomaton/issue-${ROOT}`)], "issue", [
++      { match: ["pr", "list", `parent-issue=${ROOT}`], stdout: JSON.stringify(listed) },
++      ...threadOf(PR, QUEUED_THREAD, { pullRequest: { head: HEAD, base: "main" } }),
++    ]);
++    expect(r.said).toContain(`#${PR}`);
++    expect(r.deletes).toEqual([]);
++    expect(r.closes).toEqual([]);
++  });
++
++  test("an open child whose run cannot be read is refused as unreadable", () => {
++    const r = run([open(ROOT), open(CHILD), tree(CHILD)], "issue", [
++      ...threadOf(CHILD, RUNNING_THREAD),
++      { match: ["actions/runs/7"], code: 1, stderr: "HTTP 403" },
++    ]);
++    expect(r.said).toContain("HTTP 403");
++    expect(r.deletes).toEqual([]);
++    expect(r.closes).toEqual([]);
++  });
++
+   describe("what a closed child's thread is left holding", () => {
+     const closedChild = (...first: FakeGhRule[]) =>
+       run([open(ROOT), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD)], "issue", [
+diff --git a/src/entrypoints/machinery/prune-atomaton-data.test.ts b/src/entrypoints/machinery/prune-atomaton-data.test.ts
+index e4e6ca302..a7f6d4d99 100644
+--- a/src/entrypoints/machinery/prune-atomaton-data.test.ts
++++ b/src/entrypoints/machinery/prune-atomaton-data.test.ts
+@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
+ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { hermeticEnv, nodeThreadRule, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ /**
+  * The script end to end: a real `atomaton-data` to read, a fake `gh` to answer about the
+@@ -71,24 +71,26 @@ afterAll(() => {
+   rmSync(repo, { recursive: true, force: true });
+ });
+ 
+-function run(rules: FakeGhRule[], cwd = repo) {
+-  // `running` is read from the thread now, not the `atomaton/in-progress` label, so
+-  // every run needs the comment reads answered. They go FIRST: a broader `["api", ...]`
+-  // rule a caller passes matches `issues/3/comments` too, and rules are first-match.
+-  //
+-  // A closed issue a run is still working on -- a dispatch marker is the last
+-  // turn-changing event, so `runInFlight` says yes and its files are left alone.
+-  // The case is #3's.
++/** `first` answers before the idle threads do. */
++function run(rules: FakeGhRule[], cwd = repo, first: FakeGhRule[] = []) {
++  // A closed issue is left alone only while a run is alive on it, and #3 is that case: its
++  // claim's run is still going. The thread reads go before the caller's `rules`, because a
++  // broader `["api", ...]` rule would match them too and rules are first-match.
++  const bot = { type: "Bot" };
++  const working = [
++    { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: bot },
++    { id: 2, body: "<!-- atomaton:took=1 run=8 -->", user: bot },
++  ];
+   const comments: FakeGhRule[] = [
+-    {
+-      match: ["api", "issues/3/comments"],
+-      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } }]),
+-    },
++    nodeThreadRule(3, working, { closed: true }),
++    nodeThreadRule(2, [], { closed: true }),
++    { match: ["api", "issues/3/comments"], stdout: JSON.stringify(working) },
+     { match: ["api", "issues/1/comments"], stdout: "[]" },
+     { match: ["api", "issues/2/comments"], stdout: "[]" },
++    { match: ["actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
+   ];
+   return runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
+-    rules: [...comments, ...rules],
++    rules: [...first, ...comments, ...rules],
+     cwd,
+     // git work happens in the temp repository above; `config.yaml` is read from the
+     // real checkout, which is what `ATOMATON_MACHINERY_ROOT` exists to separate. Without
+@@ -192,3 +194,26 @@ describe("prune-atomaton-data.ts, a store past one lookup", () => {
+     expect(asked.flat().sort((a, b) => a - b)).toEqual(Array.from({ length: STORED }, (_, i) => i + 1));
+   });
+ });
++
++/** A closed issue is kept only while a run is alive on it, whatever its thread still records. */
++describe("prune-atomaton-data.ts, a closed issue whose thread records something unfinished", () => {
++  const asked = { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" } };
++  const claimed = { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { type: "Bot" } };
++
++  /** #2's thread on both reads that can ask for it. */
++  const threadOfTwo = (comments: (typeof asked)[]): FakeGhRule[] => [
++    nodeThreadRule(2, comments, { closed: true }),
++    { match: ["api", "issues/2/comments"], stdout: JSON.stringify(comments) },
++  ];
++
++  test("takes the files when the request was never taken up", () => {
++    expect(run([LOOKUP], repo, threadOfTwo([asked])).stderr).toContain("workspace/issue-2/probe/check.sh");
++  });
++
++  test("takes the files once the run that claimed it has finished, and not while it is alive", () => {
++    const withRun = (status: string) =>
++      run([LOOKUP], repo, [...threadOfTwo([asked, claimed]), { match: ["actions/runs/7"], stdout: JSON.stringify({ status }) }]).stderr;
++    expect(withRun("completed")).toContain("workspace/issue-2/probe/check.sh");
++    expect(withRun("in_progress")).not.toContain("workspace/issue-2/probe/check.sh");
++  });
++});
+diff --git a/src/entrypoints/machinery/request-stop.test.ts b/src/entrypoints/machinery/request-stop.test.ts
+index 7a6d2058c..d48c40398 100644
+--- a/src/entrypoints/machinery/request-stop.test.ts
++++ b/src/entrypoints/machinery/request-stop.test.ts
+@@ -13,7 +13,7 @@ import {
+ import { requestOf, type RequestEntry } from "../../domain/work/request.ts";
+ import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
+ import { stopRequested } from "./watch-for-stop.ts";
+-import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
++import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+ import { addedLabels, removedLabels } from "./testing/label-writes.ts";
+ import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
+ import { readers } from "../../adapters/github/thread.ts";
+@@ -1186,6 +1186,35 @@ describe("request-stop.ts, the receipt, and the delete", () => {
+ 
+   const deletes = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call.includes("--method") && call.includes("DELETE"));
+ 
++  /** The same thread, the same turn: the guard keeps the comment, so the stop has no run to stop. */
++  test("reads the turn the guard reads: a claim whose run has finished holds nothing", () => {
++    const comments = [
++      { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { login: "github-actions[bot]", type: "Bot" } },
++      { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { login: "github-actions[bot]", type: "Bot" } },
++    ];
++    const same = [
++      nodeThreadRule(900, comments),
++      { match: ["api", "issues/900/comments"], stdout: JSON.stringify(comments) },
++      { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
++    ];
++
++    const configDir = makeConfigDir({});
++    try {
++      const guard = runWithFakeGh(
++        scriptPath("guard-comment-during-run.ts"),
++        ["--number", "900", "--comment-id", "7001", "--commenter", "octocat"],
++        { cwd: configDir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: same },
++      );
++      expect(guard.status).toBe(0);
++      expect(guard.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++
++    const posted = commentWrites(stop(same).ghCalls).map((write) => write.body).join("\n");
++    expect(posted).toContain("No run was working on this node");
++  });
++
+   test("the receipt is posted, read back, and only then is the comment removed", () => {
+     const r = stop();
+     expect(r.status).toBe(0);
+diff --git a/src/entrypoints/machinery/stop-on-pr-close.test.ts b/src/entrypoints/machinery/stop-on-pr-close.test.ts
+index b109e6bc2..ddbf7d659 100644
+--- a/src/entrypoints/machinery/stop-on-pr-close.test.ts
++++ b/src/entrypoints/machinery/stop-on-pr-close.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+ 
+ /**
+  * `stop-on-pr-close.ts` — a pull request's close asks its run to stop.
+@@ -107,6 +107,21 @@ describe("stop-on-pr-close.ts", () => {
+     return call?.join(" ") ?? "";
+   }
+ 
++  test("a claim whose run has already finished has nobody to stop", () => {
++    const comments = JSON.parse(CLAIMED_THREAD) as Parameters<typeof nodeThreadRule>[1];
++    const r = runWithFakeGh(scriptPath("stop-on-pr-close.ts"), MERGED_ARGS, {
++      env: { GITHUB_REPOSITORY: "owner/repo" },
++      rules: [
++        nodeThreadRule(455, comments, { pullRequest: { head: "a".repeat(40), base: "main" }, closed: true }),
++        { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
++        { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
++        { match: ["issue", "comment"] },
++      ],
++    });
++    expect(r.status).toBe(0);
++    expect(posted(r)).toBe("");
++  });
++
+   describe("a run holding the pull request", () => {
+     test("is asked to stop through the tag the running job polls for", () => {
+       const r = run(MERGED_ARGS, CLAIMED_THREAD);
