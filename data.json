@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:50:20.495Z",
+  "generatedAt": "2026-12-26T15:51:48.313Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
-  "runNumber": "4593",
+  "runNumber": "4605",
   "truncated": [],
   "issues": [
     {
@@ -82,8 +82,29 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T15:45:23Z",
-          "prs": []
+          "updatedAt": "2026-12-26T15:51:45Z",
+          "prs": [
+            {
+              "number": 2403,
+              "title": "一時障害で終わった run を、スレッド上の記録を見てパトロールが再開する（#2401）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2403",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-26T15:51:44Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2401
+              ]
+            }
+          ]
         }
       ],
       "progress": {
@@ -355,7 +376,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T15:49:51Z",
+              "updatedAt": "2026-12-26T15:50:30Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -468,7 +489,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T15:47:21Z",
+          "updatedAt": "2026-12-26T15:51:11Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -50359,6 +50380,24 @@
   ],
   "unlinkedPrs": [
     {
+      "number": 2399,
+      "title": "release: v0.45.49",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2399",
+      "state": "OPEN",
+      "turnState": "open",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T15:50:54Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
       "number": 2394,
       "title": "Take Atomaton v0.45.48 onto this tree",
       "url": "https://github.com/yuma-seno/atomaton/pull/2394",
@@ -50370,24 +50409,6 @@
         "atomaton/in-progress"
       ],
       "updatedAt": "2026-12-26T15:36:37Z",
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 2399,
-      "title": "release: v0.45.49",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2399",
-      "state": "OPEN",
-      "turnState": "open",
-      "draft": false,
-      "checks": "PENDING",
-      "labels": [],
-      "updatedAt": "2026-12-26T15:34:40Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
