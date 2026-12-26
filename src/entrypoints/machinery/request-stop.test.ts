@@ -13,7 +13,7 @@ import {
 import { requestOf, type RequestEntry } from "../../domain/work/request.ts";
 import { requestFieldsOf } from "../../adapters/github/request-fields.ts";
 import { stopRequested } from "./watch-for-stop.ts";
-import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { ENDED_TAG, HANDOVER_TAG, HOLD_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { readers } from "../../adapters/github/thread.ts";
@@ -1185,6 +1185,35 @@ describe("request-stop.ts, the receipt, and the delete", () => {
   }
 
   const deletes = (r: ReturnType<typeof stop>) => r.ghCalls.filter((call) => call.includes("--method") && call.includes("DELETE"));
+
+  /** The same thread, the same turn: the guard keeps the comment, so the stop has no run to stop. */
+  test("reads the turn the guard reads: a claim whose run has finished holds nothing", () => {
+    const comments = [
+      { id: 1, body: "<!-- atomaton:dispatch=engineer -->", user: { login: "github-actions[bot]", type: "Bot" } },
+      { id: 2, body: "<!-- atomaton:took=1 run=7 -->", user: { login: "github-actions[bot]", type: "Bot" } },
+    ];
+    const same = [
+      nodeThreadRule(900, comments),
+      { match: ["api", "issues/900/comments"], stdout: JSON.stringify(comments) },
+      { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+    ];
+
+    const configDir = makeConfigDir({});
+    try {
+      const guard = runWithFakeGh(
+        scriptPath("guard-comment-during-run.ts"),
+        ["--number", "900", "--comment-id", "7001", "--commenter", "octocat"],
+        { cwd: configDir, env: { GITHUB_REPOSITORY: "owner/repo" }, rules: same },
+      );
+      expect(guard.status).toBe(0);
+      expect(guard.ghCalls.some((call) => call.includes("DELETE"))).toBe(false);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+
+    const posted = commentWrites(stop(same).ghCalls).map((write) => write.body).join("\n");
+    expect(posted).toContain("No run was working on this node");
+  });
 
   test("the receipt is posted, read back, and only then is the comment removed", () => {
     const r = stop();

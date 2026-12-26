@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { COMMENT_READBACK_RULES, commentWrites, linkHistoryRule, makeConfigDir, nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 import type { FakeGhRule } from "./testing/harness.ts";
 
 const ROOT = 803;
@@ -43,6 +43,18 @@ const open = (number: number): FakeGhRule => ({
   notMatch: ["comments", "PATCH"],
   stdout: JSON.stringify({ state: "open", labels: [] }),
 });
+
+/** One thread, on both reads that can ask for it. */
+const threadOf = (number: number, stdout: string, node: Parameters<typeof nodeThreadRule>[2] = {}): FakeGhRule[] => [
+  nodeThreadRule(number, JSON.parse(stdout), node),
+  thread(number, stdout),
+];
+
+/** An approved pull request standing in the merge queue: no run, only CI is waited for. */
+const HEAD = "a".repeat(40);
+const QUEUED_THREAD = JSON.stringify([
+  { id: 1, body: `<!-- atomaton:queue=entered at=1 head=${HEAD} base=main -->\nAtomaton: queued.`, user: { type: "Bot" } },
+]);
 
 /** `first` answers before the defaults do: the one thing a test needs to be different from an idle tree. */
 function run(rules: FakeGhRule[], type = "issue", first: FakeGhRule[] = []) {
@@ -114,6 +126,37 @@ describe("close-with-remove-branch.ts", () => {
     expect(r.deletes).toEqual([]);
     expect(r.closes).toEqual([]);
     expect(r.dispatches).toEqual([]);
+  });
+
+  test("an open child whose claim's run has finished does not refuse it", () => {
+    const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD)], "issue", [
+      ...threadOf(CHILD, RUNNING_THREAD),
+      runStatus("completed"),
+    ]);
+    expect(r.said).not.toContain("!stop");
+    expect(r.closes).toHaveLength(1);
+  });
+
+  test("a pull request in the tree that only waits in the merge queue refuses it", () => {
+    const PR = 809;
+    const listed = [{ number: PR, state: "OPEN", labels: [], body: `<!-- atomaton:parent-issue=${ROOT} -->` }];
+    const r = run([open(ROOT), open(PR), tree(), refs(ROOT, `atomaton/issue-${ROOT}`)], "issue", [
+      { match: ["pr", "list", `parent-issue=${ROOT}`], stdout: JSON.stringify(listed) },
+      ...threadOf(PR, QUEUED_THREAD, { pullRequest: { head: HEAD, base: "main" } }),
+    ]);
+    expect(r.said).toContain(`#${PR}`);
+    expect(r.deletes).toEqual([]);
+    expect(r.closes).toEqual([]);
+  });
+
+  test("an open child whose run cannot be read is refused as unreadable", () => {
+    const r = run([open(ROOT), open(CHILD), tree(CHILD)], "issue", [
+      ...threadOf(CHILD, RUNNING_THREAD),
+      { match: ["actions/runs/7"], code: 1, stderr: "HTTP 403" },
+    ]);
+    expect(r.said).toContain("HTTP 403");
+    expect(r.deletes).toEqual([]);
+    expect(r.closes).toEqual([]);
   });
 
   describe("what a closed child's thread is left holding", () => {

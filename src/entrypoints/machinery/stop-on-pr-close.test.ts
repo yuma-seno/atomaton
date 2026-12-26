@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { nodeThreadRule, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 /**
  * `stop-on-pr-close.ts` — a pull request's close asks its run to stop.
@@ -106,6 +106,21 @@ describe("stop-on-pr-close.ts", () => {
     const call = r.ghCalls.find((c) => c[0] === "issue" && c[1] === "comment");
     return call?.join(" ") ?? "";
   }
+
+  test("a claim whose run has already finished has nobody to stop", () => {
+    const comments = JSON.parse(CLAIMED_THREAD) as Parameters<typeof nodeThreadRule>[1];
+    const r = runWithFakeGh(scriptPath("stop-on-pr-close.ts"), MERGED_ARGS, {
+      env: { GITHUB_REPOSITORY: "owner/repo" },
+      rules: [
+        nodeThreadRule(455, comments, { pullRequest: { head: "a".repeat(40), base: "main" }, closed: true }),
+        { match: ["api", "comments"], code: 0, stdout: CLAIMED_THREAD },
+        { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed" }) },
+        { match: ["issue", "comment"] },
+      ],
+    });
+    expect(r.status).toBe(0);
+    expect(posted(r)).toBe("");
+  });
 
   describe("a run holding the pull request", () => {
     test("is asked to stop through the tag the running job polls for", () => {
