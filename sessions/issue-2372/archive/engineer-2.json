@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2372: 段 2 子 2: !stop・close・prune・PR を閉じたときの停止を standNode の番に移す\n**Labels:** atomaton/in-progress, atomaton/sub-issue\n**Sub-issue of:** #2350\n\n## 目的\n`!stop`、`!close_with_remove_branch`、prune、PR を閉じたときの停止が、自前の判定をやめて `standNode` の番（機械・子・人）だけを読むようにする。\n\n## 先に読むもの\n- architect の決定: https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087261721 （決定 1〜3 と「子 2」）\n- 子 1（#2370、PR #2371、`atomaton/issue-2350` にマージ済み）: `standNode` の 3 つの番と、まとめ読みの読み込みはこれを使う。\n\n#2352・#2353・#2369・PR #2359 の古い方針（`pending` で預かる、`standRun` を切り出す）には従わない。\n\n## 範囲\n- `src/adapters/github/work-tree.ts`: 木を読み終えてから番を判定し、読み済みのつながりを渡す。子のスレッドはまとめて読む。\n- `!close_with_remove_branch`（`close-with-remove-branch.ts`）: 木の中に機械の番のノードがあれば断る。`on: \"checks\"` も含む。読めないときも断る。\n- prune（`prune-atomaton-data.ts`）: 機械の番か読めないときは消さない。push の再試行では、終わったと分かった run を読み直さない。\n- `request-stop.ts` の `readWaits`: 3 回のコメント読みを 1 回にまとめる。\n- `stop-on-pr-close.ts`: `on: \"run\"` のときだけ停止を頼む。停止の重複の確認は、同じスレッドの読みから行う。\n- `runInFlight`、`closedNodeRun`、`openClaimStopState` を消す。`openClaimStopState` のほかの呼び手（`lib/run-holding.ts` など）も、番を読む形に移す。\n\n巡回、終了処理、Run Watch、dispatch、ラベル、ダッシュボードは後の子で扱う。そこで使う `threadStandingOn` と `node-lock.ts` の残りの判定は、ここでは消さない。\n\n## 受け入れ条件\n1. 上の読み手は `standNode` の結果だけから番を判断し、ラベルを使わない。\n2. 試験: 同じスレッドに対して `!stop` と guard が同じ番を読む。\n3. 試験: #2096 と #2061 の形のノード（閉じていて、依頼の記録が残り、生きた run がない）を `!close_with_remove_branch` が閉じられる。\n4. 試験: 生きた run があれば close は断り、prune は消さない。\n5. 試験: マージした reviewer 自身の run にも停止が届く。\n6. API 呼び出し回数がどの場面でも増えない。#1960 の数え方で、同じ計測による前後を場面ごとに PR 本文に書く。増える形になったら、実装を止めて報告する。決定の見込みは次のとおり（コードから数えた値で、実測していない）。\n   - PR を閉じた、run なし: 1 → 1\n   - PR を閉じた、run あり: 3〜5 → 3〜5\n   - `!close_with_remove_branch`、実行中の Issue 1 件: 2 → 2\n   - prune、閉じた K 件: 2K → 最大 2K\n7. lint と試験が通る。段 3 の作業（`Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除）はしない。\n\n## 閉じる条件\nPR が `atomaton/issue-2350` にマージされ、その head で 1〜7 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2372",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T11:44:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton\n\n親 #2350 からの起動が断られ（launch-readiness の読み違い。子 5 で直す予定）、親への /atomaton もガードに消されたため、この子を直接起動します。閉じたあと親が呼び直されなければ、親に手で /atomaton を送ります。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8092237917,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T11:49:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "子 2 (#2372) は engineer に実装を任せます。範囲と受け入れ条件は issue 本文のとおりで、`standNode` のターン判定に `!stop`・`!close_with_remove_branch`・prune・PR クローズ時の停止を載せ替えます。\n\n/engineer\n#2372 を本文の範囲と受け入れ条件どおりに実装し、型チェックとテストを通して PR を開いてください。本文にある API 呼び出し数の見込みは推定値なので、実測して PR に書いてください。\n\n<details><summary>制約、調べた呼び出し元、下書きパッチの状態</summary>\n\n**制約**\n- `launch-readiness.ts` が人のコメントを落とす件は子 5 で直すので、この範囲に含めません。\n- `node-lock.ts` の `threadStandingOn` などの判定は、後続の子のために残します。\n- 古い `pending` / `standRun` の設計には従わないでください。決定は #2350 のコメント 18 にあります。\n\n**置き換える呼び出し元(HEAD `a3178aaa2` 時点)**\n- `adapters/github/work-tree.ts`: `runningOn`(107 行)が `runInFlight` を使っていて、`readNode` と `readChildren` から呼ばれます。\n- `entrypoints/machinery/close-with-remove-branch.ts`: 88〜97 行の `node.running` と `closedNodeRun`。冒頭のコメントも `closedNodeRun` に触れています。\n- `entrypoints/machinery/prune-atomaton-data.ts`: `isRunning` の `runInFlight`。push の再試行ループ内でも読み直しています。\n- `entrypoints/machinery/stop-on-pr-close.ts`: `openClaimStopState`(127 行と、投稿失敗後の 170 行)。\n- `entrypoints/machinery/lib/run-holding.ts`: `openClaimStopState`。呼び手は `stop-on-close.ts` と `request-stop.ts` です。\n- `entrypoints/machinery/request-stop.ts:476` の `readWaits`: `openClaimOn`・`readRequest`・`standingAskOn` がそれぞれコメントを読みます。`adapters/github/awaited-issues.ts` の同名の関数とは別物です。\n\n**下書きパッチ**\n`/tmp/atomaton-workspace/2372-node-snapshot-draft.patch` に `node-snapshot.ts` の変更案があります。作業ツリーには入れていないので、使うかどうかは任せます。\n- 中身: 複数ノードのスレッドをまとめて読む `readThreads`、実行状態の読み取りを使い回す `rememberingRuns`、読み済みのリンクと実行状態を渡すオプション。\n- 型エラーが 1 件出ます。`issue-links.ts` が `IssueLinks` を export していないためです。\n- パッチを当てた状態で `node-snapshot` と `node-standing` のテスト 60 件は通りました。\n- 追加した関数にはテストも呼び手もまだありません。まとめ読みの GraphQL クエリは、実際の API では試していません。\n\n呼び出し数の計測には、`/tmp/atomaton-workspace` にある子 1 の `measure-gh-calls.ts` と `measure-calls.ts` が使えそうです。\n\n</details>\n\n---\n_Tokens: 1492237 total (1461747 prompt + 30490 completion, 1210460 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/51943499032) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8092396004,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T11:58:51Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "75be0df960d6b5432423ba38c058b22ae7cbd6bff3db3c544de7a21bbf40f0f3",
+      "event_count": 3,
+      "agent": "engineer"
+    }
+  }
+}
