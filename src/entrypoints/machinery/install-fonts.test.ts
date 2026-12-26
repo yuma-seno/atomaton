@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hermeticEnv, removeTemp, scriptPath } from "./testing/harness.ts";
@@ -11,7 +11,22 @@ beforeEach(() => {
   mkdirSync(join(dir, "bin"));
   mkdirSync(join(dir, "from"));
   writeFileSync(join(dir, "session.json"), JSON.stringify({ messages: [] }));
-  stub("sudo", `echo "$@" >> "${join(dir, "sudo.log")}"`);
+  // Runs what it is given, with the system font directory moved under `dir`, so a test
+  // reads what actually landed there whatever command put it.
+  stub(
+    "sudo",
+    [
+      `[ "$1" = -n ] && shift`,
+      `n=$#`,
+      `while [ "$n" -gt 0 ]; do`,
+      `  a=$1; shift; n=$((n - 1))`,
+      `  case "$a" in /usr/local/share/fonts*) a="${join(dir, "root")}$a" ;; esac`,
+      `  set -- "$@" "$a"`,
+      `done`,
+      `exec "$@"`,
+    ].join("\n"),
+  );
+  stub("fc-cache", "exit 0");
 });
 afterEach(() => removeTemp(dir));
 
@@ -48,8 +63,20 @@ describe("install-fonts.ts", () => {
     writeFileSync(join(dir, "from", "NotoSansCJK-Regular.ttc"), "half a download");
     stub("fc-list", "exit 0");
     expect(install()).toHaveLength(1);
-    const log = join(dir, "sudo.log");
-    expect(existsSync(log) ? readFileSync(log, "utf8") : "").not.toContain("NotoSansCJK");
+    const installed = join(dir, "root");
+    const files = existsSync(installed) ? readdirSync(installed, { recursive: true }).map(String) : [];
+    expect(files.filter((file) => file.includes("NotoSansCJK"))).toEqual([]);
+  });
+
+  test("a run that can draw every script is told nothing", () => {
+    stub("fc-list", "echo font");
+    expect(install()).toEqual([]);
+  });
+
+  test("a failing install does not stop the run from being told", () => {
+    stub("sudo", "exit 1");
+    stub("fc-list", "exit 0");
+    expect(install()).toHaveLength(1);
   });
 
   test("a runner without fc-list is told nothing can be confirmed", () => {

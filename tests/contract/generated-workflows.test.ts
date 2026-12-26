@@ -3195,6 +3195,16 @@ describe("the agent run's fonts", () => {
     expect((named(SAVE) as { uses?: string }).uses).toBe("actions/cache/save@v4");
   });
 
+  test("are saved only when every file was verified", () => {
+    const fetch = named(FETCH) as FontStep & { id?: string };
+    expect(fetch.id).toBeDefined();
+    expect(named(SAVE).if).toContain(`steps.${fetch.id}.outputs.complete == 'true'`);
+  });
+
+  test("a failing install does not end the run", () => {
+    expect(named(INSTALL)["continue-on-error"]).toBe(true);
+  });
+
   test("are installed by the runner workflow and no other", () => {
     const holders = files().filter((file) => readFileSync(`${WORKFLOWS}/${file}`, "utf8").includes("atomaton-fonts"));
     expect(holders).toEqual(["atomaton-runner.yml"]);

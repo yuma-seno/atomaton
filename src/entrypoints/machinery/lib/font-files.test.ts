@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { removeTemp } from "../testing/harness.ts";
-import { fetchFonts, isVerified } from "./font-files.ts";
+import { fetchFonts, isVerified, verifiedFonts } from "./font-files.ts";
 
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 const font = (name: string, body: string) => ({ name, url: `https://example.test/${name}`, sha256: sha256(body) });
@@ -55,8 +55,17 @@ describe("fetching the fonts", () => {
     expect(readdirSync(dir)).toEqual(["b.ttf"]);
   });
 
+  test("only the files that match are offered for installing", () => {
+    writeFileSync(join(dir, "a.ttf"), "A");
+    writeFileSync(join(dir, "b.ttf"), "half");
+    const good = font("a.ttf", "A");
+    expect(verifiedFonts([good, font("b.ttf", "B"), font("c.ttf", "C")], dir)).toEqual([good]);
+  });
+
   test("a file is believed only when its sha256 matches", () => {
     writeFileSync(join(dir, "a.ttf"), "A");
     expect(isVerified(join(dir, "a.ttf"), sha256("A"))).toBe(true);
+    expect(isVerified(join(dir, "a.ttf"), sha256("B"))).toBe(false);
+    expect(isVerified(join(dir, "absent.ttf"), sha256("A"))).toBe(false);
   });
 });
