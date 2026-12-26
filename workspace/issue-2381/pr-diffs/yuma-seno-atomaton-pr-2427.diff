@@ -1,0 +1,135 @@
+diff --git a/src/entrypoints/machinery/lib/agent-env.test.ts b/src/entrypoints/machinery/lib/agent-env.test.ts
+index fc5d93f2c1..63977c02cd 100644
+--- a/src/entrypoints/machinery/lib/agent-env.test.ts
++++ b/src/entrypoints/machinery/lib/agent-env.test.ts
+@@ -24,6 +24,7 @@ function source(overrides: Record<string, string | undefined> = {}): Record<stri
+     AGENT: "engineer",
+     ATOMATON_MACHINERY_ROOT: "/tmp/machinery",
+     ATOMATON_UNTRUSTED_USER: "atomaton-untrusted",
++    ATOMATON_UNTRUSTED_BUN_CACHE: "/tmp/shell-cache/bun",
+     GITHUB_REPOSITORY: "o/r",
+     BRANCH: "atomaton/issue-1",
+     NUMBER: "1",
+@@ -40,6 +41,11 @@ function source(overrides: Record<string, string | undefined> = {}): Record<stri
+ }
+ 
+ describe("buildAgentEnv", () => {
++  test("carries the bun cache the wrapper gives the untrusted user", () => {
++    const entries = buildAgentEnv(source(), { toolCache: "/tmp/cache", runDir: "/run" });
++    expect(entries).toContain("ATOMATON_UNTRUSTED_BUN_CACHE=/tmp/shell-cache/bun");
++  });
++
+   test("every entry arrives as NAME=VALUE, and the run's URL is built from its parts", () => {
+     const entries = buildAgentEnv(source(), { toolCache: "/tmp/cache", runDir: "/run" });
+     expect(entries).toContain("HOME=/home/runner");
+diff --git a/src/entrypoints/tools/run-as-untrusted.test.ts b/src/entrypoints/tools/run-as-untrusted.test.ts
+new file mode 100644
+index 0000000000..73459ca836
+--- /dev/null
++++ b/src/entrypoints/tools/run-as-untrusted.test.ts
+@@ -0,0 +1,34 @@
++import { describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { delimiter, join } from "node:path";
++
++const WRAPPER = join(import.meta.dir, "run_as_untrusted.sh");
++
++describe("run_as_untrusted.sh", () => {
++  test("gives the untrusted user its own bun cache in place of the tool user's", () => {
++    const dir = mkdtempSync(join(tmpdir(), "untrusted-"));
++    try {
++      // Stands in for the drop: runs what follows `--` as whoever runs the test.
++      const stubs: Record<string, string> = { sudo: 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"', id: "echo 1000" };
++      for (const [name, body] of Object.entries(stubs)) {
++        writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
++        chmodSync(join(dir, name), 0o755);
++      }
++      const run = spawnSync("bash", [WRAPPER, "env"], {
++        encoding: "utf8",
++        env: {
++          PATH: `${dir}${delimiter}${process.env.PATH}`,
++          ATOMATON_UNTRUSTED_USER: "someone",
++          BUN_INSTALL_CACHE_DIR: "/tool-cache/bun",
++          ATOMATON_UNTRUSTED_BUN_CACHE: "/shell-cache/bun",
++        },
++      });
++      expect(run.status, run.stderr).toBe(0);
++      expect(run.stdout.split("\n")).toContain("BUN_INSTALL_CACHE_DIR=/shell-cache/bun");
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
+diff --git a/src/workflows/atomaton-runner.test.ts b/src/workflows/atomaton-runner.test.ts
+index b5efc24569..13446feafd 100644
+--- a/src/workflows/atomaton-runner.test.ts
++++ b/src/workflows/atomaton-runner.test.ts
+@@ -17,7 +17,7 @@ import { atomatonRunner } from "./atomaton-runner.wac.ts";
+  * tool server could notice from inside its own process.
+  */
+ 
+-type GeneratedStep = { name?: string; run?: string };
++type GeneratedStep = { name?: string; run?: string; env?: Record<string, string> };
+ 
+ /** The steps of the agent's job, as the generator emits them. */
+ function runnerSteps(): GeneratedStep[] {
+@@ -64,6 +64,13 @@ describe("the runner's two users and the one privilege between them", () => {
+     );
+   });
+ 
++  test("the untrusted user's bun cache is in a directory only it owns, outside the shared tool cache", () => {
++    const run = runOf("Put the tool servers on users without sudo");
++    expect(run).toContain(`sudo install -d -o "${UNTRUSTED_USER}" -m 0700 "\${RUNNER_TEMP}/atomaton-shell-cache"`);
++    const step = runnerSteps().find((s) => s.name === "Run agent");
++    expect(step?.env?.["ATOMATON_UNTRUSTED_BUN_CACHE"]).toBe("${{ runner.temp }}/atomaton-shell-cache/bun");
++  });
++
+   test("there is one sudoers rule, and it reaches downward only", () => {
+     const run = runOf("Put the tool servers on users without sudo");
+     // One rule, and it asks for nothing environment-shaped: the wrapper carries a
+diff --git a/tests/contract/design-scripts.test.ts b/tests/contract/design-scripts.test.ts
+index 312311399e..6a5b23d0af 100644
+--- a/tests/contract/design-scripts.test.ts
++++ b/tests/contract/design-scripts.test.ts
+@@ -1,6 +1,6 @@
+ import { describe, expect, test } from "bun:test";
+ import { spawnSync } from "node:child_process";
+-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { delimiter, join } from "node:path";
+ import { pathToFileURL } from "node:url";
+@@ -178,3 +178,31 @@ describe("customer-doc deps.mjs cjkFonts", () => {
+     expect(fontsStep("/usr/local/share/fonts/atomaton/a.otf: A\n")).toContain("system");
+   });
+ });
++
++describe("an adopter's run can start the screenshot script", () => {
++  test("the shipped package list installs playwright-core with no tools.packages", () => {
++    const shipped = JSON.parse(readFileSync(join(process.cwd(), "src/entrypoints/tools/packages.json"), "utf8"));
++    expect(shipped.bun).toContain("playwright-core");
++  });
++
++  test("a missing package is reported by the script, even where bun cannot write its cache", () => {
++    const dir = mkdtempSync(join(tmpdir(), "shot-nopkg-"));
++    const cache = join(dir, "cache");
++    try {
++      // Copied out of the repository, so that no `node_modules` above the scripts has the package.
++      for (const skill of ["screenshot", "explainer-video"]) cpSync(join(DESIGN, skill), join(dir, skill), { recursive: true });
++      writeFileSync(join(dir, "page.html"), "<p>a</p>");
++      mkdirSync(cache, { mode: 0o500 });
++      const run = spawnSync(process.execPath, [join(dir, "screenshot/scripts/shot.mjs"), "page.html", "page.png"], {
++        encoding: "utf8",
++        cwd: dir,
++        env: { PATH: process.env.PATH, HOME: dir, BUN_INSTALL_CACHE_DIR: cache },
++      });
++      expect(run.stderr).toContain("playwright-core is not installed");
++      expect(run.status).toBe(1);
++    } finally {
++      chmodSync(cache, 0o700);
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }, 60_000);
++});
