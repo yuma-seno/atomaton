@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T16:28:49.072Z",
+  "generatedAt": "2026-12-26T16:33:08.885Z",
   "fullReadAt": "2026-12-26T16:14:50.860Z",
-  "runNumber": "4614",
+  "runNumber": "4619",
   "truncated": [],
   "issues": [
     {
@@ -320,7 +320,7 @@
           "state": "OPEN",
           "turnState": "open",
           "draft": false,
-          "checks": "NONE",
+          "checks": "PENDING",
           "labels": [],
           "updatedAt": "2026-12-26T16:28:17Z",
           "author": {
@@ -385,20 +385,20 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T14:15:13Z",
+          "updatedAt": "2026-12-26T16:30:06Z",
           "prs": [
             {
               "number": 2386,
               "title": "エージェントの run に、版を固定した Noto フォントを入れる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2386",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T16:08:39Z",
+              "updatedAt": "2026-12-26T16:30:04Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -839,13 +839,14 @@
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T16:27:57Z",
+                  "updatedAt": "2026-12-26T16:32:29Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
                   "commenters": [],
                   "lastHumanComment": null,
+                  "agent": "reviewer",
                   "issues": [
                     2396
                   ]
