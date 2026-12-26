@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T15:11:59.197Z",
+  "generatedAt": "2026-12-26T15:15:32.189Z",
   "fullReadAt": "2026-12-26T15:11:59.197Z",
+  "runNumber": "4584",
   "truncated": [],
   "issues": [
     {
@@ -383,18 +384,17 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "NONE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-26T15:00:31Z",
+              "updatedAt": "2026-12-26T15:15:24Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "reviewer",
               "issues": [
                 2384
               ]
@@ -435,6 +435,55 @@
       "agent": "atomaton",
       "parent": null,
       "children": [
+        {
+          "number": 2382,
+          "title": "PR の CI のテストを 8 ジョブに分ける（bun test --shard）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2382",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2380,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T15:14:37Z",
+          "prs": [
+            {
+              "number": 2390,
+              "title": "PR の CI のテストを 8 ジョブに分ける（bun test --shard）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2390",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-26T15:15:27Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2382
+              ]
+            }
+          ]
+        },
         {
           "number": 2383,
           "title": "テスト内の固定待ちを消す（再試行の待ちに上限を掛けられるようにする）",
@@ -481,56 +530,6 @@
               "lastHumanComment": null,
               "issues": [
                 2383
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2382,
-          "title": "PR の CI のテストを 8 ジョブに分ける（bun test --shard）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2382",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2380,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T14:48:09Z",
-          "prs": [
-            {
-              "number": 2390,
-              "title": "PR の CI のテストを 8 ジョブに分ける（bun test --shard）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2390",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-26T15:10:46Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "issues": [
-                2382
               ]
             }
           ]
