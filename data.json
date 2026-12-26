@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T21:47:50.798Z",
+  "generatedAt": "2026-12-26T21:51:30.805Z",
   "fullReadAt": "2026-12-26T21:10:14.414Z",
-  "runNumber": "4694",
+  "runNumber": "2294",
   "truncated": [],
   "issues": [
     {
@@ -518,7 +518,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T21:47:19Z",
+          "updatedAt": "2026-12-26T21:47:59Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -614,8 +614,29 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-26T21:26:03Z",
-          "prs": []
+          "updatedAt": "2026-12-26T21:51:00Z",
+          "prs": [
+            {
+              "number": 2430,
+              "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2430",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-26T21:50:57Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2422
+              ]
+            }
+          ]
         },
         {
           "number": 2423,
@@ -788,21 +809,16 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "FAILURE",
+                  "checks": "PENDING",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-26T21:44:47Z",
+                  "updatedAt": "2026-12-26T21:48:11Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
                   },
-                  "commenters": [
-                    {
-                      "login": "yuma-seno",
-                      "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-                    }
-                  ],
+                  "commenters": [],
                   "lastHumanComment": {
                     "login": "yuma-seno",
                     "at": "2026-12-26T21:22:11Z"
