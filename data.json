@@ -1,11 +1,41 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T17:55:49.291Z",
+  "generatedAt": "2026-12-26T17:56:06.882Z",
   "fullReadAt": "2026-12-26T17:13:42.901Z",
-  "runNumber": "4646",
+  "runNumber": "504",
   "truncated": [],
   "issues": [
+    {
+      "number": 2416,
+      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": null,
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-26T17:56:04Z",
+      "prs": []
+    },
     {
       "number": 2262,
       "title": "悪意のある PR への守りの方向を決める",
@@ -346,36 +376,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 2416,
-      "title": "ダッシュボードの data.json に、閉じてしばらくたった Issue を入れない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2416",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-26T17:55:32Z",
-      "prs": []
     },
     {
       "number": 1915,
@@ -762,7 +762,7 @@
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-26T17:55:17Z",
+          "updatedAt": "2026-12-26T17:55:58Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -882,8 +882,28 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T17:27:39Z",
+              "updatedAt": "2026-12-26T17:56:06Z",
               "prs": [
+                {
+                  "number": 2417,
+                  "title": "終了処理と通知の読みを 1 クエリにまとめる (#2397)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2417",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-26T17:56:05Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2397
+                  ]
+                },
                 {
                   "number": 2404,
                   "title": "終了処理・Run Watch・通知の番の判断を standNode に移す (#2397)",
