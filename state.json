@@ -50912,7 +50912,10 @@
       "readAt": "2026-12-26T21:10:14.414Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-26T21:20:43Z"
+      },
       "number": 2426,
       "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
       "state": "OPEN",
