@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T23:04:51.035Z",
+  "generatedAt": "2026-12-26T23:05:07.692Z",
   "fullReadAt": "2026-12-26T22:10:49.267Z",
-  "runNumber": "4709",
+  "runNumber": "4710",
   "truncated": [],
   "issues": [
     {
@@ -544,7 +544,7 @@
       "title": "誰の番か・何を待つかを、run ごとにスレッドと run の状態から 1 つの関数で組み立て、全ワークフローがそれだけを読む",
       "url": "https://github.com/yuma-seno/atomaton/issues/1974",
       "state": "running",
-      "subtreeState": "running",
+      "subtreeState": "needs",
       "labels": [
         "atomaton/in-progress"
       ],
@@ -570,7 +570,7 @@
           "title": "段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2350",
           "state": "running",
-          "subtreeState": "running",
+          "subtreeState": "needs",
           "labels": [
             "atomaton/in-progress",
             "atomaton/sub-issue",
@@ -592,7 +592,7 @@
               "title": "段 2 子 4: 終了処理・Run Watch・通知を standNode の番に移し、run 名の読み解きを 1 か所にする",
               "url": "https://github.com/yuma-seno/atomaton/issues/2397",
               "state": "running",
-              "subtreeState": "running",
+              "subtreeState": "needs",
               "labels": [
                 "atomaton/in-progress",
                 "atomaton/sub-issue",
@@ -618,13 +618,13 @@
                   "title": "終了時の「次の run が来るか」を standNode の番から読む (#2397)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2425",
                   "state": "OPEN",
-                  "turnState": "running",
+                  "turnState": "needs",
                   "draft": false,
                   "checks": "PENDING",
                   "labels": [
-                    "atomaton/in-progress"
+                    "atomaton/waiting-for-person"
                   ],
-                  "updatedAt": "2026-12-26T23:04:46Z",
+                  "updatedAt": "2026-12-26T23:05:04Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
