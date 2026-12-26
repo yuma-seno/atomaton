@@ -701,13 +701,12 @@ export const atomatonValidatePr = new Workflow("atomaton-validate-pr", {
     },
     [
       defaultBranchCheckout("Checkout the default branch, whose machinery this is"),
-      // With its history, unlike every other data checkout: the overwrite check reads
-      // the commit that wrote this tree out of the branch's log, and a shallow clone
-      // would answer "no such commit" about every genuine update.
+      // Shallow: the full history of every branch costs minutes on a slow runner, and only
+      // a tree naming another release than the default branch's needs any of it. The
+      // overwrite check fetches it then.
       dataCheckout("Checkout the pull request's own tree, as data", {
         ref: "${{ inputs.branch }}",
         path: PR_HEAD_DIR,
-        "fetch-depth": 0,
       }),
       ...setupBunSteps(),
       // The version the runner would install by default. A dispatch that overrides

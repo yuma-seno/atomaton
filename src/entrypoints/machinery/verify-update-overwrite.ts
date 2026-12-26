@@ -69,7 +69,10 @@
  * The list of paths comes from THAT RELEASE and from this script, never from the tree being
  * judged: a tree that chose which of its files are compared would choose none.
  *
- * This script only reads the tree through git. Keeping later jobs from running the tree's
+ * This script reads the tree through git, and writes to its clone in one case: the validate
+ * job checks the tree out one commit deep, so where the tree's manifest and the default
+ * branch's do not name the same release, the history is fetched before anything reads it.
+ * The working tree is not touched. Keeping later jobs from running the tree's
  * scripts is the workflow's: the second stage runs the release's program out of a directory
  * extracted from the asset (`release-verify-entry.ts`), so conditions 2 and 3 are not what
  * stands between the pull request and its own judge.
@@ -229,10 +232,8 @@ export type CutFromLookup = () => { version: string } | { why: string };
  * Where two histories part, as GitHub computes it.
  *
  * Asked of the API rather than of git, because the base branch's recent commits are not
- * in the pull request's clone — `actions/checkout` fetches the one ref it was told to, at
- * full depth — and a `git fetch` here would write into a tree this module only reads.
- * The answer is also the reason no fetch is needed: a merge base is an ancestor of the
- * head by definition, so the commit is already in the clone the checkout brought.
+ * necessarily in the pull request's clone. No fetch of the base is needed: a merge base is an
+ * ancestor of the head by definition, so the head's history ([`fetchHistory`]) holds it.
  */
 function mergeBaseOf(repo: string, base: string, head: string): { sha: string } | { why: string } {
   const what = `gh api repos/${repo}/compare/${base}...${head} (their merge base)`;
@@ -248,7 +249,7 @@ function mergeBaseOf(repo: string, base: string, head: string): { sha: string } 
  * the branch it is based on.
  *
  * `gh` names the base commit; `gh` then names where the two histories part; git reads the
- * manifest out of that commit, which the clone already holds. Every step answers `why`
+ * manifest out of that commit, which the head's history holds. Every step answers `why`
  * rather than a guess — a base branch that was deleted, a fork's base, a history that does
  * not reach the commit all end here as a reason the caller logs and falls back on.
  */
@@ -275,6 +276,24 @@ function cutFromRelease(root: string, repo: string, number: string): { version: 
     return { why: `${at} could not be read: ${shown.stderr.trim() || `git exited ${shown.code}`}` };
   }
   return versionIn(shown.text, at);
+}
+
+/**
+ * Bring in the head's history when the clone is shallow. A complete clone is left alone:
+ * git refuses `--unshallow` on one.
+ */
+function fetchHistory(root: string): { why: string } | undefined {
+  const shallow = gitOrFail(root, ["rev-parse", "--is-shallow-repository"], "tell whether the pull request's clone is shallow");
+  if ("why" in shallow) return shallow;
+  if (shallow.stdout.trim() !== "true") return undefined;
+  const head = gitOrFail(root, ["rev-parse", "HEAD"], "read the pull request's head");
+  if ("why" in head) return head;
+  const fetched = gitOrFail(
+    root,
+    ["fetch", "--unshallow", "--no-tags", "origin", head.stdout.trim()],
+    "fetch the pull request's history",
+  );
+  return "why" in fetched ? fetched : undefined;
 }
 
 /**
@@ -376,7 +395,7 @@ export interface VerifyOverwriteInput {
  * Decide what this pull request's tree is, and whether the deliverable check applies.
  *
  * `root` is data throughout: nothing under it is executed, and the paths compared are
- * the release's. `git` reads its objects; nothing writes to it.
+ * the release's. `git` reads its objects; the one write is [`fetchHistory`]'s.
  */
 export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
   const release = input.release ?? downloadRelease;
@@ -384,6 +403,12 @@ export function verifyOverwrite(input: VerifyOverwriteInput): OverwriteVerdict {
   const claimed = versionOf(input.root);
   if ("why" in claimed) return refused([claimed.why]);
   if (claimed.version === input.baseVersion) return { kind: "ordinary", version: claimed.version };
+
+  // The answer above needs no history. The cut-from read below does, and so does the
+  // follow-up issue an exemption leads to. A failed fetch is its own refusal: falling
+  // through would refuse an ordinary branch as a downgrade.
+  const unfetched = fetchHistory(input.root);
+  if (unfetched) return refused([unfetched.why]);
 
   // The release the branch was cut from: a tree that still names it changed nothing about
   // which release it is, however far behind the default branch the branch itself is.

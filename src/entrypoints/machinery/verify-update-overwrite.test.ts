@@ -547,6 +547,18 @@ describe("a shallow checkout of the pull request's tree", () => {
     expect(run.stderr).toContain(`ordinary pull request at ${BASE}`);
     expect(run.status).toBe(0);
   });
+
+  test("whose history cannot be fetched is refused for that, not as a downgrade", () => {
+    const at = branchCutBeforeTheNewestRelease();
+    const root = shallowCheckoutOf(at.root);
+    gitIn(root, ["remote", "set-url", "origin", `file://${join(root, "gone")}`]);
+
+    const verdict = verifyOf({ root, base: at.advanced }, { baseVersion: UPDATE, cutFrom: () => ({ version: BASE }) });
+
+    expect(verdict.kind).toBe("refused");
+    expect(reportsFor(verdict).problems.join("\n")).toContain("fetch the pull request's history");
+    expect(reportsFor(verdict).problems.join("\n")).not.toContain("downgrade");
+  });
 });
 
 /**
