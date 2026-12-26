@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T14:11:48.756Z",
+  "generatedAt": "2026-12-26T14:12:06.035Z",
   "fullReadAt": "2026-12-26T13:10:18.105Z",
-  "runNumber": "4568",
+  "runNumber": "2271",
   "truncated": [],
   "issues": [
     {
@@ -99,6 +99,32 @@
       "parent": null,
       "children": [
         {
+          "number": 2385,
+          "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2385",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2381,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T14:12:01Z",
+          "prs": []
+        },
+        {
           "number": 2384,
           "title": "エージェントの run に、版を固定した Noto フォントを入れる段を足す",
           "url": "https://github.com/yuma-seno/atomaton/issues/2384",
@@ -122,31 +148,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-26T14:11:32Z",
-          "prs": []
-        },
-        {
-          "number": 2385,
-          "title": "画像を撮るスキルで、フォントがなく描けない文字を言語を問わず検知する",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2385",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2381,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T14:08:40Z",
           "prs": []
         }
       ],
