@@ -1,0 +1,40 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2380: PR の CI（Atomaton Check）を 1 回 2〜3 分に縮めるため、時間のかかっている所を調べて案を出す\n\n## 目的\nPR の CI（Atomaton Check）を、1 回 2〜3 分で終わるようにしたい。持ち主の希望（12/23）。\n\n## 今\n- 12/23 の時点では 1 回 約 15 分。大半は checks-w1 の verify だった。\n- 直近の成功した run は 3 分のものもあれば、待ちを含めて 1 時間を超えるものもあり、ばらつきが大きい。\n\n## 調べてほしいこと\n1. 直近の Atomaton Check の run で、どのジョブ・どの手順に時間がかかっているか（runner を待つ時間と、動いている時間を分けて）。\n2. 2〜3 分に縮める案を、効き目の大きい順に。各案で、何を削る・並べる・先に回すのかと、それで失う確かめがあるかを書く。\n3. 一時しのぎ（確かめを外す・飛ばす）は案にしない。\n\n## 終わり\n調べた結果と案を、このIssueにコメントで出す。実装は、持ち主が案を選んでから子の Issue に分ける。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2380",
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T12:52:36Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/architect\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8093468824,
+        "author": "yuma-seno",
+        "created_at": "2026-12-26T12:52:43Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "e5daea9fc8f6ea370854aacfe3d5ad4d5175efeb9f0667fddce16d482bdd2ab2",
+      "event_count": 2,
+      "agent": "architect"
+    }
+  }
+}
