@@ -915,6 +915,36 @@ describe("notifyCiWaiting, through the whole script", () => {
     30_000,
   );
 
+  // The command restarts CI (the validation's concurrency group cancels the one before it), so
+  // the start after CI is the one place either request is answered (#2227).
+  test("a command given while CI is awaited starts its agent once, and not the one the wait named", () => {
+    const command = { id: 11, body: "/engineer", user: { type: "User", login: "alice" } };
+    const v = runValidation({
+      existing: ciActionRun("completed", "success"),
+      asked: true,
+      ask: 11,
+      agents: ["reviewer", "engineer"],
+      // The comment `create_pr` writes: the hold and the request for the reviewer in one.
+      thread: [
+        {
+          id: 10,
+          body: [
+            `<!-- atomaton:hold=validation head=${HEAD} -->`,
+            AGENT_TAG.write("engineer"),
+            NEXT_TAG.write("reviewer"),
+            ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: HEAD }),
+          ].join("\n"),
+          user: { type: "Bot" },
+        },
+        command,
+      ],
+      extraRules: [{ match: ["collaborators/alice/permission"], stdout: "write" }],
+    });
+    expect(v.out.next_agent).toBe("engineer");
+    // The workflow starts `next_agent`; the script starting one too would make it two.
+    expect(v.ghCalls.filter((c) => c[0] === "workflow" && c.includes("atomaton-runner.yml"))).toEqual([]);
+  });
+
   test("a head with no approval starts the named agent and no queue", () => {
     const v = runValidation({
       asked: false,
