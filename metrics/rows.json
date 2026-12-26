@@ -127988,6 +127988,60 @@
       ]
     },
     {
+      "path": "sessions/issue-2262/architect.json",
+      "agent": "architect",
+      "messages": 87,
+      "calls": 41,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "japanese",
+        "invariant-shape",
+        "atomaton-surface"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 3,
+        "search_issues": 3,
+        "search_code": 3,
+        "list": 1,
+        "read_public_thread": 4,
+        "grep": 10,
+        "read": 16,
+        "delegate_readonly_large": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-26T15:25:47Z",
+          "ended": "2026-12-26T15:31:26Z",
+          "seconds": 339,
+          "ended_because": "completed",
+          "messages": 87,
+          "compactions": 0,
+          "iterations": 13,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "grep": 10,
+              "list": 1,
+              "read": 16
+            },
+            "github_public": {
+              "read_public_thread": 4
+            },
+            "search": {
+              "search_code": 3,
+              "search_issues": 3
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2264/engineer.json",
       "agent": "engineer",
       "messages": 83,
