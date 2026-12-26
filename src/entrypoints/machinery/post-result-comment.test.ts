@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addressed } from "../../domain/work/testing/addressee.ts";
@@ -1711,8 +1711,9 @@ describe("a failed run that said nothing", () => {
   });
 
   /** No log, no excerpt: the notice is what has to go out. */
-  test("a temporary provider fault writes no ending tag and no mention, and says patrol resumes", () => {
+  test("a temporary provider fault writes the left-for-patrol record, no ending tag and no mention", () => {
     const body = buildCommentBody({ ...base, cause: "transient" });
+    expect(body).toContain("<!-- atomaton:left-for-patrol answers=11 run=22 -->");
     expect(body).not.toContain("atomaton:ended=");
     expect(body).not.toContain("@octocat");
     expect(body).toContain("the patrol will resume this run");
@@ -2462,6 +2463,36 @@ describe("post-result-comment.ts on a hard crash", () => {
   function machineryFailureArgs(dir: string): string[] {
     return crashArgs(dir).filter((arg, index, all) => arg !== "--atoma-failed" && all[index - 1] !== "--atoma-failed");
   }
+
+  test("a temporary fault is left to the patrol, and goes to a person when `patrol.mode` is off", () => {
+    const posted = (mode: "on" | "off") => {
+      const dir = crashDir('ATOMA_LLM_ERROR: code=529 type=overloaded_error message="Overloaded"\n');
+      mkdirSync(join(dir, ".github/atomaton"), { recursive: true });
+      writeFileSync(join(dir, ".github/atomaton/config.yaml"), `patrol:\n  mode: "${mode}"\n`);
+      try {
+        const r = runWithFakeGh(scriptPath("post-result-comment.ts"), crashArgs(dir), {
+          cwd: dir,
+          env: { GITHUB_REPOSITORY: "owner/repo" },
+          rules: crashRules(),
+        });
+        expect(r.status, r.stderr).toBe(0);
+        return r.ghCalls.find((call) => call.includes("POST"))?.join("\n") ?? "";
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+
+    const off = posted("off");
+    expect(off).toContain("atomaton:ended=done answers=11 run=22");
+    expect(off).toContain("@octocat");
+    expect(off).not.toContain("atomaton:left-for-patrol");
+    expect(off).not.toContain("patrol will resume");
+
+    const on = posted("on");
+    expect(on).toContain("atomaton:left-for-patrol answers=11 run=22");
+    expect(on).not.toContain("atomaton:ended=");
+    expect(on).not.toContain("@octocat");
+  });
 
   /**
    * One comment, and it is the notice. Exactly one, because a crash that posted twice

@@ -312,6 +312,8 @@ export interface StandingAsk {
    * (`runVanishedAfter`), like a claimed one.
    */
   readonly settled: boolean;
+  /** The run that claimed it left it for the patrol to resume — `atomaton:left-for-patrol`. */
+  readonly leftForPatrol: boolean;
   /**
    * What GitHub says about a run for this node — the `node` half of the canonical
    * `RunLiveness` (`thread-standing.ts`), never a status read for this judgement's sake.
@@ -359,7 +361,7 @@ export function claimFreshness(claim: ClaimLock, liveness: ClaimLiveness, nowMs:
  * write the ending, so the ask is as stranded as one nobody took up.
  *
  * Only `failure`: a run that succeeded without an ending, or was cancelled or stopped, is not
- * one a restart is known to fix. A run that cannot be dated after the ask is not this ask's.
+ * one a restart is known to fix (a run that left `leftForPatrol` is judged before this). A run that cannot be dated after the ask is not this ask's.
  */
 function runVanishedAfter(ask: StandingAsk): boolean {
   if (!ask.run.read || ask.run.live) return false;
@@ -391,6 +393,12 @@ function runVanishedAfter(ask: StandingAsk): boolean {
  */
 export function askFreshness(ask: StandingAsk, nowMs: number): LockFreshness {
   if (ask.answered) return "fresh";
+  // The record is the run's own word that it is over with nothing answered, so its
+  // conclusion is not asked: it is `success` on purpose.
+  if (ask.leftForPatrol) {
+    if (!ask.run.read) return "unknown";
+    return ask.run.live ? "fresh" : "stale";
+  }
   if (ask.claimed || ask.settled) {
     if (runVanishedAfter(ask)) return "stale";
     // Settled and never claimed, with no run at all after it: nobody is coming.

@@ -49,6 +49,7 @@ import {
   proseOnly,
   STOP_TAG,
   SUPERSEDE_TAG,
+  LEFT_FOR_PATROL_TAG,
   TOOK_TAG,
   withoutTags,
 } from "./tags.ts";
@@ -105,6 +106,20 @@ export { listComments, type Comment };
 function claimOf(body: string): { ask: number; run: number } | undefined {
   if (ENDED_TAG.readProse(body) !== undefined) return undefined;
   return TOOK_TAG.readProse(body);
+}
+
+/** Whether run `runId` left its ask for the patrol to resume (`atomaton:left-for-patrol`). */
+export function leftForPatrolBy(comments: readonly { readonly body: string }[], runId: number): boolean {
+  return comments.some((comment) => !isQuotation(comment.body) && LEFT_FOR_PATROL_TAG.readProse(comment.body)?.run === runId);
+}
+
+/** The same record, asked by ask: left by the run that holds the ask's newest claim. */
+export function askLeftForPatrol(comments: readonly { readonly body: string }[], ask: number): boolean {
+  const claim = comments
+    .filter((comment) => !isQuotation(comment.body))
+    .map((comment) => claimOf(comment.body))
+    .findLast((found) => found?.ask === ask);
+  return claim !== undefined && leftForPatrolBy(comments, claim.run);
 }
 
 /**

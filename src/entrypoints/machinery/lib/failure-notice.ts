@@ -174,6 +174,8 @@ export function failureLines(args: {
   agent: string;
   excerpt: string;
   cause?: FailureCause;
+  /** The run is left for the patrol, which the notice then says. */
+  patrolResumes?: boolean;
   notify?: string;
   runUrl?: string;
 }): string[] {
@@ -191,7 +193,7 @@ export function failureLines(args: {
     // got far enough to report anything at all.
     ...recoveryLines(args.agent),
   ];
-  if (args.cause === "transient") {
+  if (args.patrolResumes === true) {
     lines.push("", "Because the failure is temporary, the patrol will resume this run.");
   }
   if (args.runUrl) lines.push("", `Workflow logs: ${args.runUrl}`);

@@ -32,7 +32,7 @@
 import { openUnderOf } from "./issue-links.ts";
 import { reopenedAfter } from "./reopened.ts";
 import { awaitingChecksGraceMinutes } from "../runner/config.ts";
-import { readers, readAskState, endingWalkReaders, threadLockOn, type AskComment, type ThreadLock } from "./thread.ts";
+import { askLeftForPatrol, readers, readAskState, endingWalkReaders, threadLockOn, type AskComment, type ThreadLock } from "./thread.ts";
 import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
 import { handoverOf } from "../../domain/work/handover.ts";
 import { claimFreshness, lockVerdict, type LockVerdict, type RunPresenceRead, type StandingAsk } from "../../domain/work/stale-lock.ts";
@@ -160,6 +160,7 @@ export function standingAskOn(
     // answered, which would leave it open to a later run's failure (#2141).
     answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
     settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
+    leftForPatrol: askLeftForPatrol(comments, ask.id),
     run: presence,
   };
 }
