@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2401: 一時的な provider の失敗を patrol に任せたことを、結果コメントのタグで残す（#1915 の A）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #1915\n\n## 目的\n\natoma が一時的な provider の失敗で終わった run は、わざと緑（`success`）になります。いまはその run が自分で人へ渡してしまい、patrol も拾いません。「patrol に任せた」という記録をスレッドに残し、依頼が 1 回ずつ再開されるようにします。設計は #1915 の architect のコメント（決定 3）で決まっています。\n\n## やること\n\n1. 一時的な失敗を patrol に任せる run は、結果コメントに `atomaton:left-for-patrol answers=<ask> run=<run>` を書き、`ended` は書かず、誰にもメンションしない。`ended` の新しい値にはしない（`ended` は依頼への回答と読まれ、再開が止まるため）。\n2. `report-cancelled-run.ts`: 自分の run のタグがあれば何も書かない。キャンセルのときは今までどおり `stopped` を書く。\n3. `stale-lock.ts` の `askFreshness`: 依頼を取った run のタグがあり、動いている run も回答も無ければ、run の結論を見ずに再開対象にする。\n4. `reconcile-run-ending.ts`（544 行付近）: 条件を「タグがある、または結論が `failure`」にする。\n5. patrol が `off` なら、今までどおり `ended` とメンションを書いて人へ渡す。\n\n再開の上限 3 回と、人の停止・コメントを優先する規則は変えません。\n\n## この Issue の範囲外\n\n一時的かどうかの判定元は、いまの `failureCause`（ログの文字）のままにしてください。session の `inference_failure.kind` を読む形への置き換え（決定 2）は、atoma のリリース後に親 #1915 が別の子 Issue（C）として出します。\n\n## 受け入れ条件\n\n- 結論が `success` で、依頼を取った記録とタグ付きの結果コメントがあるとき、patrol が同じ依頼を 1 回再開し、誰にもメンションしない。\n- 同じスレッドで `report-cancelled-run.ts` を動かしても何も書かない。タグを外すと通知を書く。\n- 別の run のタグでは再開しない。人の停止・コメントの後と、上限到達後も再開しない。\n- patrol が `off` なら `ended` とメンションを書く。\n- `patrol-turns.test.ts`（2190–2283 行付近）の一時障害の試験は、`failedRun(\"failure\")` を `success` とタグの組に直す。`failure` の試験は、runner が消えた run として別に残す。\n- `reconcile-run-ending.test.ts`（909–1072 行付近）も、タグのある run と runner の消失に分ける。\n\n## 確認方法\n\nこのリポジトリの試験と型検査が通ること。生成物がある場合は、その再生成も含めます。\n\n## 閉じる条件\n\nこの変更の PR が親のブランチ（#1915 のブランチ）にマージされ、マージ後の内容が上の受け入れ条件を満たすこと。デフォルトブランチへの反映は条件に含めません。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2401",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-26T15:41:50Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "a8cb41a7177365d141f2cfef5389aed9c5314b3dd334fb715bd9e186c07c99d8",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
