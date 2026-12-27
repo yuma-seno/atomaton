@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-27T12:14:17.142Z",
-  "fullReadAt": "2026-12-27T12:14:17.142Z",
+  "generatedAt": "2026-12-27T13:11:13.681Z",
+  "fullReadAt": "2026-12-27T13:11:13.681Z",
   "truncated": [],
   "issues": [
     {
@@ -25584,67 +25584,6 @@
           "agent": "reviewer",
           "issues": [
             1321
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1318,
-      "title": "検証のholdコメントが結果コメントを取り下げさせ、検証実行中なのに期限切れ通知が出る",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1318",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-13T10:21:56Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-13T13:01:36Z",
-      "prs": [
-        {
-          "number": 1320,
-          "title": "A validation hold no longer stands its own turn down, and one head gets one dispatch",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1320",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-13T12:54:27Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-13T12:49:46Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            1318
           ]
         }
       ]
