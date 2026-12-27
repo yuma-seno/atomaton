@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-27T11:11:22.362Z",
-  "fullReadAt": "2026-12-27T11:11:22.362Z",
+  "generatedAt": "2026-12-27T12:14:17.142Z",
+  "fullReadAt": "2026-12-27T12:14:17.142Z",
   "truncated": [],
   "issues": [
     {
@@ -25645,59 +25645,6 @@
           "agent": "reviewer",
           "issues": [
             1318
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1317,
-      "title": "チェックとデプロイのエントリにwaveとtimeout_minutesを足し、並列実行できるようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1317",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-13T09:44:29Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-13T12:05:38Z",
-      "prs": [
-        {
-          "number": 1319,
-          "title": "checks と deploy のエントリに wave / timeout_minutes を追加し、波ごとに並列実行する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1319",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-13T11:49:50Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1317
           ]
         }
       ]
