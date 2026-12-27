@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-27T09:11:54.126Z",
-  "fullReadAt": "2026-12-27T09:11:54.126Z",
+  "generatedAt": "2026-12-27T10:11:10.736Z",
+  "fullReadAt": "2026-12-27T10:11:10.736Z",
   "truncated": [],
   "issues": [
     {
@@ -25869,59 +25869,6 @@
           "agent": "atomaton",
           "issues": [
             1299
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1313,
-      "title": "/tmp/atomaton-workspaceの復元が前のrunの成果物まで戻らない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1313",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-13T08:33:50Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-13T09:35:44Z",
-      "prs": [
-        {
-          "number": 1315,
-          "title": "ワークスペース保存が同時実行の兄弟 run のファイルを削除する不具合の修正",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1315",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-13T09:32:39Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1313
           ]
         }
       ]
