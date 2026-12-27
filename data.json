@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-27T04:13:26.206Z",
-  "fullReadAt": "2026-12-27T04:13:26.206Z",
+  "generatedAt": "2026-12-27T05:11:32.515Z",
+  "fullReadAt": "2026-12-27T05:11:32.515Z",
   "truncated": [],
   "issues": [
     {
@@ -26072,59 +26072,6 @@
           "agent": "reviewer",
           "issues": [
             1305
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1300,
-      "title": "fetchが保存ファイルを500文字ごとに改行し、本文を黙って壊す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1300",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-13T02:46:56Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-13T04:21:05Z",
-      "prs": [
-        {
-          "number": 1301,
-          "title": "fetch: save the response unused by line breaks, and resume at a character position",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1301",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-13T04:07:06Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1300
           ]
         }
       ]
