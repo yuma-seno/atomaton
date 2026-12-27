@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-26T23:10:34.159Z",
-  "fullReadAt": "2026-12-26T23:10:34.159Z",
+  "generatedAt": "2026-12-27T00:26:03.002Z",
+  "fullReadAt": "2026-12-27T00:26:03.002Z",
   "truncated": [],
   "issues": [
     {
@@ -617,7 +617,7 @@
                   "state": "OPEN",
                   "turnState": "needs",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "SUCCESS",
                   "labels": [
                     "atomaton/waiting-for-person"
                   ],
@@ -50971,15 +50971,33 @@
   ],
   "unlinkedPrs": [
     {
-      "number": 2431,
-      "title": "release: v0.45.51",
-      "url": "https://github.com/yuma-seno/atomaton/pull/2431",
+      "number": 2432,
+      "title": "Take Atomaton v0.45.51 onto this tree",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2432",
       "state": "OPEN",
       "turnState": "open",
       "draft": false,
       "checks": "SUCCESS",
       "labels": [],
-      "updatedAt": "2026-12-26T22:55:42Z",
+      "updatedAt": "2026-12-27T00:25:32Z",
+      "author": {
+        "login": "github-actions",
+        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+      },
+      "commenters": [],
+      "lastHumanComment": null,
+      "issues": []
+    },
+    {
+      "number": 2431,
+      "title": "release: v0.45.51",
+      "url": "https://github.com/yuma-seno/atomaton/pull/2431",
+      "state": "MERGED",
+      "turnState": "done",
+      "draft": false,
+      "checks": "SUCCESS",
+      "labels": [],
+      "updatedAt": "2026-12-26T23:11:35Z",
       "author": {
         "login": "github-actions",
         "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
