@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-27T03:14:53.217Z",
-  "fullReadAt": "2026-12-27T03:14:53.217Z",
+  "generatedAt": "2026-12-27T04:13:26.206Z",
+  "fullReadAt": "2026-12-27T04:13:26.206Z",
   "truncated": [],
   "issues": [
     {
@@ -26125,67 +26125,6 @@
           "agent": "reviewer",
           "issues": [
             1300
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1297,
-      "title": "stalled re-askが完成済みの回答を連結し、終了コメントに応答が二重表示される",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1297",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-12T20:45:42Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-13T03:35:24Z",
-      "prs": [
-        {
-          "number": 1298,
-          "title": "Remove the stalled re-ask",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1298",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-13T03:30:22Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [
-            {
-              "login": "yuma-seno",
-              "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-            }
-          ],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-13T03:26:30Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            1297
           ]
         }
       ]
