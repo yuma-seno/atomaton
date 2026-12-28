@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-28T21:10:50.601Z",
-  "fullReadAt": "2026-12-28T21:10:50.601Z",
+  "generatedAt": "2026-12-28T22:11:43.964Z",
+  "fullReadAt": "2026-12-28T22:11:43.964Z",
   "truncated": [],
   "issues": [
     {
@@ -23542,51 +23542,6 @@
       },
       "updatedAt": "2026-12-15T01:46:26Z",
       "prs": []
-    },
-    {
-      "number": 1426,
-      "title": "The update-overwrite check refuses an ordinary pull request whose branch predates the newest release",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1426",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-14T21:46:05Z",
-      "prs": [
-        {
-          "number": 1427,
-          "title": "Read the release a branch was cut from, so an older branch is not an update",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1427",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-14T21:43:34Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1426
-          ]
-        }
-      ]
     },
     {
       "number": 1233,
