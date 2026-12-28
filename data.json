@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-28T16:12:28.034Z",
-  "fullReadAt": "2026-12-28T16:12:28.034Z",
+  "generatedAt": "2026-12-28T17:10:39.041Z",
+  "fullReadAt": "2026-12-28T17:10:39.041Z",
   "truncated": [],
   "issues": [
     {
@@ -35962,25 +35962,6 @@
         "login": "yuma-seno",
         "at": "2026-12-14T18:01:59Z"
       },
-      "agent": "reviewer",
-      "issues": []
-    },
-    {
-      "number": 1396,
-      "title": "reviewer: 一時ファイルのみの PR では directive line を書かず人へ close を依頼するよう明記",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1396",
-      "state": "MERGED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-14T16:39:50Z",
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
       "agent": "reviewer",
       "issues": []
     }
