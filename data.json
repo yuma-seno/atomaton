@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-28T03:15:32.346Z",
-  "fullReadAt": "2026-12-28T03:15:32.346Z",
+  "generatedAt": "2026-12-28T04:15:43.483Z",
+  "fullReadAt": "2026-12-28T04:15:43.483Z",
   "truncated": [],
   "issues": [
     {
@@ -25372,58 +25372,6 @@
           "agent": "reviewer",
           "issues": [
             1392
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1366,
-      "title": "前版の機械で新しい配布物の取り込みを検証するシミュレーションをCIに入れる",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1366",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-14T02:39:06Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-14T04:07:35Z",
-      "prs": [
-        {
-          "number": 1371,
-          "title": "Run the previous release's validation against the tree a release would publish",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1371",
-          "state": "CLOSED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-14T04:07:37Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "issues": [
-            1366
           ]
         }
       ]
