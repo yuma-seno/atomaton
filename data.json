@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-28T20:11:06.525Z",
-  "fullReadAt": "2026-12-28T20:11:06.525Z",
+  "generatedAt": "2026-12-28T21:10:50.601Z",
+  "fullReadAt": "2026-12-28T21:10:50.601Z",
   "truncated": [],
   "issues": [
     {
@@ -23584,108 +23584,6 @@
           "agent": "reviewer",
           "issues": [
             1426
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1340,
-      "title": "PRスレッドのモデルを理解する",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1340",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-14T17:24:22Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 1402,
-          "title": "呼び出しは一度だけ有効にする — PR 本文の常設 ask の撤去",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1402",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1340,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-14T19:04:36Z",
-          "prs": [
-            {
-              "number": 1412,
-              "title": "Spend a pull request body's /&lt;agent&gt; line on the dispatch that serves it",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1412",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-14T19:00:59Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1402
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 1
-      },
-      "updatedAt": "2026-12-14T21:01:07Z",
-      "prs": [
-        {
-          "number": 1423,
-          "title": "呼び出しは一度だけ有効にする — PR 本文の常設 ask の撤去（#1402 の取り込み）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1423",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-14T20:52:37Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1340
           ]
         }
       ]
