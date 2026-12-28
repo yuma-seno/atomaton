@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-28T02:16:09.687Z",
-  "fullReadAt": "2026-12-28T02:16:09.687Z",
+  "generatedAt": "2026-12-28T03:15:32.346Z",
+  "fullReadAt": "2026-12-28T03:15:32.346Z",
   "truncated": [],
   "issues": [
     {
@@ -25427,37 +25427,6 @@
           ]
         }
       ]
-    },
-    {
-      "number": 1365,
-      "title": "配布rulesetに管理者のPRバイパスを入れ、defaults.yaml移行で検証が止まらないようにする",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1365",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-14T02:24:33Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-14T02:24:44Z",
-      "prs": []
     },
     {
       "number": 1233,
