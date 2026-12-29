@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-29T15:11:29.080Z",
-  "fullReadAt": "2026-12-29T15:11:29.080Z",
+  "generatedAt": "2026-12-29T16:13:18.893Z",
+  "fullReadAt": "2026-12-29T16:13:18.893Z",
   "truncated": [],
   "issues": [
     {
@@ -32672,29 +32672,6 @@
       "checks": "FAILURE",
       "labels": [],
       "updatedAt": "2026-12-16T01:56:53Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 1473,
-      "title": "chore: 既定の atoma バージョンを v0.11.1 へ更新",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1473",
-      "state": "MERGED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-15T15:24:16Z",
       "author": {
         "login": "yuma-seno",
         "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
