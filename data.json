@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-29T10:12:33.351Z",
-  "fullReadAt": "2026-12-29T10:12:33.351Z",
+  "generatedAt": "2026-12-29T11:11:35.430Z",
+  "fullReadAt": "2026-12-29T11:11:35.430Z",
   "truncated": [],
   "issues": [
     {
@@ -22803,59 +22803,6 @@
           "agent": "reviewer",
           "issues": [
             1453
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1455,
-      "title": "dashboard favicon の a マークを承認済み v5 に差し替える",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1455",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-15T10:12:56Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-15T10:40:26Z",
-      "prs": [
-        {
-          "number": 1458,
-          "title": "Dashboard: favicon を承認済み v5 の a マークに差し替える",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1458",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-15T10:35:34Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1455
           ]
         }
       ]
