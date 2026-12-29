@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-29T11:11:35.430Z",
-  "fullReadAt": "2026-12-29T11:11:35.430Z",
+  "generatedAt": "2026-12-29T12:17:00.442Z",
+  "fullReadAt": "2026-12-29T12:17:00.442Z",
   "truncated": [],
   "issues": [
     {
@@ -22725,84 +22725,6 @@
           "agent": "reviewer",
           "issues": [
             1431
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1453,
-      "title": "PR #1446 フォローアップ: サムネイル抽出位置・shot.mjs URL/環境解決・make-video/delegate 設定ギャップの修正",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1453",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-15T12:01:02Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-15T12:01:21Z",
-      "prs": [
-        {
-          "number": 1462,
-          "title": "chore: edge-tts を標準パスへ導入し PYTHONPATH の上書きを撤廃 (#1453)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1462",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-15T12:01:03Z",
-          "author": {
-            "login": "yuma-seno",
-            "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-          },
-          "commenters": [
-            {
-              "login": "github-actions",
-              "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-            }
-          ],
-          "lastHumanComment": null,
-          "issues": [
-            1453
-          ]
-        },
-        {
-          "number": 1459,
-          "title": "PR #1446 フォローアップ: サムネイル先頭フレーム・shot.mjs 解決・ffmpeg タイムアウト・make-video/check/render の修正",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1459",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-15T10:40:24Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1453
           ]
         }
       ]
