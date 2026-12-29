@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-29T01:20:28.533Z",
-  "fullReadAt": "2026-12-29T01:20:28.533Z",
+  "generatedAt": "2026-12-29T02:21:40.056Z",
+  "fullReadAt": "2026-12-29T02:21:40.056Z",
   "truncated": [],
   "issues": [
     {
@@ -23522,28 +23522,6 @@
       ]
     },
     {
-      "number": 1430,
-      "title": "Restore the local changes v0.44.0 overwrote",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1430",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": null,
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-15T01:46:26Z",
-      "prs": []
-    },
-    {
       "number": 1233,
       "title": "自動 dispatch のループ上限（5 回の受け渡しで止める）を外す",
       "url": "https://github.com/yuma-seno/atomaton/issues/1233",
@@ -34055,30 +34033,6 @@
         }
       ],
       "lastHumanComment": null,
-      "issues": []
-    },
-    {
-      "number": 1429,
-      "title": "Take Atomaton v0.44.0 onto this tree",
-      "url": "https://github.com/yuma-seno/atomaton/pull/1429",
-      "state": "MERGED",
-      "turnState": "done",
-      "draft": false,
-      "checks": "SUCCESS",
-      "labels": [],
-      "updatedAt": "2026-12-15T01:41:41Z",
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "reviewer",
       "issues": []
     }
   ]
