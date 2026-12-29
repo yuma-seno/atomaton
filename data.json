@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-29T14:13:14.041Z",
-  "fullReadAt": "2026-12-29T14:13:14.041Z",
+  "generatedAt": "2026-12-29T15:11:29.080Z",
+  "fullReadAt": "2026-12-29T15:11:29.080Z",
   "truncated": [],
   "issues": [
     {
@@ -22216,59 +22216,6 @@
       },
       "updatedAt": "2026-12-16T01:56:58Z",
       "prs": []
-    },
-    {
-      "number": 1457,
-      "title": "Atomaton Check 単体を Re-run しても PR の必須チェック（atomaton-check）が更新されない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1457",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-15T13:27:21Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-15T14:27:40Z",
-      "prs": [
-        {
-          "number": 1465,
-          "title": "Failure comment names the Validate PR run to re-run (#1457)",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1465",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-15T14:17:59Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1457
-          ]
-        }
-      ]
     },
     {
       "number": 1233,
