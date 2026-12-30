@@ -21247,7 +21247,10 @@
       "parentReadAt": "2026-12-30T06:17:40.661Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T07:09:11Z"
+      },
       "number": 2217,
       "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
       "labels": [],
