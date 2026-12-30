@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T10:29:59.495Z",
+  "generatedAt": "2026-12-30T10:32:02.055Z",
   "fullReadAt": "2026-12-30T10:13:34.269Z",
   "runNumber": "4760",
   "truncated": [],
@@ -192,6 +192,231 @@
           ]
         }
       ]
+    },
+    {
+      "number": 2217,
+      "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2217",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T08:26:11Z"
+      },
+      "parent": null,
+      "children": [
+        {
+          "number": 2449,
+          "title": "GitHub 部品化 6/6：残りの書き込みを部品に寄せ、書き込み関数の import を部品だけにする",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2449",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T08:32:22Z",
+          "prs": []
+        },
+        {
+          "number": 2448,
+          "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2448",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T08:32:18Z",
+          "prs": []
+        },
+        {
+          "number": 2447,
+          "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2447",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T08:32:14Z",
+          "prs": []
+        },
+        {
+          "number": 2446,
+          "title": "GitHub 部品化 3/6：ラベルの付け外しを部品に寄せる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2446",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T08:32:10Z",
+          "prs": []
+        },
+        {
+          "number": 2445,
+          "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2445",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T10:32:00Z",
+          "prs": [
+            {
+              "number": 2454,
+              "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2454",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T10:26:52Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2445
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2444,
+          "title": "GitHub 部品化 1/6：コメント投稿を部品に寄せ、書き込み関数の import を縛る土台を作る",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2444",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T09:26:14Z",
+          "prs": [
+            {
+              "number": 2451,
+              "title": "コメントの書き込みを ops/comment.ts に寄せ、書き込み関数の import を一覧で固定する（部品化 1/6）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2451",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T09:20:31Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2444
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 2,
+        "total": 6
+      },
+      "updatedAt": "2026-12-30T10:31:12Z",
+      "prs": []
     },
     {
       "number": 2286,
@@ -553,233 +778,6 @@
         "total": 4
       },
       "updatedAt": "2026-12-30T10:22:26Z",
-      "prs": []
-    },
-    {
-      "number": 2217,
-      "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2217",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-30T08:26:11Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2445,
-          "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2445",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T10:29:32Z",
-          "prs": [
-            {
-              "number": 2454,
-              "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2454",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T10:26:52Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2445
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2449,
-          "title": "GitHub 部品化 6/6：残りの書き込みを部品に寄せ、書き込み関数の import を部品だけにする",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2449",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T08:32:22Z",
-          "prs": []
-        },
-        {
-          "number": 2448,
-          "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2448",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T08:32:18Z",
-          "prs": []
-        },
-        {
-          "number": 2447,
-          "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2447",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T08:32:14Z",
-          "prs": []
-        },
-        {
-          "number": 2446,
-          "title": "GitHub 部品化 3/6：ラベルの付け外しを部品に寄せる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2446",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T08:32:10Z",
-          "prs": []
-        },
-        {
-          "number": 2444,
-          "title": "GitHub 部品化 1/6：コメント投稿を部品に寄せ、書き込み関数の import を縛る土台を作る",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2444",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T09:26:14Z",
-          "prs": [
-            {
-              "number": 2451,
-              "title": "コメントの書き込みを ops/comment.ts に寄せ、書き込み関数の import を一覧で固定する（部品化 1/6）",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2451",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T09:20:31Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2444
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 1,
-        "total": 6
-      },
-      "updatedAt": "2026-12-30T09:44:56Z",
       "prs": []
     },
     {
