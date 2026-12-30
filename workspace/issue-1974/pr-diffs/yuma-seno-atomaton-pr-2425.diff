@@ -94,10 +94,36 @@ index 255ac395b4..03f3c82b5a 100644
      expect(handed.ending.continues).toBe(true);
    });
 diff --git a/src/domain/work/turn-standing.ts b/src/domain/work/turn-standing.ts
-index dd1425a2a5..59d62d025a 100644
+index dd1425a2a5..4f43a63ff4 100644
 --- a/src/domain/work/turn-standing.ts
 +++ b/src/domain/work/turn-standing.ts
-@@ -44,6 +44,7 @@
+@@ -22,7 +22,7 @@
+  *
+  * | signal | read from |
+  * | --- | --- |
+- * | `chainContinues` / `…Unread` | the thread asks with nobody claiming it, and the run infrastructure lists a live run for the node |
++ * | `chainContinues` / `…Unread` | whose turn `standNode` says the node is (`RunWord.turn`) |
+  * | `openUnder` / `…Unread` | the standing's read of the issue tree, counting what is still open |
+  * | `checksNotLanded` / `checksUnread` | the pull request's own record of its head and its required checks |
+  * | `merged` | the node's closure — the record a merge leaves |
+@@ -33,17 +33,17 @@
+  * that boundary is `domain/work/turn.ts`'s and stays there. Everything a judgment about
+  * the NODE needs comes from the standing beside it.
+  *
+- * ## Why the dispatch is read off the run infrastructure
++ * ## Why the dispatch is read off `standNode`
+  *
+- * "A run this turn started is still on its way" is a claim about a run, so the thread
+- * can only say half of it: an ask standing with no claim is a request nothing has taken
+- * up. Whether anything is coming is the run listing's answer (`RunLiveness.node`), and
+- * `source: "run-infrastructure"` is on the type so this cannot be read as the thread's
+- * own word. A listing nobody could read is `unknown`, which holds — the direction that
+- * costs a label, where releasing the node a dispatch is about to take costs the work.
++ * "A run this turn started is still on its way" is the machine holding the node, once the
++ * ending run is counted as over. `standNode` answers that for every reader, so it is not
++ * judged a second time here. A turn nobody could read is `unknown`, which holds — the
++ * direction that costs a label, where releasing the node a dispatch is about to take costs
++ * the work.
   */
  
  import type { Addressee } from "./addressee.ts";
@@ -105,7 +131,7 @@ index dd1425a2a5..59d62d025a 100644
  import { openUnder, type CheckStanding, type MergeStanding, type ThreadStanding } from "./thread-standing.ts";
  import { endingOf, workOpenUnder, type TurnEnding } from "./turn.ts";
  
-@@ -84,6 +85,12 @@ export interface RunWord {
+@@ -84,6 +84,12 @@ export interface RunWord {
     * issue has nothing for `arm_checks` to validate (#1701).
     */
    readonly isPullRequest: boolean;
@@ -118,7 +144,7 @@ index dd1425a2a5..59d62d025a 100644
  }
  
  /** What a turn came to, and the facts beside the ending its writers read. */
-@@ -113,26 +120,11 @@ export interface StandingEnding {
+@@ -113,26 +119,11 @@ export interface StandingEnding {
  /** Whether a run this turn started is still on its way, and whether that could be read. */
  type DispatchComing = "coming" | "gone" | "unknown";
  
@@ -150,7 +176,7 @@ index dd1425a2a5..59d62d025a 100644
  }
  
  /**
-@@ -205,7 +197,7 @@ function standingFor(checks: readonly CheckStanding[], context: string): CheckSt
+@@ -205,7 +196,7 @@ function standingFor(checks: readonly CheckStanding[], context: string): CheckSt
   * what the two step-output readings could not guarantee (#1105).
   */
  export function endingFromStanding(standing: ThreadStanding, word: RunWord): StandingEnding {
@@ -159,6 +185,34 @@ index dd1425a2a5..59d62d025a 100644
    const openUnder = openUnderOf(standing);
    const checks = checksStanding(standing, word.isPullRequest);
    return {
+diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
+index ab93381423..f58b65d374 100644
+--- a/src/domain/work/turn.ts
++++ b/src/domain/work/turn.ts
+@@ -246,19 +246,13 @@ export interface TurnSignals {
+   /** The cross-run chain reached its own limit. */
+   loopLimitReached: boolean;
+   /**
+-   * A run this turn started is still on its way, as the thread says.
+-   *
+-   * Read from the canonical standing (#1122): the thread asks and nobody has taken it up
+-   * — the machinery's turn — and the run infrastructure lists a run for the node that has
+-   * not finished. It used to be the ops log's `"op":"dispatch"`, then a step of its own
+-   * reading the node's newest unclaimed ask; both are facts beside the thread rather than
+-   * in it, and `domain/work/turn-standing.ts` is where the standing becomes this
+-   * signal now.
++   * A run this turn started is still on its way: `standNode` says the machine holds the
++   * node, with the ending run counted as over. `domain/work/turn-standing.ts` is where
++   * that answer becomes this signal.
+    */
+   chainContinues: boolean;
+   /**
+-   * The dispatch check could not be made: the thread, or the run listing behind it,
+-   * could not be read.
++   * The dispatch check could not be made: whose turn the node is could not be read.
+    *
+    * Its own signal for the reason `checksUnread` is one — "a run is coming" and
+    * "nobody could tell" must not arrive as the same `false` — and it holds: the
 diff --git a/src/entrypoints/machinery/decide-turn-ending.test.ts b/src/entrypoints/machinery/decide-turn-ending.test.ts
 index 1382a5e112..fa63fd52b2 100644
 --- a/src/entrypoints/machinery/decide-turn-ending.test.ts
@@ -234,55 +288,38 @@ index 1382a5e112..fa63fd52b2 100644
      // The park, not a finish: a tree nobody could read may hold work, and handing a node
      // back whose subtree is working is the error nothing collects (#1118).
 diff --git a/src/entrypoints/machinery/decide-turn-ending.ts b/src/entrypoints/machinery/decide-turn-ending.ts
-index b9db8e3b78..4845490415 100644
+index b9db8e3b78..287463076f 100644
 --- a/src/entrypoints/machinery/decide-turn-ending.ts
 +++ b/src/entrypoints/machinery/decide-turn-ending.ts
-@@ -73,7 +73,7 @@ import { agentResolver } from "../../adapters/runner/agent-definitions.ts";
- import { isTrue } from "./lib/flags.ts";
- import { defineScript } from "./lib/script-ref.ts";
- import { writeStepOutput } from "./lib/step-output.ts";
--import { recordStandingOn } from "./lib/thread-standing.ts";
-+import { recordAndTurnOn } from "./lib/thread-standing.ts";
- 
- export interface DecideTurnEndingArgs {
-   outcome: string;
-@@ -147,18 +147,20 @@ function main(): void {
+@@ -27,8 +27,7 @@
+  * ## The thread, read here, at the moment of the decision (#1122)
+  *
+  * Every fact about the NODE comes from one canonical read (`lib/thread-standing.ts`)
+- * made in this process: whether a run this turn started is still coming, how much work
+- * is open under the node, whether the head still owes a required check, and whether the
++ * made in this process: how much work is open under the node, whether the head still owes a required check, and whether the
+  * node's own state says the judgement landed. They used to arrive as step outputs from
+  * steps of their own, read seconds earlier — and the runs where those readings
+  * disagreed wrote one ending onto the thread and moved the label for another (#1105).
+@@ -147,15 +146,14 @@ function main(): void {
  
    const isPullRequest = values.type === "pr";
    const runId = Number(values["run-id"] ?? 0) || 0;
 -  // One read, at the decision (#1066): the thread, the run listing it is judged against,
-+  // One read, at the decision (#1066): the thread, whose turn it makes the node,
-   // the node's closure, the head's checks on a pull request, and the issue tree under
-   // anything else. A node whose number was not passed cannot be judged, and the read is
+-  // the node's closure, the head's checks on a pull request, and the issue tree under
+-  // anything else. A node whose number was not passed cannot be judged, and the read is
++  // One read, at the decision (#1066): the thread, the node's closure, the head's checks
++  // on a pull request, and the issue tree under anything else. Whose turn the node is
++  // stays unread: none of the outputs depends on it. A node whose number was not passed cannot be judged, and the read is
    // then the empty thread — which decides nothing, and leaves the labels to
    // what the thread already says (the projection, not this step).
--  const standing = recordStandingOn({
--    repo: process.env.GITHUB_REPOSITORY ?? "",
--    number: values.number ?? "",
+   const standing = recordStandingOn({
+     repo: process.env.GITHUB_REPOSITORY ?? "",
+     number: values.number ?? "",
 -    runLiveness: true,
--    siblings: !isPullRequest,
--    mergeSignals: isPullRequest,
--  });
-+  const { standing, turn } = recordAndTurnOn(
-+    {
-+      repo: process.env.GITHUB_REPOSITORY ?? "",
-+      number: values.number ?? "",
-+      siblings: !isPullRequest,
-+      mergeSignals: isPullRequest,
-+    },
-+    runId,
-+  );
- 
-   const decided = endingFromStanding(standing, {
-     succeeded: values.outcome === "success",
-@@ -166,6 +168,7 @@ function main(): void {
-     loopLimitReached: isTrue(values["loop-limit-reached"]),
-     reported: isTrue(values.reported),
-     isPullRequest,
-+    turn,
-     // Read off the comment this run wrote, not passed beside it (#1122). A failed or
-     // stopped run's comment carries no `next` — its closing message was not a hand-off —
-     // so failure and interruption still outrank any name its text contained.
+     siblings: !isPullRequest,
+     mergeSignals: isPullRequest,
+   });
 diff --git a/src/entrypoints/machinery/lib/post-result/comment-body.ts b/src/entrypoints/machinery/lib/post-result/comment-body.ts
 index 77204132b2..a95ac076f9 100644
 --- a/src/entrypoints/machinery/lib/post-result/comment-body.ts
