@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
 import { patrolRecords } from "./patrol-turns.ts";
 import { readers } from "../../adapters/github/thread.ts";
-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
 import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
@@ -354,13 +354,17 @@ describe("claim-turn.ts on a dispatch marker", () => {
       created_at: at,
     });
 
-    function chainRun(event: { closed?: number; stop?: { node: number; at: string } }) {
-      const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
+    function chainRun(event: { closed?: number; stop?: { node: number; at: string } }, marker = MARKER) {
+      const claimed = claimOnMarkerBody(marker, { ask: 55, run: 7 });
       const stateOf = (n: number) =>
         JSON.stringify({ state: event.closed === n ? "closed" : "open", labels: [] });
-      const threadOf = (n: number) => JSON.stringify(event.stop?.node === n ? [{ id: 55, body: claimed, user: { type: "Bot" } }, STOP(event.stop.at)] : []);
+      const threadOf = (n: number) =>
+        JSON.stringify([
+          ...(n === 5 ? [{ id: 55, body: claimed, user: { type: "Bot" } }] : []),
+          ...(event.stop?.node === n ? [STOP(event.stop.at)] : []),
+        ]);
       return run([
-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(marker) },
         { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
         { match: ["api", "issues/comments/55", "--jq"], stdout: "2026-12-18T10:00:00Z" },
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
@@ -390,9 +394,13 @@ describe("claim-turn.ts on a dispatch marker", () => {
       test(`${name} stopped after the ask: the claim is released and nothing is posted`, () => {
         noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T10:05:00Z" } }));
       });
-      test(`${name} stopped before the ask: the run goes on`, () => {
-        const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } });
+      test(`${name} stopped before a person's ask: the run goes on`, () => {
+        const asked = `${MARKER}\n${PERSON_ASKED_TAG.write(Date.parse("2026-12-18T10:00:00Z"))}`;
+        const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }, asked);
         expect(r.output).toContain("claimed=true");
+      });
+      test(`${name} stopped before the machinery's own ask: the claim is released and nothing is posted`, () => {
+        noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }));
       });
     }
   });
@@ -520,6 +528,19 @@ describe("claim-turn.ts on a dispatch marker", () => {
     expect(r.status).toBe(0);
     expect(r.output).toContain("claimed=true");
     expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(false);
+  });
+
+  // That record is what lifts a stop for this run and the hand-offs after it.
+  test("a claim on a person's ask records when they made it", () => {
+    const ask = { id: 55, body: "/engineer", user: { type: "User" }, created_at: "2026-12-18T10:00:00Z" };
+    const withClaim = JSON.stringify([ask, { id: 77, body: claimCommentBody({ ask: 55, run: 7 }) }]);
+    const r = run([
+      { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "77" },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([ask]) },
+      { match: ["api", "issues/5/comments", "--paginate"], stdout: withClaim },
+    ]);
+    const posted = r.ghCalls.find((c) => c.includes("POST")) ?? [];
+    expect(posted.join(" ")).toContain(PERSON_ASKED_TAG.write(Date.parse(ask.created_at)));
   });
 
   /**

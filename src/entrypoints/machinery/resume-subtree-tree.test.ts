@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { commentWrites, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels } from "./testing/label-writes.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import { STOP_TAG } from "../../adapters/github/tags.ts";
+import { holdReads } from "../../adapters/github/hold-reads.ts";
 import { strandedAskNotice } from "./request-stop.ts";
 import { readers } from "../../adapters/github/thread.ts";
 
@@ -39,7 +39,7 @@ function standsStopped(thread: ReturnType<typeof bot>[]): boolean {
   const standing = readThreadStanding({
     readers,
     thread: () => thread.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, authorType: c.user.type, author: "", isHuman: false })),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
+    holdReads,
   });
   if (!standing.readable) throw new Error("unreadable thread");
   return standing.standingStop !== undefined;

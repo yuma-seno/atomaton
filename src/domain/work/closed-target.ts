@@ -310,7 +310,7 @@ export interface RefusedDispatch {
    * The node that stopped the start when it is not this one, or was stopped rather than
    * closed (`startBlocker`). Absent: `number` itself is closed or unreadable.
    */
-  blocker?: { node: number; reason: "closed" | "merged" | "stopped" };
+  blocker?: { node: number; reason: "closed" | "merged" | "stopped" | "frozen" };
   /** Who asked for this run, resolved by the chain that carries the login onward. */
   notify: string;
 }
@@ -330,7 +330,7 @@ export interface RefusedDispatch {
 export function dispatchRefusedNotice(refused: RefusedDispatch): string {
   const { agent, number, context, state, notify, blocker } = refused;
   if (blocker !== undefined && (blocker.node !== number || blocker.reason === "stopped")) {
-    const what = blocker.reason === "stopped" ? "stopped with `!stop`" : blocker.reason === "merged" ? "merged" : "closed";
+    const what = blocker.reason === "stopped" ? "stopped with `!stop`" : blocker.reason === "frozen" ? "frozen" : blocker.reason === "merged" ? "merged" : "closed";
     return [
       `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because #${blocker.node} is ${what}.`,
       "",
@@ -339,7 +339,10 @@ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
       "Nothing will retry this.",
       "",
       blocker.reason === "stopped"
-        ? `Comment \`!resume\` on #${blocker.node} to lift the stop, then \`/${agent}\` on #${number} to ask again.`
+        ? `Comment \`/${agent}\` on #${number} to ask again, which lifts the stop for #${number} and what is under it, ` +
+          `or \`!resume\` on #${blocker.node} to restart everything the stop held.`
+        : blocker.reason === "frozen"
+        ? `Nothing is started under #${blocker.node} until it is unfrozen.`
         : `Reopen #${blocker.node} and comment \`/${agent}\` on #${number} to ask again, or file the work as a new issue.`,
     ].join("\n");
   }

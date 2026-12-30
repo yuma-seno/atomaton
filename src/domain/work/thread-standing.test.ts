@@ -375,7 +375,12 @@ describe("the stop a person asked for (#1232)", () => {
    * `STOP_TAG.hasProse`, as the fold sees it: the machinery's tag above the fence counts,
    * and the same text inside a fence — the removed comment's preserved copy — does not.
    */
-  const stopRequested = (body: string) => (body.split("```")[0] ?? "").includes("atomaton:stop=requested");
+  const holdReads = {
+    stop: (body: string) => ((body.split("```")[0] ?? "").includes("atomaton:stop=requested") ? {} : undefined),
+    askedByPerson: (body: string) => (body.startsWith("ASKED ") ? Date.parse(body.slice(6)) : undefined),
+    freeze: () => false,
+    unfreeze: () => false,
+  };
 
   /** The receipt `request-stop.ts` posts for a bare `!stop`. */
   const receipt = ["<!-- atomaton:stop=requested -->", "Atomaton: the stop was received."].join("\n");
@@ -402,7 +407,7 @@ describe("the stop a person asked for (#1232)", () => {
 
   /** Reads over a fixed thread with the stop reader supplied, as the machinery's entry does. */
   const stoppingRead = (thread: readonly IdentifiedComment[] | undefined) =>
-    readThreadStanding({ thread: () => thread, readers, stopRequested });
+    readThreadStanding({ thread: () => thread, readers, holdReads });
 
   /** A run's claim, then a stop that landed after it: the window #1175 measured. */
   const stoppedRun = [entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7"), entry(3, receipt)];
@@ -428,14 +433,14 @@ describe("the stop a person asked for (#1232)", () => {
     expect(standing.readable && standing.standingStop).toBeUndefined();
   });
 
-  test("an ending after it has taken the turn, so the stop no longer stands", () => {
+  test("an ending after it does not lift it", () => {
     const standing = stoppingRead([...stoppedRun, entry(4, "RETURNED ANSWERS 1")]);
-    expect(standing.readable && standing.standingStop).toBeUndefined();
+    expect(standing.readable && standing.standingStop).toEqual({ id: 3 });
   });
 
-  test("a claim written after the stop makes it moot: that run started after it", () => {
+  test("a claim written after it does not lift it", () => {
     const standing = stoppingRead([entry(1, receipt), entry(2, "DISPATCH engineer"), entry(3, "CLAIM 2 RUN 9")]);
-    expect(standing.readable && standing.standingStop).toBeUndefined();
+    expect(standing.readable && standing.standingStop).toEqual({ id: 1 });
   });
 
   test("a caller that supplies no stop reader reads no stop", () => {

@@ -327,6 +327,25 @@ describe("dispatch-post-merge.ts", () => {
     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
   });
 
+  // #2071: a stopped parent gets no run, and no request is left on its thread.
+  test("does not write a request on a parent a person stopped", () => {
+    const r = run(BODY, [
+      {
+        match: ["api", "issues/17/comments", "--paginate"],
+        stdout: JSON.stringify([
+          { id: 70, body: "<!-- atomaton:stop=requested -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
+          { id: 71, body: "<!-- atomaton:ended=stopped answers=1 run=9 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:01:00Z" },
+        ]),
+      },
+      ...unlinkedIssue(17),
+      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
+      { match: ["workflow", "run"] },
+      open,
+    ]);
+    expect(r.ghCalls.some((c) => c.includes("POST") && c.join(" ").includes("issues/17/comments"))).toBe(false);
+    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+  }, 30_000);
+
   // No origin agent tagged: the aggregate job is the fallback, so this stands down and
   // lets it run -- the same fallback `mergePr`'s `close-directly` case is.
   test("stands down so the aggregate job runs when no origin agent is tagged", () => {

@@ -40,7 +40,10 @@ import { allStillOpen, openSiblings, type OpenSiblings } from "./github/sibling-
 import { heldFromAutoWake } from "./github/awaited-issues.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
 import { resolveNotify } from "./github/notify.ts";
-import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
+import { holdReads } from "./github/hold-reads.ts";
+import { readStartChain } from "./github/start-chain.ts";
+import { startBlocker } from "../domain/work/start-blocker.ts";
+import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
 import { parentIssueOf, type ParentIssue } from "./github/parent-issue.ts";
 import type { IssueLinks } from "../domain/work/issue-links.ts";
 import { lastReopenedAt } from "./github/reopened.ts";
@@ -420,7 +423,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   const standing = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(opts.repo, opts.parent, parentComments),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
+    holdReads,
   });
   if (!standing.readable) {
     const why = `could not read #${opts.parent}'s comments, so this cannot tell whether the aggregation already ran`;
@@ -451,7 +454,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // Nothing is claimed here, deliberately. Writing the marker would make every later
   // close answer `already-aggregated` — the trap #7 is made of — so the completion stays
   // unclaimed and a close after the person resumes aggregates it.
-  if (standing.standingStop !== undefined) {
+  // The parent's own thread cannot see a request made above it, so the chain confirms it.
+  if (standing.standingStop !== undefined && isHeld(opts.repo, opts.parent)) {
     return stoppedParentNotice(opts, standing.standingStop.id);
   }
 
@@ -779,6 +783,11 @@ function markerCovering(opts: DispatchGateOptions, comments: readonly Identified
   // ISO-8601 UTC on both sides — GitHub writes `Z` for both a comment's `created_at`
   // and an event's `createdAt` — so the comparison is the string's own ordering.
   return newest >= reopened.at ? { kind: "claimed" } : { kind: "unclaimed" };
+}
+
+/** Whether the chain above a node with a stop on its thread still holds it. */
+function isHeld(repo: string, number: number): boolean {
+  return startBlocker(readStartChain(repo, number), Number.NEGATIVE_INFINITY).kind !== "clear";
 }
 
 /**

@@ -39,7 +39,7 @@ import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
 import { requestFieldsOf } from "../../../adapters/github/request-fields.ts";
-import { STOP_TAG } from "../../../adapters/github/tags.ts";
+import { holdReads } from "../../../adapters/github/hold-reads.ts";
 import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
 import { sessionDir } from "../../../domain/machinery/data-layout.ts";
 import { requestOf } from "../../../domain/work/request.ts";
@@ -110,7 +110,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
   return readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(source.repo, number),
-    stopRequested: (body) => STOP_TAG.hasProse(body),
+    holdReads,
     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
     ...besideReads(source),

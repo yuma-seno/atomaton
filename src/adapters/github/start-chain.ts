@@ -1,6 +1,6 @@
 /**
  * start-chain.ts — read the nodes `startBlocker` judges: a node and every ancestor above
- * it, each with its state and the `!stop` that still stands on it.
+ * it, each with its state and the stops on its thread.
  *
  * The walk is `parentChain`'s (depth limit, cycle guard). A pull request's edge up is the
  * `atomaton:parent-issue` tag and an issue's is GitHub's own sub-issue link, as in
@@ -9,23 +9,21 @@
 import { isMerged } from "../../domain/work/closed-target.ts";
 import type { ChainNode } from "../../domain/work/start-blocker.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+import { holdMarks, type HoldMarks } from "../../domain/work/tree-hold.ts";
 import { ghRead } from "./gh.ts";
 import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
-import { PARENT_ISSUE_TAG, STOP_TAG } from "./tags.ts";
+import { holdReads } from "./hold-reads.ts";
+import { PARENT_ISSUE_TAG } from "./tags.ts";
 import { readers, threadOrUnreadable } from "./thread.ts";
 import { readTargetState } from "./target-state.ts";
 
 /**
  * The chain from `number` up to the root, one entry per node read.
  *
- * `ownRun` is the run that already holds the turn on `number`, when the caller is that
- * run: its claim is written AFTER the stop it must still see, and a claim hides every
- * stop behind it, so that one claim is read past.
- *
  * A lookup of the next edge that failed ends the chain with an unreadable entry: an
  * ancestor nobody could name is an ancestor nobody could check.
  */
-export function readStartChain(repo: string, number: number, ownRun?: number): ChainNode[] {
+export function readStartChain(repo: string, number: number): ChainNode[] {
   const chain: ChainNode[] = [];
   const read = (current: number): { data: ChainNode; parent: ParentIssue } => {
     const state = readTargetState(current, repo);
@@ -35,11 +33,12 @@ export function readStartChain(repo: string, number: number, ownRun?: number): C
     }
     const parent = state.kind === "pr" ? tagParentOf(repo, current) : parentIssueOf(repo, current);
     const nodeState = state.state === "open" ? "open" : isMerged(state) ? "merged" : "closed";
-    const stopAt = nodeState === "open" ? standingStopAt(repo, current, current === number ? ownRun : undefined) : undefined;
-    if (stopAt === "unreadable") {
+    // A node that is not open blocks whatever its thread says.
+    const marks = nodeState === "open" ? holdMarksOn(repo, current) : {};
+    if (marks === "unreadable") {
       return { data: { number: current, read: false, of: "thread", why: `could not read the thread on #${current}` }, parent };
     }
-    return { data: { number: current, read: true, kind: state.kind, state: nodeState, ...(stopAt === undefined ? {} : { stopAt }) }, parent };
+    return { data: { number: current, read: true, kind: state.kind, state: nodeState, ...marks }, parent };
   };
   let last: { number: number; parent: ParentIssue } | undefined;
   for (const hop of parentChain(number, read)) {
@@ -59,26 +58,16 @@ function tagParentOf(repo: string, number: number): ParentIssue {
   return { known: true, parent: PARENT_ISSUE_TAG.readProse(stdout) ?? 0 };
 }
 
-/** When the stop standing on this node was written, `undefined` when none stands. */
-export function standingStopAt(repo: string, number: number, ownRun: number | undefined): number | undefined | "unreadable" {
+/** The stops and what lifts them on one node's thread. */
+function holdMarksOn(repo: string, number: number): HoldMarks | "unreadable" {
   const entries = threadOrUnreadable(repo, number);
   if (entries === undefined) return "unreadable";
-  const standing = readThreadStanding({
-    readers:
-      ownRun === undefined
-        ? readers
-        : {
-            ...readers,
-            claim: (body) => {
-              const claim = readers.claim(body);
-              return claim?.run === ownRun ? undefined : claim;
-            },
-          },
-    thread: () => entries,
-    stopRequested: (body) => STOP_TAG.hasProse(body),
-  });
-  if (!standing.readable || standing.standingStop === undefined) return undefined;
-  const id = standing.standingStop.id;
-  const at = entries.find((entry) => entry.id === id)?.createdAt;
-  return at === undefined ? undefined : Date.parse(at);
+  // The shaped comments, so that a tag a person wrote is not read as the machinery's.
+  const standing = readThreadStanding({ readers, thread: () => entries });
+  if (!standing.readable) return "unreadable";
+  const writtenAt = new Map(entries.map((entry) => [entry.id, entry.createdAt]));
+  return holdMarks(
+    standing.comments.map((comment) => ({ ...comment, createdAt: writtenAt.get(comment.id) })),
+    holdReads,
+  ).marks;
 }

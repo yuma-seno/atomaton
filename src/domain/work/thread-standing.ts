@@ -23,8 +23,8 @@
  *   - `openClaim` — the ask no ending has answered yet, and the run that took it;
  *   - `newestTurnEvent` — the newest comment that is a turn event, and which event;
  *   - `machineryHold` — the newest comment carrying the machinery's own hold;
- *   - `standingStop` — the stop a person asked for that nothing has taken the turn
- *     since (#1232);
+ *   - `standingStop` — the stop a person asked for that no person's request has
+ *     lifted (#1232);
  *   - `newestWord` — the newest comment that is a quotation's opposite: the thread's
  *     latest word as it was written, folded once so no group walks the comments again;
  *   - `nodeClosed` — whether the node closed, read only where closure is the
@@ -41,18 +41,9 @@
  * the claim the stopped run took stays open, because only an ending answers a claim, so
  * the shaping still says the ball is an agent's.
  *
- * `standingStop` is what the thread says about it instead: the newest stop with nothing
- * after it that took the turn — no ending, no claim, no request. That is the window a stop
- * leaves when nothing is there to honour it (a `!stop` that lands after the run exited
- * `0`, measured on #1175): the thread reads "a run holds this node" while nothing is
- * running. What reacts there is the run-side decision — `domain/work/reask-decision.ts`
- * refuses the second turn on this fact. The scheduled pass does not read this field:
- * `patrol-turns.ts` cancels a run that is still going under an old stop, and otherwise a
- * stop leaves the node going on to the dispatch hold, which reads the claimed ask as
- * `fresh` and stands down there.
- *
- * A stop followed by anything that took the turn is not standing. The thread has moved on,
- * and whether that ending honoured the stop is not a question this fold can answer.
+ * `standingStop` is what the thread says about it instead, by `tree-hold.ts`'s rules: no
+ * ending or claim lifts a stop, only a person's later request. This is the node's own
+ * thread alone; a stop on an ancestor is found by walking up (`start-blocker.ts`).
  *
  * ## The facts beside the thread (#1144)
  *
@@ -90,6 +81,7 @@ import {
 import type { ThreadHolder } from "./handover.ts";
 import type { Request } from "./request.ts";
 import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
+import { holdMarks, treeHold, type HoldReads } from "./tree-hold.ts";
 import type { NodeState } from "./work-tree.ts";
 
 /**
@@ -341,13 +333,13 @@ export interface ThreadStandingReads {
   /** Fold the request the thread holds (`requestOf`), from the facts' own comments. */
   readonly request?: (facts: ThreadFacts) => Request | undefined;
   /**
-   * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.
+   * How a stop and what lifts it are read (#1232).
    *
    * Its own reader rather than a `TurnReaders` entry, because a stop is not a turn event:
    * see `ThreadFacts.standingStop`. Left out by a caller with no question about a stop,
    * which reads as one never standing.
    */
-  readonly stopRequested?: (body: string) => boolean;
+  readonly holdReads?: HoldReads;
 }
 
 /** The thread's own facts, from the one walk the shaping takes. */
@@ -365,15 +357,10 @@ export interface ThreadFacts {
   /** The newest comment carrying the machinery's own hold, when one does. */
   readonly machineryHold?: number;
   /**
-   * A stop a person asked for that nothing has taken the turn since (#1232).
+   * A stop a person asked for that no later request of a person's has lifted (#1232).
    *
-   * Set when a stop is the newest word that could take the turn: no ending, no claim and
-   * no request came after it. That is a stop nothing is left to honour — the claim it was
-   * aimed at stays open and no run is watching — which is how a judgment can refuse to act
-   * for a run a person has already stopped.
-   *
-   * Absent when the path supplied no `stopRequested` reader: a caller with no question
-   * about a stop reads no stop.
+   * Absent when the path supplied no `holdReads`: a caller with no question about a stop
+   * reads no stop.
    */
   readonly standingStop?: { readonly id: number };
   /**
@@ -558,36 +545,15 @@ function newestHold(comments: readonly IdentifiedComment[], readers: TurnReaders
   return undefined;
 }
 
-/**
- * The stop a person asked for that nothing has taken the turn since (#1232).
- *
- * One backward walk, and it answers nothing the moment it meets a word that owns the turn
- * now: an ending, or any other turn event, or a claim — `atomaton:took`, which is how a run
- * that started AFTER the stop makes it moot, since the watcher honours only stops written
- * since its own start. What it finds is therefore a stop at the end of the thread's
- * history rather than one anywhere in it.
- *
- * A quotation is NOT stepped over, and this is the one walk here where that is right. The
- * receipt for a `!stop` that carried another command preserves the removed comment, so the
- * body carries `atomaton:quotes` and the shaping reads it as somebody else's words — while
- * the stop on it is the machinery's own prose, written above the fence. `stopRequested`
- * reads prose only, so the tag inside the preserved fence stays invisible and the
- * machinery's tag is read; skipping the quotation whole would lose the one word that says
- * the person asked, which is `watch-for-stop.ts`'s rule for the same body (#297).
- */
+/** The stop standing on this thread, as `tree-hold.ts` judges it (#1232). */
 function standingStop(
   comments: readonly IdentifiedComment[],
   reads: ThreadStandingReads,
 ): { readonly id: number } | undefined {
-  const stop = reads.stopRequested;
-  if (stop === undefined) return undefined;
-  for (let index = comments.length - 1; index >= 0; index -= 1) {
-    const entry = comments[index]!;
-    if (eventOf(entry, reads.readers) !== undefined) return undefined;
-    if (reads.readers.claim(entry.body) !== undefined) return undefined;
-    if (stop(entry.body)) return { id: entry.id };
-  }
-  return undefined;
+  if (reads.holdReads === undefined) return undefined;
+  const { marks, stopId } = holdMarks(comments, reads.holdReads);
+  if (stopId === undefined || treeHold([{ number: 0, ...marks }]).kind !== "stopped") return undefined;
+  return { id: stopId };
 }
 
 /** A read whose failure is the caller's declared default, not an exception. */

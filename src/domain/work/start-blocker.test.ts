@@ -6,7 +6,7 @@ const open = (number: number, stopAt?: number): ChainNode => ({
   read: true,
   kind: "issue",
   state: "open",
-  ...(stopAt === undefined ? {} : { stopAt }),
+  ...(stopAt === undefined ? {} : { stops: [{ at: stopAt }] }),
 });
 const ended = (number: number, state: "closed" | "merged"): ChainNode => ({ number, read: true, kind: "issue", state });
 const unread = (number: number): ChainNode => ({ number, read: false, of: "state", why: "502" });
