@@ -139,6 +139,7 @@ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
 import { changesAgentInstructions, definitionDiff, fencedDiff, splitDefinitionDiff } from "./lib/definition-diff.ts";
 import { postDiffComments } from "./lib/definition-diff-comments.ts";
+import { supersedeOlderUpdates } from "./lib/superseded-updates.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { applyPlan, insideTree } from "./lib/update-apply.ts";
 import {
@@ -227,7 +228,7 @@ const MAX_LISTED = 15;
  * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
  * `domain/machinery/final-verdict.ts`.
  */
-export function updateBody(report: UpdateReport, diffCommentsConfirmed = false): string {
+export function updateBody(report: UpdateReport, diffComments: DiffComments = "unconfirmed"): string {
   const { plan } = report;
   const differences = plan.localDifferences.length;
   const lines: string[] = [
@@ -289,7 +290,7 @@ export function updateBody(report: UpdateReport, diffCommentsConfirmed = false):
     );
   }
 
-  lines.push(...definitionsSection(plan, report.definitionsDiff, diffCommentsConfirmed));
+  lines.push(...definitionsSection(plan, report.definitionsDiff, diffComments));
   lines.push(...configProblemsSection(plan, report.configProblems));
 
   lines.push(
@@ -324,17 +325,31 @@ export function updateBody(report: UpdateReport, diffCommentsConfirmed = false):
  */
 export const DEFINITIONS_HEADING = "## 定義の差分";
 
-function definitionsSection(plan: UpdatePlan, diff: string, commentsConfirmed: boolean): string[] {
+/**
+ * What is known of the pull request's diff comments. `stale`: the body holds the whole diff,
+ * but comments from an earlier run could not be retired.
+ */
+type DiffComments = "unconfirmed" | "confirmed" | "stale";
+
+function definitionsSection(plan: UpdatePlan, diff: string, state: DiffComments): string[] {
   const intro =
     `\`.github/atomaton/\` is this repository's own and this pull request does not touch it. Below is what ` +
     `${plan.target} changes there compared with ${plan.base}, computed from the two releases alone.`;
-  if (diff.trim() === "") {
+  if (diff.trim() === "" && state !== "stale") {
     return [DEFINITIONS_HEADING, "", intro, "", `${plan.target} does not change the definitions: no difference from ${plan.base}.`, ""];
   }
   const { body, comments } = splitDefinitionDiff(diff);
   const lines = [DEFINITIONS_HEADING, "", intro, "", fencedDiff(body), ""];
+  if (state === "stale") {
+    lines.push(
+      DEFINITION_DIFF_TAG.write("incomplete"),
+      "**この PR のコメントに、前の実行の定義の差分が残っている可能性があります。** 差し替えを確認できていません。",
+      "",
+    );
+    return lines;
+  }
   if (comments.length === 0) return lines;
-  if (commentsConfirmed) {
+  if (state === "confirmed") {
     lines.push(`長いため、この続きはこの PR のコメント ${comments.length} 件にあります。`, "");
   } else {
     lines.push(
@@ -715,6 +730,8 @@ export interface OpenedUpdate {
   readonly checks: ChecksVerdict;
   readonly localDifferences: number;
   readonly instructionsChanged: boolean;
+  /** The pull request could not be confirmed to carry the whole definitions' diff, and only it. */
+  readonly diffIncomplete: boolean;
   /** Whether validation was already dispatched here, the pull request entry being absent. */
   readonly validationStarted: boolean;
   /** The open notice, or null/0 when there is none. */
@@ -1065,17 +1082,30 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
   // leaves that said. Both the comments and the body that takes it back come before
   // validation: whoever validation starts reads them.
   const rest = splitDefinitionDiff(definitionsDiff).comments;
-  if (rest.length > 0 && postDiffComments(repo, prNumber, rest, log)) {
-    const confirmed = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, true));
-    if (confirmed.code !== 0) log(`WARN could not mark #${prNumber}'s diff as complete: ${confirmed.stderr.trim()}`);
+  // A pull request that already stood may hold comments of a longer diff, so it is looked at
+  // even when this one needs none.
+  let diffIncomplete = false;
+  if (rest.length > 0 || existing > 0) {
+    const posted = postDiffComments(repo, prNumber, rest, log);
+    diffIncomplete = !posted;
+    // With no part to post, the body as written says complete; it changes only if that is wrong.
+    if (posted ? rest.length > 0 : rest.length === 0) {
+      const marked = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, posted ? "confirmed" : "stale"));
+      if (marked.code !== 0) {
+        log(`WARN could not rewrite #${prNumber}'s body about its diff: ${marked.stderr.trim()}`);
+        diffIncomplete ||= posted;
+      }
+    }
   }
+
+  supersedeOlderUpdates({ repo, pr: prNumber, tag: targetTag, machineryEmail: COMMIT_EMAIL, log });
 
   // The one window where no event can start this pull request's check: the release that
   // adds `atomaton-pr-entry.yml`.
   const validationStarted = startValidationIfNoEntryWould(repo, prNumber, branch);
 
   const { instructionsChanged } = report;
-  return { prNumber, branch, plan, checks, instructionsChanged, validationStarted, localDifferences: localDifferences.length, notice };
+  return { prNumber, branch, plan, checks, instructionsChanged, diffIncomplete, validationStarted, localDifferences: localDifferences.length, notice };
 }
 
 function main(): void {
@@ -1110,7 +1140,7 @@ function main(): void {
 
   const opened = openUpdatePullRequest({ repo, source, tag: values.tag ?? "", token, stopIfOpen: false });
   if ("stopped" in opened) return;
-  const { prNumber, branch, plan, checks, instructionsChanged, localDifferences, notice } = opened;
+  const { prNumber, branch, plan, checks, instructionsChanged, diffIncomplete, localDifferences, notice } = opened;
 
   // The merge is the `auto-merge` job's, after a green verdict on this head. This run
   // only vouches for the pull request: the provenance status says this workflow wrote
@@ -1118,7 +1148,7 @@ function main(): void {
   // nothing of this repository's was replaced, and the green covers the tree). A verdict
   // that does not merge leaves no status, so validation does not take the pull request for
   // the job's and a person merges.
-  const decision = updateMergeVerdict({ localDifferences, instructionsChanged, checks });
+  const decision = updateMergeVerdict({ localDifferences, instructionsChanged, diffIncomplete, checks });
   const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
   const sha = head.known ? head.value.headRefOid ?? "" : "";
   let merging = false;

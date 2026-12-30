@@ -212,12 +212,20 @@ export interface MergeDecision {
  * the final form.
  */
 export function updateMergeVerdict(input: {
+  /** The definitions' diff is not all on the pull request, so a person reads it. */
+  readonly diffIncomplete?: boolean;
   /** `plan.localDifferences.length`: paths the overwrite replaced with the release's copy. */
   readonly localDifferences: number;
   /** The release changes text an agent is instructed by (`isAgentInstructionPath`). */
   readonly instructionsChanged: boolean;
   readonly checks: ChecksVerdict;
 }): MergeDecision {
+  if (input.diffIncomplete) {
+    return {
+      merge: false,
+      why: "the definitions' diff is not all on the pull request, so nobody can have judged it from there",
+    };
+  }
   if (input.localDifferences > 0) {
     return {
       merge: false,

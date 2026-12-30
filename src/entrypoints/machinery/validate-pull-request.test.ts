@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
-import { AGENT_TAG, CHANGED_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, CHANGED_TAG, DEFINITION_DIFF_TAG, ENDED_TAG, LLM_CONTEXT_TAG, NEXT_TAG, REPORT_HEAD_TAG } from "../../adapters/github/tags.ts";
 import {
   hermeticEnv,
   makeConfigDir,
@@ -1707,6 +1707,25 @@ jobs:
       });
       expect(v.out.next_agent).toBe("");
       expect(posted(v)).toContain("the request could not be posted");
+    }, WAIT);
+
+    /** The pull request's body says the definitions' diff is not all there, or cannot be read. */
+    const unreadable: FakeGhRule = { match: ["pr", "view", "7", "body"], code: 1, stdout: "HTTP 502" };
+    const incomplete: FakeGhRule = {
+      match: ["pr", "view", "7", "body"],
+      stdout: JSON.stringify({ body: DEFINITION_DIFF_TAG.write("incomplete") }),
+    };
+    const post: FakeGhRule = { match: ["repos/o/r/issues/7/comments", "--method", "POST"], stdout: "700" };
+
+    test.each([
+      ["whose diff is not all there, green", incomplete, {}],
+      ["whose diff is not all there, red", incomplete, redVerdict],
+      ["whose body cannot be read", unreadable, {}],
+    ] as const)("on a pull request %s, nobody is started and a person is told", (_what, body, verdict) => {
+      const v = judged({ ...verdict, asked: false, extraRules: [body, post] });
+      expect(v.out.next_agent).toBe("");
+      expect(requests(v)).toHaveLength(0);
+      expect(posted(v)).toContain("not all on the pull request");
     }, WAIT);
 
     test("a thread that cannot be read counts as already asked", () => {

@@ -175,7 +175,7 @@ import { readBranchRules, type BranchRules } from "../../adapters/github/branch-
 import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
 import { reportValidationFailure } from "./lib/validation-failure.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DEFINITION_DIFF_TAG, ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { waitingForChecks, type Request } from "../../domain/work/request.ts";
 import type { Comment } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments, type ThreadRequest } from "../../adapters/github/thread.ts";
@@ -545,7 +545,7 @@ function postUpdateRequest(
 function reportAdoptUnstarted(repo: string, number: string, why: string): void {
   const said =
     "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
-    `into this repository's definitions: ${why}. The body's \`## 定義の差分\` shows them; a person takes them in and merges.`;
+    `into this repository's definitions: ${why}. A person takes them in and merges; the body's \`## 定義の差分\`, or the two releases, show them.`;
   let mention = "";
   try {
     if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
@@ -1792,6 +1792,9 @@ function validate(values: Record<string, string | undefined>): void {
     "author",
   ]);
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
+  // An agent must not work from part of a release's definitions diff, so a body that says so,
+  // or cannot be read, starts none.
+  const diffUnread = !bodyRead.known || DEFINITION_DIFF_TAG.readProse(prBody) === "incomplete";
   // A tag naming an agent with no definition is the same answer as no tag: a person
   // cannot ask for it, and the summary must not offer a name nothing can start.
   const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
@@ -1821,7 +1824,7 @@ function validate(values: Record<string, string | undefined>): void {
     // The one red an update pull request answers with an agent (#1749). The mark is read
     // only where the verdict could use it.
     updatePull: updateExempt !== "",
-    repairAgent: addresseeOf(resolver("engineer")),
+    repairAgent: diffUnread ? undefined : addresseeOf(resolver("engineer")),
     hold: latest?.hold ?? { kind: "unreadable" as const },
     repairCalled: updateExempt !== "" && alreadyCalled(repo, values.number ?? "", UPDATE_REPAIR_TAG),
     instructionsChanged,
@@ -1839,7 +1842,11 @@ function validate(values: Record<string, string | undefined>): void {
   // run, so one that nothing judged is taken out before the queue can read it.
   if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
   let outcome = decideValidationOutcome(decisionInput);
-  let adoptUnstartedWhy = outcome.adoptUnstarted ? "there is no `engineer` definition" : "";
+  let adoptUnstartedWhy = !outcome.adoptUnstarted
+    ? ""
+    : diffUnread
+      ? "the definitions' diff is not all on the pull request, or its body could not be read"
+      : "there is no `engineer` definition";
   const starting = outcome.adopt ?? outcome.repair;
   if (starting !== undefined && !queued) {
     const asks = { adopt: outcome.adopt !== undefined, repair: outcome.repair !== undefined };

@@ -124,6 +124,12 @@ describe("whether the machinery merges the update pull request", () => {
     expect(decision.why).toContain("follow-up");
   });
 
+  test("a definitions' diff that is not all on the pull request holds it back", () => {
+    const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, diffIncomplete: true, checks: decides });
+    expect(decision.merge).toBe(false);
+    expect(decision.why).toContain("diff");
+  });
+
   test("a green planned from a list the release drops holds it back too", () => {
     const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: doesNot });
     expect(decision.merge).toBe(false);

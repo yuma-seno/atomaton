@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFINITION_DIFF_PART_TAG, DEFINITION_DIFF_TAG, proseOnly } from "../../adapters/github/tags.ts";
+import { DEFINITION_DIFF_PART_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import type { Session } from "../../domain/work/session.ts";
 import type { GithubEvent } from "./fetch-events.ts";
 import { reconcileGithubSession } from "./reconcile-github-session.ts";
@@ -123,6 +123,72 @@ describe("a definitions' diff too long for the body", () => {
     expect(r.status).toBe(0);
     expect(r.parts).toEqual([]);
     expect(DEFINITION_DIFF_TAG.readProse(r.body)).toBe("incomplete");
+  });
+
+  /** The bodies written over the listed comment `id`. */
+  const patched = (calls: string[][], id: number) =>
+    calls
+      .filter((call) => call.includes("PATCH") && call.some((arg) => arg.endsWith(`issues/comments/${id}`)))
+      .map((call) => call.find((arg) => arg.startsWith("body="))?.slice("body=".length) ?? "");
+
+  /** A rewritten comment that no agent reads and that holds none of the diff. */
+  function expectRetired(bodies: string[]) {
+    expect(bodies).toHaveLength(1);
+    expect(LLM_CONTEXT_TAG.readProse(bodies[0] ?? "")).toBe("exclude");
+    expect(bodies[0]).not.toContain("marker ");
+  }
+
+  test("that the new diff no longer needs is rewritten so that no agent reads it", () => {
+    const parts = opened().parts;
+    const surplus = DEFINITION_DIFF_PART_TAG.write(parts.length + 1) + "\n+marker surplus";
+    const again = update(9, [listing([...parts, surplus])]);
+    expect(again.status).toBe(0);
+    expectRetired(patched(again.ghCalls, 100 + parts.length));
+    expect(DEFINITION_DIFF_TAG.readProse(again.body)).toBeUndefined();
+  });
+
+  test("is retired too when the new diff needs no comment at all", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
+      cwd: dir,
+      rules: [listing(opened().parts.slice(0, 1)), ...rules("v0.2.0", { openPr: 9, noPrEntry: true })],
+      env: { ATOMATON_UPDATE_TOKEN: "tok" },
+    });
+    expect(r.status).toBe(0);
+    expectRetired(patched(r.ghCalls, 100));
+  });
+
+  test("that could not be retired is marked on the pull request", () => {
+    const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+    const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
+      cwd: dir,
+      rules: [
+        { match: ["issues/comments/100", "PATCH"], code: 1, stdout: "HTTP 502" },
+        listing(opened().parts.slice(0, 1)),
+        ...rules("v0.2.0", { openPr: 9, noPrEntry: true }),
+      ],
+      env: { ATOMATON_UPDATE_TOKEN: "tok" },
+    });
+    const body = r.ghCalls.filter((call) => call[0] === "pr" && call[1] === "edit").at(-1);
+    expect(DEFINITION_DIFF_TAG.readProse(body?.[body.indexOf("--body") + 1] ?? "")).toBe("incomplete");
+  });
+
+  test("a pull request missing part of a diff is not marked for the machinery to merge", () => {
+    const config = ".github/atomaton/config.yaml";
+    const base = { ...BASE_FILES, [config]: "# old\n" };
+    const long = Array.from({ length: 3_000 }, (_, line) => `# note ${line} ${"z".repeat(50)}\n`).join("");
+    const vouched = (extraRules: FakeGhRule[]) => {
+      const { dir } = fixtureRepo(base, "v0.1.0");
+      const r = runWithFakeGh(scriptPath("update-atomaton.ts"), ["--repo", "owner/repo"], {
+        cwd: dir,
+        rules: [...extraRules, listing([]), ...rules("v0.2.0", { base, target: { [CHECK]: "check: two\n", [config]: long } })],
+        env: { ATOMATON_UPDATE_TOKEN: "tok" },
+      });
+      expect(r.status).toBe(0);
+      return r.ghCalls.some((call) => call.some((arg) => arg.includes("statuses/abc123")) && call.includes("POST"));
+    };
+    expect(vouched([])).toBe(true);
+    expect(vouched([{ match: ["issue", "comment", "9"], code: 1, stdout: "refused" }])).toBe(false);
   });
 
   test("reaches an agent's rebuilt context whole, however many comments follow it", () => {
