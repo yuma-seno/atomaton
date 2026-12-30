@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:24:48.947Z",
+  "generatedAt": "2026-12-30T11:27:07.399Z",
   "fullReadAt": "2026-12-30T11:12:16.687Z",
   "runNumber": "4767",
   "truncated": [],
@@ -386,7 +386,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -763,7 +763,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T11:23:41Z",
+              "updatedAt": "2026-12-30T11:27:02Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -906,26 +906,25 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T11:05:05Z",
+          "updatedAt": "2026-12-30T11:25:58Z",
           "prs": [
             {
               "number": 2457,
               "title": "停止の解け方の 2 つの規則をテストで固定する",
               "url": "https://github.com/yuma-seno/atomaton/pull/2457",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T11:24:17Z",
+              "labels": [],
+              "updatedAt": "2026-12-30T11:27:02Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "reviewer",
               "issues": [
                 2438
               ]
