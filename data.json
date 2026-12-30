@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T14:32:34.636Z",
+  "generatedAt": "2026-12-30T14:34:47.457Z",
   "fullReadAt": "2026-12-30T14:15:01.446Z",
-  "runNumber": "4807",
+  "runNumber": "4805",
   "truncated": [],
   "issues": [
     {
@@ -1267,6 +1267,7 @@
             "login": "yuma-seno",
             "at": "2026-12-26T15:21:30Z"
           },
+          "agent": "atomaton",
           "parent": 1974,
           "children": [
             {
@@ -1858,8 +1859,29 @@
             "done": 12,
             "total": 12
           },
-          "updatedAt": "2026-12-30T14:21:45Z",
-          "prs": []
+          "updatedAt": "2026-12-30T14:34:13Z",
+          "prs": [
+            {
+              "number": 2471,
+              "title": "段 2: 番の読み手を standNode に移す (#2350)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2471",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T14:34:10Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2350
+              ]
+            }
+          ]
         },
         {
           "number": 2347,
