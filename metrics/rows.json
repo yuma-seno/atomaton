@@ -140249,6 +140249,238 @@
       "runs": []
     },
     {
+      "path": "sessions/issue-2397/archive/engineer-10.json",
+      "agent": "engineer",
+      "messages": 80,
+      "calls": 22,
+      "failed": 0,
+      "refused": 1,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 1,
+        "bash": 19,
+        "commit_and_push": 1,
+        "update_pr": 1
+      },
+      "acts": {
+        "other": 13,
+        "edit": 6
+      },
+      "runs": [
+        {
+          "started": "2026-12-26T15:49:20Z",
+          "ended": "2026-12-26T15:54:17Z",
+          "seconds": 297,
+          "ended_because": "completed",
+          "messages": 74,
+          "compactions": 1,
+          "iterations": 36,
+          "server_calls": {
+            "files": {
+              "edit": 1,
+              "read": 10
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue": 4,
+              "get_issue_comments": 4,
+              "get_issue_family": 1
+            },
+            "shell": {
+              "bash": 31
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T16:26:54Z",
+          "ended": "2026-12-26T16:52:32Z",
+          "seconds": 1538,
+          "ended_because": "completed",
+          "messages": 93,
+          "compactions": 1,
+          "iterations": 30,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "get_issue_comments": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 26
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T17:28:53Z",
+          "ended": "2026-12-26T17:56:20Z",
+          "seconds": 1647,
+          "ended_because": "completed",
+          "messages": 90,
+          "compactions": 2,
+          "iterations": 47,
+          "server_calls": {
+            "files": {
+              "edit": 1,
+              "read": 2
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue_family": 1,
+              "merge_base_into_branch": 1
+            },
+            "shell": {
+              "bash": 38
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T18:24:50Z",
+          "ended": "2026-12-26T18:27:16Z",
+          "seconds": 146,
+          "ended_because": "completed",
+          "messages": 68,
+          "compactions": 1,
+          "iterations": 15,
+          "server_calls": {
+            "github": {
+              "get_issue_comments": 1,
+              "merge_base_into_branch": 1
+            },
+            "shell": {
+              "bash": 13
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T18:41:14Z",
+          "ended": "2026-12-26T18:52:31Z",
+          "seconds": 677,
+          "ended_because": "completed",
+          "messages": 94,
+          "compactions": 2,
+          "iterations": 51,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue_family": 1,
+              "get_pr_diff": 2,
+              "merge_base_into_branch": 1
+            },
+            "shell": {
+              "bash": 49
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T19:28:23Z",
+          "ended": "2026-12-26T19:28:24Z",
+          "seconds": 1,
+          "ended_because": "failed",
+          "messages": 113,
+          "compactions": 0,
+          "iterations": 1,
+          "server_calls": {},
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T21:45:56Z",
+          "ended": "2026-12-26T22:31:23Z",
+          "seconds": 2727,
+          "ended_because": "completed",
+          "messages": 78,
+          "compactions": 1,
+          "iterations": 19,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "merge_base_into_branch": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 15
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-26T22:46:00Z",
+          "ended": "2026-12-26T22:58:23Z",
+          "seconds": 743,
+          "ended_because": "completed",
+          "messages": 100,
+          "compactions": 0,
+          "iterations": 7,
+          "server_calls": {
+            "files": {
+              "read": 4
+            },
+            "github": {
+              "commit_and_push": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 3
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-30T07:22:14Z",
+          "ended": "2026-12-30T07:34:40Z",
+          "seconds": 746,
+          "ended_because": "completed",
+          "messages": 74,
+          "compactions": 3,
+          "iterations": 58,
+          "server_calls": {
+            "files": {
+              "read": 22
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue_comments": 1,
+              "merge_base_into_branch": 1
+            },
+            "shell": {
+              "bash": 40
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-30T08:06:44Z",
+          "ended": "2026-12-30T08:27:03Z",
+          "seconds": 1219,
+          "ended_because": "completed",
+          "messages": 74,
+          "compactions": 1,
+          "iterations": 22,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "update_pr": 1
+            },
+            "shell": {
+              "bash": 19
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2397/archive/engineer-2.json",
       "agent": "engineer",
       "messages": 97,
@@ -141361,22 +141593,29 @@
     {
       "path": "sessions/issue-2397/engineer.json",
       "agent": "engineer",
-      "messages": 74,
-      "calls": 22,
-      "failed": 0,
-      "refused": 1,
+      "messages": 81,
+      "calls": 35,
+      "failed": 2,
+      "refused": 0,
       "skills": [
         "japanese"
       ],
       "reported": true,
       "tools": {
         "load_skill": 1,
-        "bash": 19,
+        "bash": 23,
         "commit_and_push": 1,
-        "update_pr": 1
+        "update_pr": 1,
+        "get_branch": 2,
+        "get_check_runs": 2,
+        "request_close_issue": 1,
+        "list_prs": 1,
+        "get_pr_reviews": 1,
+        "get_issue_comments": 1,
+        "read": 1
       },
       "acts": {
-        "other": 13,
+        "other": 17,
         "edit": 6
       },
       "runs": [
@@ -141584,6 +141823,32 @@
             },
             "shell": {
               "bash": 19
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-30T08:52:09Z",
+          "ended": "2026-12-30T08:53:39Z",
+          "seconds": 90,
+          "ended_because": "completed",
+          "messages": 81,
+          "compactions": 1,
+          "iterations": 11,
+          "server_calls": {
+            "files": {
+              "read": 1
+            },
+            "github": {
+              "get_branch": 2,
+              "get_check_runs": 2,
+              "get_issue_comments": 1,
+              "get_pr_reviews": 1,
+              "list_prs": 1,
+              "request_close_issue": 1
+            },
+            "shell": {
+              "bash": 4
             }
           },
           "loop_recoveries": 0
@@ -143990,6 +144255,63 @@
             },
             "shell": {
               "bash": 83
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2434/reviewer.json",
+      "agent": "reviewer",
+      "messages": 92,
+      "calls": 46,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "conventions",
+        "object-design",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 4,
+        "read": 11,
+        "grep": 6,
+        "get_job_log": 17,
+        "check_merge_readiness": 2,
+        "get_pr": 1,
+        "get_pr_diff": 1,
+        "get_issue_comments": 2,
+        "get_pr_reviews": 1,
+        "get_issue": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-30T08:50:18Z",
+          "ended": "2026-12-30T08:52:54Z",
+          "seconds": 156,
+          "ended_because": "completed",
+          "messages": 92,
+          "compactions": 1,
+          "iterations": 25,
+          "server_calls": {
+            "files_readonly": {
+              "glob": 1,
+              "grep": 7,
+              "read": 16
+            },
+            "github": {
+              "check_merge_readiness": 2,
+              "get_issue": 2,
+              "get_issue_comments": 5,
+              "get_job_log": 24,
+              "get_pr": 1,
+              "get_pr_diff": 1,
+              "get_pr_reviews": 2,
+              "get_workflow_run": 1
             }
           },
           "loop_recoveries": 0
