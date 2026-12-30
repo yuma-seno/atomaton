@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T10:13:11.578Z",
+  "generatedAt": "2026-12-30T10:15:13.444Z",
   "fullReadAt": "2026-12-30T09:14:31.197Z",
-  "runNumber": "4754",
+  "runNumber": "4755",
   "truncated": [],
   "issues": [
     {
@@ -657,20 +657,18 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T08:51:41Z",
+          "updatedAt": "2026-12-30T10:13:36Z",
           "prs": [
             {
               "number": 2450,
               "title": "`!stop` の停止が run の終わりで解けないようにし、止めの判定を `treeHold` にまとめる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2450",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T10:11:54Z",
+              "labels": [],
+              "updatedAt": "2026-12-30T10:15:07Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
