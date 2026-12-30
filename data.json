@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T08:14:33.426Z",
+  "generatedAt": "2026-12-30T08:19:16.289Z",
   "fullReadAt": "2026-12-30T08:14:33.426Z",
+  "runNumber": "4726",
   "truncated": [],
   "issues": [
     {
@@ -431,10 +432,12 @@
           "number": 2424,
           "title": "新しい取り込み PR が開いたら古い取り込み PR を閉じ、差分の欠けた PR では engineer を起動しない",
           "url": "https://github.com/yuma-seno/atomaton/issues/2424",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -448,7 +451,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T08:00:13Z",
+          "updatedAt": "2026-12-30T08:18:50Z",
           "prs": []
         },
         {
@@ -561,7 +564,7 @@
         "done": 2,
         "total": 3
       },
-      "updatedAt": "2026-12-30T08:00:29Z",
+      "updatedAt": "2026-12-30T08:15:34Z",
       "prs": []
     },
     {
