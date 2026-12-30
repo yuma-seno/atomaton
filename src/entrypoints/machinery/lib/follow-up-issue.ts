@@ -28,8 +28,8 @@
  * stood; a branch whose update is re-run needs the paths named again, and reopening
  * somebody's closed issue is not this machinery's to do.
  */
-import { gh, ghRead } from "../../../adapters/github/gh.ts";
-import { closeIssue } from "../../../adapters/github/ops/issue.ts";
+import { ghRead } from "../../../adapters/github/gh.ts";
+import { closeIssue, createIssue } from "../../../adapters/github/ops/issue.ts";
 
 function log(message: string): void {
   console.error(`[follow-up-issue] ${message}`);
@@ -96,11 +96,7 @@ export function ensureFollowUpIssue(request: FollowUpIssueRequest): FollowUpOutc
     return { done: true, number: found.number, opened: false };
   }
 
-  const created = gh(
-    "issue", "create", "--repo", request.repo,
-    "--title", request.title,
-    "--body", request.body,
-  );
+  const created = createIssue(request.repo, { title: request.title, body: request.body });
   if (created.code !== 0) {
     const why = created.stderr.trim() || `gh exited ${created.code}`;
     log(`WARN could not open the follow-up issue in ${request.repo}: ${why}`);

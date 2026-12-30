@@ -71,7 +71,7 @@
  *   notify-new-release.ts --repo OWNER/REPO   (or set GITHUB_REPOSITORY)
  */
 import { parseArgs } from "node:util";
-import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
 import { closeIssue } from "../../adapters/github/ops/issue.ts";
 import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
@@ -85,7 +85,7 @@ import { changedDefinitionPaths } from "./lib/definition-diff.ts";
 import { overwritePlan } from "./lib/overwrite-plan.ts";
 import { treeContents } from "./lib/git-read.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
+import { findOpenNotice, NOTICE_MARKER, writeNotice } from "./lib/notice-issue.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
 import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
@@ -850,10 +850,7 @@ function main(): void {
   const title = noticeTitle(input);
   const body = noticeBody(input);
 
-  const written =
-    existing === 0
-      ? gh("issue", "create", "--repo", repo, "--title", title, "--body", body)
-      : gh("issue", "edit", String(existing), "--repo", repo, "--title", title, "--body", body);
+  const written = writeNotice(repo, existing, { title, body }, { retitle: true });
   if (written.code !== 0) {
     console.error(
       `::error::could not ${existing === 0 ? "open" : `update #${existing} in`} ${repo} with the notice for ` +

@@ -1,5 +1,5 @@
 /**
- * notice-issue.ts — the one open issue the notice keeps, and who may close it.
+ * notice-issue.ts — the one open issue a notice keeps: finding it and writing it.
  *
  * `notify-new-release.ts` opens the notice; `update-atomaton.ts` is what makes the
  * notice's promise true, and when it does, the notice should stop standing. Both
@@ -7,7 +7,8 @@
  * wearing it — the one question both sides would otherwise each implement, slightly
  * differently, forever.
  */
-import { ghRead } from "../../../adapters/github/gh.ts";
+import { ghRead, type RunResult } from "../../../adapters/github/gh.ts";
+import { createIssue, editIssue } from "../../../adapters/github/ops/issue.ts";
 
 /**
  * The marker that makes the notice findable, and that keeps it to one.
@@ -75,6 +76,23 @@ export function findOpenNotice(
   }) as { number?: unknown } | undefined;
   const number = Number(found?.number ?? 0);
   return Number.isInteger(number) && number > 0 ? number : 0;
+}
+
+/**
+ * Write the notice: open it when `standing` is `0`, rewrite its body otherwise.
+ *
+ * The title is rewritten only for a notice whose title says something that changes
+ * (`retitle`); the others leave a standing title as whoever last wrote it left it.
+ */
+export function writeNotice(
+  repo: string,
+  standing: number,
+  notice: { title: string; body: string },
+  options: { retitle?: boolean } = {},
+  issues: { createIssue: typeof createIssue; editIssue: typeof editIssue } = { createIssue, editIssue },
+): RunResult {
+  if (standing === 0) return issues.createIssue(repo, notice);
+  return issues.editIssue(repo, standing, options.retitle ? notice : { body: notice.body });
 }
 
 function log(message: string): void {
