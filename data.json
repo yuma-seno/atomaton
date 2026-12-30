@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T13:56:31.539Z",
+  "generatedAt": "2026-12-30T13:57:22.288Z",
   "fullReadAt": "2026-12-30T13:12:20.702Z",
-  "runNumber": "4799",
+  "runNumber": "4800",
   "truncated": [],
   "issues": [
     {
@@ -1196,6 +1196,32 @@
       "parent": null,
       "children": [
         {
+          "number": 2437,
+          "title": "未完了で返す・開き直すための、エージェントへの指示と文書（#2146 の 4/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2437",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T13:56:54Z",
+          "prs": []
+        },
+        {
           "number": 2466,
           "title": "summary の閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待つ呼び出しを直す（#2146 の追加）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2466",
@@ -1219,31 +1245,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-30T13:56:10Z",
-          "prs": []
-        },
-        {
-          "number": 2437,
-          "title": "未完了で返す・開き直すための、エージェントへの指示と文書（#2146 の 4/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2437",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T13:52:52Z",
           "prs": []
         },
         {
