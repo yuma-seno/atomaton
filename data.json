@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T12:17:28.670Z",
+  "generatedAt": "2026-12-30T12:18:42.395Z",
   "fullReadAt": "2026-12-30T11:12:16.687Z",
-  "runNumber": "4784",
+  "runNumber": "4786",
   "truncated": [],
   "issues": [
     {
@@ -223,9 +223,10 @@
           "number": 2447,
           "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2447",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -241,7 +242,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T12:14:45Z",
+          "updatedAt": "2026-12-30T12:18:19Z",
           "prs": []
         },
         {
