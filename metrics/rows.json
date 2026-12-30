@@ -145276,6 +145276,69 @@
       ]
     },
     {
+      "path": "sessions/issue-2436/reviewer.json",
+      "agent": "reviewer",
+      "messages": 75,
+      "calls": 34,
+      "failed": 1,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "object-design",
+        "conventions",
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "get_workflow_run": 1,
+        "load_skill": 4,
+        "grep": 5,
+        "read": 12,
+        "get_pr_reviews": 1,
+        "get_job_log": 3,
+        "get_issue": 1,
+        "get_issue_comments": 3,
+        "search_issues": 1,
+        "delegate_readonly_large": 1,
+        "delegate_readonly": 1,
+        "check_merge_readiness": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-30T11:28:14Z",
+          "ended": "2026-12-30T11:33:27Z",
+          "seconds": 313,
+          "ended_because": "completed",
+          "messages": 75,
+          "compactions": 0,
+          "iterations": 11,
+          "server_calls": {
+            "delegate_readonly": {
+              "delegate_readonly": 1,
+              "delegate_readonly_large": 1
+            },
+            "files_readonly": {
+              "grep": 5,
+              "read": 12
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue": 1,
+              "get_issue_comments": 3,
+              "get_job_log": 3,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
+            },
+            "search": {
+              "search_issues": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-2438/archive/engineer-1.json",
       "agent": "engineer",
       "messages": 3,
