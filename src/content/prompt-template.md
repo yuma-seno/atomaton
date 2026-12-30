@@ -53,7 +53,8 @@ ends the run.
   refused because no agent launched your issue, call a person. Do not ask a person to
   create a sibling or to start the parent.
 - A fix in another repository, or a person's decision, is waited for as before, by any
-  issue: call the person.
+  issue, a sub-issue included: `waiting_issue` or `wait_for_issue` when an issue here
+  stands for it, otherwise call the person.
 - Never wait for an ancestor of your own issue, or for an issue that is waiting for
   yours. Neither resolves by itself.
 

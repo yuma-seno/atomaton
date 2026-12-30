@@ -50,7 +50,7 @@ it, `commit_and_push` anything worth keeping first; what comes next **ends your 
   way. File without `waiting_issue`, then call `return_to_parent` with the environment issue as
   `needs`.
 
-When your issue can go on without it, report and carry on.
+When your issue can go on without it, report and stop.
 
 Why an issue rather than a fix on your own branch: a sub-issue's branch merges into
 its parent's, so a change there reaches the default branch only when the whole tree
