@@ -1,11 +1,44 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T07:16:23.064Z",
+  "generatedAt": "2026-12-30T07:17:47.462Z",
   "fullReadAt": "2026-12-30T07:12:50.932Z",
-  "runNumber": "2307",
+  "runNumber": "2305",
   "truncated": [],
   "issues": [
+    {
+      "number": 2217,
+      "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2217",
+      "state": "needs",
+      "subtreeState": "needs",
+      "labels": [
+        "atomaton/waiting-for-person"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T07:09:11Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-30T07:17:45Z",
+      "prs": []
+    },
     {
       "number": 2381,
       "title": "主要な言語のフォントを、配布先のエージェントの実行環境に用意する",
@@ -399,7 +432,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-30T07:15:58Z",
+      "updatedAt": "2026-12-30T07:16:30Z",
       "prs": []
     },
     {
@@ -433,38 +466,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-30T07:15:52Z",
-      "prs": []
-    },
-    {
-      "number": 2217,
-      "title": "GitHub の操作を概念ごとの部品にまとめ、調停の層からインフラの詳細を外す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2217",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-30T07:09:11Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-30T07:12:56Z",
       "prs": []
     },
     {
@@ -715,20 +716,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-26T18:52:34Z",
+              "updatedAt": "2026-12-30T07:16:33Z",
               "prs": [
                 {
                   "number": 2425,
                   "title": "終了時の「次の run が来るか」を standNode の番から読む (#2397)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2425",
-                  "state": "OPEN",
-                  "turnState": "running",
+                  "state": "MERGED",
+                  "turnState": "done",
                   "draft": false,
                   "checks": "SUCCESS",
-                  "labels": [
-                    "atomaton/in-progress"
-                  ],
-                  "updatedAt": "2026-12-30T07:14:02Z",
+                  "labels": [],
+                  "updatedAt": "2026-12-30T07:17:47Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
