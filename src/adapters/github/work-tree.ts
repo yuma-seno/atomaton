@@ -38,7 +38,7 @@
  * leaves work running with nobody told.
  */
 import { gh, ghRead } from "./gh.ts";
-import { commentOn, commentOnVerified } from "./comments.ts";
+import { commentOn, commentOnVerified } from "./ops/comment.ts";
 import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
 import { listComments, runInFlight, shapeComment } from "./thread.ts";

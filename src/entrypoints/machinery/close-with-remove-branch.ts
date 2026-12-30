@@ -34,7 +34,7 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { gh } from "../../adapters/github/gh.ts";
 import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
 import { closedNodeRun } from "../../adapters/github/node-lock.ts";

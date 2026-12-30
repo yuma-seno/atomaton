@@ -15,7 +15,7 @@
  * Runs where a run of the machinery starts on a node (`fetch-events.ts`): `sub_issues` is not an
  * Actions trigger, so nothing can run the moment a person edits a link.
  */
-import { commentOnDetailed } from "./comments.ts";
+import { commentOnDetailed } from "./ops/comment.ts";
 import { ghGraphql, ghGraphqlRead } from "./gh.ts";
 import { linkDrift } from "./issue-links.ts";
 import type { GraphqlRead } from "./link-history.ts";

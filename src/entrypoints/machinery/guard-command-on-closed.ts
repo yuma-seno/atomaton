@@ -26,7 +26,7 @@
  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { readTargetState } from "../../adapters/github/target-state.ts";
 import { commandOnClosedNotice, mayStartWorkOn } from "../../domain/work/closed-target.ts";

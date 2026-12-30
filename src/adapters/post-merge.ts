@@ -14,7 +14,7 @@
 import { dispatchPostMergeAgent } from "./actions/dispatch-targets.ts";
 import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention } from "./aggregation.ts";
 import { actorOfIsBot } from "./github/actor.ts";
-import { commentOnDetailed } from "./github/comments.ts";
+import { commentOnDetailed } from "./github/ops/comment.ts";
 import { gh } from "./github/gh.ts";
 import { handoffBodies, mergedNodeOn, mergedNodeWord } from "./github/merged-node.ts";
 import type { Comment } from "./github/comment-list.ts";

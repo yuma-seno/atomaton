@@ -30,7 +30,7 @@
  * declined. The marker in the body is what the next run finds and stands down on: it
  * names the release, so a later release's decline is its own news on the same thread.
  */
-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
 import { listComments, shapeComment } from "../../../adapters/github/thread.ts";
 import { DECLINED_UPDATE_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
 import { findOpenNotice } from "./notice-issue.ts";

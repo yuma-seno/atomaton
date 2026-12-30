@@ -1,40 +1,25 @@
 /**
- * comments.ts — the one place a comment is posted onto an issue or a pull request.
+ * comment.ts — the comment component: the one place a comment on an issue or a pull
+ * request is posted, edited or deleted. `tests/contract/comment-write-sites.test.ts`
+ * holds that.
  *
- * Every script and MCP server in this repository posts through here. The argv is a fact
- * about how this repository talks to GitHub, and a dozen hand-written spellings of it is
- * how one of them came to carry `--jq` — see `commentOnWithId`, which is the one that has
- * to go through `gh api` rather than `gh issue comment` and says why.
- *
- * ## Four answers, one call
+ * ## Which post to call
  *
  * `commentOn` answers "did it land", which is enough for an action the thread can see
  * either way. `commentOnDetailed` is the same call keeping what GitHub said, for a caller
  * whose comment IS the action and has to describe a failure. `commentOnVerified` is the
- * same call again with the body read back, for a caller whose comment gates another write.
- * `commentOnWithId` is for a comment the caller may have to take back.
- * `updateCommentDetailed` is the same answer for a comment the caller is EDITING rather
- * than posting. A caller picks the answer it needs; none of them picks the argv.
+ * post with the body read back, for a caller whose comment gates another write.
+ * `commentOnWithId` is for a comment the caller may have to take back. A caller picks the
+ * answer it needs; none of them picks the argv.
  *
- * ## What it does not cover
- *
- * A caller that posts with no `--repo`, resolving the repository from the environment
- * instead, stays hand-written in its own file: one site in `request-stop.ts` deliberately
- * posts without naming one, and says so where it stands. An optional `repo` here would put
- * an argument every other caller must supply behind one every caller would have to check.
- * `notify-limit-reached.ts` and `report-cancelled-run.ts` used to be the other two: they
- * read the repository from `GITHUB_REPOSITORY` and pass it, because a writer that reads its
- * own write back needs a path to read (`machinery/lib/posted-comment.ts`).
- *
- * It lives outside `work-tree.ts`, where the three were first written, because the tree
- * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
- * only want to post a comment were pulling that whole graph into their bundle.
+ * `repo` may be `undefined` but not omitted: `gh` then resolves it from the environment,
+ * which a caller has to mean.
  */
-import { gh, ghRead, type RunResult } from "./gh.ts";
+import { gh, ghRead, type RunResult } from "../gh.ts";
 
 /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
-export function commentOn(repo: string, number: number | string, body: string): boolean {
-  return gh("issue", "comment", String(number), "--repo", repo, "--body", body).code === 0;
+export function commentOn(repo: string | undefined, number: number | string, body: string): boolean {
+  return commentOnDetailed(repo, number, body).ok;
 }
 
 /**
@@ -58,8 +43,8 @@ export interface CommentPost extends RunResult {
  * for and nothing else delivers — needs the failure's text, or its error message names a
  * failure it cannot describe.
  */
-export function commentOnDetailed(repo: string, number: number | string, body: string): CommentPost {
-  const result = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
+export function commentOnDetailed(repo: string | undefined, number: number | string, body: string): CommentPost {
+  const result = gh("issue", "comment", String(number), ...(repo ? ["--repo", repo] : []), "--body", body);
   return { ...result, ok: result.code === 0 };
 }
 
@@ -81,11 +66,6 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
  * Measured on the sub-issue close that filed this (#143): the comment was never written,
  * so the aggregation marker gating every later caller was missing from a parent whose
  * work was already done.
- *
- * The call is spelled the same way as `adapters/actions/dispatch.ts`'s
- * `postDispatchMarker`, which has returned an id this way since it was written — the two
- * write the same kind of marker for the same reason, and the aggregation one was the only
- * place that tried to get an id out of `gh issue comment`.
  */
 export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
   return commentOnWithIdDetailed(repo, number, body).id;
@@ -136,6 +116,20 @@ export function commentOnWithIdDetailed(repo: string, number: number | string, b
 export function updateCommentDetailed(repo: string, commentId: number | string, body: string): CommentPost {
   const result = gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
   return { ...result, ok: result.code === 0 };
+}
+
+/** Delete one comment. No `repo` leaves `gh` to fill the path from the environment. */
+export function deleteComment(repo: string | undefined, commentId: number | string): CommentPost {
+  const result = gh("api", "--method", "DELETE", `repos/${repo || "{owner}/{repo}"}/issues/comments/${commentId}`);
+  return { ...result, ok: result.code === 0 };
+}
+
+/**
+ * One field of one comment, read once. Not `ghRead`: its callers decide for themselves
+ * what a failed read means and have never retried it.
+ */
+export function readCommentOnce(repo: string, commentId: number | string, jq: string): RunResult {
+  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", jq);
 }
 
 /**

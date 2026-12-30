@@ -35,7 +35,7 @@
  * nothing than by posting a claim the file list never supported.
  */
 import { ghRead } from "../github/gh.ts";
-import { commentOnDetailed } from "../github/comments.ts";
+import { commentOnDetailed } from "../github/ops/comment.ts";
 import { listComments, shapeComment } from "../github/thread.ts";
 import { withLLMContext, WORKFLOW_NOTICE_TAG } from "../github/tags.ts";
 

@@ -118,7 +118,8 @@
  * Writes `claimed=true|false` and `ask=<id>` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
-import { gh, mustSucceed } from "../../adapters/github/gh.ts";
+import { mustSucceed } from "../../adapters/github/gh.ts";
+import { commentOnWithIdDetailed, updateCommentDetailed, deleteComment, readCommentOnce } from "../../adapters/github/ops/comment.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { listComments, readers } from "../../adapters/github/thread.ts";
@@ -175,7 +176,7 @@ function runFinishedOn(repo: string, run: number): boolean {
  * which holds nothing against the run, since no stop is newer than now.
  */
 function askTime(repo: string, ask: number): number {
-  const { code, stdout } = gh("api", `repos/${repo}/issues/comments/${ask}`, "--jq", ".created_at");
+  const { code, stdout } = readCommentOnce(repo, ask, ".created_at");
   const at = code === 0 ? Date.parse(stdout.trim()) : Number.NaN;
   return Number.isNaN(at) ? Date.now() : at;
 }
@@ -322,7 +323,7 @@ function headOf(repo: string, number: number, type: string): string | undefined 
 
 /** Write a comment's body in place, as the footer append does. */
 function patchCommentBody(repo: string, commentId: number, body: string): { code: number; stdout: string; stderr: string } {
-  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
+  return updateCommentDetailed(repo, commentId, body);
 }
 
 /**
@@ -359,10 +360,7 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
     // refuses an empty agent.
     throw new Error("--agent is required when --ask is absent: an ask-less run mints its ask from a marker that names the agent");
   }
-  const posted = gh(
-    "api", `repos/${repo}/issues/${number}/comments`, "--method", "POST",
-    "-f", `body=${markerBody(agent, type)}`, "--jq", ".id",
-  );
+  const posted = commentOnWithIdDetailed(repo, number, markerBody(agent, type));
   mustSucceed(posted, `mint the dispatch marker on #${number}`);
   const markerId = Number(posted.stdout.trim());
   if (!Number.isInteger(markerId) || markerId <= 0) throw new Error(`the minted marker's id came back unreadable: ${posted.stdout.trim()}`);
@@ -477,7 +475,7 @@ async function main(): Promise<void> {
         notify: "",
       });
       mustSucceed(
-        gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${withLLMContext("exclude", notice)}`),
+        commentOnWithIdDetailed(repo, number, withLLMContext("exclude", notice)),
         `post the refusal on #${number}`,
       );
       closeAsk({
@@ -639,7 +637,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId, head })}`, "--jq", ".id");
+  const posted = commentOnWithIdDetailed(repo, number, claimCommentBody({ ask, run: runId, head }));
   mustSucceed(posted, `post the claim on #${number}`);
   const claimId = Number(posted.stdout.trim());
   if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);
@@ -663,12 +661,12 @@ async function main(): Promise<void> {
   const thread = readComments(repo, number);
   const outcome = raceOutcome(thread, { id: claimId, ask }, (run) => runFinishedOn(repo, run));
   if (outcome === "held") {
-    claimHeld(thread, () => mustSucceed(gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE"), `release the claim on #${number}`));
+    claimHeld(thread, () => mustSucceed(deleteComment(repo, claimId), `release the claim on #${number}`));
     return;
   }
 
   // Another run's claim is older: it holds the turn. Take this one back.
-  const removed = gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE");
+  const removed = deleteComment(repo, claimId);
   // The claim staying up would name a run that never worked the ask — the
   // open-claim state the watch reads as an unanswered request. A failed delete
   // is the one back-off that cannot stay quiet: red, so it is re-run, and the

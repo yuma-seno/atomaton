@@ -54,9 +54,9 @@
  * message that claims to fix it. Nothing is quoted when nothing was removed: a notice
  * quoting a comment still on the page would show it twice.
  */
-import { gh, ghRead } from "./gh.ts";
+import { ghRead } from "./gh.ts";
+import { commentOn, deleteComment } from "./ops/comment.ts";
 import { resolveRepoSlug } from "./repo-slug.ts";
-import { commentOn } from "./comments.ts";
 import { actorOfUserType } from "./actor.ts";
 import { ENDED_TAG, HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
 import { listComments, readers, readAskState, type Comment } from "./thread.ts";
@@ -316,7 +316,7 @@ export function closeAsk(opts: {
       "",
       "Comment again if you still want that run.",
     ].join("\n");
-    const posted = repo !== "" ? commentOn(repo, opts.number, record) : gh("issue", "comment", String(opts.number), "--body", record).code === 0;
+    const posted = commentOn(repo, opts.number, record);
     if (!posted) log(`could not record comment #${opts.askId} on #${opts.number} as answered; it still reads as a request`);
     return posted ? "left" : "failed";
   }
@@ -336,7 +336,7 @@ export function closeAsk(opts: {
 
   const removed =
     opts.closing.kind === "never-run" &&
-    gh("api", "--method", "DELETE", `${apiPath}/issues/comments/${opts.askId}`).code === 0;
+    deleteComment(repo, opts.askId).ok;
   const disposition = opts.closing.kind === "replaced" ? "left" : removed ? "removed" : "failed";
   const notice = takenDownNotice({
     mention: mentionPrefix(comment.login),
@@ -347,11 +347,7 @@ export function closeAsk(opts: {
     commentId: opts.askId,
     ...(opts.closing.kind === "replaced" ? { supersededBy: opts.closing.by ?? {} } : {}),
   });
-  if (repo !== "") {
-    if (!commentOn(repo, opts.number, notice)) log(`could not post the take-down notice on #${opts.number}`);
-  } else if (gh("issue", "comment", String(opts.number), "--body", notice).code !== 0) {
-    log(`could not post the take-down notice on #${opts.number}`);
-  }
+  if (!commentOn(repo, opts.number, notice)) log(`could not post the take-down notice on #${opts.number}`);
   const what =
     disposition === "removed" ? "was removed" : disposition === "left" ? "was left on the thread" : "could not be removed";
   log(

@@ -103,6 +103,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh } from "../../adapters/github/gh.ts";
+import { commentOn, commentOnDetailed, deleteComment } from "../../adapters/github/ops/comment.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
 import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
@@ -115,7 +116,6 @@ import { handbackStands } from "../../domain/work/handback.ts";
 import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
 import type { StandingAsk } from "../../domain/work/stale-lock.ts";
 import type { WrappedUpHandover } from "../../domain/work/handover.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
 import { requestStopAcross } from "../../adapters/github/work-tree.ts";
 import type { RunHolding } from "../../domain/work/work-tree.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
@@ -575,11 +575,9 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
     // call site is where the exception is pinned, and the test that fixes it is the
     // one with a newer dispatch marker on the thread.
     //
-    // No `--repo`, and not through `commentOn`: the repository here comes from the
-    // environment `gh` resolves it from, which is the argv this call has always run with.
-    // See `adapters/github/comments.ts` for why that is left alone rather than given an
-    // optional repo.
-    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park, parkedAgent));
+    // `repo` is `undefined`, so no `--repo` is passed: `gh` resolves the repository from
+    // the environment here, which is the argv this call has always run with.
+    const ending = commentOnDetailed(undefined, number, parkEndedNotice(park, parkedAgent));
     if (ending.code !== 0) {
       // The ending IS the park's exit: without it the thread still reads parked, and the
       // labels are left where they are because moving them would say the turn is the
@@ -618,7 +616,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
       anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
     });
     if (verdict.stands) {
-      const record = gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
+      const record = commentOnDetailed(undefined, number, strandedAskNotice(stranded));
       if (record.code !== 0) {
         // Same rule as the park's ending: the record is the write that hands the node
         // back, and labels moved over a record that never landed would leave the guard
@@ -646,7 +644,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
   // The request, withdrawn last: the park's ending and the stranded record above are judged
   // against the newest comment of the thread, and this one is newer than both.
   if (waiting !== undefined) {
-    const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
+    const withdrawn = commentOnDetailed(undefined, number, withdrawalNotice(waiting.ask));
     if (withdrawn.code !== 0) {
       console.error(
         `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
@@ -774,9 +772,7 @@ function main(): void {
 
   // The removal, now that the receipt that preserves the comment's text has been read
   // back. This used to run first, so a failed post took the person's words with it.
-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
-  );
+  const { code: delCode, stdout: delOut, stderr: delErr } = deleteComment(repo, values["comment-id"]);
   if (delCode !== 0) {
     // The receipt said the removal follows it, and it did not happen. The correction is
     // its own comment because the receipt is already posted and could not know.

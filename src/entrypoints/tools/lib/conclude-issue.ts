@@ -1,5 +1,5 @@
 import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import {
   describeGateResult,

@@ -34,7 +34,7 @@
  * reader belongs beside the other modules that read a thread, not in either caller.
  */
 import { requestFieldsOf } from "./request-fields.ts";
-import { gh, ghRead, mustSucceed } from "./gh.ts";
+import { ghRead, mustSucceed } from "./gh.ts";
 import { listComments, type Comment } from "./comment-list.ts";
 import {
   AGENT_TAG,

@@ -29,7 +29,7 @@
 import { parseArgs } from "node:util";
 import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
 import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { ghRead } from "../../adapters/github/gh.ts";

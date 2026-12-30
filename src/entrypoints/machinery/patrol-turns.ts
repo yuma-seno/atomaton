@@ -161,7 +161,7 @@ import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapter
 import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
-import { commentOn, commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOn, commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";

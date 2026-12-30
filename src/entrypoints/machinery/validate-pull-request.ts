@@ -140,7 +140,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/ops/comment.ts";
 import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
@@ -183,7 +183,7 @@ import { readRequest } from "../../adapters/github/request-thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
-import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
+import { commentOnWithIdDetailed } from "../../adapters/github/ops/comment.ts";
 import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
