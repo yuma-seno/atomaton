@@ -31,8 +31,9 @@ the three layers are held against each other:
 | --- | --- | --- | --- | --- |
 | an agent | a run was asked for, and nothing has ended yet | — | — | `asked` |
 | an agent | it named the next agent, and that agent runs on this same node | `handed-off` | `handoff` | `handed-off` |
-| the machinery | a sub-issue or pull request is still open under this node, so the node is held while it stays open | `parked` | `waiting` | `waiting` |
-| the machinery | the head's required checks had not landed, so the validation the ending armed calls the agent again | `awaiting-checks` | `waiting` | `waiting` |
+| the machinery | a tool started work under this node and ended the session before the run could report | — | `launched` | `waiting` |
+| the machinery | a sub-issue or pull request is still open under this node; the wait is read off the links, not off this comment | `parked` | `done` | `returned` |
+| the machinery | the head's required checks had not landed, so the validation the ending armed calls the agent again | `awaiting-checks` | `done` with `when=checks@<head>` | `waiting` |
 | a person | the run did not complete, so nothing below it is known | `failed` | `done` | `returned` |
 | a person | the repetition breaker cut it off, and the turn can be asked again | `looped` | `limit` | `returned` |
 | a person | a person asked it to stop | `stopped` | `stopped` | `returned` |
@@ -42,27 +43,34 @@ the three layers are held against each other:
 | a person | it is done, it said so, and nothing follows | `finished` | `done` | `returned` |
 | a person | no run ever claimed the ask, so the request is back with whoever asked | — | `atomaton:handover=wrapped-up` | `wrapped-up` |
 
-There are ten endings, six `atomaton:ended` verbs and five `TurnEvent`s, and the
+There are ten endings, five `atomaton:ended` verbs and five `TurnEvent`s, and the
 layers are not the same length because each is asked a different question.
 
-The tag's six are the narrowest: it records whether the node was interrupted and who
-holds it now, not which ceiling or which failure it was — that is the comment's
-sentence. So several endings share a verb. `handoff` says a named agent holds the
-node; `waiting` says the machinery does; `refused` says the successor the ending
-promised will not come; and `done`, `limit` and `stopped` all leave it with nobody
-working on it. Of those three only `stopped` is resumed automatically, because a stop
-is an interruption while a spent budget and an ordinary end are not. `limit` and `done`
-stay different words for the person reading the thread — what ran out, or that nothing
-did — even though no reader tells them apart.
+The tag's verbs are the narrowest: each records how the run ended, not which ceiling
+or which failure it was — that is the comment's sentence. So several endings share a
+verb. `handoff` says a named agent holds the node; `refused` says the successor the
+ending promised will not come; and `done`, `limit` and `stopped` say the run is over.
+`done` does not say who holds the node: a wait on a commit's checks or on an awaited
+issue is written beside it (`when=checks@<head>`, `awaits=`), and a wait on children is
+read off the node's links. Of the three only `stopped` is resumed automatically,
+because a stop is an interruption while a spent budget and an ordinary end are not.
+`limit` and `done` stay different words for the person reading the thread — what ran
+out, or that nothing did — even though no reader tells them apart.
 
-Two rows carry nothing in the ending column, and neither is an omission. Nothing has
+`launched` is not one of those five: no ending writes it. The tools that start work
+under a node write it (`launch_sub_agent`, and `create_pr` on the issue), because
+the session ends there with no comment from the run. Threads written earlier hold
+`waiting` in the same places, and in others; it reads only as "the run ended".
+
+Three rows carry nothing in the ending column, and none is an omission. `launched` is
+explained above. Nothing has
 ended when a run is only asked for, so `asked` has no ending and no tag. And the
 `wrapped-up` record moves the turn without a turn ever ending, so it is written in its
 own tag (`atomaton:handover=wrapped-up`) rather than in `atomaton:ended`. The
 machinery's hold marker (`atomaton:hold=validation`) folds to `asked` for the same
 reason: it records that the machinery started a validation, and a verdict takes it up.
 The hold is not a request. Where an agent is named for after CI, the comment that
-carries the hold also carries a `waiting` ending (`to=agent when=checks@<head>`).
+carries the hold also carries a `done` ending (`to=agent when=checks@<head>`).
 
 A turn that hands back hands back to a person even when a run it started elsewhere is
 still coming — `finished` with `continues`, and the same on the endings above it. The

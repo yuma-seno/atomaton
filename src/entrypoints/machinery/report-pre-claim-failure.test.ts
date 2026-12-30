@@ -114,7 +114,7 @@ describe("report-pre-claim-failure.ts", () => {
           {
             match: ["api", "repos/acme/widgets/issues/3/comments"],
             stdout: JSON.stringify([
-              { id: 900, body: "<!-- atomaton:ended=waiting answers=41 run=9 -->", user: { type: "Bot" } },
+              { id: 900, body: "<!-- atomaton:ended=launched answers=41 run=9 -->", user: { type: "Bot" } },
             ]),
           },
           { match: ["api", "repos/acme/widgets/issues/3"], stdout: JSON.stringify({ state: "open", labels: [] }) },

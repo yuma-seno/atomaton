@@ -35,7 +35,7 @@ import {
  *   - `children` — `launch_sub_agent` starts an issue under this node and parks on it;
  *     the aggregation resumes the parent when the last one closes.
  *   - `pullRequests` — `create_pr` parks on the PULL REQUEST it just opened
- *     (`entrypoints/tools/mcp/github.ts` posts `ended=waiting` on the issue and
+ *     (`entrypoints/tools/mcp/github.ts` posts `ended=launched` on the issue and
  *     dispatches validation for the PR). A leaf issue has no sub-issues at all, so
  *     counting only children would read that park as "nothing is open under this node"
  *     while a reviewer was working its pull request — and release it mid-review.

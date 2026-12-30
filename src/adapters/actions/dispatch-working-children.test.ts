@@ -171,7 +171,7 @@ describe("dispatchRunner while sub-issues are still working", () => {
 
   const note = (id: number, body: string) => ({ id, user: { type: "Bot" }, body });
   const claim = (id: number) => note(id, TOOK_TAG.write({ ask: 700, run: 2 }));
-  const parked = note(750, turnCommentBody({ ended: "waiting", audience: "person", agent: "engineer", answers: 700, run: 1, body: "pr" }));
+  const parked = note(750, turnCommentBody({ ended: "launched", audience: "person", agent: "engineer", answers: 700, run: 1, body: "pr" }));
 
   const merged = links(301, [], [{ number: 400, state: "MERGED" }]);
 

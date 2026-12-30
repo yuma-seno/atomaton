@@ -99,7 +99,7 @@ function rulesFor(
   } = {},
 ): FakeGhRules {
   const parkedComments = opts.parent?.comments ?? [
-    { id: 900, body: '<!-- atomaton:ended=waiting answers=41 run=9 -->', user: { type: "Bot" }, created_at: PLACED_AT },
+    { id: 900, body: '<!-- atomaton:ended=launched answers=41 run=9 -->', user: { type: "Bot" }, created_at: PLACED_AT },
   ];
   const rules: FakeGhRules = [
     // Order matters: the comments path CONTAINS the issue path, so the more
@@ -255,7 +255,7 @@ describe("reconcile-run-ending.ts", () => {
   test("a parent whose park was taken again is not named", () => {
     const comments = [apiComment(ending("done", 41, 9, "engineer")), apiComment(claim())];
     const parentComments = [
-      { id: 900, body: "<!-- atomaton:ended=waiting answers=41 run=9 -->", user: { type: "Bot" }, created_at: "2026-10-24T09:00:00Z" },
+      { id: 900, body: "<!-- atomaton:ended=launched answers=41 run=9 -->", user: { type: "Bot" }, created_at: "2026-10-24T09:00:00Z" },
       { id: 901, body: "<!-- atomaton:took=41 run=12 -->", user: { type: "Bot" }, created_at: "2026-10-24T09:05:00Z" },
     ];
     const r = run(argv(), rulesFor({ comments, parent: { number: 3, comments: parentComments } }));

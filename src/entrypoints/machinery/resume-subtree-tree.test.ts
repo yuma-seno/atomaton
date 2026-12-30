@@ -108,7 +108,7 @@ function resume(tree: Tree) {
       ["--number", "900", "--ask", "7000", "--asked-at", "2026-01-03T00:00:00Z"],
       { cwd: dir, env: { GITHUB_REPOSITORY: "o/r", GITHUB_OUTPUT: output, GITHUB_RUN_ID: "42" }, rules: rules(tree) },
     );
-    const parked = commentWrites(r.ghCalls).filter((write) => write.body.includes("ended=waiting"));
+    const parked = commentWrites(r.ghCalls).filter((write) => write.body.includes("ended=launched"));
     const dispatched = r.ghCalls
       .filter((call) => call[0] === "workflow" && call[1] === "run")
       .map((call) => Number(call.find((arg) => arg.startsWith("number="))?.slice("number=".length)));
@@ -129,9 +129,9 @@ describe("resume-subtree.ts over a stopped tree", () => {
     expect(r.dispatched).toEqual([902]);
     expect(r.hold).toBe("true");
     expect(r.parked.map((write) => Number(write.number))).toEqual([900, 901]);
-    // A waiting ending, naming who the aggregation re-invokes.
+    // A `launched` ending, naming who the aggregation re-invokes.
     for (const { body } of r.parked) {
-      expect(body).toContain("atomaton:ended=waiting answers=7000 run=42");
+      expect(body).toContain("atomaton:ended=launched answers=7000 run=42");
       expect(body).toContain("atomaton:agent=engineer");
     }
     expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");

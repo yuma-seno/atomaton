@@ -46,6 +46,7 @@ import {
   HOLD_TAG,
   isQuotation,
   isResultComment,
+  parksTurn,
   proseOnly,
   STOP_TAG,
   SUPERSEDE_TAG,
@@ -147,8 +148,8 @@ export const readers: TurnReaders = {
   ending: (body) => {
     const ended = ENDED_TAG.readProse(body)?.verb;
     if (ended === "handoff") return "handed-off";
-    if (ended === "waiting") return "waiting";
-    if (ended === "stopped" || ended === "limit" || ended === "done" || ended === "refused") return "returned";
+    if (parksTurn(body)) return "waiting";
+    if (ended === "stopped" || ended === "limit" || ended === "done" || ended === "refused" || ended === "waiting") return "returned";
     return "";
   },
   requestedAgent: (body) => parseCommentCommand(proseOnly(body)).agent,
@@ -440,7 +441,7 @@ export interface ThreadLock {
   /** The claim the walk leaves open, with when its comment was written. */
   claim?: ClaimLock;
   /**
-   * The park holding the turn (#208), when the newest event is a `waiting` ending.
+   * The park holding the turn (#208), when the newest event is an ending that parks (`parksTurn`).
    *
    * Absent is the ordinary case: a live run's thread has an `asked` or nothing newest, and
    * a returned ending hands the turn to a person. Present with `at` unreadable is the one
@@ -451,9 +452,8 @@ export interface ThreadLock {
    * still names what an ending that finishes it has to answer.
    *
    * `awaitingChecks` says the wait is a VALIDATION's rather than an aggregation's (#937,
-   * #965): the ending is the result comment `post-result-comment` writes for a turn that
-   * ended holding the node for its merge's checks, told apart from a park by
-   * `atomaton:changed` (`isResultComment`). The two waits have different lengths, so
+   * #965): the ending names the commit whose checks it waits for (`when=checks@`). The two
+   * waits have different lengths, so
    * `stale-lock.ts` gives this one a grace of its own.
    */
   park?: { readonly at: string; readonly answers: number; readonly awaitingChecks: boolean };
@@ -464,7 +464,7 @@ export interface ThreadLock {
  *
  * The entries must be the ones handed to `shapedThread`, in order: the claim is matched
  * back to the entry that carries it so the time comes from the same read, and the newest
- * `waiting` ending is what says a park holds the turn. Walking backwards and skipping
+ * ending that parks is what says a park holds the turn. Walking backwards and skipping
  * quotations, the rule every walk in this file applies — a quotation carries the removed
  * author's tags verbatim.
  *
@@ -498,24 +498,16 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s
   return "";
 }
 
-/**
- * Whether a `waiting` ending waits for checks rather than for a subtree. Read from the
- * writer, not the word (#937, #965): `post-result-comment`'s hold is a result comment, and
- * `create_pr`'s request on a pull request is none but names its head (`when=checks@`).
- */
-function isCheckWait(body: string): boolean {
-  return isResultComment(body) || ENDED_TAG.readProse(body)?.checksSha !== undefined;
-}
-
-/** The newest `waiting` ending's time and the ask it holds open — a park's own record. */
+/** The newest parking ending's time and the ask it holds open — a park's own record. */
 function newestWaiting<T extends DatedEntry>(
   entries: readonly T[],
 ): { at: string; answers: number; awaitingChecks: boolean } | undefined {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
     if (entry.quoted) continue;
-    const ended = ENDED_TAG.readProse(entry.body);
-    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isCheckWait(entry.body) };
+    if (!parksTurn(entry.body)) continue;
+    const ended = ENDED_TAG.readProse(entry.body)!;
+    return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: ended.checksSha !== undefined };
   }
   return undefined;
 }
@@ -524,15 +516,13 @@ function newestWaiting<T extends DatedEntry>(
  * The park a node's thread leaves standing, and the claim that took it back up — read by
  * POSITION, not by what happens to be newest.
  *
- * A park is the `waiting` ending a child-starting tool writes when it ends its run
- * (`turn.ts`), and it is collected by the aggregation that runs when the last child
- * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
- * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
- * a child — the two are told apart by the writer, as `parkedOn`
- * tells them apart.
+ * A park is an ending `parksTurn` accepts. The one a child-starting tool writes
+ * (`launched`) is collected by the aggregation that runs when the last child closes. One
+ * naming a commit (`when=checks@`) is a validation's hold on its checks
+ * (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for a child.
  *
  * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
- * without writing a turn event, so the `waiting` ending stays the newest EVENT while its
+ * without writing a turn event, so the parking ending stays the newest EVENT while its
  * run works under it. And a claim is not an event, so the machinery's notices that
  * follow the claim are not events either: the take-down of a command the parent wrote
  * while parked (#1210) lands as the newest COMMENT, and "the newest comment is a claim"
@@ -543,9 +533,9 @@ function newestWaiting<T extends DatedEntry>(
  * differently — and the one fact they DO read differently is carried here rather than
  * decided:
  *
- *   - `parked` — the newest event is a `waiting` ending and no claim was written after it.
+ *   - `parked` — the newest event is a parking ending and no claim was written after it.
  *   - `claimed` — a claim written after that ending: the claim that took the park up.
- *   - `awaitingChecks` — that ending is `post-result-comment`'s hold on its checks, not a
+ *   - `awaitingChecks` — that ending is a hold on a commit's checks, not a
  *     park on children (#937, #965). `parkedOn` speaks about a subtree and excludes it; a
  *     person's `/stop` returns the turn from either wait, so `openClaimOn` counts it.
  */
@@ -565,11 +555,11 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
   for (; ending >= 0; ending -= 1) {
     const entry = comments[ending]!;
     if (entry.quoted) continue;
-    if (ENDED_TAG.readProse(entry.body)?.verb === "waiting") break;
+    if (parksTurn(entry.body)) break;
   }
   const park = comments[ending];
   if (park === undefined) return neither;
-  const awaitingChecks = isCheckWait(park.body);
+  const awaitingChecks = ENDED_TAG.readProse(park.body)?.checksSha !== undefined;
   for (let index = ending + 1; index < comments.length; index += 1) {
     const entry = comments[index]!;
     if (entry.quoted) continue;
@@ -583,12 +573,12 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
  * no run of its own on top of it.
  *
  * The question a child's death notice asks of its parent (`adapters/github/parked-
- * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks is the same
- * `waiting` verb and a different wait, so `awaitingChecks` is excluded here.
+ * parent.ts`), and it is about a SUBTREE: a validation's hold on its checks parks the
+ * turn too and is a different wait, so `awaitingChecks` is excluded here.
  *
  * What it must not say "yes" to either is the ordinary shape where the park's turn has
  * been RE-TAKEN: a re-invoked parent claims the parked ask without writing a turn event,
- * so the `waiting` ending stays newest while its run works. `parkReading` answers that by
+ * so the parking ending stays newest while its run works. `parkReading` answers that by
  * position, so a notice the resumed run's own turn drew afterwards — a take-down, for one
  * — does not read the node as parked again.
  *

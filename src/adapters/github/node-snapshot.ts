@@ -37,7 +37,7 @@ import {
   runHasJobs,
   VALIDATION_WORKFLOW,
 } from "./run-status.ts";
-import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
+import { AGGREGATED_TAG, AWAITS_TAG, DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, MERGED_DIRECTIVE_OPENING, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
 import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { readTargetState } from "./target-state.ts";
 
@@ -331,17 +331,27 @@ function nodeComment(comment: Comment): NodeComment {
   const ended = ENDED_TAG.readProse(body);
   const tookRun = TOOK_TAG.readProse(body)?.run;
   const agent = entry.dispatches ? DISPATCH_TAG.readProse(body) : undefined;
-  const launched =
+  const launchedChildren =
     LAUNCH_GATE_DONE_TAG.readProse(body)?.outcome === "launched" ||
-    // The line `launch_sub_agent` lists its children under. An `ended=waiting` without it
-    // (a question, a pull request waiting for CI) started none.
-    (ended?.verb === "waiting" && body.includes("Atomaton: Launched sub-agent(s):"));
+    // The line `launch_sub_agent` lists its children under. A partial launch keeps the session
+    // open and writes no ending.
+    ((ended === undefined || ended.verb === "waiting" || ended.verb === "launched") &&
+      body.includes("Atomaton: Launched sub-agent(s):"));
+  const launched = launchedChildren || ended?.verb === "launched";
+  // The aggregation gate's marker, written once no child an agent launched is left. It loses
+  // its dispatch tag when the parent was closed, and then collects nothing.
+  const aggregated = AGGREGATED_TAG.hasProse(body) && DISPATCH_TAG.readProse(body) !== undefined;
+  const mergeCollected = DISPATCH_TAG.readProse(body) !== undefined && body.includes(MERGED_DIRECTIVE_OPENING);
   return {
     ...entry,
     ...(tookRun === undefined ? {} : { tookRun }),
     ...(ended === undefined || !ended.run ? {} : { endedRun: ended.run }),
     ...(agent === undefined ? {} : { dispatchedAgent: agent }),
     ...(launched ? { launched: true as const } : {}),
+    ...(launchedChildren ? { launchedChildren: true as const } : {}),
+    ...(aggregated ? { aggregated: true as const } : {}),
+    ...(mergeCollected ? { mergeCollected: true as const } : {}),
+    ...(AWAITS_TAG.readProse(body) === undefined ? {} : { awaits: true as const }),
     ...(PATROL_TAG.readProse(body) === PATROL_ESCALATED ? { escalated: true as const } : {}),
   };
 }

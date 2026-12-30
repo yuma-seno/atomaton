@@ -173,17 +173,17 @@ const endingOn2 = (standing: ThreadStanding, directive?: ReturnType<typeof addre
   endingFromStanding(standing, { ...word, directive }).ending;
 
 describe("the wire word the comment carries (#937)", () => {
-  test("the ending is written as `waiting`, and never as a hand-off", () => {
-    expect(endedTag(waiting)).toBe("waiting");
+  test("the ending is written as `done` naming the commit, and never as a hand-off", () => {
+    expect(endedTag(waiting)).toBe("done");
     const tag = ENDED_TAG.readProse(resultComment());
-    expect(tag).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
+    expect(tag).toEqual({ verb: "done", answers: 77, run: REVIEWER_RUN, checksSha: "abc1234" });
   });
 
   /**
    * The two readers that would otherwise take the hold for something else, read off
    * the same comment through the real readers:
    *
-   *   - `isResultComment`: the tallies walk result comments, and a `waiting` body used
+   *   - `isResultComment`: the tallies walk result comments, and a `launched` body is
    *     to be excluded because only a park wrote one. Excluded, a turn that ends
    *     `awaiting-checks` is one no hand-off count ever sees,
    *     and a wait that never ends would never reach the chain's limits.
@@ -267,7 +267,7 @@ describe("the recovery, from the thread the ending left (#937)", () => {
       {
         id: 730,
         isHuman: false,
-        body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:changed=yes -->\n<!-- atomaton:ended=waiting answers=720 run=21 -->\n\nFixed the test that was failing.`,
+        body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:changed=yes -->\n<!-- atomaton:ended=done answers=720 run=21 when=checks@abc1234 -->\n\nFixed the test that was failing.`,
       },
     ];
     const cycleShaped = shapedThread(cycle, readers);
@@ -666,7 +666,7 @@ describe("a head nobody could read (#947)", () => {
    * thread's hold the machinery's, and the mention stays silent because a validation —
    * not a person — is what runs next.
    */
-  test("the comment it writes says `waiting`, and mentions nobody", () => {
+  test("the comment it writes says `done` naming the commit, and mentions nobody", () => {
     const standing = standingOf({ mergeSignals: CHECKS_UNREAD });
     const body = buildCommentBody({
     isPullRequest: true,
@@ -678,7 +678,7 @@ describe("a head nobody could read (#947)", () => {
       runUrl: "https://example.test/run/1",
       output: "The readiness read failed, so this merge cannot be decided.",
     });
-    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "waiting", answers: 77, run: REVIEWER_RUN, to: "subtree" });
+    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "done", answers: 77, run: REVIEWER_RUN, checksSha: "unread" });
     expect(endingOn(standing).ended).toBe("awaiting-checks");
     expect(makesCompletionMention(standing, { notify: "octocat", reported: true, isPullRequest: true })).toBe(false);
   });

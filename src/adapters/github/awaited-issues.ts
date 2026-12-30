@@ -28,12 +28,12 @@ function readWaits(repo: string, number: number, list = listComments): { awaited
     if (UNFIXED_TAG.readProse(body) !== undefined) unfixed = true;
     const on = AWAITS_TAG.readProse(body);
     const verb = ENDED_TAG.readProse(body)?.verb;
-    if (on !== undefined || verb === "waiting") claimed = false;
+    if (on !== undefined || verb === "launched") claimed = false;
     if (on !== undefined) awaited.add(on);
     // Any other ending (a `/stop`, a run that handed the node back) ends the wait, or a
     // node a person holds would read as working until the environment issue closed.
     // Not `refused`: a dispatch that never happened took nothing over, so the wait stands.
-    else if (!["waiting", "refused"].includes(verb ?? "waiting")) awaited.clear();
+    else if (verb !== undefined && verb !== "launched" && verb !== "refused") awaited.clear();
   }
   return { awaited, claimed, unfixed };
 }

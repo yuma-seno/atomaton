@@ -57,7 +57,7 @@ const makesCompletionMention = (
 };
 
 describe("post-result-comment.ts buildCommentBody", () => {
-  test("a park carries no `changed` tag, so it is never read as a check wait (#1701)", () => {
+  test("a park names no checks, so it is never read as a check wait (#1701)", () => {
     const parked = buildCommentBody({
       agent: "engineer",
       isPullRequest: false,
@@ -65,10 +65,8 @@ describe("post-result-comment.ts buildCommentBody", () => {
       runUrl: "http://example.com/run/1",
       output: "Merged.",
     });
-    expect(parked).toContain("atomaton:ended=waiting");
-    expect(parked).not.toContain("atomaton:changed");
-    const finished = buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." });
-    expect(finished).toContain("atomaton:changed=");
+    expect(parked).toContain("atomaton:ended=done");
+    expect(parked).not.toContain("when=checks@");
   });
 
   test("mentions notify when there is no directive and the chain does not continue", () => {
@@ -85,16 +83,16 @@ describe("post-result-comment.ts buildCommentBody", () => {
   });
 
   /**
-   * #937: the comment a turn waiting for checks leaves says `waiting`, and mentions
+   * #937: the comment a turn waiting for checks leaves names the commit, and mentions
    * nobody.
    *
-   * Both halves are the thread's next reader's input. `waiting` is what makes
+   * Both halves are the thread's next reader's input. `when=checks` is what makes
    * `verdictHold` read the node as parked — a person is not holding it, so a green
    * verdict may dispatch the agent this pull request names. And the mention is the
    * notification budget: "no agent will be automatically executed next" is false
    * while the machinery holds the node for the checks it armed.
    */
-  test("a turn waiting for checks writes `waiting`, and mentions nobody", () => {
+  test("a turn waiting for checks writes `when=checks`, and mentions nobody", () => {
     const args = {
       agent: "reviewer",
       notify: "octocat",
@@ -103,7 +101,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       output: "The required check `test` has not finished, so this merge cannot be decided.",
     };
     const body = buildCommentBody(args);
-    expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
+    expect(body).toContain("<!-- atomaton:ended=done answers=0 run=0 when=checks@abc1234 -->");
     expect(body).not.toContain("handoff");
     expect(body).not.toContain("@octocat");
     expect(makesCompletionMention(args)).toBe(false);
@@ -160,7 +158,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
     expect(body).toContain("\n/reviewer");
   });
 
-  test("a park and a checks wait write to=subtree; a plain finish writes no request", () => {
+  test("a park and a plain finish write `done` and no request", () => {
     expect(
       buildCommentBody({
         agent: "engineer",
@@ -169,7 +167,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
         runUrl: "http://example.com/run/1",
         output: "Started.",
       }),
-    ).toContain("ended=waiting answers=0 run=0 to=subtree -->");
+    ).toContain("ended=done answers=0 run=0 -->");
     expect(buildCommentBody({ agent: "engineer", runUrl: "http://example.com/run/1", output: "Done." })).not.toContain(
       " to=",
     );
@@ -206,13 +204,10 @@ describe("post-result-comment.ts buildCommentBody", () => {
    * The run behind #1105 dispatched another node mid-work and then handed off: the
    * runner's own ops-log read called that a park while this tag said `handoff`, so the
    * thread promised a dispatch that had been dropped. Work open under the node is the
-   * park now, and a hand-off written over it wins. A park is not a finish (#208): a
-   * turn whose work is running UNDER the node has not handed back to a person, and
-   * `waiting` is the word `endedTag` has for it — the ending is what every later reader
-   * asks, so a park that wrote `done` said "nothing is happening here" about a subtree
-   * that was already working.
+   * park now, and a hand-off written over it wins. The park's ending is `done`: the wait
+   * itself is read off the links under the node.
    */
-  test("work open under the node writes `waiting`, and a hand-off over it writes `handoff`", () => {
+  test("work open under the node writes `done`, and a hand-off over it writes `handoff`", () => {
     const parked = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
@@ -220,7 +215,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       runUrl: "http://example.com/run/1",
       output: "Opened PR #9. Running CI.",
     });
-    expect(parked).toContain("<!-- atomaton:ended=waiting");
+    expect(parked).toContain("<!-- atomaton:ended=done");
     expect(parked).not.toContain("handoff");
     // A park beats the directive beside it (`endingOf`): the child is already running,
     // so the thread's ball is the machinery's and not a successor agent's.
@@ -242,12 +237,11 @@ describe("post-result-comment.ts buildCommentBody", () => {
 
   /**
    * And the park is the PULL REQUEST too, which is the shape a leaf issue is in (#1145
-   * review). `create_pr` posts its own `waiting` on the issue and dispatches validation for
-   * the pull request, so a result comment that wrote `done` over it cancelled the tool's
-   * park — `thread.ts`'s `newestWaiting` reads only the newest event — and released the
-   * node while a reviewer worked.
+   * review). `create_pr` posts its own `launched` on the issue and dispatches validation for
+   * the pull request; the result comment over it says only that the run ended, and asks
+   * nobody.
    */
-  test("an open pull request under the node writes `waiting` too, with no child at all", () => {
+  test("an open pull request under the node writes a park too, with no child at all", () => {
     const body = buildCommentBody({
       agent: "engineer",
       notify: "octocat",
@@ -255,7 +249,7 @@ describe("post-result-comment.ts buildCommentBody", () => {
       runUrl: "http://example.com/run/1",
       output: "Opened PR #9. Running CI.",
     });
-    expect(body).toContain("<!-- atomaton:ended=waiting");
+    expect(body).toContain("<!-- atomaton:ended=done");
     expect(body).not.toContain("@octocat");
   });
 
@@ -1247,7 +1241,7 @@ describe("post-result-comment.ts main", () => {
         {
           cwd: dir,
           env: { GITHUB_REPOSITORY: "owner/repo" },
-          rules: [{ match: ["issues/comments/42"], stdout: "<!-- atomaton:ended=waiting -->\nAtomaton: PR #123 created. Running CI." }],
+          rules: [{ match: ["issues/comments/42"], stdout: "<!-- atomaton:ended=launched -->\nAtomaton: PR #123 created. Running CI." }],
         },
       );
       expect(r.status).toBe(0);
@@ -1488,7 +1482,7 @@ describe("post-result-comment.ts main", () => {
             {
               match: ["api", "repos/owner/repo/issues/4/comments"],
               stdout: JSON.stringify([
-                { id: 900, body: "<!-- atomaton:ended=waiting answers=55 run=99 -->", user: { type: "Bot" } },
+                { id: 900, body: "<!-- atomaton:ended=launched answers=55 run=99 -->", user: { type: "Bot" } },
               ]),
             },
             { match: ["api", "repos/owner/repo/issues/4"], stdout: JSON.stringify({ state: "open", labels: [] }) },
@@ -2777,7 +2771,7 @@ describe("post-result-comment.ts on a hard crash", () => {
    * comment is written. It used to be `--open-under` from a step of its own, read before
    * this one and therefore before the comment existed.
    */
-  test("writes `waiting` when work is open under the node, read off the thread", () => {
+  test("writes a park when work is open under the node, read off the thread", () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-parked-"));
     try {
       writeFileSync(join(dir, "atomaton_output.txt"), "Dispatched the child and parked.");
@@ -2832,11 +2826,10 @@ describe("post-result-comment.ts on a hard crash", () => {
       expect(r.status, r.stderr).toBe(0);
       const posted = r.ghCalls.find((call) => call.includes("--method") && call.includes("POST")) ?? [];
       const body = postedBody(posted);
-      expect(body).toContain("<!-- atomaton:ended=waiting answers=0 run=0 to=subtree -->");
-      // The tag is `waiting` and the sentence agrees with it: a park neither mentions the
-      // person nor claims that nothing runs next, and it does not ask the handover
-      // judgment — a judgment that could stand the ending down would leave the thread
-      // with no `waiting` on it at all.
+      expect(body).toContain("<!-- atomaton:ended=done answers=0 run=0 -->");
+      // The sentence agrees with the park: it neither mentions the person nor claims
+      // that nothing runs next, and it does not ask the handover judgment — a judgment
+      // that could stand the ending down would leave the thread with no ending at all.
       expect(body).not.toContain("@octocat");
       expect(body).not.toContain("No agent runs next");
     } finally {
@@ -3287,7 +3280,8 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.post, "the park is written").toHaveLength(1);
-    expect(r.body).toContain("<!-- atomaton:ended=waiting answers=810 run=42 to=subtree -->");
+    // No merge-readiness read answered, so there is no commit to name. The wait is recorded all the same.
+    expect(r.body).toContain("<!-- atomaton:ended=done answers=810 run=42 when=checks@unread -->");
   });
 
   /** The verdict yields to a claimed run, so a conclusion cannot make this one yield back (#2211). */

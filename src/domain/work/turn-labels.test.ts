@@ -277,14 +277,9 @@ describe("projectTurnLabels", () => {
   describe("whom the open request waits on", () => {
     const finishedRun = { finished: true } as const;
 
-    test("a request for the subtree (a child or `create_pr`'s pull request working) is running when reconciled", () => {
-      const request = waitingOn("subtree");
-      expect(claimOpenLabels(standing([ask, claim], { ...finishedRun, request }))).toMatchObject({
-        phase: "running",
-      });
-      expect(claimOpenLabels(standing([ask, claim, done], { request }))).toMatchObject({
-        phase: "running",
-      });
+    test("an ending that waits on work keeps the turn running with no open request", () => {
+      const launched = entry(903, "WAITING ANSWERS 55 RUN 4359");
+      expect(claimOpenLabels(standing([ask, claim, launched]))).toMatchObject({ phase: "running" });
     });
 
     test("a request for an agent that has not taken it yet is running", () => {
@@ -301,13 +296,13 @@ describe("projectTurnLabels", () => {
     });
 
     test("giving-back is the caller's word, whatever request still reads as open", () => {
-      expect(projectTurnLabels(standing([ask, claim], { request: waitingOn("subtree") }), "giving-back")).toMatchObject({
+      expect(projectTurnLabels(standing([ask, claim], { request: waitingOn("agent") }), "giving-back")).toMatchObject({
         phase: "with-person",
       });
     });
 
     test("no open request is a person's turn: none, handed over, returned and withdrawn", () => {
-      for (const request of [undefined, waitingOn("agent", "handed-over"), waitingOn("agent", "returned"), waitingOn("subtree", "withdrawn")]) {
+      for (const request of [undefined, waitingOn("agent", "handed-over"), waitingOn("agent", "returned"), waitingOn("agent", "withdrawn")]) {
         expect(claimOpenLabels(standing([ask, claim, done], { request }))).toMatchObject({
           phase: "with-person",
         });
@@ -354,7 +349,7 @@ describe("projectTurnLabels", () => {
     });
 
     test("an open child keeps the turn running when giving back", () => {
-      const move = projectTurnLabels(standing([ask, claim], { ...work, request: waitingOn("subtree") }), "giving-back");
+      const move = projectTurnLabels(standing([ask, claim], work), "giving-back");
       expect(move).toMatchObject({ phase: "running" });
     });
   });

@@ -202,7 +202,7 @@ import {
   type LiveRun,
   type NodeRead,
 } from "../../adapters/github/node-snapshot.ts";
-import { standNode, type Standing } from "../../domain/work/node-standing.ts";
+import { handedBelow, standNode, type Standing } from "../../domain/work/node-standing.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
 import { runComing } from "../../domain/work/thread.ts";
 import { requestOf } from "../../domain/work/request.ts";
@@ -1003,6 +1003,8 @@ interface Patrolled {
   readonly found: NodeRead;
   /** The thread folded for what is not a turn judgement: claims, holds, stops and records. */
   readonly thread: ReadableStanding;
+  /** Work under the node was recorded, and nothing has taken the node back since. */
+  readonly handed: boolean;
 }
 
 function foldOf(repo: string, found: NodeRead): ReadableStanding {
@@ -1022,7 +1024,7 @@ function readPatrolled(repo: string, number: number, runs: () => LiveRunListing,
     return undefined;
   }
   const standing = standNode(read, Date.now());
-  return { standing, found: read.found, thread: foldOf(repo, read.found) };
+  return { standing, found: read.found, thread: foldOf(repo, read.found), handed: handedBelow(read.node.comments) >= 0 };
 }
 
 /** A person holds the turn and nothing is owed to the machinery. */
@@ -1033,7 +1035,7 @@ function personsTurn(standing: Standing): boolean {
 function patrolNode(repo: string, node: OpenNode, patrolled: Patrolled, runs: () => LiveRunListing): Verdict {
   const number = node.number;
   const type: "issue" | "pr" = node.pull_request === undefined ? "issue" : "pr";
-  const { standing, found, thread } = patrolled;
+  const { standing, found, thread, handed } = patrolled;
   if (standing.kind === "unreadable") {
     log(`#${number}: ${standing.why}, so nothing is done`);
     return "skipped";
@@ -1062,7 +1064,7 @@ function patrolNode(repo: string, node: OpenNode, patrolled: Patrolled, runs: ()
   // Asked of a person's turn too, not only of a child's or a due resume: `standNode` answers
   // person for a park whose agent it cannot name, and the wake is still owed (#2299).
   if (type === "issue" && turn.holder !== "machine") {
-    const woken = patrolLostWake(repo, number, thread);
+    const woken = patrolLostWake(repo, number, thread, handed);
     if (woken !== undefined && woken !== "nothing") return woken;
     if (woken === "nothing" && due.kind === "resume" && !records.escalated) {
       const ask = thread.newestTurnEvent?.id ?? number;

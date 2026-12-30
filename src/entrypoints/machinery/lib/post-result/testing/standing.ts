@@ -127,7 +127,7 @@ export const CHECKS_NOT_LANDED: MergeSignalsRead = {
   source: "merge-signals",
   read: true,
   signals: {
-    headSha: "abc123",
+    headSha: "abc1234",
     verdict: "blocked",
     isOpen: true,
     isDraft: false,
@@ -147,7 +147,7 @@ export const CHECKS_LANDED: MergeSignalsRead = {
   source: "merge-signals",
   read: true,
   signals: {
-    headSha: "abc123",
+    headSha: "abc1234",
     verdict: "clear",
     isOpen: true,
     isDraft: false,
@@ -167,7 +167,7 @@ export const CHECKS_FAILING: MergeSignalsRead = {
   source: "merge-signals",
   read: true,
   signals: {
-    headSha: "abc123",
+    headSha: "abc1234",
     verdict: "blocked",
     isOpen: true,
     isDraft: false,
