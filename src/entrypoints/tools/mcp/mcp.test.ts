@@ -7967,17 +7967,20 @@ describe("mcp/atomaton.ts", () => {
 
   describe("launch_sub_agent on an unfinished child", () => {
     const bot = (id: number, body: string) => ({ id, body, created_at: new Date().toISOString(), user: { type: "Bot", login: "bot" } });
-    const unfinished = [bot(1, "<!-- atomaton:dispatch=engineer -->"), bot(2, "Returned.\n<!-- atomaton:unfinished=20 -->")];
-    const stateOf = (number: number, state: string, reason?: string, attempt?: number): FakeGhRule => ({
+    const launched = bot(1, "<!-- atomaton:dispatch=engineer -->");
+    const ended = "<!-- atomaton:ended=done answers=0 run=0 -->";
+    const unfinished = [launched, bot(2, `${ended}\nReturned.\n<!-- atomaton:unfinished=20 -->`)];
+    const stateOf = (number: number, state: string, reason?: string): FakeGhRule => ({
       match: ["api", `repos/owner/repo/issues/${number}`],
       notMatch: ["comments", "labels"],
       stdout: JSON.stringify({ state, state_reason: reason }),
-      ...(attempt !== undefined ? { attempt } : {}),
     });
     const mergedPr = { number: 30, title: "the fix", state: "MERGED", merged: true, mergedAt: "2026-01-01T00:00:00Z", body: "" };
 
     async function launch(opts: {
       note?: string;
+      /** The child is open, its earlier run ended: not an unfinished one. */
+      open?: boolean;
       /** How the needed issue reads; completed by default. */
       needs?: { state: string; reason?: string };
       /** GitHub's comparison of the parent's branch with the merge commit. */
@@ -8014,10 +8017,8 @@ describe("mcp/atomaton.ts", () => {
               nothingUnder(7),
               ...launchableParent(3),
               ...parentChain(7, 3),
-              // Closed for the two judgements made before the reopen, open after it.
-              stateOf(7, "closed", "not_planned", 1),
-              stateOf(7, "closed", "not_planned", 2),
-              stateOf(7, "open"),
+              // Unless it is open to begin with, the child reads closed until it is reopened.
+              ...(opts.open ? [stateOf(7, "open")] : [{ ...stateOf(7, "open"), after: ["issue", "reopen"] }, stateOf(7, "closed", "not_planned")]),
               stateOf(20, needs.state, needs.reason),
               { match: ["api", "pulls/30"], stdout: JSON.stringify({ merge_commit_sha: "abc123" }) },
               { match: ["api", "compare/atomaton/issue-3...abc123"], stdout: opts.compare ?? "behind" },
@@ -8025,7 +8026,10 @@ describe("mcp/atomaton.ts", () => {
               { match: ["head=owner:atomaton/issue-3"], stdout: "[]" },
               { match: ["run", "list"], stdout: "[]" },
               { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
-              { match: ["api", "issues/7/comments"], stdout: JSON.stringify([bot(900, "<!-- atomaton:dispatch=engineer -->"), ...unfinished]) },
+              { match: ["api", "issues/7/comments"], stdout: JSON.stringify([
+                bot(900, "<!-- atomaton:dispatch=engineer -->"),
+                ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : unfinished),
+              ]) },
               { match: ["label", "create"] },
               { match: ["issue", "reopen"] },
               { match: ["issue", "close"], code: opts.closeFails ? 1 : 0 },
@@ -8076,6 +8080,14 @@ describe("mcp/atomaton.ts", () => {
       const r = await launch(opts);
       expect(r.failed).toBe(true);
       expect(r.text).toContain(reason);
+      expect(r.reopened).toBe(-1);
+      expect(r.started).toBe(-1);
+    }, 30_000);
+
+    test("a reopen_note on a child that is not unfinished is refused", async () => {
+      const r = await launch({ note: "go on", open: true });
+      expect(r.failed).toBe(true);
+      expect(r.text).toContain("reopen_note");
       expect(r.reopened).toBe(-1);
       expect(r.started).toBe(-1);
     }, 30_000);
