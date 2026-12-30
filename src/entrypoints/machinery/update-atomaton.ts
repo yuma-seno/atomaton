@@ -290,8 +290,13 @@ export function updateBody(report: UpdateReport, diffComments: DiffComments = "u
     );
   }
 
-  lines.push(...definitionsSection(plan, report.definitionsDiff, diffComments));
+  const definitions = definitionsSection(plan, report.definitionsDiff, diffComments);
+  lines.push(...definitions);
   lines.push(...configProblemsSection(plan, report.configProblems));
+
+  // While the body carries the diff's missing mark, neither a merge nor `engineer` follows.
+  const diffMissing = definitions.includes(DEFINITION_DIFF_TAG.write("incomplete"));
+  const adoption = diffMissing ? MISSING_DIFF_NOTE : report.instructionsChanged ? ADOPT_NOTE : "";
 
   lines.push(
     "## What happens next",
@@ -300,14 +305,14 @@ export function updateBody(report: UpdateReport, diffComments: DiffComments = "u
       ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
           "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
           "merge is left to the ordinary review that follows them." +
-          (report.instructionsChanged ? `\n\n${ADOPT_NOTE}` : "")
-      : report.instructionsChanged
-        ? `The repository's checks run on this pull request. ${ADOPT_NOTE}`
+          (adoption && `\n\n${adoption}`)
+      : adoption
+        ? `The repository's checks run on this pull request. ${adoption}`
         : report.checks.headDecides
-        ? "The repository's checks run on this pull request; when they pass, the update merges it and closes " +
-          "the notice."
-        : "The repository's checks run on this pull request, and the machinery does not merge it on their " +
-          "result: this one is a person's to read and merge.",
+          ? "The repository's checks run on this pull request; when they pass, the update merges it and closes " +
+            "the notice."
+          : "The repository's checks run on this pull request, and the machinery does not merge it on their " +
+            "result: this one is a person's to read and merge.",
     "",
     "## What the verdict rests on",
     "",
@@ -421,6 +426,11 @@ const ADOPT_NOTE =
   "This release changes what the agents are instructed by. `engineer` is started on it to take the changes into " +
   "this repository's definitions (a project with no `engineer` definition is told instead), and a person merges it.";
 
+/** What happens instead while the definitions' diff is not all on the pull request. */
+const MISSING_DIFF_NOTE =
+  "The definitions' diff is not all on the pull request, so `engineer` is not started on it and the machinery " +
+  "does not merge it: a person compares the two releases, takes in what this repository's definitions need, and merges it.";
+
 /**
  * The comment a settled update leaves, when it was asked for from a thread.
  *
@@ -441,7 +451,9 @@ export function doneComment(
   merging: boolean,
   checks: ChecksVerdict,
   instructionsChanged: boolean,
+  diffIncomplete: boolean,
 ): string {
+  const adoption = diffIncomplete ? MISSING_DIFF_NOTE : instructionsChanged ? ADOPT_NOTE : "";
   const replaced = plan.localDifferences.length;
   return withLLMContext(
     "exclude",
@@ -453,9 +465,9 @@ export function doneComment(
           ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
             `follow-up issue names each of them with where its old content still is, the commits that restore ` +
             `them go on #${prNumber}, and the merge follows those commits.` +
-            (instructionsChanged ? ` ${ADOPT_NOTE}` : "")
-          : instructionsChanged
-            ? ADOPT_NOTE
+            (adoption && ` ${adoption}`)
+          : adoption
+            ? adoption
             : checks.headDecides
               ? "The repository's checks run on it; once they pass, it can merge."
             : "The repository's checks run on it, and the machinery does not merge it on what they say — a " +
@@ -1169,7 +1181,7 @@ function main(): void {
   }
   // The notice closes only on a pull request the auto-merge job is to merge, and the
   // thread that asked hears where things stand.
-  const said = doneComment(plan, prNumber, merging, checks, instructionsChanged);
+  const said = doneComment(plan, prNumber, merging, checks, instructionsChanged, diffIncomplete);
   if (merging && notice !== null && notice !== 0) {
     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
       `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);

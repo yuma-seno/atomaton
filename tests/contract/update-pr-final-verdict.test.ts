@@ -158,7 +158,7 @@ describe("the verdict says which CI it rests on, where a reader looks", () => {
   test("the comment that ends the run names it too, whichever state the run ends in", () => {
     const plan = reportFor(stopped).plan;
     for (const merging of [true, false]) {
-      expect(doneComment(plan, 7, merging, stopped, false)).toContain("default branch");
+      expect(doneComment(plan, 7, merging, stopped, false, false)).toContain("default branch");
     }
   });
 });
@@ -172,6 +172,19 @@ describe("an update whose release changes the agent instructions", () => {
   test("says in the pull request and in the run's comment that the engineer takes them in and a person merges", () => {
     const report = { ...reportFor(decides), instructionsChanged: true };
     expect(updateBody(report)).toContain("`engineer` is started");
-    expect(doneComment(report.plan, 7, false, decides, true)).toContain("`engineer` is started");
+    expect(doneComment(report.plan, 7, false, decides, true, false)).toContain("`engineer` is started");
+  });
+
+  test("promises neither a merge nor the engineer while the diff is not all on the pull request", () => {
+    for (const instructionsChanged of [true, false]) {
+      // A diff longer than the body holds, with its comments not yet confirmed.
+      const report = { ...reportFor(decides), instructionsChanged, definitionsDiff: "+line\n".repeat(20_000) };
+      for (const text of [updateBody(report), doneComment(report.plan, 7, false, decides, instructionsChanged, true)]) {
+        expect(text).toContain("does not merge it");
+        expect(text).not.toContain("`engineer` is started");
+        expect(text).not.toContain("merge it and closes");
+        expect(text).not.toContain("it can merge");
+      }
+    }
   });
 });
