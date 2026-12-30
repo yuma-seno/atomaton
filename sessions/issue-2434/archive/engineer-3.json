@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2434: 未完了の記録と return_to_parent、親の読み取りと関門、後片付けの除外（#2146 の 1/4）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2146\n\n親 #2146 の 1/4 です。設計は #2146 の architect の決定で確定しています。変える必要が出たら、理由を自分の Issue に書いて親へ返してください。\n\n## 目的\n\n同じリポジトリの main に入る直し（#X）が要って進めない子が、枝を残したまま未完了で閉じて親へ返せるようにします。親は未完了の子があると読め、完了には進めません。\n\n## 兄弟との分担\n\n- この Issue（1番目）：未完了の記録、`return_to_parent`、判定の関数、親の読み取りと関門、後片付けの除外\n- 2番目：`launch_sub_agent` の `reopen_note` による開き直し。ここで作る判定の関数と印を使います\n- 3番目：`wait_for_issue`\n- 4番目：エージェントへの指示と文書（`prompt-template.md`、`atomaton.md`、`environment` スキル）\n\n開き直し、`wait_for_issue`、指示の文書はこの Issue では作りません。自分が追加する道具の説明文はここで書きます。\n\n## 作るもの\n\n### `return_to_parent({ needs, summary })`\n`request_close_issue` は広げず、別の道具にします。`needs` は #X の番号です。\n\n次の場合は、何も書かずに断ります。\n- 自分が根である（案内先は `wait_for_issue`。3番目で追加されます）\n- 子がエージェントに起動されていない（閉じても親が起きない。`aggregation.ts:316`。人を呼んで終わるよう案内する）\n- 未コミットか未 push の変更がある\n- 配下で起動済みの子が開いている\n- #X が PR である、親を持つ、自分の木の根である、または完了以外で閉じている\n\n#X が完了済みでも返せます。人が開いた子も閉じます。\n\n処理の順序：\n1. 子のスレッドに、終わりのコメントと未完了の印（#X の番号つき）を書く\n2. 子の開いている PR を、枝を消さずに閉じる\n3. 子を not planned で閉じる\n4. 親へ報告を書く\n5. 既存の集約を呼ぶ（エージェントの token で閉じてもイベントは起きません）\n\nPR の run からも使えるようにし、その場合は PR が届ける Issue を返します。PR 側の手番も `enterWait` と同じ形で終えます。\n\n### 未完了の判定（1つの関数）\n「not planned で閉じていて、最後の未完了の印より後に、開き直しも取りやめの印もない」ものが未完了です。`issueOutcome` の `abandoned` は変えません。読めないときは例外にし、「未完了なし」とは答えません。\n\n次の3か所でも使います。\n- `reopen-if-branch-remains.ts`：未完了の子を開き直さない\n- `prune-atomaton-data.ts`：未完了の子の作業ファイルを消さない\n- `settleWaiter`：未完了の子を待つ Issue を「直らなかった」として人に渡さない\n\n### 親の側\n- 報告の見出しは完了報告と別にします（`reportedChildren` が済んだ子と数えないように）。進捗の行に「completed」と書きません。\n- 集約の起動コメントに、未完了の子と #X を並べます。\n- 未完了の子がある間、`request_close_issue` と `create_pr` を断ります。`request_close_issue` では、枝の確認と作者の分岐より前に置き、`force` でも通しません（今の確認は bot が開いた Issue しか通りません。`conclude-issue.ts:203-237`）。\n- 子が不要になった場合の抜け道として、`close_sub_issue` は未完了の子に限って理由つきの取りやめを受け付け、取りやめの印を残します。\n- `return_to_parent` は、未完了の子があっても使えます。\n\n## テスト\n- 子が未完了で閉じると、枝が残ったまま親が起き、親は未完了の子があると読める\n- 未完了で閉じた子の枝が、開き直しの処理で開かれない\n- 人が開いた親でも、未完了の子があると完了できない\n- 取りやめた子は、完了を止めない\n- 断る条件のそれぞれ\n\n## 閉じる条件\nこの Issue の PR が `atomaton/issue-2146` にマージされ、その head で上のテストと CI が通っていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2434",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T07:34:35Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "ae08b2ec86434c39e81a5349c2fb68d24b446f90545de52c26b8bd9715ae7bf0",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
