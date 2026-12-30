@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { commentWrites, linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const issue = (body: string, reason: string | null): FakeGhRule => ({
   match: ["api", "issues/40"],
@@ -97,7 +97,9 @@ describe("resume-waiting-issue.ts", () => {
     };
     const r = run([unfinished, issue(WAITING, "not_planned"), ...waiter([PARKED])]);
     expect(r.status).toBe(0);
-    expect(r.posts).toEqual([]);
+    // A handover is a `gh issue comment` and a label, neither of which `posts` counts.
+    expect(commentWrites(r.ghCalls)).toEqual([]);
+    expect(r.calls).not.toContain("atomaton/waiting-for-person");
     expect(r.dispatched).toBe(false);
   });
 
