@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T13:57:22.288Z",
+  "generatedAt": "2026-12-30T14:02:35.109Z",
   "fullReadAt": "2026-12-30T13:12:20.702Z",
-  "runNumber": "4800",
+  "runNumber": "4783",
   "truncated": [],
   "issues": [
     {
@@ -530,7 +530,7 @@
                   "labels": [
                     "atomaton/waiting-for-person"
                   ],
-                  "updatedAt": "2026-12-30T13:15:49Z",
+                  "updatedAt": "2026-12-30T14:01:44Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -543,7 +543,7 @@
                   ],
                   "lastHumanComment": {
                     "login": "yuma-seno",
-                    "at": "2026-12-30T13:15:49Z"
+                    "at": "2026-12-30T14:01:44Z"
                   },
                   "agent": "engineer",
                   "issues": [
@@ -1740,14 +1740,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2148,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T12:08:33Z",
-          "prs": []
+          "updatedAt": "2026-12-30T14:02:01Z",
+          "prs": [
+            {
+              "number": 2468,
+              "title": "凍結中は仕組みが何も書かないように、すべての入口に関門を置く (#2439)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2468",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T14:01:56Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2439
+              ]
+            }
+          ]
         },
         {
           "number": 2441,
