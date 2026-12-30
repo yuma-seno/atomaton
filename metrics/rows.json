@@ -130044,14 +130044,14 @@
     {
       "path": "sessions/issue-2286/atomaton.json",
       "agent": "atomaton",
-      "messages": 65,
-      "calls": 25,
+      "messages": 75,
+      "calls": 27,
       "failed": 0,
       "refused": 0,
       "skills": [
         "japanese"
       ],
-      "reported": false,
+      "reported": true,
       "tools": {
         "get_issue": 4,
         "get_issue_family": 2,
@@ -130063,13 +130063,14 @@
         "delegate": 1,
         "create_sub_issue": 3,
         "launch_sub_agent": 2,
-        "bash": 3,
+        "bash": 4,
         "edit_sub_issue_body": 1,
         "merge_base_into_branch": 1,
-        "create_pr": 1
+        "create_pr": 1,
+        "get_pr": 1
       },
       "acts": {
-        "other": 2,
+        "other": 3,
         "open": 1
       },
       "runs": [
@@ -130143,6 +130144,24 @@
             },
             "shell": {
               "bash": 2
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-30T10:59:04Z",
+          "ended": "2026-12-30T10:59:19Z",
+          "seconds": 15,
+          "ended_because": "completed",
+          "messages": 75,
+          "compactions": 0,
+          "iterations": 3,
+          "server_calls": {
+            "github": {
+              "get_pr": 1
+            },
+            "shell": {
+              "bash": 1
             }
           },
           "loop_recoveries": 0
@@ -145793,6 +145812,19 @@
     },
     {
       "path": "sessions/issue-2453/archive/engineer-4.json",
+      "agent": "engineer",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/issue-2453/archive/engineer-5.json",
       "agent": "engineer",
       "messages": 3,
       "calls": 0,
