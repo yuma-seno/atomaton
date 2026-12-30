@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T13:38:44.091Z",
+  "generatedAt": "2026-12-30T13:40:19.065Z",
   "fullReadAt": "2026-12-30T13:12:20.702Z",
-  "runNumber": "4797",
+  "runNumber": "4798",
   "truncated": [],
   "issues": [
     {
@@ -1192,6 +1192,7 @@
         "login": "yuma-seno",
         "at": "2026-12-30T07:09:13Z"
       },
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -1215,7 +1216,31 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T07:34:59Z",
+          "updatedAt": "2026-12-30T13:39:49Z",
+          "prs": []
+        },
+        {
+          "number": 2466,
+          "title": "summary の閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待つ呼び出しを直す（#2146 の追加）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2466",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T13:39:44Z",
           "prs": []
         },
         {
@@ -1251,10 +1276,8 @@
               "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T13:18:32Z",
+              "labels": [],
+              "updatedAt": "2026-12-30T13:38:55Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1367,9 +1390,9 @@
       ],
       "progress": {
         "done": 3,
-        "total": 4
+        "total": 5
       },
-      "updatedAt": "2026-12-30T13:38:10Z",
+      "updatedAt": "2026-12-30T13:40:02Z",
       "prs": []
     },
     {
@@ -1402,9 +1425,10 @@
           "number": 2448,
           "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
           "url": "https://github.com/yuma-seno/atomaton/issues/2448",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -1420,7 +1444,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T13:36:37Z",
+          "updatedAt": "2026-12-30T13:40:01Z",
           "prs": []
         },
         {
