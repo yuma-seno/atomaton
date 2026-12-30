@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:35:55.917Z",
+  "generatedAt": "2026-12-30T11:36:41.359Z",
   "fullReadAt": "2026-12-30T11:12:16.687Z",
-  "runNumber": "4771",
+  "runNumber": "4772",
   "truncated": [],
   "issues": [
     {
@@ -738,7 +738,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T11:35:27Z",
+              "updatedAt": "2026-12-30T11:36:05Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1139,11 +1139,13 @@
                   "title": "段 2 子 6: ラベルは standNode の番を写し、呼び手のない古い判定を消す (#2453)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2461",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
                   "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-30T11:14:28Z",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-30T11:36:19Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
