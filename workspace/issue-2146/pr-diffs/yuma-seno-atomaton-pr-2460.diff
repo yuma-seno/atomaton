@@ -1,0 +1,354 @@
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 4d2f6108b8..64f28a6cf7 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -1,3 +1,4 @@
++import { subIssueReportBody } from "./github/sub-issue-report.ts";
+ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+@@ -975,6 +976,17 @@ describe("the aggregation scenes of #1196", () => {
+     expect(text, "and it is not a turn: a reader must not take it for a request").toContain("llm-context=exclude");
+   });
+ 
++  test("a reopened child that is running again keeps its parent asleep, despite its old unfinished report", () => {
++    const report = subIssueReportBody({ child: 11, report: "Half done.", needs: 20, pullRequests: [] });
++    const { kind, ghCalls } = runGate([
++      thread(["<!-- atomaton:dispatch=atomaton -->", PARKED, report]),
++      ...subIssues(11),
++      PARENT_IS_OPEN,
++    ]);
++    expect(kind).toBe("waiting");
++    expect(dispatched(ghCalls)).toBe(false);
++  }, 15_000);
++
+   test("a child reopened after it was aggregated is aggregated again", () => {
+     const { kind, ghCalls } = runGate([
+       ...NO_SIBLINGS,
+diff --git a/src/domain/work/launch-gate.ts b/src/domain/work/launch-gate.ts
+index fee949e58c..2f18692d6d 100644
+--- a/src/domain/work/launch-gate.ts
++++ b/src/domain/work/launch-gate.ts
+@@ -8,6 +8,13 @@
+  * so each branch is testable without a workflow.
+  */
+ 
++export interface LaunchTask {
++  readonly issue: number;
++  readonly agent: string;
++  /** Set for an unfinished child, which is opened again only when it is started. */
++  readonly reopenNote?: string;
++}
++
+ /** A launch waiting for CI, as the parent's thread carries it. */
+ export interface LaunchGateRecordFields {
+   readonly id: string;
+@@ -17,7 +24,7 @@ export interface LaunchGateRecordFields {
+   readonly by: string;
+   /** Reds this same request has had so far. */
+   readonly reds: number;
+-  readonly tasks: readonly { readonly issue: number; readonly agent: string }[];
++  readonly tasks: readonly LaunchTask[];
+ }
+ 
+ export interface LaunchGateDoneFields {
+diff --git a/src/entrypoints/machinery/launch-gate.test.ts b/src/entrypoints/machinery/launch-gate.test.ts
+index 095f8f4429..b509256bb5 100644
+--- a/src/entrypoints/machinery/launch-gate.test.ts
++++ b/src/entrypoints/machinery/launch-gate.test.ts
+@@ -115,13 +115,25 @@ describe("settleLaunchGate", () => {
+   });
+ 
+   test("a task that fails the pre-check launches none of them, and the parent is told why", () => {
+-    const w = world([held()], { childProblem: (issue) => (issue === 12 ? "it is not open" : undefined) });
++    const w = world([held()], { childProblem: ({ issue }) => (issue === 12 ? "it is not open" : undefined) });
+     const outcome = settleLaunchGate(RUN("success"), w.deps);
+     expect(outcome.kind).toBe("refused");
+     expect(w.launched).toEqual([]);
+     expect(w.started[0]!.text).toContain("#12: it is not open");
+   });
+ 
++  test("a held reopen note reaches the pre-check and the launch once CI is green", () => {
++    const note = "#20 landed; go on from the parser. <!-- not a tag --> 続き";
++    const tasks: unknown[] = [];
++    const w = world([held(record({ tasks: [{ issue: 11, agent: "engineer", reopenNote: note }] }))], {
++      childProblem: (task) => void tasks.push(task),
++      launch: (task) => void tasks.push(task),
++    });
++    settleLaunchGate(RUN("success"), w.deps);
++    const expected = { issue: 11, agent: "engineer", reopenNote: note };
++    expect(tasks).toEqual([expected, expected]);
++  });
++
+   test("a parent that has finished launches nothing", () => {
+     const w = world([held()], { parentRefusal: () => "the parent has concluded" });
+     expect(settleLaunchGate(RUN("success"), w.deps).kind).toBe("refused");
+diff --git a/src/entrypoints/machinery/launch-gate.ts b/src/entrypoints/machinery/launch-gate.ts
+index 6d6857d4e7..f69d40ebd8 100644
+--- a/src/entrypoints/machinery/launch-gate.ts
++++ b/src/entrypoints/machinery/launch-gate.ts
+@@ -51,6 +51,7 @@ import {
+   type GateStanding,
+   type LaunchGateDoneFields,
+   type LaunchGateRecordFields,
++  type LaunchTask,
+ } from "../../domain/work/launch-gate.ts";
+ import { dispatchSubAgent } from "../tools/lib/dispatch-sub-agent.ts";
+ import { launchRefusal } from "../tools/lib/launch-readiness.ts";
+@@ -79,11 +80,11 @@ export interface GateDeps {
+   /** Why the parent may not launch at all (`launchRefusal`), if so. */
+   readonly parentRefusal: () => string | undefined;
+   /** Why this child may not be launched under the parent, if so. */
+-  readonly childProblem: (issue: number) => string | undefined;
++  readonly childProblem: (task: LaunchTask) => string | undefined;
+   /** Whether a machinery dispatch marker newer than `since` is on the child. */
+   readonly dispatchedSince: (issue: number, since: string | undefined) => boolean;
+   /** Starts one child, unless a launch's run is already on it. Throws with the reason when it cannot. */
+-  readonly launch: (task: { issue: number; agent: string }, by: string) => "already-started" | void;
++  readonly launch: (task: LaunchTask, by: string) => "already-started" | void;
+   readonly post: (body: string) => void;
+   /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */
+   readonly startAgent: (agent: string, text: string) => boolean;
+@@ -167,7 +168,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
+   const problems = [
+     deps.parentRefusal(),
+     ...record.tasks.map((task) => {
+-      const why = deps.childProblem(task.issue);
++      const why = deps.childProblem(task);
+       return why === undefined ? undefined : `#${task.issue}: ${why}`;
+     }),
+   ].filter((why): why is string => why !== undefined);
+@@ -235,7 +236,7 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps
+     comments: () => listComments(repo, parent),
+     branchHead: () => readBranchHead(repo, parentBranch(parent)),
+     parentRefusal: () => launchRefusal(repo, parent),
+-    childProblem: (issue) => {
++    childProblem: ({ issue }) => {
+       const checked = childCheck(repo, issue, parent);
+       if (!checked.child) return checked.unreadable ? `could not read its parent (${checked.what})` : `not a child of #${parent} (${checked.what})`;
+       const state = ghRead("api", `repos/${repo}/issues/${issue}`, "--jq", ".state");
+diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
+index b12ad00aed..5781b1f577 100755
+--- a/src/entrypoints/machinery/testing/bin/gh
++++ b/src/entrypoints/machinery/testing/bin/gh
+@@ -41,6 +41,9 @@
+  * returns the rate limit and the next returns the answer. The count comes from
+  * FAKE_GH_LOG, so a test using `attempt` must set it -- each invocation is its own
+  * process and the log is the only state they share.
++ *
++ * A rule may also carry `after: string[]`, meaning it applies only once an earlier call has
++ * matched those substrings: what a read answers once a write has been made.
+  */
+ import { labelWrites, type LabelWrite } from "../label-writes.ts";
+ 
+@@ -65,6 +68,7 @@ interface Rule {
+   stderr?: string;
+   code?: number;
+   attempt?: number;
++  after?: string[];
+   /** Answer this body untouched, even for a state read the label edits would adjust. */
+   static?: boolean;
+   writes?: { name: string; from: string }[];
+@@ -93,6 +97,8 @@ function argvMatches(rule: Rule, argv: string[]): boolean {
+ 
+ function matches(rule: Rule): boolean {
+   if (!argvMatches(rule, args)) return false;
++  const { after } = rule;
++  if (after && !history.slice(0, -1).some((argv) => argvMatches({ match: after }, argv))) return false;
+   if (rule.attempt === undefined) return true;
+   return rule.attempt === history.filter((argv) => argvMatches(rule, argv)).length;
+ }
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index cfbee76342..b600b0fd2d 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -51,6 +51,11 @@ export interface FakeGhRule {
+    * writes one rule per attempt.
+    */
+   attempt?: number;
++  /**
++   * Match only once an earlier call has matched these substrings — how a read answers
++   * differently after a write. Needs `FAKE_GH_LOG`, as `attempt` does.
++   */
++  after?: string[];
+   /**
+    * Answer with the body of the most recent write that carried one.
+    *
+diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
+index f1c1654306..ba050010f4 100644
+--- a/src/entrypoints/tools/mcp/atomaton.ts
++++ b/src/entrypoints/tools/mcp/atomaton.ts
+@@ -77,6 +77,7 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
+             "The agent to dispatch (e.g., 'engineer'). A name with no agent definition is refused, and the " +
+               "error lists the agents that have one.",
+           ),
++        reopen_note: z.string().min(1).optional(),
+       }),
+     )
+     .min(1, "tasks must be a non-empty list of {issue, agent} objects")
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 32c04a83f5..a6ecfef486 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -7965,6 +7965,153 @@ describe("mcp/atomaton.ts", () => {
+     }
+   });
+ 
++  describe("launch_sub_agent on an unfinished child", () => {
++    const bot = (id: number, body: string) => ({ id, body, created_at: new Date().toISOString(), user: { type: "Bot", login: "bot" } });
++    const launched = bot(1, "<!-- atomaton:dispatch=engineer -->");
++    const ended = "<!-- atomaton:ended=done answers=0 run=0 -->";
++    const unfinished = [launched, bot(2, `${ended}\nReturned.\n<!-- atomaton:unfinished=20 -->`)];
++    const stateOf = (number: number, state: string, reason?: string): FakeGhRule => ({
++      match: ["api", `repos/owner/repo/issues/${number}`],
++      notMatch: ["comments", "labels"],
++      stdout: JSON.stringify({ state, state_reason: reason }),
++    });
++    const mergedPr = { number: 30, title: "the fix", state: "MERGED", merged: true, mergedAt: "2026-01-01T00:00:00Z", body: "" };
++
++    async function launch(opts: {
++      note?: string;
++      /** The child is open, its earlier run ended: not an unfinished one. */
++      open?: boolean;
++      /** How the needed issue reads; completed by default. */
++      needs?: { state: string; reason?: string };
++      /** GitHub's comparison of the parent's branch with the merge commit. */
++      compare?: string;
++      startFails?: boolean;
++      closeFails?: boolean;
++    }) {
++      const { root, seed, work } = makeRemoteBranchFixture();
++      git(seed, "push", "origin", "HEAD:refs/heads/atomaton/issue-3");
++      const log = join(root, "gh.log");
++      const needs = opts.needs ?? { state: "closed", reason: "completed" };
++      try {
++        const r = await sendRequest(
++          "atomaton.ts",
++          {
++            jsonrpc: "2.0", id: 81, method: "tools/call",
++            params: {
++              name: "launch_sub_agent",
++              arguments: { tasks: [{ issue: 7, agent: "engineer", ...(opts.note !== undefined ? { reopen_note: opts.note } : {}) }] },
++            },
++          },
++          {
++            ...fakeGhSeam(),
++            // The fixture repository has the branches, this one the config and agents.
++            ATOMATON_MACHINERY_ROOT: process.cwd(),
++            NUMBER: "3",
++            GITHUB_REPOSITORY: "owner/repo",
++            FAKE_GH_LOG: log,
++            FAKE_GH_RESPONSES: JSON.stringify([
++              { match: ["graphql", "number=20"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
++                __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [mergedPr] }, timelineItems: { nodes: [] },
++              } } } }) },
++              linkHistoryRule(20, null),
++              nothingUnder(7),
++              ...launchableParent(3),
++              ...parentChain(7, 3),
++              // Unless it is open to begin with, the child reads closed until it is reopened.
++              ...(opts.open ? [stateOf(7, "open")] : [{ ...stateOf(7, "open"), after: ["issue", "reopen"] }, stateOf(7, "closed", "not_planned")]),
++              stateOf(20, needs.state, needs.reason),
++              { match: ["api", "pulls/30"], stdout: JSON.stringify({ merge_commit_sha: "abc123" }) },
++              { match: ["api", "compare/atomaton/issue-3...abc123"], stdout: opts.compare ?? "behind" },
++              { match: ["matching-refs/heads/atomaton/issue-3"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-3", object: { sha: "aaa" } }]) },
++              { match: ["head=owner:atomaton/issue-3"], stdout: "[]" },
++              { match: ["run", "list"], stdout: "[]" },
++              { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
++              { match: ["api", "issues/7/comments"], stdout: JSON.stringify([
++                bot(900, "<!-- atomaton:dispatch=engineer -->"),
++                ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : unfinished),
++              ]) },
++              { match: ["label", "create"] },
++              { match: ["issue", "reopen"] },
++              { match: ["issue", "close"], code: opts.closeFails ? 1 : 0 },
++              { match: ["issue", "edit"] },
++              { match: ["issue", "comment"] },
++              { match: ["workflow", "run"], code: opts.startFails ? 1 : 0, stderr: opts.startFails ? "gh: Unprocessable (HTTP 422)" : "" },
++              { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
++            ]),
++          },
++          work,
++          [],
++          20_000,
++        );
++        const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
++        const at = (a: string, b: string) => calls.findIndex((c) => c[0] === a && c[1] === b);
++        return {
++          failed: r.result.isError as boolean,
++          text: r.result.content[0].text as string,
++          reopened: at("issue", "reopen"),
++          started: at("workflow", "run"),
++          closed: calls.find((c) => c[0] === "issue" && c[1] === "close"),
++          writes: commentWrites(calls).map((write) => JSON.stringify(write)).join("\n"),
++          calls,
++        };
++      } finally {
++        removeTemp(root);
++      }
++    }
++
++    test("it is opened and then started, with the note on its thread and its branch left as it is", async () => {
++      const r = await launch({ note: "#20 landed; go on from the parser." });
++      expect(r.text).not.toContain("Error");
++      expect(r.failed).toBe(false);
++      expect(r.reopened).toBeGreaterThanOrEqual(0);
++      expect(r.started).toBeGreaterThan(r.reopened);
++      expect(r.writes).toContain("atomaton:unfinished-lifted=reopened");
++      expect(r.writes).toContain("go on from the parser");
++      expect(r.closed).toBeUndefined();
++      // The child's run resumes the branch it finds; nothing here makes or removes one.
++      expect(r.calls.some((c) => c.join(" ").includes("git/refs"))).toBe(false);
++    }, 30_000);
++
++    test.each([
++      ["no reopen_note is given", {}, "reopen_note"],
++      ["the needed issue is still open", { note: "go on", needs: { state: "open" } }, "still open"],
++      ["the pull request that completed it is not in the parent's branch", { note: "go on", compare: "diverged" }, "merge_base_into_branch"],
++    ] as const)("it stays closed when %s", async (_, opts, reason) => {
++      const r = await launch(opts);
++      expect(r.failed).toBe(true);
++      expect(r.text).toContain(reason);
++      expect(r.reopened).toBe(-1);
++      expect(r.started).toBe(-1);
++    }, 30_000);
++
++    test("a reopen_note on a child that is not unfinished is refused", async () => {
++      const r = await launch({ note: "go on", open: true });
++      expect(r.failed).toBe(true);
++      expect(r.text).toContain("reopen_note");
++      expect(r.reopened).toBe(-1);
++      expect(r.started).toBe(-1);
++    }, 30_000);
++
++    test("it can go another way when the needed issue was closed without being completed", async () => {
++      const r = await launch({ note: "Do it without #20.", needs: { state: "closed", reason: "not_planned" } });
++      expect(r.failed).toBe(false);
++      expect(r.started).toBeGreaterThan(r.reopened);
++    }, 30_000);
++
++    test("a start that fails leaves it unfinished and closed again", async () => {
++      const r = await launch({ note: "go on", startFails: true });
++      expect(r.failed).toBe(true);
++      expect(r.text).toContain("still unfinished");
++      expect(r.closed).toContain("not planned");
++      expect(r.writes.lastIndexOf("atomaton:unfinished=20")).toBeGreaterThan(r.writes.lastIndexOf("atomaton:unfinished-lifted=reopened"));
++    }, 30_000);
++
++    test("a failed re-close says it is still open", async () => {
++      const r = await launch({ note: "go on", startFails: true, closeFails: true });
++      expect(r.text).toContain("still open");
++    }, 30_000);
++  });
++
+   /**
+    * A child with a run already working on it gets no second one (#2319). A parent whose
+    * call timed out after the dispatch calls again with the same tasks, and both runs of
+@@ -8258,6 +8405,7 @@ describe("mcp/atomaton.ts", () => {
+             ...launchableParent(3),
+             // #7 is a genuine child of #3, so the name is the only thing wrong here.
+             ...parentChain(7, 3),
++            { match: ["api", "issues/7"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+           ]),
+         },
+       );
