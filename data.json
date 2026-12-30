@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T14:37:16.617Z",
+  "generatedAt": "2026-12-30T14:39:47.269Z",
   "fullReadAt": "2026-12-30T14:15:01.446Z",
   "runNumber": "4808",
   "truncated": [],
@@ -501,11 +501,13 @@
               "title": "閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待てる不具合を直す (#2466)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2470",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-30T14:29:37Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:38:53Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -555,13 +557,14 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T14:36:45Z",
+              "updatedAt": "2026-12-30T14:39:13Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
+              "agent": "reviewer",
               "issues": [
                 2437
               ]
@@ -779,11 +782,11 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T14:36:36Z",
+              "updatedAt": "2026-12-30T14:37:24Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1868,11 +1871,13 @@
               "title": "段 2: 番の読み手を standNode に移す (#2350)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2471",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-30T14:34:10Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:38:42Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
