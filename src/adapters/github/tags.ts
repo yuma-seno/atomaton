@@ -977,7 +977,7 @@ export function isQuotation(body: string): boolean {
  *
  *   - a RESULT comment — the run ended and reported, which `post-result-comment` writes
  *     with `atomaton:changed` beside the tag, and which the tallies count
- *   - a `waiting` ending — the run ended inside a child-starting tool, so the node's
+ *   - a `launched` ending — the run ended inside a child-starting tool, so the node's
  *     turn is PARKED and its work is under it, not handed to the next agent on it
  *     (`domain/work/thread.ts`)
  *
@@ -988,7 +988,8 @@ export function isQuotation(body: string): boolean {
  * A quotation is not a result comment either, for the reason `isQuotation` gives.
  *
  * A `launched` ending (and an old `waiting` one) is a run handing the node to the work under
- * it, unless `post-result-comment` wrote it: that writer also writes `atomaton:changed`.
+ * it. An old `waiting` one with `atomaton:changed` beside it is the exception:
+ * `post-result-comment` wrote it, as the report of a turn waiting for checks.
  * `create_pr`'s request for a reviewer is no run's report either, and names a successor, so
  * counting it would read as a hand-off.
  */
