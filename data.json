@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T12:16:13.581Z",
+  "generatedAt": "2026-12-30T12:17:28.670Z",
   "fullReadAt": "2026-12-30T11:12:16.687Z",
-  "runNumber": "4785",
+  "runNumber": "4784",
   "truncated": [],
   "issues": [
     {
@@ -900,6 +900,55 @@
       "parent": null,
       "children": [
         {
+          "number": 2436,
+          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T12:16:41Z",
+          "prs": [
+            {
+              "number": 2458,
+              "title": "feat: 既存の Issue を待つ wait_for_issue を足す (#2436)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2458",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T12:17:25Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2436
+              ]
+            }
+          ]
+        },
+        {
           "number": 2435,
           "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2435",
@@ -946,57 +995,6 @@
               "agent": "reviewer",
               "issues": [
                 2435
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2436,
-          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T11:07:48Z",
-          "prs": [
-            {
-              "number": 2458,
-              "title": "feat: 既存の Issue を待つ wait_for_issue を足す (#2436)",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2458",
-              "state": "OPEN",
-              "turnState": "running",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T12:15:22Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2436
               ]
             }
           ]
