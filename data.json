@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T08:33:10.632Z",
+  "generatedAt": "2026-12-30T08:36:11.662Z",
   "fullReadAt": "2026-12-30T08:14:33.426Z",
-  "runNumber": "2308",
+  "runNumber": "4728",
   "truncated": [],
   "issues": [
     {
@@ -399,9 +399,10 @@
           "number": 2444,
           "title": "GitHub 部品化 1/6：コメント投稿を部品に寄せ、書き込み関数の import を縛る土台を作る",
           "url": "https://github.com/yuma-seno/atomaton/issues/2444",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -417,7 +418,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T08:32:37Z",
+          "updatedAt": "2026-12-30T08:35:48Z",
           "prs": []
         },
         {
