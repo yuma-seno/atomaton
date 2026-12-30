@@ -328,9 +328,9 @@ export const ROOT_ISSUE_ARGS_SCHEMA = ISSUE_ARGS_SCHEMA.extend({
     .positive()
     .optional()
     .describe(
-      "This run's own issue (on a pull request run, the issue it delivers), when it cannot go on until the " +
-        "new one is fixed. It starts waiting as it would for a child and THIS SESSION ENDS, so " +
-        "commit_and_push anything worth keeping first. Closed as completed, an agent is started on it " +
+      "This run's own issue (on a pull request run, the issue it delivers), when it is a root issue that " +
+        "cannot go on until the new one is fixed (a sub-issue omits this and calls return_to_parent). " +
+        "It starts waiting as it would for a child and THIS SESSION ENDS, so commit_and_push anything worth keeping first. Closed as completed, an agent is started on it " +
         "again; closed any other way, it is handed to a person. Omit it when nothing waits.",
     ),
 });
