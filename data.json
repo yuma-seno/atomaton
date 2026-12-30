@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T12:43:41.058Z",
+  "generatedAt": "2026-12-30T12:47:12.590Z",
   "fullReadAt": "2026-12-30T12:16:27.981Z",
   "runNumber": "4791",
   "truncated": [],
@@ -507,14 +507,14 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T12:43:06Z",
+              "updatedAt": "2026-12-30T12:46:40Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "engineer",
+              "agent": "reviewer",
               "issues": [
                 2435
               ]
@@ -698,8 +698,29 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T12:18:19Z",
-          "prs": []
+          "updatedAt": "2026-12-30T12:47:11Z",
+          "prs": [
+            {
+              "number": 2465,
+              "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2465",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T12:47:10Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2447
+              ]
+            }
+          ]
         },
         {
           "number": 2449,
