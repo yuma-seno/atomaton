@@ -5,6 +5,7 @@
  */
 
 import { gh, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
+import { listPullRequestsOnce } from "../../../../../adapters/github/ops/pull-request.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
 import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
@@ -66,7 +67,9 @@ const PR_STATES: Record<string, string[]> = {
 export function listPrs(a: z.infer<typeof LIST_PRS_SCHEMA>): string {
   const state = a.state ?? "open";
   const limit = a.limit ?? 30;
-  const pullRequests = ghJsonOrThrow<unknown[]>("pr", "list", "--repo", REPO, "--state", state, "--limit", String(limit), "--json", "number,title,state,headRefName,baseRefName") ?? [];
+  const listed = listPullRequestsOnce(REPO, state, limit);
+  if (listed.code) mcpFail(listed.stderr || listed.stdout);
+  const pullRequests = listed.stdout ? (JSON.parse(listed.stdout) as unknown[]) : [];
   const counts = pullRequests.length < limit ? { total: pullRequests.length } : filterCount("pullRequests", PR_STATES[state]!, []);
   return JSON.stringify({ state, limit, returned: pullRequests.length, ...counts, pull_requests: pullRequests });
 }

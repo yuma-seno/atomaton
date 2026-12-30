@@ -38,6 +38,7 @@
  * leaves work running with nobody told.
  */
 import { gh, ghRead } from "./gh.ts";
+import { searchPullRequests } from "./ops/pull-request.ts";
 import { commentOn, commentOnVerified } from "./ops/comment.ts";
 import { closeIssue } from "./ops/issue.ts";
 import { issueLinks } from "./issue-links.ts";
@@ -187,11 +188,7 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
   const nodes: WorkNode[] = [];
   const problems: string[] = [];
 
-  const prs = ghRead(
-    "pr", "list", "--repo", repo, "--state", "all", "--limit", "200",
-    "--search", `${PARENT_ISSUE_TAG.search(parent)} in:body`,
-    "--json", "number,body,state,labels",
-  );
+  const prs = searchPullRequests(repo, `${PARENT_ISSUE_TAG.search(parent)} in:body`, 200, "number,body,state,labels");
   if (prs.code !== 0) problems.push(`could not list the pull requests for #${parent}`);
   const listedPrs = parseListed(prs.stdout);
   if (listedPrs === null) problems.push(`the pull request listing for #${parent} was not readable`);

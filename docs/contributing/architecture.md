@@ -58,7 +58,8 @@ at the layer's root, as `aggregation.ts` does.
 ### Writes to GitHub go through components
 
 `adapters/github/ops/` holds one module per concept written to — a comment is
-`ops/comment.ts`, an issue `ops/issue.ts`, a label `ops/label.ts`. A component is a set of functions, not a class. In the end state
+`ops/comment.ts`, an issue `ops/issue.ts`, a label `ops/label.ts`, a pull request
+`ops/pull-request.ts`, which also holds the searches for one. A component is a set of functions, not a class. In the end state
 only a component imports `gh.ts`'s writing calls (`gh`, `ghAs`, `ghGraphql`);
 until then `tests/contract/write-imports.test.ts` lists the files that still do,
 and the list only shrinks. Gathering the reads (`ghRead` and the others) is a

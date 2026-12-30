@@ -6,7 +6,8 @@
 import { PROVENANCE_CREATOR } from "../../domain/delivery/auto-merge.ts";
 import { approvalOn, mergeQueue, mergeRoute, type Approval, type QueueEntry, type QueueRecord } from "../../domain/delivery/merge-queue.ts";
 import type { MergeRequest } from "./merge-execution.ts";
-import { ghRead, splitConcatenatedJson } from "./gh.ts";
+import { splitConcatenatedJson } from "./gh.ts";
+import { listOpenPullRequestsIntoBase } from "./ops/pull-request.ts";
 import { QUEUE_TAG, TOOK_TAG } from "./tags.ts";
 import { listComments, shapeComment, type Comment } from "./thread.ts";
 
@@ -70,7 +71,7 @@ interface WirePull {
 
 /** The open pull requests aimed at `base`, or undefined when they could not be listed. */
 export function openPullsOf(repo: string, base: string): OpenPull[] | undefined {
-  const read = ghRead("api", `repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`, "--paginate");
+  const read = listOpenPullRequestsIntoBase(repo, base);
   if (read.code) return undefined;
   try {
     const pages = splitConcatenatedJson(read.stdout);

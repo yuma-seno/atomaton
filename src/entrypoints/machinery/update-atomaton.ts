@@ -107,6 +107,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { writeProvenance } from "../../adapters/github/merge-execution.ts";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { createPullRequest } from "../../adapters/github/ops/pull-request.ts";
 import { closeIssue } from "../../adapters/github/ops/issue.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
@@ -1014,10 +1015,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     // Opened with the workflow's own token, so the author is a bot: the auto-merge job
     // merges only a bot-authored pull request (`autoMergeEligibility`). That token's
     // events start nothing, which is why `main` dispatches the validation itself.
-    const created = gh(
-      "pr", "create", "--repo", repo, "--base", base, "--head", branch,
-      "--title", updateTitle(targetTag), "--body", updateBody(report),
-    );
+    const created = createPullRequest(repo, { title: updateTitle(targetTag), head: branch, base, body: updateBody(report) });
     if (created.code !== 0) {
       console.error(`::error::could not open the pull request: ${created.stderr.trim() || `gh exited ${created.code}`}`);
       process.exit(1);
