@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:08:40.309Z",
+  "generatedAt": "2026-12-30T11:14:21.380Z",
   "fullReadAt": "2026-12-30T10:13:34.269Z",
-  "runNumber": "2312",
+  "runNumber": "4762",
   "truncated": [],
   "issues": [
     {
@@ -384,11 +384,13 @@
           "title": "定義の差分が欠けている間は、取り込み PR が自動マージと engineer の起動を約束しないようにする",
           "url": "https://github.com/yuma-seno/atomaton/pull/2459",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-30T11:08:05Z",
+          "checks": "PENDING",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-30T11:09:21Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -677,6 +679,54 @@
       "parent": null,
       "children": [
         {
+          "number": 2435,
+          "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2435",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T11:13:52Z",
+          "prs": [
+            {
+              "number": 2460,
+              "title": "launch_sub_agent の reopen_note で未完了の子を開き直す (#2435)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2460",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T11:13:49Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2435
+              ]
+            }
+          ]
+        },
+        {
           "number": 2436,
           "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2436",
@@ -707,11 +757,13 @@
               "title": "feat: 既存の Issue を待つ wait_for_issue を足す (#2436)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2458",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "NONE",
-              "labels": [],
-              "updatedAt": "2026-12-30T11:07:44Z",
+              "checks": "PENDING",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T11:09:42Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -723,32 +775,6 @@
               ]
             }
           ]
-        },
-        {
-          "number": 2435,
-          "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2435",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T10:40:10Z",
-          "prs": []
         },
         {
           "number": 2437,
@@ -887,11 +913,13 @@
               "title": "停止の解け方の 2 つの規則をテストで固定する",
               "url": "https://github.com/yuma-seno/atomaton/pull/2457",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-30T11:05:02Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T11:09:51Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1077,8 +1105,29 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-30T09:19:23Z",
-              "prs": []
+              "updatedAt": "2026-12-30T11:14:14Z",
+              "prs": [
+                {
+                  "number": 2461,
+                  "title": "段 2 子 6: ラベルは standNode の番を写し、呼び手のない古い判定を消す (#2453)",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2461",
+                  "state": "OPEN",
+                  "turnState": "open",
+                  "draft": false,
+                  "checks": "NONE",
+                  "labels": [],
+                  "updatedAt": "2026-12-30T11:14:13Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "issues": [
+                    2453
+                  ]
+                }
+              ]
             },
             {
               "number": 2397,
