@@ -1,0 +1,52 @@
+diff --git a/src/domain/work/tree-hold.test.ts b/src/domain/work/tree-hold.test.ts
+index 56b833eb3..21ca36730 100644
+--- a/src/domain/work/tree-hold.test.ts
++++ b/src/domain/work/tree-hold.test.ts
+@@ -26,6 +26,10 @@ describe("treeHold: a stop", () => {
+     expect(treeHold([{ ...node, askedAt: 11 }])).toEqual({ kind: "none" });
+   });
+ 
++  test("is not lifted by a request above where it was typed", () => {
++    expect(treeHold([{ number: 2, stops: [{ at: 10 }] }, { number: 1, askedAt: 20 }])).toEqual({ ...stopped, node: 2 });
++  });
++
+   test("a request on a child of a stopped parent runs that child only", () => {
+     const parent = { number: 1, stops: [{ at: 10 }] };
+     const copy = { stops: [{ at: 10, from: 1 }] };
+diff --git a/src/entrypoints/machinery/resume-subtree-tree.test.ts b/src/entrypoints/machinery/resume-subtree-tree.test.ts
+index d76897c82..b601404df 100644
+--- a/src/entrypoints/machinery/resume-subtree-tree.test.ts
++++ b/src/entrypoints/machinery/resume-subtree-tree.test.ts
+@@ -2,6 +2,7 @@
+  * resume-subtree-tree.test.ts — `!resume` keeps the shape of the tree (#2084): only a node
+  * with nothing unfinished under it gets an agent, and the others go back to waiting.
+  */
++import { PERSON_ASKED_TAG } from "../../adapters/github/tags.ts";
+ import { describe, expect, test } from "bun:test";
+ import { readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { join } from "node:path";
+@@ -173,6 +174,10 @@ describe("resume-subtree.ts over a stopped tree", () => {
+ 
+     expect(r.dispatched).toEqual([901]);
+     expect(r.hold).toBe("true");
++    // The run claims this marker, which the machinery wrote: without the person's time on
++    // it, the stop would release the claim.
++    const marker = r.written.find((write) => Number(write.number) === 901);
++    expect(PERSON_ASKED_TAG.readProse(marker?.body ?? "")).toBe(Date.parse("2026-01-03T00:00:00Z"));
+   });
+ 
+   test("a child stopped before its run began is started even after an earlier run finished there", () => {
+diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
+index 7c838e107..04df61bb5 100644
+--- a/src/entrypoints/machinery/resume-subtree.ts
++++ b/src/entrypoints/machinery/resume-subtree.ts
+@@ -24,9 +24,6 @@
+  * closes. The question asked is the aggregation's own, so a park and its wake-up cannot
+  * disagree, and nothing new is remembered.
+  *
+- * The record is also what withdraws a stop still standing on that node: without a turn
+- * event after it, the stop would refuse the aggregation later.
+- *
+  * ## The root is not started here
+  *
+  * The workflow dispatches the node the comment was typed on, through
