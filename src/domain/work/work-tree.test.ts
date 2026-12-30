@@ -4,9 +4,7 @@ import {
   descendants,
   listNodes,
   nodesToClose,
-  nodesToResume,
   nodesToStop,
-  resumeCandidates,
   stopReachedNotice,
   subtree,
   type WorkNode,
@@ -110,48 +108,6 @@ describe("nodesToClose", () => {
   });
 });
 
-describe("resumeCandidates and nodesToResume", () => {
-  const nodes = [
-    issue(1, undefined),
-    issue(2, 1),
-    issue(3, 1), // ran and finished
-    issue(4, 1, { state: "abandoned" }),
-    issue(5, 1, { running: true }),
-  ];
-  /** What the caller learns from the thread, one request per candidate. */
-  const stoppedLast = new Set([1, 2, 4, 5]);
-  const resumable = (): number[] =>
-    nodesToResume(resumeCandidates(subtree(nodes, 1)), stoppedLast).map((n) => n.number);
-
-  test("restarts the nodes a stop interrupted", () => {
-    expect(resumable()).toEqual([1, 2]);
-  });
-
-  /** Without this a resume over a subtree would restart everything that ever ran. */
-  test("does not restart a node whose run finished", () => {
-    expect(resumable()).not.toContain(3);
-  });
-
-  test("does not restart closed work", () => {
-    expect(resumable()).not.toContain(4);
-  });
-
-  /** A second run on a live node is the race the in-progress guard exists to prevent. */
-  test("does not start a second run where one is already going", () => {
-    expect(resumable()).not.toContain(5);
-  });
-
-  /**
-   * The reason the ending is an argument rather than a field. `stoppedLast?: boolean`
-   * on `WorkNode` was a contract `readWorkTree` could not meet, so a tree handed
-   * straight in came back empty and said nothing about why.
-   */
-  test("asks for the endings separately, so a caller cannot forget them", () => {
-    expect(resumeCandidates(subtree(nodes, 1)).map((n) => n.number)).toEqual([1, 2, 3]);
-    expect(nodesToResume(resumeCandidates(subtree(nodes, 1)), new Set())).toEqual([]);
-  });
-});
-
 describe("descendants", () => {
   test("is the subtree without the node a person named", () => {
     expect(descendants(subtree(TREE, 803), 803).map((n) => n.number)).toEqual([807, 808, 817]);
@@ -169,14 +125,11 @@ describe("listNodes", () => {
 });
 
 describe("stopReachedNotice", () => {
-  /**
-   * A person reading this notice has no other way to learn how the work comes back,
-   * so it has to spell the command the parser answers to: `/resume` is the agent
-   * namespace, and typing it starts a run looking for an agent named `resume`.
-   */
-  test("names the command that actually resumes, at the root", () => {
+  /** A person reading this notice has no other way to learn how the work comes back. */
+  test("says how to pick the work back up, naming the root", () => {
     const notice = stopReachedNotice(712);
-    expect(notice).toContain("`!resume` on #712");
+    expect(notice).toContain("agent on #712 to launch it again");
+    expect(notice).toContain("`/<agent>`");
     expect(notice).not.toContain("`/resume`");
   });
 });

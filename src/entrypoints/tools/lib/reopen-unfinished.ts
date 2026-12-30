@@ -13,7 +13,7 @@ import { issueLinks } from "../../../adapters/github/issue-links.ts";
 import { readPullRequestObject } from "../../../adapters/github/pull-request.ts";
 import { UNFINISHED_LIFTED_TAG, UNFINISHED_TAG, withLLMContext, withoutTags } from "../../../adapters/github/tags.ts";
 import { readTargetState } from "../../../adapters/github/target-state.ts";
-import { unfinishedNeeds } from "../../../adapters/github/unfinished.ts";
+import { STOPPED, describeNeeds, unfinishedNeeds } from "../../../adapters/github/unfinished.ts";
 import { getBaseBranch } from "../../../adapters/runner/config.ts";
 
 export type ReopenJudgement =
@@ -36,10 +36,11 @@ export function judgeReopen(repo: string, issue: number, note: string | undefine
   }
   if (note === undefined) {
     return refused(
-      `it is unfinished (needs #${needs}). Pass \`reopen_note\` (what changed, and what to continue from) to open it again.`,
+      `it is unfinished (${describeNeeds(needs)}). Pass \`reopen_note\` (what changed, and what to continue from) to open it again.`,
     );
   }
-  const why = whyStillWaiting(repo, issue, needs);
+  // A stopped one waits for no other issue.
+  const why = needs === STOPPED ? undefined : whyStillWaiting(repo, issue, needs);
   return why === undefined ? { kind: "reopen", needs } : refused(why);
 }
 
@@ -113,7 +114,7 @@ function putBack(repo: string, issue: number, needs: number): string {
   const marked = commentOn(
     repo,
     issue,
-    withLLMContext("exclude", `${UNFINISHED_TAG.write(needs)}\nAtomaton: not started, so it is unfinished again (needs #${needs}).`),
+    withLLMContext("exclude", `${UNFINISHED_TAG.write(needs)}\nAtomaton: not started, so it is unfinished again (${describeNeeds(needs)}).`),
   );
   const closed = marked && closeIssue(repo, issue, { reason: "not planned" }).code === 0;
   return closed

@@ -33,6 +33,7 @@
  * Env: GITHUB_REPOSITORY, GH_TOKEN
  * Usage: close-with-remove-branch.ts --number N --commenter LOGIN --type issue|pr
  */
+import { standingUnfinishedMarker } from "../../adapters/github/unfinished.ts";
 import { parseArgs } from "node:util";
 import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
 import { commentOn } from "../../adapters/github/ops/comment.ts";
@@ -40,7 +41,7 @@ import { deleteBranch } from "../../adapters/github/ops/branch.ts";
 import { closeIssueAsNotPlannedByRest } from "../../adapters/github/ops/issue.ts";
 import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
 import { closedNodeRun } from "../../adapters/github/node-lock.ts";
-import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
+import { LLM_CONTEXT_TAG, UNFINISHED_LIFTED_TAG } from "../../adapters/github/tags.ts";
 import { readWorkTree } from "../../adapters/github/work-tree.ts";
 import { branchesRemovedNotice, closeWithRemoveBranchRefusal } from "../../domain/work/close-readiness.ts";
 import { freezeOnThread } from "../../adapters/github/freeze-gate.ts";
@@ -125,6 +126,18 @@ function main(): void {
   if (kept.length > 0) refuse({ kind: "not-deleted", branches: kept, deleted }, true);
 
   say(branchesRemovedNotice(number, deleted));
+
+  // With the branches gone nothing under it can be picked up, so nothing stays unfinished.
+  for (const node of tree.filter((candidate) => candidate.kind === "issue")) {
+    try {
+      if (node.number !== number && standingUnfinishedMarker(repo, node.number) === undefined) continue;
+      if (!commentOn(repo, node.number, `${LLM_CONTEXT_TAG.write("exclude")}\n${UNFINISHED_LIFTED_TAG.write("withdrawn")}`)) {
+        console.error(`::warning::could not withdraw #${node.number}`);
+      }
+    } catch (e) {
+      console.error(`::warning::could not withdraw #${node.number}: ${(e as Error).message}`);
+    }
+  }
 
   const close = closeIssueAsNotPlannedByRest(repo, number);
   if (close.code !== 0) {

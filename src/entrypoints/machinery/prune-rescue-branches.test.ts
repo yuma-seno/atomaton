@@ -13,7 +13,8 @@ describe("prune-rescue-branches.ts", () => {
         rules: [
           { match: ["matching-refs"], stdout: refs.join("\n") },
           { match: ["DELETE"] },
-          { match: ["repos/owner/repo/issues/3"], stdout: "closed" },
+          { match: ["repos/owner/repo/issues/3", "--jq"], stdout: "closed" },
+          { match: ["repos/owner/repo/issues/3"], stdout: '{"state":"closed","state_reason":"completed"}' },
           { match: ["repos/owner/repo/issues/4"], stdout: "open" },
           // Unreadable: the branch stays.
           { match: ["repos/owner/repo/issues/5"], code: 1 },
@@ -46,6 +47,31 @@ describe("prune-rescue-branches.ts", () => {
         ],
       });
       expect(result.ghCalls.map((call) => call.join(" ")).filter((call) => call.includes("DELETE"))).toEqual([]);
+      expect(result.status).toBe(0);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  test("a sub-issue a stop closed keeps its rescue branch: it goes on from there", () => {
+    const configDir = makeConfigDir({});
+    try {
+      const marker = { id: 1, body: "<!-- atomaton:unfinished=0 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" };
+      const result = runWithFakeGh(scriptPath("prune-rescue-branches.ts"), [], {
+        cwd: configDir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: [
+          { match: ["matching-refs"], stdout: "refs/heads/atomaton/rescue/3/engineer" },
+          { match: ["DELETE"] },
+          { match: ["repos/owner/repo/issues/3/comments"], stdout: JSON.stringify([marker]) },
+          { match: ["repos/owner/repo/issues/3/timeline"], stdout: "[]" },
+          { match: ["repos/owner/repo/issues/3", "--jq"], stdout: "closed" },
+          { match: ["repos/owner/repo/issues/3"], notMatch: ["comments"], stdout: '{"state":"closed","state_reason":"not_planned"}' },
+          ...parentChain(3),
+        ],
+      });
+      expect(result.ghCalls.map((call) => call.join(" ")).filter((call) => call.includes("DELETE"))).toEqual([]);
+      expect(result.stdout + result.stderr).not.toContain("could not tell");
       expect(result.status).toBe(0);
     } finally {
       rmSync(configDir, { recursive: true, force: true });

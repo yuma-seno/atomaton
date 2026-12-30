@@ -90,6 +90,7 @@ export {
 } from "./lib/attachments/publish-draft.ts";
 export { REQUEST_ABORT_MS, UPLOAD_LIMIT_BYTES, isSingleImage } from "./lib/attachments/shared.ts";
 export type { DraftFile } from "./lib/attachments/publish-draft.ts";
+import { refuseWhileHeld } from "../lib/held-writes.ts";
 
 // On the trusted OS user: this process holds a credential, and the shell and every
 // third-party server run as a different one, so neither can read its environment.
@@ -97,7 +98,7 @@ export type { DraftFile } from "./lib/attachments/publish-draft.ts";
 // writable directories from its PATH. See `../lib/harden.ts`.
 hardenCredentialHolder(log);
 
-const { tools, dispatch } = buildMcpTools([
+const { tools, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
     name: "publish_draft",
     description: PUBLISH_DRAFT_DESCRIPTION,
@@ -111,6 +112,8 @@ const { tools, dispatch } = buildMcpTools([
     handler: fetchAttachment,
   }),
 ]);
+
+const dispatch = refuseWhileHeld(rawDispatch, ["fetch_attachment"]);
 
 async function main(): Promise<void> {
   await serveMcpServer({ name: "atomaton-attachments-mcp", version: "1.0.0", tools, dispatch, log });
