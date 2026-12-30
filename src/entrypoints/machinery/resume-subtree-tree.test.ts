@@ -2,6 +2,7 @@
  * resume-subtree-tree.test.ts — `!resume` keeps the shape of the tree (#2084): only a node
  * with nothing unfinished under it gets an agent, and the others go back to waiting.
  */
+import { PERSON_ASKED_TAG } from "../../adapters/github/tags.ts";
 import { describe, expect, test } from "bun:test";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -173,6 +174,10 @@ describe("resume-subtree.ts over a stopped tree", () => {
 
     expect(r.dispatched).toEqual([901]);
     expect(r.hold).toBe("true");
+    // The run claims this marker, which the machinery wrote: without the person's time on
+    // it, the stop would release the claim.
+    const marker = r.written.find((write) => Number(write.number) === 901);
+    expect(PERSON_ASKED_TAG.readProse(marker?.body ?? "")).toBe(Date.parse("2026-01-03T00:00:00Z"));
   });
 
   test("a child stopped before its run began is started even after an earlier run finished there", () => {
