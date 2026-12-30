@@ -43,6 +43,8 @@ const THE_READER = "src/adapters/github/pull-request.ts";
  * things.
  */
 const NOT_A_READ: Record<string, string> = {
+  "src/entrypoints/machinery/lib/superseded-updates.ts":
+    "reads the commit list (`pulls/<n>/commits`) — a paginated list of commit objects with their emails, not the pull request",
   "src/adapters/github/merge-signals.ts":
     "reads the changed-FILES list (`pulls/<n>/files`) — a paginated list, and it fails closed, neither of which a field of the pull request does",
   "src/adapters/actions/workflow-change-notice.ts":

@@ -175,7 +175,7 @@ import { readBranchRules, type BranchRules } from "../../adapters/github/branch-
 import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
 import { reportValidationFailure } from "./lib/validation-failure.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
-import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { DEFINITION_DIFF_TAG, ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { waitingForChecks, type Request } from "../../domain/work/request.ts";
 import type { Comment } from "../../adapters/github/thread.ts";
 import { latestRequestOn, listComments, type ThreadRequest } from "../../adapters/github/thread.ts";
@@ -484,41 +484,77 @@ const REPAIR_INSTRUCTIONS = [
   "- If the cause is the machinery itself (a defect in the release), do not work around it: say so and hand the pull request back to a person.",
 ].join("\n");
 
-/** Whether an earlier validation already called the repair agent on this pull request. A thread that cannot be read counts as yes: the safe side is the mention. */
-function repairAlreadyCalled(repo: string, number: string): boolean {
+const ADOPT_INSTRUCTIONS = [
+  "This release changes what the agents are instructed by, and an update does not write this repository's definitions. Take the changes in on this branch.",
+  "- Read this pull request's body under `## 定義の差分`, the comments that continue it, and the definitions as they are now.",
+  "- Bring the release's changes into the current definitions. Keep what this repository added and what it changed on purpose; where the two cannot both stand, keep this repository's side and report it.",
+  "- Search all of `.github/atomaton/`, including skills and definitions this repository added, for calls to tools or arguments the release removed, and fix them.",
+  "- Add the files the release added. A file the release changed that is not here was deleted by this repository: do not restore it. A file the release deleted: delete it if it is identical to the old release's, otherwise keep it and report it.",
+  "- Change `config.yaml` or `models.yaml` only where definition validation requires it. Do not touch `.github/atomaton-runtime/` or `.github/workflows/`.",
+  "- Report what you took in, what you left out, and why. If you changed anything, hand it to `reviewer`; if nothing needed changing, say why and hand it to a person, who merges this pull request either way.",
+].join("\n");
+
+/** Whether an earlier validation already posted the request `tag` marks. A thread that cannot be read counts as yes: the safe side is the mention. */
+function alreadyCalled(repo: string, number: string, tag: { hasProse(body: string): boolean }): boolean {
   try {
     return listComments(repo, number).some(
-      (comment) => actorOfUserType(comment.user?.type) !== "person" && UPDATE_REPAIR_TAG.hasProse(comment.body ?? ""),
+      (comment) => actorOfUserType(comment.user?.type) !== "person" && tag.hasProse(comment.body ?? ""),
     );
   } catch (error) {
-    log(`WARN could not read the thread to see whether the repair agent was called, so it is not: ${(error as Error).message}`);
+    log(`WARN could not read the thread to see whether the agent was called, so it is not: ${(error as Error).message}`);
     return true;
   }
 }
 
 /**
- * The one comment that starts the repair agent: its mark, the `/<agent>` line, the
- * brief, and the failed job's log tail. Returns the comment's id, which is the request
- * the dispatch claims, or null when it did not land.
+ * The one comment that starts the agent on an update pull request: the marks of what it
+ * asks for, the `/<agent>` line, the briefs, and for a repair the failed job's log tail.
+ * Returns the comment's id, which is the request the dispatch claims, or null when it did
+ * not land.
  */
-function postRepairRequest(repo: string, number: string, agent: string, runId: number, summary: string): number | null {
+function postUpdateRequest(
+  repo: string,
+  number: string,
+  agent: string,
+  asks: { readonly adopt: boolean; readonly repair: boolean },
+  runId: number,
+  summary: string,
+): number | null {
   let tail = "";
-  if (runId > 0) {
+  if (asks.repair && runId > 0) {
     const log_ = ghRead("run", "view", String(runId), "--repo", repo, "--log-failed");
     if (log_.code === 0) tail = log_.stdout.split("\n").slice(-REPAIR_LOG_TAIL_LINES).join("\n").trim();
   }
   const body = [
-    UPDATE_REPAIR_TAG.write("requested"),
+    ...(asks.adopt ? [UPDATE_ADOPT_TAG.write("requested")] : []),
+    ...(asks.repair ? [UPDATE_REPAIR_TAG.write("requested")] : []),
     `Atomaton: ${summary}`,
     "",
     `/${agent}`,
-    REPAIR_INSTRUCTIONS,
+    ...(asks.adopt ? [ADOPT_INSTRUCTIONS] : []),
+    ...(asks.repair ? [REPAIR_INSTRUCTIONS] : []),
     ...(tail === "" ? [] : ["", "<details><summary>End of the failed job's log</summary>", "", "```", tail, "```", "", "</details>"]),
   ].join("\n");
   const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", body));
-  if (!posted.ok) log(`WARN could not post the repair request: ${posted.stderr}`);
+  if (!posted.ok) log(`WARN could not post the request to the update pull request's agent: ${posted.stderr}`);
   const id = Number(posted.id);
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Tells a person that nobody was started for the release's instruction changes, once per reason. */
+function reportAdoptUnstarted(repo: string, number: string, why: string): void {
+  const said =
+    "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
+    `into this repository's definitions: ${why}. A person takes them in and merges; the body's \`## 定義の差分\`, or the two releases, show them.`;
+  let mention = "";
+  try {
+    if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
+    mention = mentionPrefix(resolveNotify(repo, Number(number)));
+  } catch (error) {
+    log(`WARN posting without a mention or a duplicate check: ${(error as Error).message}`);
+  }
+  const posted = commentOnWithIdDetailed(repo, number, withLLMContext("include", `${mention}${said}`));
+  if (!posted.ok) log(`WARN could not tell anyone on #${number}: ${posted.stderr}`);
 }
 
 /** How many marker paths the comment names before it summarises the rest. */
@@ -1655,8 +1691,10 @@ function validate(values: Record<string, string | undefined>): void {
   // issue. A follow-up that could not be established is therefore no pass. A tree that is
   // already red keeps its own problems as the reason. Not moved to CI's green side: that
   // is a second place filing the same issue, and CI would need to write issues.
+  let instructionsChanged = false;
   if (updateExempt !== "") {
     const followUp = fileUpdateFollowUp({ repo, pullRequest: Number(values.number ?? 0), branch, headTree });
+    instructionsChanged = followUp.instructionsChanged === true;
     if (!followUp.done) {
       const why = `the follow-up issue for what this update replaced could not be established: ${followUp.why}`;
       log(`${why}`);
@@ -1754,6 +1792,9 @@ function validate(values: Record<string, string | undefined>): void {
     "author",
   ]);
   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
+  // An agent must not work from part of a release's definitions diff, so a body that says so,
+  // or cannot be read, starts none.
+  const diffUnread = !bodyRead.known || DEFINITION_DIFF_TAG.readProse(prBody) === "incomplete";
   // A tag naming an agent with no definition is the same answer as no tag: a person
   // cannot ask for it, and the summary must not offer a name nothing can start.
   const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
@@ -1783,9 +1824,11 @@ function validate(values: Record<string, string | undefined>): void {
     // The one red an update pull request answers with an agent (#1749). The mark is read
     // only where the verdict could use it.
     updatePull: updateExempt !== "",
-    repairAgent: addresseeOf(resolver("engineer")),
+    repairAgent: diffUnread ? undefined : addresseeOf(resolver("engineer")),
     hold: latest?.hold ?? { kind: "unreadable" as const },
-    repairCalled: updateExempt !== "" && repairAlreadyCalled(repo, values.number ?? ""),
+    repairCalled: updateExempt !== "" && alreadyCalled(repo, values.number ?? "", UPDATE_REPAIR_TAG),
+    instructionsChanged,
+    adoptCalled: instructionsChanged && alreadyCalled(repo, values.number ?? "", UPDATE_ADOPT_TAG),
   };
   // A head the merge queue holds (#2190): the queue decides what follows, on green and on
   // red, so this run starts nobody and lifts no wait. A person's command still gets its own
@@ -1799,15 +1842,25 @@ function validate(values: Record<string, string | undefined>): void {
   // run, so one that nothing judged is taken out before the queue can read it.
   if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
   let outcome = decideValidationOutcome(decisionInput);
-  if (outcome.repair !== undefined && !queued) {
-    const id = postRepairRequest(repo, values.number ?? "", addresseeName(outcome.repair), runId, outcome.summary);
+  let adoptUnstartedWhy = !outcome.adoptUnstarted
+    ? ""
+    : diffUnread
+      ? "the definitions' diff is not all on the pull request, or its body could not be read"
+      : "there is no `engineer` definition";
+  const starting = outcome.adopt ?? outcome.repair;
+  if (starting !== undefined && !queued) {
+    const asks = { adopt: outcome.adopt !== undefined, repair: outcome.repair !== undefined };
+    const id = postUpdateRequest(repo, values.number ?? "", addresseeName(starting), asks, runId, outcome.summary);
     // A request that did not land is not a call: the mention a person gets is the same
     // verdict the pull request would have had without this exception.
-    outcome =
-      id === null
-        ? decideValidationOutcome({ ...decisionInput, repairCalled: true })
-        : { ...outcome, next: { agent: outcome.repair, claim: { kind: "comment", id } } };
+    if (id === null) {
+      if (asks.adopt) adoptUnstartedWhy = "the request could not be posted";
+      outcome = decideValidationOutcome({ ...decisionInput, repairCalled: true, adoptCalled: true });
+    } else {
+      outcome = { ...outcome, next: { agent: starting, claim: { kind: "comment", id } } };
+    }
   }
+  if (adoptUnstartedWhy !== "" && !queued) reportAdoptUnstarted(repo, values.number ?? "", adoptUnstartedWhy);
   // A green verdict on a pull request the machinery merges belongs to the `auto-merge`
   // job, which merges it or hands it to a person with the reason. So this run starts
   // nobody and moves no label: a reviewer dispatched here would race the merge, and a
@@ -2025,7 +2078,8 @@ function validate(values: Record<string, string | undefined>): void {
     hand_to_person:
       !autoMerge &&
       !queued &&
-      (handsToPerson(outcome, decisionInput.request) || (parkRecord !== undefined && contextsPassed(outcome.verdict))),
+      (handsToPerson(outcome, decisionInput.request) ||
+        ((parkRecord !== undefined || adoptUnstartedWhy !== "") && contextsPassed(outcome.verdict))),
     park_record: parkRecord ?? "",
     // Whether the `auto-merge` job takes this pull request: marked, and green.
     auto_merge: autoMerge,
