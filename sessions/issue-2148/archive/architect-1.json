@@ -1,0 +1,52 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2148: 木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す\n**Labels:** atomaton/in-progress\n\n## 決まったこと（ユーザー、2026-12-23）\n\n木の止め方を 2 つにする。どちらも「木をどう止めるか」という 1 つのモデルの 2 つの状態として作る。\n\n### 1. `!stop`（今の動きを直す）\n\n打った Issue の配下を全部止め、ボールを打った Issue に戻す。人が方針を見直すコメントを打てる状態にするためのもの。\n\n- 配下の Issue は not planned で閉じる。閉じた後の扱いは、エージェントがクローズを呼んだときと同じにする。各 Issue に人がコメントでき、そこから開き直して続けられる状態にする（それぞれに `!stop` が打たれたのと同じ扱い）。\n- 配下の PR はマージせずに閉じる。\n- 配下で動いている run も止める。\n- 打った Issue は開いたままにする。そこからの開き直しはしてよい。\n\n### 2. 凍結（新しく足す）\n\n打った Issue の配下を、閉じずにそのまま凍らせる。\n\n- 凍結中は、配下へのコメントに仕組みが反応しない。読むのは、凍結した Issue への解凍コメントだけ。\n- 解凍したら、凍結した時に動いていた葉だけを起動し直して、凍結の前の稼働状態に戻す。\n\n## いまの食い違い\n\n`!stop` が何を止めるかについて、コードのコメントと実際の動きが食い違っている（配備版 v0.45.24 で確認）。どちらも上の決定とは違う。\n\n- コメント・設計の意図（12/18 の cd7128622「Judge every start through startBlocker over the chain from the node to the root」）：止めが立っていれば、その節から根までの鎖の上で、機械が始める起動をすべて止める（`src/domain/work/start-blocker.ts` の startBlocker の説明、`src/adapters/aggregation.ts:420-428`）。\n- 実際の動き：止めは、その時点で動いている仕事を止めるだけ。配下は閉じない。後から別の待ち手（マージ後の判定・子の集約）が起こすと、そのまま通る。\n  - 止めが「生きている」かは `src/domain/work/thread-standing.ts:567-579` で決まる。`!stop` への返事「stopped」自身が終わりの記録（`ended=stopped`、`src/adapters/github/thread.ts:130-135`）なので、止めは 2 秒ほどで自分を無効にする。\n  - マージ後の判定（`src/entrypoints/machinery/dispatch-post-merge.ts:106`）は、先に依頼コメントを書いてから（`src/adapters/actions/dispatch-targets.ts:1002`）判定する（`src/adapters/actions/dispatch.ts:1590-1592`）。\n\n実例（2026-12-23）：\n\n- #2071 に `!stop` を打ったあと、PR #2101 を手でマージした。すると #2087 で engineer の run が起動した（run 51235746835）。\n- #2133 に `!stop` を打ったあと、子 #2135 が閉じた。すると集約で #2133 の run が起動した（run 51235991474）。\n\n## 作るときの注意\n\n- 止め方の状態（止めたか・凍結しているか・凍結した時に動いていた葉はどれか）は、印やファイルに書き写して持たない。次から、run を起動するときに同じモデルで組み立てる。\n  - `!stop`・凍結・解凍のコメント\n  - 止めた run の記録（各葉のスレッドに出来事として書く）\n- 人の書き込みは消さない。凍結中のコメントは消さず、仕組みが反応しないだけにする。\n- `!stop` で閉じた子は、`reopen-if-branch-remains` の対象から外す。枝は消さずに残す（開き直したときに続きから作業できるように）。#2146（進めない子が未完了で閉じて親へ返し、親が同じ枝のまま開き直す）と作りを共有できるかを、設計で見る。\n- 凍結で止めた run の作業ツリーは、異常で終わった run の作業を残す退避の枝の仕組みに残す。解凍で起動し直したときは、その run の始めに展開する。\n- 親から見た扱い（配下を `!stop` で閉じた子を、親の集約がどう見るか）は設計で決める。\n- コード・コメント・テストをこの決定にそろえる。壊すと落ちるテストにする。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2148",
+        "author": "yuma-seno",
+        "created_at": "2026-12-23T03:24:16Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "/atomaton",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8213193201,
+        "author": "yuma-seno",
+        "created_at": "2026-12-30T07:09:12Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "まだ分解できないので、作り方の決定を `architect` に渡します。新しい状態（凍結）が加わり、起動の判定、閉じた子の扱い、親の集約、退避の枝がまとめて変わるためです。ブランチもサブIssueもまだ作っていません。\n\n/architect\n#2148 の「止め方 2 つ（`!stop` と凍結）」の作り方を決めて、書き残してください。実装は不要です。決定は atomaton が受け取り、子に分解します。\n\n目的は、人が木をいったん止めて方針を見直せるようにすることです。止めた後に、仕組みが勝手に run を起こさないことも必要です。凍結の場合は、解凍で止める前の稼働状態に戻ります。ユーザーの決定は Issue 本文にあります。そこは変えず、手段を決めてください。\n\n決めてほしいことは次のとおりです。\n\n1. 2 つの状態を 1 つのモデルとして組み立てる形。何を出来事として記録し、`startBlocker` と `thread-standing.ts` が何を読むか。状態は印やファイルに写しません。\n2. `!stop` で閉じる順序と範囲。run の停止、PR のクローズ、子の Issue を not planned で閉じる処理が対象です。途中で別の待ち手が起こさないことも含みます。\n3. 親の集約が、`!stop` で閉じた子をどう見るか。\n4. 凍結と解凍のコマンド、凍結中に仕組みが無視する入口の一覧、凍結時に動いていた葉の特定と起動し直し。作業ツリーは退避の枝に残します。\n5. 組み合わせた場合の扱い。凍結中の `!stop`、入れ子の凍結、凍結中に人が手で PR をマージした場合などです。\n6. 既存の `!resume` と `!close_with_remove_branch` との関係。\n7. #2146 と共有する部分と、どちらを先に入れるか。\n8. 子への分け方の案と、それぞれの依存関係。\n\nユーザーでないと決められない点が出たら、推奨案を添えて挙げてください。\n\n<details>\n<summary>前提として知っておくこと</summary>\n\n- #2146 は別の根の Issue で、2026-12-30 の 07:13 に同時に着手されています。閉じた子の開き直しと `src/entrypoints/machinery/reopen-if-branch-remains.ts` が重なるので、向こうのスレッドも読んでください。\n- #2148 の本文は v0.45.24 で確認した内容です。その後に #2264（PR #2266）で、`!resume` が run の始まる前に止められた子も起こすようになりました。これは `atomaton/issue-2076` の下の作業です。\n- 本文にある食い違いと行番号が今の main でも同じかは、私は確かめていません。\n- 関係するコードは次の場所にあります。\n  - `src/domain/work/` の `start-blocker.ts`、`thread-standing.ts`、`control-commands.ts`、`stop-receipt.ts`\n  - `src/entrypoints/machinery/` の `request-stop.ts`、`resume-subtree.ts`\n  - `src/adapters/actions/` の `dispatch.ts`、`dispatch-targets.ts`\n  - `src/adapters/aggregation.ts`\n\n</details>\n\n---\n_Tokens: 261678 total (258672 prompt + 3006 completion, 201509 of the prompt cached)_\n_run by [atomaton](https://github.com/yuma-seno/atomaton/actions/runs/52700503992) · [metrics](https://github.com/yuma-seno/atomaton/blob/atomaton-data/metrics/report.md)_",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_comment",
+        "id": 8213333324,
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T07:15:21Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "ce98c43f115afc6935fb4091e783a33c266106b5e2114942620a0c867983d44c",
+      "event_count": 3,
+      "agent": "architect"
+    }
+  }
+}
