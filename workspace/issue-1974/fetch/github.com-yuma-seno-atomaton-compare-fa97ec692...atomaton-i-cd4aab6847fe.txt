@@ -1,0 +1,469 @@
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 59b3ee7a0e..2e7a1b83e6 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -1063,8 +1063,8 @@ function healedThread<T extends DatedEntry>(
+  * it is the read healing itself, at the moment somebody asks.
+  *
+  * So a hold that would start nothing is judged by the lock it stands on — the ONE
+- * judgement `domain/work/stale-lock.ts` makes, the same `lockVerdict` the guard
+- * reads and the claim path (claim-turn's dead-claim exception) applies:
++ * judgement `domain/work/stale-lock.ts` makes, the same `lockVerdict` the claim
++ * path (claim-turn's dead-claim exception) applies:
+  *
+  *   - `in-flight` asks about the claim's RUN: finished and unanswered is dead, and
+  *     the hold becomes `free` — the dispatch a person's command was waiting for
+diff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts
+index 06f66f6fd5..64d5f8a1a6 100644
+--- a/src/domain/work/stale-lock.test.ts
++++ b/src/domain/work/stale-lock.test.ts
+@@ -20,11 +20,11 @@ import {
+ } from "./stale-lock.ts";
+ 
+ /**
+- * The one judgement the dispatch hold, the claim path and the guard share, asked of
++ * The one judgement the dispatch hold and the claim path share, asked of
+  * strings and instants alone.
+  *
+- * All of them act on this answer — one writes an ending, one ignores a dead claim, one
+- * stops deleting — so the cases here are the states the whole issue is about: a run that
++ * All of them act on this answer — one writes an ending, one ignores a dead
++ * claim — so the cases here are the states the whole issue is about: a run that
+  * finished and left its claim, a run still going, a park whose collection never came, and
+  * every shape where the question cannot be answered. The unanswerable ones matter most: an
+  * unreadable run must never come back as `stale`, because that is a live run's comments
+@@ -313,12 +313,10 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
+   });
+ });
+ 
+-describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
+-  // The guard keeps a person's comment exactly when the verdict below says release. The
+-  // park cases here are the guard's too, since the outside sweep that used to be the
+-  // only park releaser is gone and the read is where a missed park recovers. The
+-  // detailed park matrix lives in the describes above; these pin the shapes the guard
+-  // acts on.
++describe("when a hold is released, `lockVerdict === 'release'`", () => {
++  // The park cases belong here too: the outside sweep that used to be the only park
++  // releaser is gone, and the read is where a missed park recovers. The detailed park
++  // matrix lives in the describes above.
+   const unparked = (c: ClaimLock | undefined, run: RunStatusRead): string =>
+     lockVerdict({ claim: c, parked: false, parkedSince: "", openUnder: 0, liveness: livenessOn(run), nowMs: NOW });
+   const parked = (args: { claim?: ClaimLock; openUnder: number; run?: RunStatusRead }): string =>
+@@ -331,12 +329,12 @@ describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
+       nowMs: NOW,
+     });
+ 
+-  test("a finished run's standing claim is released, so the guard keeps the comment", () => {
++  test("a finished run's standing claim is released", () => {
+     expect(unparked(claim(7), OVER)).toBe("release");
+   });
+ 
+   test("a live run's claim is held, and so is one nobody could ask about", () => {
+-    // The guard's whole safety margin: the two answers it must never delete on.
++    // The safety margin: neither answer may release the node.
+     expect(unparked(claim(7), LIVE)).toBe("hold");
+     expect(unparked(claim(7), UNREAD)).toBe("undetermined");
+   });
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index 4b77249f96..eaac69ad82 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -9,7 +9,7 @@
+  * node is the agent's, and a comment a person makes then would reach the agent
+  * mid-turn as though it had been part of the conversation all along.
+  *
+- * `guard-comment-during-run.ts` is what acts on the answer. It used to read the
++ * `guard-comment-during-run.ts` acts on the answer, as `standNode` gives it. It used to read the
+  * `atomaton/in-progress` label, which the runner sets — so between a person's command
+  * and the runner starting, the label is absent and the guard is off. That window is
+  * minutes long on a pull request, where a command goes through validation and CI
+@@ -298,9 +298,8 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
+   /** The turn-changing events those comments are, oldest first. */
+   events: TurnEvent[];
+   /**
+-   * Whether a person's comment arriving after the whole thread would be removed: a claim is
+-   * open, or `requestOf` says the newest request waits for an agent within the stale-ask
+-   * grace. Nothing but those two decides the guard.
++   * Whether the thread alone leaves the turn with an agent: a claim is open, or `requestOf`
++   * says the newest request waits for an agent within the stale-ask grace.
+    */
+   agentTurn: boolean;
+   /**
+@@ -326,9 +325,8 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
+    * it is removed with a notice saying whose the turn is. Before #965 this read as the
+    * person's, and the comment was kept with no run to reach.
+    *
+-   * The guard is the reader of this answer, and the answer is
+-   * the whole rule: a comment is removed exactly when the holder is not a person. The
+-   * claim outranks the newest event — a claim still open under an ending that answered
++   * This is the thread's word alone: it does not ask whether the claim's run is still
++   * there, which `standNode` does before the guard acts. The claim outranks the newest event — a claim still open under an ending that answered
+    * another ask is the agent's — and the event rule decides the rest.
+    *
+    * One ending does not hand the ball back while answering: `waiting` PARKS the
+@@ -812,9 +810,9 @@ export function shapedThread<T extends ThreadEntry>(
+   return {
+     comments: kept,
+     events,
+-    // A claim outranks the newest event. The guard does not read this — it reads `agentTurn`.
++    // A claim outranks the newest event.
+     holder: openClaim !== undefined ? "agent" : runComing(events) ? "machine" : "person",
+-    // The guard's answer for a comment arriving now: a claim is open, or the newest request
++    // A claim is open, or the newest request
+     // waits for an agent inside the grace.
+     agentTurn: openClaim !== undefined || waitingAsk !== undefined,
+     waitingAsk,
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 1b5f7b35a4..ea5259306c 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -12,7 +12,7 @@
+  *
+  * That comment (or that line) is the turn's identity from the taking side. The run watch
+  * compares it against the endings by run id ("did THIS run take a turn", "did THIS
+- * run report"), and the guard's shaping reads it as the ball being with an agent.
++ * run report"), and `standNode` reads it, while the run lives, as the ball being with an agent.
+  * What the claim replaces is estimation: a marker or a command inside a run's
+  * lifetime used to be attributed by timestamp, and two runs close together were
+  * attributed to the wrong one — #281's both halves.
+@@ -86,7 +86,7 @@
+  * A run started by a new issue's body has no comment to claim — the body is the ask,
+  * and the body is not a comment. It used to take no turn the thread could name,
+  * write no claim, and stay silent on the watch: the honest shape of "the body is
+- * not an ask", until #634 showed what that honesty cost. The guard's shaping reads
++ * not an ask", until #634 showed what that honesty cost. `standNode` reads
+  * the ball from an open claim, so a body-started run was invisible to it for its
+  * whole life — a person's comment mid-run arrived on the page and, worse, raced a
+  * slash-command dispatch.
+@@ -555,7 +555,7 @@ async function main(): Promise<void> {
+       // the ask forever (no run claims it, no ending answers it), which is the state
+       // the outside sweep used to release. A completed run cannot be about to write
+       // its ending, so taking the line over here is not a race; the fresh claim
+-      // carries the same ask and the same obligation. Same read the guard makes
++      // carries the same ask and the same obligation. Same read `standNode` is given
+       // (`runLivenessOn`): an unreadable run stays the conservative answer.
+       //
+       // An answered ask is the other side of it (#1194): the run took this ask and
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index 09f8bcf70c..5458ca4d53 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -8,10 +8,9 @@ import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
+ /**
+  * The thread the guard reads, as the fake `gh` returns it.
+  *
+- * The guard reads the node's comments — never the body, which cannot race a run — and
+- * folds them into "whose turn is it". The body rule stays in the fixture so that a
+- * reintroduced body read either answers harmlessly or is caught by the assertions; the
+- * fold itself is tested in `domain/work/thread.test.ts`.
++ * The guard asks `standNode` whose turn it is, and `domain/work/node-standing.ts` is
++ * tested on its own. The body rule stays in the fixture so that a reintroduced body read
++ * either answers harmlessly or is caught by the assertions.
+  */
+ /**
+  * A thread whose ball is with an agent, in the #285 wire: a claim is open. The fixture
+diff --git a/src/entrypoints/machinery/request-stop-dead-run.test.ts b/src/entrypoints/machinery/request-stop-dead-run.test.ts
+new file mode 100644
+index 0000000000..6789516a3c
+--- /dev/null
++++ b/src/entrypoints/machinery/request-stop-dead-run.test.ts
+@@ -0,0 +1,178 @@
++/**
++ * A `!stop` that reaches a node whose run died with its claim open. Nothing is there to hear
++ * the stop, so it has to be left on the thread, or the patrol starts the work again.
++ */
++import { describe, expect, test } from "bun:test";
++import { rmSync } from "node:fs";
++import {
++  COMMENT_READBACK_RULES,
++  commentWrites,
++  linkHistoryRule,
++  makeConfigDir,
++  nodeThreadRule,
++  runWithFakeGh,
++  scriptPath,
++  type FakeGhRule,
++} from "./testing/harness.ts";
++
++const REPO = "owner/repo";
++
++const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
++
++const bot = (id: number, body: string, hours = 2) => ({
++  id,
++  body,
++  created_at: hoursAgo(hours),
++  user: { login: "github-actions[bot]", type: "Bot" },
++});
++
++/** A dispatch and the claim of the run `id` that answered it. */
++const claimed = (id: number, run: number) => [
++  bot(id, "<!-- atomaton:dispatch=engineer -->"),
++  bot(id + 1, `<!-- atomaton:took=${id} run=${run} -->`),
++];
++
++const parked = (id: number, run: number) => [
++  ...claimed(id, run),
++  bot(id + 2, `<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=${id} run=${run} -->\nWaiting on the children.`),
++];
++
++type Thread = ReturnType<typeof bot>[];
++
++/** Run 7 failed without ending its turn; run 8 is working. */
++const RUN_RULES: FakeGhRule[] = [
++  { match: ["actions/runs/7"], stdout: JSON.stringify({ status: "completed", conclusion: "failure" }) },
++  { match: ["actions/runs/8"], stdout: JSON.stringify({ status: "in_progress" }) },
++  { match: ["run", "list"], stdout: "[]" },
++];
++
++const nodeRead = (number: number): FakeGhRule => ({
++  match: ["api", `issues/${number}`],
++  notMatch: ["labels"],
++  stdout: JSON.stringify({ state: "open", login: "alice", type: "User", labels: [] }),
++});
++
++const links = (parent: number, children: number[]): FakeGhRule => ({
++  match: ["api", "graphql", `number=${parent}`],
++  stdout: JSON.stringify({
++    data: {
++      repository: {
++        issueOrPullRequest: {
++          __typename: "Issue",
++          parent: null,
++          subIssues: { nodes: children.map((number) => ({ number, title: `#${number}`, state: "OPEN", labels: { nodes: [] } })) },
++          closedByPullRequestsReferences: { nodes: [] },
++          timelineItems: { nodes: [] },
++        },
++      },
++    },
++  }),
++});
++
++/** 900 is the parent of 901. */
++function treeRules(threads: Record<number, Thread>): FakeGhRule[] {
++  const history = [linkHistoryRule(900, null), linkHistoryRule(901, 900)];
++  return [
++    ...RUN_RULES,
++    ...COMMENT_READBACK_RULES,
++    { match: ["collaborators/alice/permission"], stdout: "write" },
++    nodeThreadRule(900, threads[900]!),
++    nodeThreadRule(901, threads[901]!),
++    ...history,
++    ...[900, 901].flatMap((n) => [
++      { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify(threads[n]) },
++      links(n, n === 900 ? [901] : []),
++      nodeRead(n),
++    ]),
++    { match: ["pr", "list"], stdout: "[]" },
++    { match: ["--method", "DELETE"] },
++    { match: ["issue", "comment"] },
++    { match: ["api", "labels"] },
++    { match: ["label"] },
++    { match: ["workflow", "run"] },
++  ];
++}
++
++function run(script: string, args: string[], rules: FakeGhRule[]) {
++  const configDir = makeConfigDir({ patrol: { mode: "on" } });
++  try {
++    return runWithFakeGh(scriptPath(script), args, { cwd: configDir, env: { GITHUB_REPOSITORY: REPO }, rules });
++  } finally {
++    rmSync(configDir, { recursive: true, force: true });
++  }
++}
++
++const stop = (threads: Record<number, Thread>) =>
++  run("request-stop.ts", ["--number", "900", "--comment-id", "7001", "--commenter", "alice"], treeRules(threads));
++
++/** `threads` with what `calls` posted appended. */
++function after(threads: Record<number, Thread>, calls: string[][]): Record<number, Thread> {
++  const next: Record<number, Thread> = { 900: [...threads[900]!], 901: [...threads[901]!] };
++  commentWrites(calls).forEach((write, index) => next[Number(write.number)]!.push(bot(5000 + index, write.body, 0)));
++  return next;
++}
++
++/** Whether a patrol pass over `number` alone starts anything. */
++function patrolStarts(number: number, thread: Thread): boolean {
++  const r = run("patrol-turns.ts", ["--repo", REPO], [
++    ...RUN_RULES,
++    { match: ["collaborators/alice/permission"], stdout: "write" },
++    nodeThreadRule(number, thread),
++    { match: ["api", "issues?state=open"], stdout: JSON.stringify([{ number }]) },
++    { match: ["api", `issues/${number}/comments`, "POST"], stdout: "9001" },
++    // The marker the dispatch reads back.
++    { match: ["api", `issues/${number}/comments`], stdout: JSON.stringify([...thread, bot(9001, "a notice", 0)]) },
++    { match: ["api", "graphql"], stdout: links(number, []).stdout },
++    nodeRead(number),
++    { match: ["issue", "comment"] },
++    { match: ["api", "labels"] },
++    { match: ["label"] },
++    { match: ["workflow", "run"] },
++  ]);
++  expect(r.status, r.stderr).toBe(0);
++  return r.ghCalls.some((call) => call[0] === "workflow");
++}
++
++const endingsOn = (number: number, calls: string[][]) =>
++  commentWrites(calls).filter((write) => Number(write.number) === number && write.body.includes("atomaton:ended=stopped"));
++
++describe("a !stop on a parent waiting for a child whose run died", () => {
++  const threads = { 900: parked(100, 6), 901: claimed(200, 7) };
++
++  test("the patrol would restart the child without the stop", () => {
++    expect(patrolStarts(901, threads[901])).toBe(true);
++  });
++
++  test("leaves the stop on the child, and the patrol does not restart it", () => {
++    const r = stop(threads);
++    expect(r.status, r.stderr).toBe(0);
++    expect(endingsOn(901, r.ghCalls)).toHaveLength(1);
++    expect(patrolStarts(901, after(threads, r.ghCalls)[901]!)).toBe(false);
++  });
++
++  test("a !resume on the parent counts the child as held by the stop", () => {
++    const stopped = after(threads, stop(threads).ghCalls);
++    const r = run("resume-subtree.ts", ["--number", "900", "--ask", "7002", "--asked-at", new Date().toISOString(), "--notify", "alice"], [
++      // The marker the dispatch posts, and the listing it is read back from.
++      { match: ["api", "issues/901/comments", "POST"], stdout: "9001" },
++      { match: ["api", "issues/901/comments"], stdout: JSON.stringify([...stopped[901]!, bot(9001, "a notice", 0)]) },
++      ...treeRules(stopped),
++    ]);
++    expect(r.status, r.stderr).toBe(0);
++    expect(r.stderr).toContain("#901");
++    expect(r.ghCalls.some((call) => call[0] === "workflow" && call.join(" ").includes("901"))).toBe(true);
++  });
++});
++
++describe("a !stop by the requester on a parent whose own run died while the child's is working", () => {
++  const threads = { 900: claimed(100, 7), 901: claimed(200, 8) };
++
++  test("leaves the stop on the parent, and the patrol does not restart it", () => {
++    const r = stop(threads);
++    expect(r.status, r.stderr).toBe(0);
++    expect(endingsOn(900, r.ghCalls)).toHaveLength(1);
++    // The child's run is the one that hears the stop, so nothing ends its turn for it.
++    expect(endingsOn(901, r.ghCalls)).toHaveLength(0);
++    expect(patrolStarts(900, after(threads, r.ghCalls)[900]!)).toBe(false);
++  });
++});
+diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
+index 587121116a..7b16b58055 100644
+--- a/src/entrypoints/machinery/request-stop.ts
++++ b/src/entrypoints/machinery/request-stop.ts
+@@ -107,7 +107,7 @@ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG,
+ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
+ import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
+ import type { Comment } from "../../adapters/github/comment-list.ts";
+-import { rememberingRuns } from "../../adapters/github/node-snapshot.ts";
++import { rememberingRuns, type LiveRun } from "../../adapters/github/node-snapshot.ts";
+ import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+ import type { Request } from "../../domain/work/request.ts";
+ import { readRequest } from "../../adapters/github/request-thread.ts";
+@@ -311,6 +311,23 @@ export function strandedAskNotice(record: WrappedUpHandover): string {
+   );
+ }
+ 
++/**
++ * The comment that ends a claim whose run is over, on a node this stop told nothing else.
++ *
++ * No run is there to hear a stop, and `standNode` answers that the node is a person's, so
++ * the stop posts nothing on it. Without a record the patrol reads a run that died and
++ * starts the work again, and `!resume` does not count the node as one a stop held.
++ */
++function deadClaimNotice(claim: { ask: number; run: number }, agent: string): string {
++  return [
++    LLM_CONTEXT_TAG.write("exclude"),
++    ENDED_TAG.write({ verb: "stopped", answers: claim.ask, run: claim.run }),
++    agent === ""
++      ? "Atomaton: stopped. Nothing is running here now."
++      : `Atomaton: stopped. Nothing is running here now. Comment \`/${agent}\` to start it again.`,
++  ].join("\n");
++}
++
+ /**
+  * The receipt, as the person who typed `/stop` will read it.
+  *
+@@ -473,6 +490,8 @@ interface Waits {
+   parkedAgent: string;
+   stranded: WrappedUpHandover | undefined;
+   waiting: Request | undefined;
++  /** An open claim that is no park's. Whether its run is over is asked at the release. */
++  claim: { ask: number; run: number; agent: string } | undefined;
+ }
+ 
+ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing): Waits {
+@@ -529,7 +548,12 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+     }
+   }
+ 
+-  return { park, parkedAgent, stranded, waiting };
++  const dead =
++    claim === undefined || park !== undefined
++      ? undefined
++      : { ask: claim.ask, run: claim.run, agent: mostRecentAgentOn(repo, number, list) };
++
++  return { park, parkedAgent, stranded, waiting, claim: dead };
+ }
+ 
+ /**
+@@ -540,8 +564,17 @@ function readWaits(repo: string, number: number, liveRuns: () => LiveRunListing)
+  *
+  * False when a write that had to land did not.
+  */
+-function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () => LiveRunListing): boolean {
+-  const { park, parkedAgent, stranded, waiting } = waits;
++function releaseNode(
++  repo: string,
++  number: number,
++  waits: Waits,
++  liveRuns: () => LiveRunListing,
++  /** The reading of runs the tree was judged with, so a claim's run is not asked about twice. */
++  liveRun: LiveRun,
++  /** Whether this stop has already left its tag on the node. */
++  told: boolean,
++): boolean {
++  const { park, parkedAgent, stranded, waiting, claim } = waits;
+   let ok = true;
+ 
+   // A person's stop outranks whatever the machinery is waiting on, alive run or not: a
+@@ -660,6 +693,19 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
+     }
+   }
+ 
++  // A run that is still going ends its own turn, and needs no stop written for it.
++  if (claim !== undefined && !told) {
++    try {
++      if (liveRun([claim.run]) === undefined && !commentOn(repo, number, deadClaimNotice(claim, claim.agent))) {
++        console.error(`::error::could not leave the stop on #${number}, so the patrol may start its work again`);
++        ok = false;
++      }
++    } catch (e) {
++      console.error(`::error::could not read run ${claim.run}, so whether the stop has to be left on #${number} is unknown: ${e}`);
++      ok = false;
++    }
++  }
++
+   // The park and the stranded ask carry their own ending comment, which is their receipt.
+   if (released.length > 0) commentOn(repo, number, stopReleasedNotice(released));
+ 
+@@ -746,7 +792,8 @@ function main(): void {
+     // Caught per node: a label move that did not land throws, and one node's must not
+     // cost the others, or the named node, their release.
+     try {
+-      if (!releaseNode(repo, node, readWaits(repo, node, liveRuns), liveRuns)) failed = true;
++      const waits = readWaits(repo, node, liveRuns);
++      if (!releaseNode(repo, node, waits, liveRuns, liveRun, result.stopped.includes(node))) failed = true;
+     } catch (e) {
+       console.error(`::error::could not release #${node}: ${e}`);
+       failed = true;
+@@ -798,7 +845,9 @@ function main(): void {
+     }
+   }
+ 
+-  if (!releaseNode(repo, root, rootWaits, liveRuns)) failed = true;
++  // The receipt carries the tag, and so does the bare request a quiet one leaves.
++  const rootTold = result.root === "posted" || result.stopped.includes(root);
++  if (!releaseNode(repo, root, rootWaits, liveRuns, liveRun, rootTold)) failed = true;
+ 
+   console.error(
+     `Stop requested across #${root}: ${result.stopped.length ? result.stopped.map((n) => `#${n}`).join(", ") : "no run, park, wait, hold or pending launch was found to release"}` +
