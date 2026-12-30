@@ -62,3 +62,8 @@ export function closeIssueAsNotPlannedByRest(repo: string, number: number | stri
 export function readIssueAuthorOnce(repo: string, number: number | string): RunResult {
   return gh("issue", "view", String(number), "--repo", repo, "--json", "author");
 }
+
+/** Open a closed issue again. No retry. */
+export function reopenIssue(repo: string, number: number | string): RunResult {
+  return gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=open");
+}

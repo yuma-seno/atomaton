@@ -226,3 +226,13 @@ export function commentOnVerified(repo: string, number: number | string, body: s
     readError,
   };
 }
+
+/**
+ * A comment list page with its headers, asked conditionally when `etag` is given.
+ *
+ * One attempt, not `ghRead`: a 304 makes `gh` exit non-zero although it is an answer, and
+ * the caller polls, so its next poll is the retry and a wait in here would delay a stop.
+ */
+export function getCommentsIfChanged(url: string, etag: string | undefined): RunResult {
+  return gh("api", "-i", ...(etag === undefined ? [] : ["-H", `If-None-Match: ${etag}`]), url);
+}

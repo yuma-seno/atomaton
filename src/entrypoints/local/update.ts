@@ -23,7 +23,7 @@
  * this checkout is put back on its own branch when the run ends.
  */
 import { parseArgs } from "node:util";
-import { gh, ghAs, ghRead, gitRun } from "../../adapters/github/gh.ts";
+import { ghRead, ghReadAs, gitRun } from "../../adapters/github/gh.ts";
 import { baseBranch } from "../../adapters/github/branch-reads.ts";
 import { updateTokenFromGhLogin, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { openUpdatePullRequest, requireCleanTree } from "../machinery/update-atomaton.ts";
@@ -41,7 +41,7 @@ function fail(message: string): never {
  * is missing -- the push is then the one that tells.
  */
 function hasWorkflowScope(token: UpdateToken): boolean | null {
-  const answer = ghAs(token, "api", "-i", "user");
+  const answer = ghReadAs(token, "api", "-i", "user");
   if (answer.code !== 0) fail(`gh could not reach GitHub with its login: ${answer.stderr.trim() || answer.stdout.trim()}`);
   const header = /^x-oauth-scopes:(.*)$/im.exec(answer.stdout);
   if (header === null) return null;
@@ -62,7 +62,7 @@ function main(): void {
 
   requireCleanTree();
 
-  const token = updateTokenFromGhLogin(gh);
+  const token = updateTokenFromGhLogin(ghRead);
   if (token === null) fail("gh is not logged in. Run `gh auth login`, then run this again. Nothing has been changed.");
   if (hasWorkflowScope(token) === false) {
     fail(

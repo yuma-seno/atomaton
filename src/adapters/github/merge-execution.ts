@@ -38,7 +38,10 @@
  * and it is about the tree rather than about the merge.
  */
 
-import { gh, ghAs, ghRead, splitConcatenatedJson } from "./gh.ts";
+import { ghRead, splitConcatenatedJson } from "./gh.ts";
+import { deleteBranch } from "./ops/branch.ts";
+import { createCommitStatus } from "./ops/commit-status.ts";
+import { mergeAtHead } from "./ops/pull-request.ts";
 import { AUTO_MERGE_TAG } from "./tags.ts";
 import type { UpdateToken } from "./update-token.ts";
 import type { PullRequestRefs } from "./merge-signals.ts";
@@ -210,8 +213,7 @@ export function executeMerge(request: MergeRequest): MergeExecution {
   // `--match-head-commit` is what ties the verdict to the merge: every signal above was
   // read for `refs.headRefOid`, and a commit pushed since is one nothing judged, so
   // GitHub is told to refuse rather than take it in.
-  const argv = ["pr", "merge", String(number), "--repo", repo, "--merge", "--match-head-commit", refs.headRefOid];
-  const result = token === undefined ? gh(...argv) : ghAs(token, ...argv);
+  const result = mergeAtHead(repo, number, refs.headRefOid, token);
   log(`merge #${number}: rc=${result.code}, out=${JSON.stringify(result.stdout)}, err=${JSON.stringify(result.stderr)}`);
   if (result.code) {
     return {
@@ -334,11 +336,11 @@ export function readProvenance(repo: string, sha: string): AutoMergeFacts["statu
 
 /** Writes the provenance status on `sha`; false when it was not written. Needs `statuses: write`. */
 export function writeProvenance(repo: string, sha: string, description: string): boolean {
-  const { code, stderr, stdout } = gh(
-    "api", "-X", "POST", `repos/${repo}/statuses/${sha}`,
-    "-f", "state=success", "-f", `context=${PROVENANCE_CONTEXT}`,
-    "-f", `description=${description}`,
-  );
+  const { code, stderr, stdout } = createCommitStatus(repo, sha, {
+    state: "success",
+    context: PROVENANCE_CONTEXT,
+    description,
+  });
   if (code) log(`WARN could not write the ${PROVENANCE_CONTEXT} status on ${sha}: ${stderr || stdout}`);
   return code === 0;
 }
@@ -363,7 +365,7 @@ export function writeProvenance(repo: string, sha: string, description: string):
  */
 function deleteMergedBranch(repo: string, branch: string): boolean {
   if (!branch) return true;
-  const { code, stderr, stdout } = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
+  const { code, stderr, stdout } = deleteBranch(repo, branch);
   if (code) {
     // The merge is done and this does not undo it, but a token that cannot delete
     // a ref is an environment fault -- and this repository accumulated 72 stray

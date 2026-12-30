@@ -3,7 +3,7 @@
  * on (or as a root), reading an issue, its children and its comments, and closing one.
  */
 
-import { ghGraphql } from "../../../../../adapters/github/gh.ts";
+import { addSubIssue } from "../../../../../adapters/github/ops/sub-issue.ts";
 import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
@@ -197,10 +197,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   try {
     const pid = await resolveIssueId(parentNum);
     const sid = await resolveIssueId(num);
-    ghGraphql(
-      "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:false}){issue{number}}}",
-      { parent: pid, sub: sid },
-    );
+    addSubIssue(pid, sid, { replaceParent: false });
     log(`Linked sub-issue #${num} to parent #${parentNum} via official sub-issues API`);
   } catch (e) {
     mcpFail(

@@ -27,7 +27,7 @@
  * test over what the fake `gh` actually received is the other half: it asserts the
  * shape of every call this server made, the adapter's included.
  */
-import { gh } from "../../../../../adapters/github/gh.ts";
+import { ghRead } from "../../../../../adapters/github/gh.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 
 export function log(msg: string): void {
@@ -95,7 +95,7 @@ export function refuseWrite(argv: readonly string[]): void {
 export function restGet<T>(path: string): T {
   const argv = ["api", path];
   refuseWrite(argv);
-  const { code, stdout, stderr } = gh(...argv);
+  const { code, stdout, stderr } = ghRead(...argv);
   // The path is in the message because the question "which repository" is exactly what
   // an external read gets wrong: `gh: Not Found (HTTP 404)` on its own says nothing
   // about whether the repository is missing, the number is, or neither is.

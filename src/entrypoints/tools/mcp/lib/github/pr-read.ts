@@ -4,7 +4,8 @@
  * whether a pull request may be merged.
  */
 
-import { gh, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
+import { ghRead, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
+import { searchCodeOnce } from "../../../../../adapters/github/ops/code-search.ts";
 import { listPullRequestsOnce } from "../../../../../adapters/github/ops/pull-request.ts";
 import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { capText, fitItems } from "../../../../../shared/tool-output.ts";
@@ -100,7 +101,7 @@ export function searchCode(a: z.infer<typeof SEARCH_CODE_SCHEMA>): string {
   const backoff = [5_000, 15_000, 30_000, 60_000];
   let waited = 0;
   for (let attempt = 0; ; attempt += 1) {
-    const { code, stdout, stderr } = gh("search", "code", a.query, "--repo", REPO, "--limit", "30");
+    const { code, stdout, stderr } = searchCodeOnce(REPO, a.query);
     if (!code) return capText(stdout).text;
     const text = `${stderr} ${stdout}`;
     // Both shapes GitHub uses: 429 for the per-minute limit, 403 for the installation
@@ -135,7 +136,7 @@ export function searchCode(a: z.infer<typeof SEARCH_CODE_SCHEMA>): string {
  * confident lie in the one place a caller is deciding whether to create something.
  */
 export function getBranch(a: z.infer<typeof GET_BRANCH_SCHEMA>): string {
-  const found = gh("api", `repos/${REPO}/branches/${a.branch}`);
+  const found = ghRead("api", `repos/${REPO}/branches/${a.branch}`);
   if (found.code) {
     const text = `${found.stderr} ${found.stdout}`;
     if (/HTTP 404|Branch not found|Not Found/i.test(text)) {
@@ -207,7 +208,7 @@ const MAX_STEPS_PER_JOB = 40;
 export function getWorkflowRun(a: z.infer<typeof GET_WORKFLOW_RUN_SCHEMA>): string {
   const run = ghJsonOrThrow<unknown>("api", `repos/${REPO}/actions/runs/${a.run_id}`);
   // Not `ghJsonPagesOrThrow`: each page of this listing is an object around the array.
-  const listing = gh("api", `repos/${REPO}/actions/runs/${a.run_id}/jobs?per_page=100`, "--paginate");
+  const listing = ghRead("api", `repos/${REPO}/actions/runs/${a.run_id}/jobs?per_page=100`, "--paginate");
   if (listing.code) mcpFail(listing.stderr || listing.stdout);
   const jobs = (splitConcatenatedJson(listing.stdout) as { jobs?: unknown[] }[])
     .flatMap((page) => page.jobs ?? [])
@@ -266,7 +267,7 @@ export function getWorkflowRun(a: z.infer<typeof GET_WORKFLOW_RUN_SCHEMA>): stri
  */
 export function getJobLog(a: z.infer<typeof GET_JOB_LOG_SCHEMA>): string {
   // gh refuses output holding terminal escapes (bun/tsc colour) unless told to pass it; they are stripped below.
-  const { code, stdout, stderr } = gh("api", "--allow-escape-sequences", `repos/${REPO}/actions/jobs/${a.job_id}/logs`);
+  const { code, stdout, stderr } = ghRead("api", "--allow-escape-sequences", `repos/${REPO}/actions/jobs/${a.job_id}/logs`);
   if (code) mcpFail(stderr || stdout);
   const lines = stdout
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")

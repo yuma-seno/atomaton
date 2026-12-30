@@ -1,6 +1,6 @@
 /**
  * ops/pull-request.ts — the pull request component: the one place a pull request is
- * opened, or looked for by a condition.
+ * opened, edited, closed, merged, or looked for by a condition.
  * `tests/contract/pr-find-create-sites.test.ts` holds that. Reading one pull request by
  * its number is `../pull-request.ts`, held by `tests/contract/pr-read-sites.test.ts`.
  *
@@ -10,7 +10,7 @@
  * each caller depends on its own. A caller picks the question; none of them picks the
  * argv.
  */
-import { gh, ghJson, ghRead, ghReadAs, type RunResult } from "../gh.ts";
+import { gh, ghAs, ghJson, ghRead, ghReadAs, type RunResult } from "../gh.ts";
 import type { UpdateToken } from "../update-token.ts";
 
 /** Open one pull request. An empty `base` leaves the choice to `gh`: the default branch. */
@@ -24,6 +24,37 @@ export function createPullRequest(
     ...(body ? ["--body", body] : []),
     ...(base ? ["--base", base] : []),
   );
+}
+
+/** Replace a pull request's body, and its title when one is given. No retry. */
+export function editPullRequest(
+  repo: string,
+  number: number | string,
+  content: { title?: string; body: string },
+): RunResult {
+  const { title, body } = content;
+  return gh(
+    "pr", "edit", String(number), "--repo", repo,
+    ...(title === undefined ? [] : ["--title", title]),
+    "--body", body,
+  );
+}
+
+/** Close one pull request without merging it. No retry. */
+export function closePullRequest(repo: string, number: number | string): RunResult {
+  return gh("pr", "close", String(number), "--repo", repo);
+}
+
+/**
+ * Merge one pull request with a merge commit, only while its head is `headOid`. As `token`
+ * when one is given. No retry.
+ *
+ * Call it from `merge-execution.ts` only, which asks whether the merge is allowed first.
+ * `tests/contract/merge-sites.test.ts` holds that.
+ */
+export function mergeAtHead(repo: string, number: number, headOid: string, token?: UpdateToken): RunResult {
+  const argv = ["pr", "merge", String(number), "--repo", repo, "--merge", "--match-head-commit", headOid];
+  return token === undefined ? gh(...argv) : ghAs(token, ...argv);
 }
 
 /** Pull requests of every base and head, in one state. One attempt. */

@@ -8,7 +8,7 @@
  * belongs here rather than in either of them, since a bundled script cannot
  * import another script's entry point.
  */
-import { gh } from "./gh.ts";
+import { ghRead } from "./gh.ts";
 import { listPullRequestsFromBranchOnce } from "./ops/pull-request.ts";
 import { matchingRefsPath, ordinalOfBranch } from "./branch-names.ts";
 import { ordinalToResume, type OwnedBranch } from "../../domain/work/issue-branch.ts";
@@ -91,7 +91,7 @@ export type ListedBranchesRead =
   | { readonly known: false; readonly why: string };
 
 export function listedIssueBranches(repo: string, issueNumber: number): ListedBranchesRead {
-  const refs = gh("api", matchingRefsPath(repo, issueNumber));
+  const refs = ghRead("api", matchingRefsPath(repo, issueNumber));
   if (refs.code) {
     const why = `could not list the branches of #${issueNumber}: ${(refs.stderr || refs.stdout).trim()}`;
     log(`WARN ${why}`);

@@ -37,8 +37,8 @@
  * closes every node — and a partial tree silently treated as whole is a close that
  * leaves work running with nobody told.
  */
-import { gh, ghRead } from "./gh.ts";
-import { searchPullRequests } from "./ops/pull-request.ts";
+import { ghRead } from "./gh.ts";
+import { closePullRequest, searchPullRequests } from "./ops/pull-request.ts";
 import { commentOn, commentOnVerified } from "./ops/comment.ts";
 import { closeIssue } from "./ops/issue.ts";
 import { issueLinks } from "./issue-links.ts";
@@ -589,7 +589,7 @@ function across(args: {
     for (const node of nodesToClose(descendants(all, root))) {
       // A pull request is closed through its own command; `gh issue close` refuses one.
       const closeIt = node.kind === "pr"
-        ? gh("pr", "close", String(node.number), "--repo", repo)
+        ? closePullRequest(repo, node.number)
         : closeIssue(repo, node.number);
       if (closeIt.code === 0) propagation.closed.push(node.number);
       else {

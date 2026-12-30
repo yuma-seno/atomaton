@@ -58,7 +58,7 @@ describe("reopen-if-branch-remains.ts", () => {
   });
 
   test("a branch list that cannot be read reopens rather than letting the close stand", () => {
-    const r = run([reopenOk, { match: ["matching-refs"], code: 1, stderr: "HTTP 502" }, issueRead]);
+    const r = run([reopenOk, { match: ["matching-refs"], code: 1, stderr: "HTTP 403" }, issueRead]);
     expect(r.out.reopened).toBe("true");
     expect(r.reopens).toHaveLength(1);
     expect(commentWrites(r.ghCalls).find((write) => write.number === String(ISSUE))?.body).toContain("could not be listed");
