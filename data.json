@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T07:12:50.932Z",
+  "generatedAt": "2026-12-30T07:15:45.113Z",
   "fullReadAt": "2026-12-30T07:12:50.932Z",
+  "runNumber": "2306",
   "truncated": [],
   "issues": [
     {
@@ -369,6 +370,39 @@
       ]
     },
     {
+      "number": 2148,
+      "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2148",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T07:09:12Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [],
+      "progress": {
+        "done": 0,
+        "total": 0
+      },
+      "updatedAt": "2026-12-30T07:15:21Z",
+      "prs": []
+    },
+    {
       "number": 2146,
       "title": "進めない子が、未完了で閉じて親へ返し、親が同じ枝のまま開き直せるようにする",
       "url": "https://github.com/yuma-seno/atomaton/issues/2146",
@@ -398,38 +432,6 @@
         "total": 0
       },
       "updatedAt": "2026-12-30T07:13:13Z",
-      "prs": []
-    },
-    {
-      "number": 2148,
-      "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2148",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-30T07:09:12Z"
-      },
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-30T07:12:58Z",
       "prs": []
     },
     {
