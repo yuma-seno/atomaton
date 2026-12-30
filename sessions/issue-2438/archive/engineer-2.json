@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2438: 止めの判定を 1 つの関数 treeHold にまとめ、!stop の停止が run の終わりで解けないようにする（#2148 の 1/4）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2148\n\n## 背景\n\n親 #2148 は、木の止め方を `!stop` と凍結の 2 つにします。作り方は #2148 のスレッドにある architect の報告で決まっています。このサブ Issue は、その 1 番目（決定 1）です。順番は 1 → 2（凍結の関門）→ 3（`!freeze`・`!unfreeze`）→ 4（`!stop` で配下を閉じる）で、同じファイルを触るため並行にしません。\n\n今は `!stop` を打っても、その後の機械の起動が通ります。実例は次の 2 つです。\n\n- #2071 に `!stop` した後、PR #2101 を手でマージすると、#2087 で engineer が起動した（run 51235746835）。\n- #2133 に `!stop` した後、子 #2135 が閉じると、集約で #2133 が起動した（run 51235991474）。\n\n## 範囲\n\n純粋関数 `treeHold` を `src/domain/work/` に置き、`startBlocker` がそれを使います。答えは「なし・停止・凍結」です。凍結の出来事を書く側は子 3 が足します。新しい判定は別ファイルに置き、既存ファイルには呼び出しだけを足してください（#1974 の作業が別の枝で `request-stop.ts` や巡回を書き換え中です）。\n\n読むのは次の出来事だけです。人のコメントは直接読まず、機械の受領コメントを読みます。\n\n| 出来事 | 書く場所 |\n|---|---|\n| 停止を受け付けた（今の `STOP_TAG`） | 打った Issue と、配下の各ノード |\n| 凍結・解凍を受け付けた | 打った Issue だけ。配下は親をたどって知る |\n| 凍結で止まった run の終わり（`ended=stopped` に凍結コメントの ID を添える） | その run のノード |\n| 開き直した（#2146 の印） | 開き直したノード |\n\n解け方の規則は次のとおりです。\n\n- 停止が解けるのは、停止より後に人の依頼が受け付けられたときだけ。run の終わり、claim、機械が書いた依頼では解けない。\n- 人の依頼は、打ったノードとその上の停止を、そのノード以下に限って解く。\n- 「開き直した」印は、そのノード自身の停止だけを解く。先祖の停止は解かない。\n- 凍結が解けるのは、解凍か、より新しい停止が書かれたときだけ。\n\n直す箇所は 3 つです（行番号は未確認です）。\n\n- `thread-standing.ts:578` の `standingStop` は、どの出来事に当たっても止めを無効にしている。上の規則に替える。\n- `claim-turn.ts:454` は、機械の依頼の時刻も「停止より後の依頼」として扱う。人の依頼のときだけ時刻を渡す。\n- `dispatch-targets.ts:987` の `dispatchDirective` は、依頼コメントを書いてから判定する。判定を先にする。\n\n**最初に確かめること:** `!resume` で始まった run が、どのコメントを依頼として記録するか。人の依頼として停止を解けることを確認してください。\n\n#2146 の「開き直した」印がまだ main にない場合は、この判定が受け取れる形だけを用意し、何が未接続かを PR 本文に書いてください。\n\n触った箇所のコメントと文書も直します（`control-commands.ts:39-45` の「停止は状態ではない」など）。\n\n## 受け入れ条件（直しを戻すと落ちるテストにする）\n\n- `ended=stopped` や claim が後ろにあっても、停止は残る。\n- `!stop` の後に PR がマージされても run は起動しない（#2071 の形）。依頼コメントも書かれない。\n- `!stop` の後に子が閉じても、親は起動しない（#2133 の形）。\n- `!stop` の後に人が依頼すると起動し、その後の機械の引き継ぎも通る。\n- 停止した親の下で人が子に依頼すると、その子だけが動き、兄弟は動かない。\n- 開き直しの印では、先祖の停止は解けない。\n- 型検査と全テストが通る。\n\n## 閉じる条件\n\n上の条件を満たす PR が `atomaton/issue-2148` にマージされ、その head で確認できること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2438",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T07:42:07Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "bf61ed6e71760b86c76695b3954f569f5dba28445d30a53a9cac688bfcfa1b18",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
