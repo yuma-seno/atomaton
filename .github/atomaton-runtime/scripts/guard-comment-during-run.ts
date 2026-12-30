@@ -752,6 +752,7 @@ var TOOK_TAG = makeCompoundTag("took", String.raw`(\d+) run=(\d+)(?: head=([0-9a
   const head = match[3];
   return { ask: Number(ask), run: Number(run), ...head === undefined ? {} : { head } };
 }, ({ ask, run, head }) => `${ask} run=${run}${head === undefined ? "" : ` head=${head}`}`, ({ ask }) => `atomaton:took=${ask}`);
+var LEFT_FOR_PATROL_TAG = makeCompoundTag("left-for-patrol answers", String.raw`(\d+) run=(\d+)`, (match) => ({ answers: Number(match[1]), run: Number(match[2]) }), ({ answers, run }) => `${answers} run=${run}`, () => "atomaton:left-for-patrol");
 var QUEUE_TAG = makeCompoundTag("queue", String.raw`left|entered at=(\d+) head=([0-9a-f]{40}) base=(\S+)`, (match) => {
   const [, at, head, base] = match;
   if (at === undefined || head === undefined || base === undefined)
@@ -1141,6 +1142,22 @@ function parseRunTitle(displayTitle) {
 // src/domain/work/patrol-restart.ts
 var PATROL_STALL_MS = 6 * 3600000;
 
+// src/domain/delivery/shipped-workflows.ts
+function dispatchableWorkflow(name) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error("a workflow can only be dispatched by a name, and this one is empty");
+  }
+  return trimmed;
+}
+var DEFAULT_CI_WORKFLOW = dispatchableWorkflow("atomaton-check.yml");
+var DEFAULT_CD_WORKFLOW = dispatchableWorkflow("atomaton-deploy.yml");
+var RUNNER_WORKFLOW = dispatchableWorkflow("atomaton-runner.yml");
+var PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
+var ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
+var MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
+var UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
+
 // src/adapters/github/run-status.ts
 var FINISHED_STATUS = "completed";
 function runFinished(status) {
@@ -1208,7 +1225,6 @@ function judgeRun(run, jobs, nowMs = Date.now(), queuedMinutes = QUEUED_ALERT_MI
   return read.hasJobs ? { kind: "alive" } : { kind: "dead", why: `queued ${queuedMinutes}+ minutes with no jobs`, stranded: true };
 }
 var VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
-var RUNNER_WORKFLOW = "atomaton-runner.yml";
 var TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW];
 function askingRunId() {
   const parsed = Number((process.env.GITHUB_RUN_ID ?? "").trim());
@@ -1817,6 +1833,7 @@ var AGENT_ENV_NAMES = [
   "PATH",
   "AGENT",
   "ATOMATON_UNTRUSTED_USER",
+  "ATOMATON_UNTRUSTED_BUN_CACHE",
   MACHINERY_ROOT_VAR,
   "GITHUB_REPOSITORY",
   "BRANCH",
@@ -2425,22 +2442,6 @@ var MERGE_POLICIES = ["auto", "manual"];
 var PATROL_MODES = ["on", "off"];
 var CHAIN_LABELS = ["in_progress", "waiting_for_person", "waiting_for_retry", "sub_issue", "launched"];
 
-// src/domain/delivery/shipped-workflows.ts
-function dispatchableWorkflow(name) {
-  const trimmed = name.trim();
-  if (!trimmed) {
-    throw new Error("a workflow can only be dispatched by a name, and this one is empty");
-  }
-  return trimmed;
-}
-var DEFAULT_CI_WORKFLOW = dispatchableWorkflow("atomaton-check.yml");
-var DEFAULT_CD_WORKFLOW = dispatchableWorkflow("atomaton-deploy.yml");
-var RUNNER_WORKFLOW2 = dispatchableWorkflow("atomaton-runner.yml");
-var PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
-var ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
-var MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
-var UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
-
 // src/domain/delivery/deliverable-integrity.ts
 var REQUIRED_AGENT_KEYS = [
   { key: "on_config_finding" },
@@ -2781,6 +2782,11 @@ function runVanishedAfter(ask) {
 function askFreshness(ask, nowMs) {
   if (ask.answered)
     return "fresh";
+  if (ask.leftForPatrol) {
+    if (!ask.run.read)
+      return "unknown";
+    return ask.run.live ? "fresh" : "stale";
+  }
   if (ask.claimed || ask.settled) {
     if (runVanishedAfter(ask))
       return "stale";
@@ -3033,6 +3039,13 @@ function claimOf(body) {
     return;
   return TOOK_TAG.readProse(body);
 }
+function leftForPatrolBy(comments, runId) {
+  return comments.some((comment) => !isQuotation(comment.body) && LEFT_FOR_PATROL_TAG.readProse(comment.body)?.run === runId);
+}
+function askLeftForPatrol(comments, ask) {
+  const claim = comments.filter((comment) => !isQuotation(comment.body)).map((comment) => claimOf(comment.body)).findLast((found) => found?.ask === ask);
+  return claim !== undefined && leftForPatrolBy(comments, claim.run);
+}
 var readers = {
   request: requestFieldsOf,
   now: Date.now,
@@ -3225,6 +3238,7 @@ function standingAskOn(repo, number, presence, excludeCommentId, runListing) {
     claimed: status === "claimed",
     answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
     settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
+    leftForPatrol: askLeftForPatrol(comments, ask.id),
     run: presence
   };
 }

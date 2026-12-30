@@ -789,7 +789,7 @@ function proseOnly(text) {
   return fenceSegments(text).map((segment) => segment.code ? `
 ` : segment.text).join("");
 }
-var TAG_PREFIX = `atomaton:`, EVERY_TAG_PATTERN, STOP_TAG, AUTO_MERGE_TAG, ENDED_TAG, TOOK_TAG, QUEUE_TAG, HANDOVER_TAG, SUPERSEDE_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, AWAITS_TAG, DEFECT_TAG, RESUMED_BY_TAG, UNFIXED_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, UPDATE_REPAIR_TAG, DISPATCH_TAG, DISPATCHED_BY_TAG, DISPATCHES_TAG, NEXT_TAG, AGENT_TAG, EXPIRY_HEAD_TAG, REPORT_HEAD_TAG, CHANGED_TAG, LLM_CONTEXT_TAG, AGGREGATED_TAG, LINK_INVALIDATED_TAG, SUB_RESULT_TAG, HOLD_TAG, LAUNCH_GATE_TAG, LAUNCH_GATE_DONE_TAG, WORKFLOW_NOTICE_TAG, VALIDATION_REFUSED_TAG, DECLINED_UPDATE_TAG, SESSION_UNSAVED_TAG, PATROL_TAG, PATROL_REDISPATCHED = "redispatched", PATROL_ESCALATED = "escalated", QUOTES_TAG;
+var TAG_PREFIX = `atomaton:`, EVERY_TAG_PATTERN, STOP_TAG, AUTO_MERGE_TAG, ENDED_TAG, TOOK_TAG, LEFT_FOR_PATROL_TAG, QUEUE_TAG, HANDOVER_TAG, SUPERSEDE_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, AWAITS_TAG, DEFECT_TAG, RESUMED_BY_TAG, UNFIXED_TAG, NOTIFY_TAG, ORIGIN_AGENT_TAG, UPDATE_REPAIR_TAG, DISPATCH_TAG, DISPATCHED_BY_TAG, DISPATCHES_TAG, NEXT_TAG, AGENT_TAG, EXPIRY_HEAD_TAG, REPORT_HEAD_TAG, CHANGED_TAG, LLM_CONTEXT_TAG, AGGREGATED_TAG, LINK_INVALIDATED_TAG, SUB_RESULT_TAG, HOLD_TAG, LAUNCH_GATE_TAG, LAUNCH_GATE_DONE_TAG, WORKFLOW_NOTICE_TAG, VALIDATION_REFUSED_TAG, DECLINED_UPDATE_TAG, SESSION_UNSAVED_TAG, PATROL_TAG, PATROL_REDISPATCHED = "redispatched", PATROL_ESCALATED = "escalated", QUOTES_TAG;
 var init_tags = __esm(() => {
   init_agent_name();
   init_mention();
@@ -821,6 +821,7 @@ var init_tags = __esm(() => {
     const head = match[3];
     return { ask: Number(ask), run: Number(run), ...head === undefined ? {} : { head } };
   }, ({ ask, run, head }) => `${ask} run=${run}${head === undefined ? "" : ` head=${head}`}`, ({ ask }) => `atomaton:took=${ask}`);
+  LEFT_FOR_PATROL_TAG = makeCompoundTag("left-for-patrol answers", String.raw`(\d+) run=(\d+)`, (match) => ({ answers: Number(match[1]), run: Number(match[2]) }), ({ answers, run }) => `${answers} run=${run}`, () => "atomaton:left-for-patrol");
   QUEUE_TAG = makeCompoundTag("queue", String.raw`left|entered at=(\d+) head=([0-9a-f]{40}) base=(\S+)`, (match) => {
     const [, at, head, base] = match;
     if (at === undefined || head === undefined || base === undefined)
@@ -1612,6 +1613,25 @@ var init_patrol_restart = __esm(() => {
   PATROL_STALL_MS = 6 * 3600000;
 });
 
+// src/domain/delivery/shipped-workflows.ts
+function dispatchableWorkflow(name) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error("a workflow can only be dispatched by a name, and this one is empty");
+  }
+  return trimmed;
+}
+var DEFAULT_CI_WORKFLOW, DEFAULT_CD_WORKFLOW, RUNNER_WORKFLOW, PR_VALIDATION_WORKFLOW, ISSUE_CLOSED_WORKFLOW, MERGE_QUEUE_WORKFLOW, UPDATE_WORKFLOW;
+var init_shipped_workflows = __esm(() => {
+  DEFAULT_CI_WORKFLOW = dispatchableWorkflow("atomaton-check.yml");
+  DEFAULT_CD_WORKFLOW = dispatchableWorkflow("atomaton-deploy.yml");
+  RUNNER_WORKFLOW = dispatchableWorkflow("atomaton-runner.yml");
+  PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
+  ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
+  MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
+  UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
+});
+
 // src/adapters/github/run-status.ts
 function runFinished(status) {
   return status === FINISHED_STATUS;
@@ -1810,11 +1830,12 @@ function claimLivenessOn(repo, run) {
     claim: run > 0 ? readRunStatus(repo, run) : { read: false, why: "the claim names no run" }
   };
 }
-var FINISHED_STATUS = "completed", NO_VERDICT_CONCLUSIONS, VALIDATION_WORKFLOW = "atomaton-validate-pr.yml", RUNNER_WORKFLOW = "atomaton-runner.yml", TURN_WORKFLOWS;
+var FINISHED_STATUS = "completed", NO_VERDICT_CONCLUSIONS, VALIDATION_WORKFLOW = "atomaton-validate-pr.yml", TURN_WORKFLOWS;
 var init_run_status = __esm(() => {
   init_gh();
   init_runner_health();
   init_patrol_restart();
+  init_shipped_workflows();
   NO_VERDICT_CONCLUSIONS = new Set(["cancelled", "startup_failure"]);
   TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW];
 });
@@ -2128,6 +2149,7 @@ var init_declared_secrets = __esm(() => {
     "PATH",
     "AGENT",
     "ATOMATON_UNTRUSTED_USER",
+    "ATOMATON_UNTRUSTED_BUN_CACHE",
     MACHINERY_ROOT_VAR,
     "GITHUB_REPOSITORY",
     "BRANCH",
@@ -2767,25 +2789,6 @@ var init_declared_config = __esm(() => {
   MERGE_POLICIES = ["auto", "manual"];
   PATROL_MODES = ["on", "off"];
   CHAIN_LABELS = ["in_progress", "waiting_for_person", "waiting_for_retry", "sub_issue", "launched"];
-});
-
-// src/domain/delivery/shipped-workflows.ts
-function dispatchableWorkflow(name) {
-  const trimmed = name.trim();
-  if (!trimmed) {
-    throw new Error("a workflow can only be dispatched by a name, and this one is empty");
-  }
-  return trimmed;
-}
-var DEFAULT_CI_WORKFLOW, DEFAULT_CD_WORKFLOW, RUNNER_WORKFLOW2, PR_VALIDATION_WORKFLOW, ISSUE_CLOSED_WORKFLOW, MERGE_QUEUE_WORKFLOW, UPDATE_WORKFLOW;
-var init_shipped_workflows = __esm(() => {
-  DEFAULT_CI_WORKFLOW = dispatchableWorkflow("atomaton-check.yml");
-  DEFAULT_CD_WORKFLOW = dispatchableWorkflow("atomaton-deploy.yml");
-  RUNNER_WORKFLOW2 = dispatchableWorkflow("atomaton-runner.yml");
-  PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
-  ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
-  MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
-  UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
 });
 
 // src/domain/delivery/deliverable-integrity.ts
@@ -4575,6 +4578,14 @@ init_addressee();
 init_agent_name();
 init_config();
 init_dispatch();
+
+// src/entrypoints/tools/lib/child-run.ts
+init_run_status();
+init_thread2();
+init_node_lock();
+init_tags();
+init_thread();
+init_shipped_workflows();
 
 // src/entrypoints/tools/lib/launch-readiness.ts
 init_thread_standing();

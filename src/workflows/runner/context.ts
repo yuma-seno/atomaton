@@ -54,6 +54,7 @@ export const buildContextStep = new TypedOutputsStep(
     "context_snapshot_hash",
     "context_event_count",
     "messages_before",
+    "runs_before",
   ] as const,
 );
 

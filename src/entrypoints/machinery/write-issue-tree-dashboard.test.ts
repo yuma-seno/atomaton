@@ -853,6 +853,17 @@ describe("writing the branch", () => {
     });
   }, GIT_TIMEOUT);
 
+  test("a tree closed a while ago leaves data.json and stays in state.json", () => {
+    withRepos((root, git) => {
+      const closed = [1, 2].map((number) => node({ number, state: "CLOSED", updatedAt: old }));
+      const repo = repository([...closed, node({ number: 3 })], [], { 2: 1 });
+      expect(writeDashboard({ repo: "owner/repo", rebuildIfStale: true, read: repo.read, repoDir: join(root, "ours"), clock: at(T0), pause: quiet })).toBeUndefined();
+      const show = (path: string) => git(join(root, "origin.git"), "show", `atomaton-dashboard:${path}`);
+      expect((JSON.parse(show("data.json")) as DashboardData).issues.map((i) => i.number)).toEqual([3]);
+      expect((JSON.parse(show("state.json")) as DashboardState).issues.map((i) => i.number)).toEqual([1, 2, 3]);
+    });
+  }, GIT_TIMEOUT);
+
   test("a branch written before state.json is not read back: data.json is built from what the run read", () => {
     withRepos((root, git) => {
       const ours = join(root, "ours");

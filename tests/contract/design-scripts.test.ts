@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -177,4 +177,32 @@ describe("customer-doc deps.mjs cjkFonts", () => {
     expect(fontsStep("")).toContain("failed");
     expect(fontsStep("/usr/local/share/fonts/atomaton/a.otf: A\n")).toContain("system");
   });
+});
+
+describe("an adopter's run can start the screenshot script", () => {
+  test("the shipped package list installs playwright-core with no tools.packages", () => {
+    const shipped = JSON.parse(readFileSync(join(process.cwd(), "src/entrypoints/tools/packages.json"), "utf8"));
+    expect(shipped.bun).toContain("playwright-core");
+  });
+
+  test("a missing package is reported by the script, even where bun cannot write its cache", () => {
+    const dir = mkdtempSync(join(tmpdir(), "shot-nopkg-"));
+    const cache = join(dir, "cache");
+    try {
+      // Copied out of the repository, so that no `node_modules` above the scripts has the package.
+      for (const skill of ["screenshot", "explainer-video"]) cpSync(join(DESIGN, skill), join(dir, skill), { recursive: true });
+      writeFileSync(join(dir, "page.html"), "<p>a</p>");
+      mkdirSync(cache, { mode: 0o500 });
+      const run = spawnSync(process.execPath, [join(dir, "screenshot/scripts/shot.mjs"), "page.html", "page.png"], {
+        encoding: "utf8",
+        cwd: dir,
+        env: { PATH: process.env.PATH, HOME: dir, BUN_INSTALL_CACHE_DIR: cache },
+      });
+      expect(run.stderr).toContain("playwright-core is not installed");
+      expect(run.status).toBe(1);
+    } finally {
+      chmodSync(cache, 0o700);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

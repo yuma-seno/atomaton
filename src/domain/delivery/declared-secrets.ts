@@ -189,6 +189,9 @@ export const AGENT_ENV_NAMES: readonly string[] = [
   // choosing -- and at least one name that is not a user makes every untrusted
   // server fail to start, which is a run that cannot use the shell at all.
   "ATOMATON_UNTRUSTED_USER",
+  // Where that user's `bun` cache is. Shadowing it would put the shell back on a
+  // cache it cannot write, or on one the tool user runs code from.
+  "ATOMATON_UNTRUSTED_BUN_CACHE",
   // Imported, not spelled. Which tree the machinery is in has one owner, and
   // `tests/contract/machinery-root.test.ts` caught this line writing the name out
   // the first time it was added here -- which is the whole of what that test is for.

@@ -73,7 +73,7 @@ import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
 import { postCommentVerified } from "./lib/posted-comment.ts";
 import { threadStandingOn } from "./lib/thread-standing.ts";
 import { handbackStands } from "../../domain/work/handback.ts";
-import { endingWalkReaders } from "../../adapters/github/thread.ts";
+import { endingWalkReaders, leftForPatrolBy } from "../../adapters/github/thread.ts";
 import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
 import { endingLeftBy } from "../../domain/work/run-report.ts";
 import { missingEndingNotice, notifyOn } from "./reconcile-run-ending.ts";
@@ -149,6 +149,12 @@ async function main(): Promise<void> {
     // `endingLeftBy`'s question, asked of the same read the judgment below uses.
     if (runId > 0 && endingLeftBy(standing.comments, runId, endingWalkReaders)) {
       console.log(`info: run ${runId} already left its ending on #${values.number}. Nothing to do.`);
+      return;
+    }
+    // A record for the patrol is not an ending, and a notice here would close the ask the
+    // patrol is to resume. A cancellation is a stop, and is told as one.
+    if (runId > 0 && values.cancelled !== "true" && leftForPatrolBy(standing.comments, runId)) {
+      console.log(`info: run ${runId} left its ask on #${values.number} to the patrol. Nothing to do.`);
       return;
     }
     const verdict = handbackStands({

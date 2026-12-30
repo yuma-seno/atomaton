@@ -923,6 +923,7 @@ var TOOK_TAG = makeCompoundTag("took", String.raw`(\d+) run=(\d+)(?: head=([0-9a
   const head = match[3];
   return { ask: Number(ask), run: Number(run), ...head === undefined ? {} : { head } };
 }, ({ ask, run, head }) => `${ask} run=${run}${head === undefined ? "" : ` head=${head}`}`, ({ ask }) => `atomaton:took=${ask}`);
+var LEFT_FOR_PATROL_TAG = makeCompoundTag("left-for-patrol answers", String.raw`(\d+) run=(\d+)`, (match) => ({ answers: Number(match[1]), run: Number(match[2]) }), ({ answers, run }) => `${answers} run=${run}`, () => "atomaton:left-for-patrol");
 var QUEUE_TAG = makeCompoundTag("queue", String.raw`left|entered at=(\d+) head=([0-9a-f]{40}) base=(\S+)`, (match) => {
   const [, at, head, base] = match;
   if (at === undefined || head === undefined || base === undefined)
@@ -1371,6 +1372,22 @@ function parseRunTitle(displayTitle) {
 // src/domain/work/patrol-restart.ts
 var PATROL_STALL_MS = 6 * 3600000;
 
+// src/domain/delivery/shipped-workflows.ts
+function dispatchableWorkflow(name) {
+  const trimmed = name.trim();
+  if (!trimmed) {
+    throw new Error("a workflow can only be dispatched by a name, and this one is empty");
+  }
+  return trimmed;
+}
+var DEFAULT_CI_WORKFLOW = dispatchableWorkflow("atomaton-check.yml");
+var DEFAULT_CD_WORKFLOW = dispatchableWorkflow("atomaton-deploy.yml");
+var RUNNER_WORKFLOW = dispatchableWorkflow("atomaton-runner.yml");
+var PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
+var ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
+var MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
+var UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
+
 // src/adapters/github/run-status.ts
 var FINISHED_STATUS = "completed";
 function runFinished(status) {
@@ -1464,7 +1481,6 @@ function commitCiStranded(repo, sha, nowMs = Date.now()) {
   });
 }
 var VALIDATION_WORKFLOW = "atomaton-validate-pr.yml";
-var RUNNER_WORKFLOW = "atomaton-runner.yml";
 var TURN_WORKFLOWS = [RUNNER_WORKFLOW, "atomaton-entry.yml", "atomaton-manual-comment.yml", VALIDATION_WORKFLOW];
 function askingRunId() {
   const parsed = Number((process.env.GITHUB_RUN_ID ?? "").trim());
@@ -2086,6 +2102,7 @@ var AGENT_ENV_NAMES = [
   "PATH",
   "AGENT",
   "ATOMATON_UNTRUSTED_USER",
+  "ATOMATON_UNTRUSTED_BUN_CACHE",
   MACHINERY_ROOT_VAR,
   "GITHUB_REPOSITORY",
   "BRANCH",
@@ -2694,22 +2711,6 @@ var MERGE_POLICIES = ["auto", "manual"];
 var PATROL_MODES = ["on", "off"];
 var CHAIN_LABELS = ["in_progress", "waiting_for_person", "waiting_for_retry", "sub_issue", "launched"];
 
-// src/domain/delivery/shipped-workflows.ts
-function dispatchableWorkflow(name) {
-  const trimmed = name.trim();
-  if (!trimmed) {
-    throw new Error("a workflow can only be dispatched by a name, and this one is empty");
-  }
-  return trimmed;
-}
-var DEFAULT_CI_WORKFLOW = dispatchableWorkflow("atomaton-check.yml");
-var DEFAULT_CD_WORKFLOW = dispatchableWorkflow("atomaton-deploy.yml");
-var RUNNER_WORKFLOW2 = dispatchableWorkflow("atomaton-runner.yml");
-var PR_VALIDATION_WORKFLOW = dispatchableWorkflow("atomaton-validate-pr.yml");
-var ISSUE_CLOSED_WORKFLOW = dispatchableWorkflow("atomaton-sub-issue-closed.yml");
-var MERGE_QUEUE_WORKFLOW = dispatchableWorkflow("atomaton-merge-queue.yml");
-var UPDATE_WORKFLOW = dispatchableWorkflow("atomaton-update.yml");
-
 // src/domain/delivery/deliverable-integrity.ts
 var REQUIRED_AGENT_KEYS = [
   { key: "on_config_finding" },
@@ -3067,6 +3068,11 @@ function runVanishedAfter(ask) {
 function askFreshness(ask, nowMs) {
   if (ask.answered)
     return "fresh";
+  if (ask.leftForPatrol) {
+    if (!ask.run.read)
+      return "unknown";
+    return ask.run.live ? "fresh" : "stale";
+  }
   if (ask.claimed || ask.settled) {
     if (runVanishedAfter(ask))
       return "stale";
@@ -3411,6 +3417,13 @@ function claimOf(body) {
   if (ENDED_TAG.readProse(body) !== undefined)
     return;
   return TOOK_TAG.readProse(body);
+}
+function leftForPatrolBy(comments, runId) {
+  return comments.some((comment) => !isQuotation(comment.body) && LEFT_FOR_PATROL_TAG.readProse(comment.body)?.run === runId);
+}
+function askLeftForPatrol(comments, ask) {
+  const claim = comments.filter((comment) => !isQuotation(comment.body)).map((comment) => claimOf(comment.body)).findLast((found) => found?.ask === ask);
+  return claim !== undefined && leftForPatrolBy(comments, claim.run);
 }
 var readers = {
   request: requestFieldsOf,
@@ -4127,6 +4140,7 @@ function standingAskOn(repo, number, presence, excludeCommentId, runListing) {
     claimed: status === "claimed",
     answered: comments.some((comment) => comment.quoted !== true && readers.answeredAsk(comment.body) === ask.id),
     settled: handoverOf(bodies, endingWalkReaders, ask.id).state === "wrapped-up",
+    leftForPatrol: askLeftForPatrol(comments, ask.id),
     run: presence
   };
 }
@@ -4399,7 +4413,7 @@ function closeAsk(opts) {
 
 // src/adapters/actions/dispatch.ts
 function runnerWorkflow() {
-  return dispatchableWorkflow(process.env.ATOMATON_DISPATCH_WORKFLOW || RUNNER_WORKFLOW2);
+  return dispatchableWorkflow(process.env.ATOMATON_DISPATCH_WORKFLOW || RUNNER_WORKFLOW);
 }
 function repoOf(d) {
   return d.repo ?? resolveRepoSlug() ?? "{owner}/{repo}";
@@ -5073,6 +5087,36 @@ function startCi(repo, workflow, headSha, branch) {
   return started.started ? { started: true } : { started: false, reason: started.cause };
 }
 
+// src/entrypoints/tools/lib/child-run.ts
+function readChildRun(repo, issue) {
+  try {
+    const entries = listComments(repo, issue).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+    const shaped = shapedThread(entries, readers);
+    const newestAsk = shaped.comments.findLast((entry) => !entry.quoted && isRequest(entry.body, readers));
+    const launched = shaped.holder !== "person" && newestAsk !== undefined && !newestAsk.isHuman && DISPATCH_TAG.hasProse(newestAsk.body);
+    const presence = liveRunForNode(repo, issue, askingRunId(), listLiveRuns(repo, [RUNNER_WORKFLOW]));
+    if (!presence.read)
+      return { read: false, why: presence.why };
+    if (presence.live)
+      return { read: true, running: true, launched };
+    if (launched && shaped.holder === "machine") {
+      const { standing, verdict } = standingAskVerdict(repo, issue, { source: "run-infrastructure", node: presence });
+      if (standing !== undefined && !standing.claimed && !standing.answered && verdict !== "release") {
+        return { read: true, running: true, launched };
+      }
+    }
+    const claim = shaped.openClaim;
+    if (claim === undefined || claim.run <= 0)
+      return { read: true, running: false, launched };
+    const status = readRunStatus(repo, claim.run);
+    if (!status.read)
+      return { read: false, why: status.why };
+    return { read: true, running: !status.finished, launched };
+  } catch (error) {
+    return { read: false, why: error.message };
+  }
+}
+
 // src/entrypoints/tools/lib/dispatch-sub-agent.ts
 function dispatchSubAgent(issue, agent, notify = "", dispatchedBy = (process.env.AGENT ?? "").trim()) {
   if (!Number.isInteger(issue) || issue <= 0) {
@@ -5081,6 +5125,16 @@ function dispatchSubAgent(issue, agent, notify = "", dispatchedBy = (process.env
   const name = addresseeName(agent);
   if (!isAgentName(name)) {
     throw new Error(`agent must be a valid lowercase agent name, got: ${name}`);
+  }
+  const repo = process.env.GITHUB_REPOSITORY ?? "";
+  const before = readChildRun(repo, issue);
+  if (!before.read) {
+    throw new Error(`${name} was not started on #${issue}: whether a run is already working on it could not be read (${before.why}). ` + "Try the launch again after a while.");
+  }
+  if (before.running) {
+    if (before.launched)
+      return { issue, agent: name, alreadyStarted: true };
+    throw new Error(`${name} was not started on #${issue}: a run that no launch started is already working on it. ` + "Wait for that run to end.");
   }
   const outcome = dispatchRunner({
     context: `${name} was to be started on sub-issue #${issue}`,
@@ -5114,7 +5168,7 @@ function dispatchSubAgent(issue, agent, notify = "", dispatchedBy = (process.env
   if (labelCode !== 0) {
     console.error(`Warning: failed to add '${launchedLabel}' label to #${issue}`);
   }
-  return { issue, agent: name };
+  return { issue, agent: name, alreadyStarted: false };
 }
 
 // src/entrypoints/tools/lib/launch-readiness.ts
@@ -5237,8 +5291,7 @@ Fix this on your branch, \`commit_and_push\`, then call \`launch_sub_agent\` aga
       continue;
     }
     try {
-      deps.launch(task, record.by);
-      launched.push(task.issue);
+      (deps.launch(task, record.by) === "already-started" ? skipped : launched).push(task.issue);
     } catch (error) {
       failed.push(`#${task.issue}/${task.agent}: ${error.message}`);
     }
@@ -5307,7 +5360,8 @@ function liveDeps(repo, parent, runId) {
       const addressee = acceptedAddressee(resolution);
       if (addressee === undefined)
         throw new Error(`agent must be a valid lowercase agent name, got: ${task.agent}`);
-      dispatchSubAgent(task.issue, addressee, notify(), by);
+      if (dispatchSubAgent(task.issue, addressee, notify(), by).alreadyStarted)
+        return "already-started";
     },
     post: (body) => {
       if (!commentOn(repo, parent, body))

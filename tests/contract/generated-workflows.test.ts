@@ -2336,6 +2336,15 @@ describe("run_as_untrusted.sh names the user it drops to", () => {
     expect(lines.filter((line) => line.startsWith("USER="))).toHaveLength(1);
   });
 
+  test("the untrusted user's own bun cache replaces the tool user's", () => {
+    const lines = run({
+      ATOMATON_UNTRUSTED_USER: "atomaton-untrusted",
+      BUN_INSTALL_CACHE_DIR: "/tool-cache/bun",
+      ATOMATON_UNTRUSTED_BUN_CACHE: "/shell-cache/bun",
+    });
+    expect(lines).toContain("BUN_INSTALL_CACHE_DIR=/shell-cache/bun");
+  });
+
   test("without a second user the caller's values pass through unchanged", () => {
     const lines = run({});
     expect(lines).toContain("USER=atomaton-tools");
