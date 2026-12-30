@@ -97,6 +97,7 @@ export interface ManageTurnLabelsArgs {
 
 export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
 
+/** The acts a workflow step may name. `claim-over` rests on a read only its caller has made. */
 const ACTS = ["taking", "giving-back", "reconciling", "closing"] as const;
 
 function main(): void {
@@ -113,7 +114,7 @@ function main(): void {
     },
   });
 
-  if (!ACTS.includes(values.act as TurnLabelAct)) {
+  if (!ACTS.includes(values.act as (typeof ACTS)[number])) {
     console.error(`usage: manage-turn-labels.ts --act ${ACTS.join("|")} --number N [--repo OWNER/REPO]`);
     process.exit(2);
   }
@@ -121,7 +122,7 @@ function main(): void {
     console.error(`usage: manage-turn-labels.ts --act ${ACTS.join("|")} --number N [--repo OWNER/REPO]`);
     process.exit(2);
   }
-  const act = values.act as TurnLabelAct;
+  const act = values.act as (typeof ACTS)[number];
   const number = String(values.number);
   const repo = values.repo ?? process.env.GITHUB_REPOSITORY ?? "";
   const askId = Number(values.ask ?? 0) || 0;
