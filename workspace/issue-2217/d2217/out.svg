@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 322">
+<rect width="900" height="322" fill="#ffffff"/>
+<text x="450" y="40" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="20" font-weight="700" fill="#1b1b1f" text-anchor="middle">推奨案：gh の書き込みは部品だけが呼ぶ</text>
+<text x="210" y="74" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="16" font-weight="700" fill="#6b7280" text-anchor="middle">前</text>
+<rect x="20" y="90" width="380" height="38" rx="8" fill="#f4f4f3" stroke="#1b1b1f" stroke-width="1.5"/>
+<text x="210" y="113.55" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="13" text-anchor="middle">調停の各ファイルが</text>
+<rect x="20" y="138" width="380" height="38" rx="8" fill="#f4f4f3" stroke="#1b1b1f" stroke-width="1.5"/>
+<text x="210" y="161.55" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="13" text-anchor="middle">gh の引数を自分で組む</text>
+<rect x="20" y="186" width="380" height="38" rx="8" fill="#f4f4f3" stroke="#1b1b1f" stroke-width="1.5"/>
+<text x="210" y="209.55" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="13" text-anchor="middle">gh.ts はどこからでも import 可</text>
+<rect x="20" y="234" width="380" height="38" rx="8" fill="#f4f4f3" stroke="#1b1b1f" stroke-width="1.5"/>
+<text x="210" y="257.55" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="13" text-anchor="middle">テストは argv を照合</text>
+<text x="690" y="74" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="16" font-weight="700" fill="#2563eb" text-anchor="middle">後</text>
+<rect x="500" y="90" width="380" height="38" rx="8" fill="#eff4fd" stroke="#2563eb" stroke-width="1.5"/>
+<text x="690" y="113.55" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="13" text-anchor="middle">調停は部品の関数を呼ぶ</text>
+<rect x="500" y="138" width="380" height="38" rx="8" fill="#eff4fd" stroke="#2563eb" stroke-width="1.5"/>
+<text x="690" y="161.55" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="13" text-anchor="middle">引数を組むのは部品の中だけ</text>
+<rect x="500" y="186" width="380" height="38" rx="8" fill="#eff4fd" stroke="#2563eb" stroke-width="1.5"/>
+<text x="690" y="209.55" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="13" text-anchor="middle">gh.ts の書き込みは部品だけ</text>
+<rect x="500" y="234" width="380" height="38" rx="8" fill="#eff4fd" stroke="#2563eb" stroke-width="1.5"/>
+<text x="690" y="257.55" font-family="ui-sans-serif, 'Noto Sans JP', sans-serif" font-size="13" text-anchor="middle">テストは偽の部品を渡す</text>
+<line x1="420" y1="171" x2="484" y2="171" stroke="#6b7280" stroke-width="1.5"/>
+<polygon points="484,171 476,175 476,167" fill="#6b7280"/>
+</svg>
