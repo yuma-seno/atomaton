@@ -147683,24 +147683,26 @@
     {
       "path": "sessions/issue-2440/engineer.json",
       "agent": "engineer",
-      "messages": 96,
-      "calls": 41,
+      "messages": 114,
+      "calls": 48,
       "failed": 0,
       "refused": 0,
       "skills": [
         "japanese"
       ],
-      "reported": true,
+      "reported": false,
       "tools": {
-        "bash": 35,
+        "bash": 37,
         "commit_and_push": 2,
-        "get_pr": 1,
+        "get_pr": 2,
         "update_pr": 2,
-        "load_skill": 1
+        "load_skill": 1,
+        "get_issue_comments": 3,
+        "request_close_issue": 1
       },
       "acts": {
-        "other": 29,
-        "edit": 6
+        "other": 30,
+        "edit": 7
       },
       "runs": [
         {
@@ -147789,6 +147791,26 @@
             },
             "shell": {
               "bash": 19
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-30T20:40:01Z",
+          "ended": "2026-12-30T20:54:35Z",
+          "seconds": 874,
+          "ended_because": "completed",
+          "messages": 114,
+          "compactions": 0,
+          "iterations": 6,
+          "server_calls": {
+            "github": {
+              "get_issue_comments": 3,
+              "get_pr": 1,
+              "request_close_issue": 1
+            },
+            "shell": {
+              "bash": 2
             }
           },
           "loop_recoveries": 0
@@ -241408,6 +241430,52 @@
       "tools": {},
       "acts": {},
       "runs": []
+    },
+    {
+      "path": "sessions/pr-2482/archive/reviewer-2.json",
+      "agent": "reviewer",
+      "messages": 45,
+      "calls": 18,
+      "failed": 0,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "japanese",
+        "conventions"
+      ],
+      "reported": true,
+      "tools": {
+        "load_skill": 3,
+        "get_job_log": 12,
+        "grep": 2,
+        "get_issue": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-30T18:19:00Z",
+          "ended": "2026-12-30T18:21:01Z",
+          "seconds": 121,
+          "ended_because": "completed",
+          "messages": 38,
+          "compactions": 1,
+          "iterations": 15,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 5,
+              "read": 9
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue": 1,
+              "get_job_log": 25,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
     },
     {
       "path": "sessions/pr-2483/archive/reviewer-1.json",
