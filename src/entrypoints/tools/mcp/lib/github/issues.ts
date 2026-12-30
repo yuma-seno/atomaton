@@ -9,7 +9,7 @@ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { turnCommentBody } from "../../../../../adapters/github/turn-comment.ts";
 import { postTurnComment, postTurnCommentDetailed } from "../../../../../adapters/github/ending-comment.ts";
-import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
+import { AWAITS_TAG, DEFECT_TAG, PARENT_ISSUE_TAG, UNFINISHED_LIFTED_TAG, WAITING_ISSUE_TAG, withoutTags } from "../../../../../adapters/github/tags.ts";
 import { endingIdentity, runAgent } from "../../../lib/turn-identity.ts";
 import { readPullRequest } from "../../../../../adapters/github/pull-request.ts";
 import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
@@ -19,6 +19,7 @@ import { issueLinks } from "../../../../../adapters/github/issue-links.ts";
 import { startedAtOf } from "../../../../../adapters/github/link-history.ts";
 import { childCheck, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
 import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
+import { unfinishedNeeds } from "../../../../../adapters/github/unfinished.ts";
 import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
 import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
 import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
@@ -285,7 +286,7 @@ export const SUB_ISSUE_CLOSE_SCHEMA = z.object({
  * Nothing is checked-then-changed atomically: a person can launch the child between this
  * read and the `gh` call that follows, and the window is one `gh` call wide.
  */
-function guardUnlaunchedChild(issue: number, doing: string): void {
+function guardOwnChild(issue: number, doing: string): void {
   const parentNum = nodeNumber();
   if (isPrRun() || parentNum === undefined) {
     mcpFail(
@@ -301,6 +302,10 @@ function guardUnlaunchedChild(issue: number, doing: string): void {
         : `#${issue} is not a child of #${parentNum} (it is ${checked.what}), so ${doing} did nothing to it.`,
     );
   }
+}
+
+function guardUnlaunchedChild(issue: number, doing: string): void {
+  guardOwnChild(issue, doing);
   const state = readTargetState(issue, REPO);
   if (!state.known) mcpFail(`Could not read the state of #${issue} (${state.why}), so ${doing} did nothing. Try again.`);
   if (state.state !== "open") mcpFail(`#${issue} is already closed, so ${doing} did nothing to it.`);
@@ -341,13 +346,39 @@ export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>)
   return JSON.stringify({ number: a.issue, edited: true });
 }
 
-/** Close a sub-issue no agent has been started on, as not planned, with the reason as its last comment. */
-export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): Promise<string> {
-  guardUnlaunchedChild(a.issue, "close_sub_issue");
-  if (a.reason.trim() === "") {
-    mcpFail(`#${a.issue} was not closed: \`reason\` is empty, and the comment it becomes is the only record of why.`);
+/** The reason is the only record of why, so it must be there and ask nobody for anything. */
+function checkCloseReason(issue: number, reason: string): void {
+  if (reason.trim() === "") {
+    mcpFail(`#${issue} was not closed: \`reason\` is empty, and the comment it becomes is the only record of why.`);
   }
-  refuseCommandLines(a.reason, "close reason", "Say why in plain prose.");
+  refuseCommandLines(reason, "close reason", "Say why in plain prose.");
+}
+
+/** Stop counting an unfinished child against its parent. It is already closed; only the record changes. */
+function withdrawUnfinished(issue: number, reason: string): string {
+  checkCloseReason(issue, reason);
+  const body = `${withoutTags(withCheckedMentions(reason))}\n\n${UNFINISHED_LIFTED_TAG.write("withdrawn")}`;
+  const { code, stdout, stderr } = gh("issue", "comment", String(issue), "--repo", REPO, "--body", body);
+  if (code) mcpFail(stderr || stdout);
+  logOp("close_sub_issue", { number: issue, withdrawn: true });
+  return JSON.stringify({ number: issue, closed: true, withdrawn: true });
+}
+
+/**
+ * Close a sub-issue no agent has been started on, as not planned, with the reason as its
+ * last comment; or withdraw an unfinished one.
+ */
+export async function closeSubIssue(a: z.infer<typeof SUB_ISSUE_CLOSE_SCHEMA>): Promise<string> {
+  guardOwnChild(a.issue, "close_sub_issue");
+  let unfinished: number | undefined;
+  try {
+    unfinished = unfinishedNeeds(REPO, a.issue);
+  } catch (e) {
+    mcpFail(`close_sub_issue did nothing: ${(e as Error).message}. Try again.`);
+  }
+  if (unfinished !== undefined) return withdrawUnfinished(a.issue, a.reason);
+  guardUnlaunchedChild(a.issue, "close_sub_issue");
+  checkCloseReason(a.issue, a.reason);
   const { code, stdout, stderr } = gh(
     "issue", "close", String(a.issue), "--repo", REPO, "--reason", "not planned", "--comment", withCheckedMentions(a.reason),
   );
@@ -479,7 +510,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 }
 
 /** The issue this run works on: a pull request run's is the one its pull request delivers. */
-function runIssue(node: number): number | undefined {
+export function runIssue(node: number): number | undefined {
   if (!isPrRun()) return node;
   const read = readPullRequest<{ body?: string }>(REPO, node, "body");
   return read.known ? PARENT_ISSUE_TAG.readProse(read.value.body ?? "") : undefined;

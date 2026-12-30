@@ -19,6 +19,7 @@ import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from ".
 import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
 import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
+import { unfinishedChildren, unfinishedRefusal } from "../../../../../adapters/github/unfinished.ts";
 import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
@@ -327,6 +328,12 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       `Remote branch '${branch}' is not at local HEAD. Call sync_branch and inspect its status; ` +
       `if it reports 'ahead', call commit_and_push before creating the PR.`,
     );
+  }
+
+  const own = nodeNumber();
+  if (own !== undefined) {
+    const unfinished = unfinishedChildren(REPO, own);
+    if (unfinished.length > 0) mcpFail(unfinishedRefusal(own, unfinished, "No pull request is opened for it"));
   }
 
   // Where this pull request aims is part of the tree, not a choice. A sub-issue's

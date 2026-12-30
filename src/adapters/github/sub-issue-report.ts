@@ -59,6 +59,8 @@ export interface SubIssueReport {
   child: number;
   /** What its closing run said, in its own words. Empty when it said nothing. */
   report: string;
+  /** Set when the child was returned unfinished: the issue it needs. */
+  needs?: number;
   /**
    * The pull requests GitHub links to the child.
    *
@@ -86,7 +88,10 @@ export function subIssueReportBody(report: SubIssueReport): string {
   // below, so it cannot be stripped by either.
   const said = withoutCommands(withoutTags(report.report.trim()));
   const lines = [
-    ...subIssueReportHeaderLines(report.child),
+    // A different heading, so `reportedChildOf` does not count the child as done.
+    ...(report.needs === undefined
+      ? subIssueReportHeaderLines(report.child)
+      : [`${UNFINISHED_OPENING}${report.child}** (needs #${report.needs})`]),
     "",
     ...(said === "" ? ["Its closing run wrote no summary."] : [said]),
     "",
@@ -131,6 +136,8 @@ const REPORT_FOLD_OPEN = "<details><summary>Report</summary>";
  */
 const REPORT_OPENING = `${LLM_CONTEXT_TAG.write("include")}\n${REPORT_FOLD_OPEN}\n\n**Sub-issue #`;
 
+const UNFINISHED_OPENING = `${LLM_CONTEXT_TAG.write("include")}\n${REPORT_FOLD_OPEN}\n\n**Unfinished sub-issue #`;
+
 function subIssueReportHeaderLines(child: number): string[] {
   return [`${REPORT_OPENING}${child}**`];
 }
@@ -142,8 +149,9 @@ function subIssueReportHeaderLines(child: number): string[] {
  * about a finished child that is not the last one. No leading `/` and no tag: see the
  * module comment for the one this lands in.
  */
-export function subIssueProgressLine(child: number, remaining: number): string {
-  return `Atomaton: Sub-task #${child} completed. ${remaining} sub-task(s) still in progress.`;
+export function subIssueProgressLine(child: number, remaining: number, needs?: number): string {
+  const ended = needs === undefined ? "completed" : `ended unfinished (needs #${needs})`;
+  return `Atomaton: Sub-task #${child} ${ended}. ${remaining} sub-task(s) still in progress.`;
 }
 
 /** How every line of that family starts, which is how a later run recognises its own. */
@@ -274,6 +282,7 @@ export function reportSubIssueToParent(
   child: number,
   report: string,
   links: IssueLinks = issueLinks(repo, child),
+  needs?: number,
 ): boolean {
   if (links.unavailable) {
     console.error(
@@ -285,7 +294,7 @@ export function reportSubIssueToParent(
   const parent = links.parent?.number ?? 0;
   if (parent === 0) return false;
 
-  const body = subIssueReportBody({ child, report, pullRequests: links.pullRequests });
+  const body = subIssueReportBody({ child, report, needs, pullRequests: links.pullRequests });
   const { code, stdout, stderr } = gh("issue", "comment", String(parent), "--repo", repo, "--body", body);
   if (code !== 0) {
     console.error(`[atomaton-report] WARN could not post #${child}'s report on #${parent}: ${stderr || stdout}`);

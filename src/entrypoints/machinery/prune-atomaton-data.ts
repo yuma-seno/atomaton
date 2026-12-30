@@ -33,6 +33,8 @@ import { ghGraphqlReadLookups, gitRun } from "../../adapters/github/gh.ts";
 import { runInFlight } from "../../adapters/github/thread.ts";
 import { prunablePaths, pruneCommitMessage, issueNumberOf } from "../../domain/machinery/atomaton-data-pruning.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { issueOutcome } from "../../adapters/github/outcome.ts";
+import { standingUnfinishedMarker } from "../../adapters/github/unfinished.ts";
 
 export const ref = defineScript(import.meta.url);
 
@@ -46,6 +48,8 @@ interface IssueState {
   number: number;
   /** `open` or `closed`. */
   state: string;
+  /** Closed without being completed. */
+  abandoned: boolean;
 }
 
 /** Issues asked by number in one request, one alias each: this bounds the query's size. */
@@ -58,7 +62,7 @@ const STATE_BATCH = 100;
  */
 const LARGEST_ISSUE_NUMBER = 2 ** 31 - 1;
 
-type StateLookup = { __typename?: string; state?: string } | null;
+type StateLookup = { __typename?: string; state?: string; stateReason?: string | null } | null;
 
 /**
  * The state of each issue the store holds files for, in one request per hundred.
@@ -79,7 +83,7 @@ function issueStates(repo: string, stored: readonly number[]): Map<number, Issue
   for (let i = 0; i < numbers.length; i += STATE_BATCH) {
     const chunk = numbers.slice(i, i + STATE_BATCH);
     const aliases = chunk
-      .map((n) => `n${n}: issueOrPullRequest(number: ${n}) { __typename ... on Issue { state } }`)
+      .map((n) => `n${n}: issueOrPullRequest(number: ${n}) { __typename ... on Issue { state stateReason } }`)
       .join("\n");
     const data = ghGraphqlReadLookups<{ repository?: Record<string, StateLookup> | null }>(
       `query($owner:String!, $name:String!) { repository(owner:$owner, name:$name) { ${aliases} } }`,
@@ -88,7 +92,11 @@ function issueStates(repo: string, stored: readonly number[]): Map<number, Issue
     for (const n of chunk) {
       const found = data.repository?.[`n${n}`];
       if (found?.__typename !== "Issue" || typeof found.state !== "string") continue;
-      byNumber.set(n, { number: n, state: found.state.toLowerCase() });
+      byNumber.set(n, {
+        number: n,
+        state: found.state.toLowerCase(),
+        abandoned: issueOutcome(found.stateReason) === "abandoned",
+      });
     }
   }
   return byNumber;
@@ -108,13 +116,20 @@ function issueStates(repo: string, stored: readonly number[]): Map<number, Issue
  * asked for but not yet started has none -- so the label would keep a dead issue's files
  * forever and delete a live one's. `runInFlight` is the answer itself.
  */
-function isOver(states: Map<number, IssueState>, isRunning: (issue: number) => boolean, issue: number): boolean {
+function isOver(
+  states: Map<number, IssueState>,
+  isRunning: (issue: number) => boolean,
+  isUnfinished: (issue: number) => boolean,
+  issue: number,
+): boolean {
   const found = states.get(issue);
   if (found === undefined) {
     log(`#${issue} could not be read; leaving its files alone`);
     return false;
   }
   if (found.state !== "closed") return false;
+  // An unfinished sub-issue is picked up again, work files and all.
+  if (found.abandoned && isUnfinished(issue)) return false;
   if (isRunning(issue)) {
     log(`#${issue} is closed but a run is still in flight on it; leaving its files alone`);
     return false;
@@ -160,7 +175,16 @@ function main(): void {
       return true;
     }
   };
-  const decision = prunablePaths(paths, (issue) => isOver(states, isRunning, issue));
+  // A failed read keeps the files, like the one above.
+  const isUnfinished = (issue: number): boolean => {
+    try {
+      return standingUnfinishedMarker(repo, issue) !== undefined;
+    } catch (e) {
+      log(`could not read the thread on #${issue}; leaving its files alone: ${(e as Error).message}`);
+      return true;
+    }
+  };
+  const decision = prunablePaths(paths, (issue) => isOver(states, isRunning, isUnfinished, issue));
 
   log(`${paths.length} stored files, ${decision.paths.length} belong to closed issues`);
   if (decision.paths.length === 0) return;

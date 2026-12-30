@@ -462,6 +462,10 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
 export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
 /** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
 export const AWAITS_TAG = numericTag("awaits");
+/** On a sub-issue's thread: it was returned to its parent unfinished, needing that issue (`unfinished.ts`). */
+export const UNFINISHED_TAG = numericTag("unfinished");
+/** After `UNFINISHED_TAG` on the same thread: that return no longer stands. */
+export const UNFINISHED_LIFTED_TAG = stringTag("unfinished-lifted", "reopened|withdrawn");
 /**
  * On the first line of a defect report's body: its key, `<source>/<kind>`
  * (`domain/work/filed-issue.ts`). A later report with the same key is added to this issue.
