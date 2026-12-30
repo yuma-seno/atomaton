@@ -36,6 +36,11 @@
  * everything under it, and closes the issue as not planned. See
  * `entrypoints/machinery/close-with-remove-branch.ts`.
  *
+ * `!freeze` holds an issue and everything under it where it is: running work is stopped,
+ * nothing is started there, and typed commands are not accepted. `!unfreeze` lifts it,
+ * starts again only the runs the freeze stopped, and judges what a merge or close would
+ * have started in the meantime. See `entrypoints/machinery/unfreeze-tree.ts`.
+ *
  * Neither stop nor resume is a label. A stopped run has ended and handed back to a
  * person, which is the same terminal state as an agent that finished its turn, ran
  * out of time, or hit the chain's limit — `domain/work/turn.ts` tells them apart by
@@ -48,7 +53,7 @@
  */
 
 /** Every control command, as it is typed after the bang. */
-export const CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade", "close_with_remove_branch"] as const;
+export const CONTROL_COMMAND_NAMES = ["stop", "resume", "upgrade", "close_with_remove_branch", "freeze", "unfreeze"] as const;
 
 export type ControlCommand = (typeof CONTROL_COMMAND_NAMES)[number] | "";
 

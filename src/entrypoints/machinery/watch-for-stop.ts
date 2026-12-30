@@ -38,7 +38,7 @@ import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
 import { gh, ghPaginated } from "../../adapters/github/gh.ts";
-import { STOP_TAG } from "../../adapters/github/tags.ts";
+import { FREEZE_STOP_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface WatchForStopArgs {
@@ -112,7 +112,7 @@ export function stopRequested(comments: StopComment[], since: Date): boolean {
     // is in its prose. Refusing every body that quotes anybody made `/stop` + `/reviewer`
     // delete the comment, say the run would stop, and leave the run going (#297).
     if (writtenByPerson(c)) return false;
-    if (!STOP_TAG.hasProse(c.body ?? "")) return false;
+    if (!STOP_TAG.hasProse(c.body ?? "") && !FREEZE_STOP_TAG.hasProse(c.body ?? "")) return false;
     const at = c.created_at ? Date.parse(c.created_at) : NaN;
     // An unparseable timestamp is not a reason to ignore a stop somebody asked for.
     // The failure it risks -- stopping one run early -- is recoverable by a comment;

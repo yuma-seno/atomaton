@@ -23,9 +23,11 @@ A command is a line whose whole content (after trimming) is the command. A comma
 | Stop | `!stop` | comments |
 | Resume | `!resume` | comments |
 | Upgrade | `!upgrade` | comments |
+| Freeze | `!freeze` | comments |
+| Unfreeze | `!unfreeze` | comments |
 | Discard | `!close_with_remove_branch` | comments on issues |
 
-`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The four control names are `stop`, `resume`, `upgrade` and `close_with_remove_branch`; any other `!word` is not a command.
+`<agent>` matches `[a-z][a-z0-9-]*`. Anything after `/<agent>` on the same line other than `recover` is rejected: the machinery comments `Atomaton command error: Unknown command syntax: ...` and starts nothing. A `!` command takes nothing after it on the line (`!resume now` is rejected with an error saying to use `/<agent>` with instructions on the following lines). The six control names are `stop`, `resume`, `upgrade`, `close_with_remove_branch`, `freeze` and `unfreeze`; any other `!word` is not a command.
 
 ### `/<agent>`
 
@@ -51,6 +53,10 @@ Starts again the agent that last ran on the node (read from the most recent resu
 
 Throws the work on an issue away. It needs `!stop` first: while the node carries `atomaton/in-progress` the command is refused with a reply naming `!stop`, since a branch deleted under a running agent is recreated at its next push. It is refused in a pull request thread. It deletes the branches of the issue and of its descendants, posts a receipt naming the branches it deleted, closes the issue as not planned, and runs the close handling. It is the only way out when an issue is closed with its branch still on origin, which otherwise reopens it. See [stop, resume and restart](../how-to/stop-resume-restart.md#discard-the-work-for-good).
 
+### `!freeze` and `!unfreeze`
+
+`!freeze` holds the node and everything under it: each run there is asked to stop (the scheduled patrol asks any it missed), nothing is started there, and typed commands are not acted on. `!unfreeze`, on the same node, replies under each `/<agent>` comment written meanwhile that it was not accepted, lifts the freeze, starts what a merge, close, hand-off or finished check would have started during it, and starts again only the runs the freeze stopped, with the same agent. Typing it again finishes a lift that failed partway. A `!stop` above the frozen node ends the freeze. See [stop, resume and restart](../how-to/stop-resume-restart.md#freeze-and-unfreeze).
+
 ### `!upgrade`
 
 Dispatches the update workflow, which takes a newer template release onto the repository. It is a command rather than a button only in that the comment starts the workflow; the new-release notice and `update.on_new_release` ([config.md](config.md)) are the other routes to the same update.
@@ -65,7 +71,8 @@ A bare `/<agent>` on a line of its own, anywhere in the body outside fenced code
 | --- | --- |
 | Another run holds the turn (`atomaton/in-progress`) and a person comments | The comment is deleted and the author is mentioned in a notice that names who holds the turn; the removed text is kept inside the notice. Exempt: a comment whose first command is `!stop`. |
 | One comment carries two commands | Refused the same way: it is deleted, and the notice says each command belongs in its own comment. |
-| A command (other than `!stop`) on a closed issue or pull request | Nothing is started; a notice says so and the comment is left in place. |
+| A command (other than `!stop` and `!unfreeze`) on a closed issue or pull request | Nothing is started; a notice says so and the comment is left in place. |
+| A command in a frozen tree (other than `!unfreeze` on the frozen node) | Nothing is done when it is typed. `!unfreeze` replies under a `/<agent>` comment that it was not accepted; `!` commands get no reply. |
 
 ## State labels
 

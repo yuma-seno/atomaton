@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { ENDED_TAG, UNFREEZE_TAG } from "../../adapters/github/tags.ts";
-import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 import { bot, person, treeRules, type FakeTree } from "./testing/work-tree-rules.ts";
 
 const freezeMark = bot(7000, "<!-- atomaton:freeze=requested -->", "2026-01-02T00:00:00Z");
@@ -23,13 +23,13 @@ const waiting = [
   bot(557, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=555 run=1 to=subtree -->"),
 ];
 
-function unfreeze(tree: FakeTree) {
+function unfreeze(tree: FakeTree, extra: FakeGhRule[] = []) {
   const dir = makeConfigDir({});
   try {
     const r = runWithFakeGh(scriptPath("unfreeze-tree.ts"), ["--number", "900", "--comment-id", "8000"], {
       cwd: dir,
       env: { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "42" },
-      rules: treeRules(tree),
+      rules: [...extra, ...treeRules(tree)],
     });
     const dispatched = r.ghCalls
       .filter((call) => call[0] === "workflow" && call[1] === "run")
@@ -85,5 +85,27 @@ describe("unfreeze-tree.ts", () => {
     });
 
     expect(r.dispatched).toEqual([902]);
+  });
+
+  test("a sub-issue a person closed during the freeze wakes its parent", () => {
+    const launched = [bot(555, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->"), bot(556, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=done answers=555 run=1 -->")];
+    const tree = { threads: { 900: [...waiting, freezeMark], 901: launched }, children: { 900: [901] } };
+
+    expect(unfreeze({ ...tree, closed: { 901: "2026-01-02T01:00:00Z" } }).dispatched).toEqual([900]);
+    // Closed before the freeze: whatever it started has started already.
+    expect(unfreeze({ ...tree, closed: { 901: "2026-01-01T01:00:00Z" } }).dispatched).toEqual([]);
+  });
+
+  test("a pull request a person merged during the freeze is judged by the agent that opened it", () => {
+    const body = "<!-- atomaton:parent-issue=900 -->\n<!-- atomaton:origin-agent=engineer -->";
+    const merged = { state: "closed", closed_at: "2026-01-02T01:00:00Z", body, labels: [], pull_request: { merged_at: "2026-01-02T01:00:00Z" } };
+    const r = unfreeze({ threads: { 900: [...waiting, freezeMark] }, children: {} }, [
+      { match: ["pr", "view", "905"], stdout: JSON.stringify({ body }) },
+      { match: ["pr", "list"], stdout: JSON.stringify([{ number: 905, body, state: "MERGED", title: "#905" }]) },
+      { match: ["api", "repos/o/r/issues/905/comments"], stdout: "[]" },
+      { match: ["api", "repos/o/r/issues/905"], stdout: JSON.stringify(merged) },
+    ]);
+
+    expect(r.dispatched).toEqual([900]);
   });
 });

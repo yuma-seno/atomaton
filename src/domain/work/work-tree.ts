@@ -15,6 +15,7 @@
  * | --- | --- | --- | --- |
  * | stop | the node and everything under it | held | a person's request (`tree-hold.ts`); `!resume` restarts the subtree |
  * | close | the node and everything under it | over | nothing; reopening is not undo |
+ * | freeze | the node and everything under it | held, and no command there is accepted | `!unfreeze` on that node, which restarts the runs it stopped; a `!stop` above ends it |
  *
  * ## Why not "you cannot stop a parent"
  *

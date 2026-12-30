@@ -4,6 +4,8 @@ import { linkHistoryRule, type FakeGhRule } from "./harness.ts";
 export interface FakeTree {
   readonly threads: Record<number, unknown[]>;
   readonly children: Record<number, number[]>;
+  /** The issues that are closed, and when. Every other one reads open. */
+  readonly closed?: Record<number, string>;
 }
 
 export const bot = (id: number, body: string, createdAt = "2026-01-01T00:00:00Z") => ({
@@ -20,10 +22,11 @@ export const person = (id: number, body: string, createdAt = "2026-01-01T00:00:0
   user: { type: "User", login: "someone" },
 });
 
-export function treeRules({ threads, children }: FakeTree): FakeGhRule[] {
+export function treeRules({ threads, children, closed = {} }: FakeTree): FakeGhRule[] {
+  const stateOf = (n: number) => (closed[n] === undefined ? "OPEN" : "CLOSED");
   const numbers = Object.keys(threads).map(Number);
   const parentOf = (n: number) => numbers.find((p) => children[p]?.includes(n)) ?? null;
-  const history = numbers.map((n) => linkHistoryRule(n, parentOf(n)));
+  const history = numbers.map((n) => linkHistoryRule(n, parentOf(n), { state: stateOf(n), closedAt: closed[n] }));
   // The reader batches issues into one query, answered whole by the first rule naming them.
   const together = numbers.flatMap((a) =>
     numbers
@@ -52,7 +55,7 @@ export function treeRules({ threads, children }: FakeTree): FakeGhRule[] {
               __typename: "Issue",
               parent: parentOf(n) === null ? null : { number: parentOf(n) },
               subIssues: {
-                nodes: (children[n] ?? []).map((number) => ({ number, title: `#${number}`, state: "OPEN", labels: { nodes: [] } })),
+                nodes: (children[n] ?? []).map((number) => ({ number, title: `#${number}`, state: stateOf(number), labels: { nodes: [] } })),
               },
               closedByPullRequestsReferences: { nodes: [] },
               timelineItems: { nodes: [] },
@@ -64,7 +67,10 @@ export function treeRules({ threads, children }: FakeTree): FakeGhRule[] {
     ...numbers.flatMap((n) => [
       { match: ["api", `issues/${n}/comments`, "POST"], stdout: "555" },
       { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify(threads[n]), appendPosted: n },
-      { match: ["api", `repos/o/r/issues/${n}`], stdout: '{"state":"open","body":"","labels":[]}' },
+      {
+        match: ["api", `repos/o/r/issues/${n}`],
+        stdout: JSON.stringify({ state: stateOf(n).toLowerCase(), closed_at: closed[n] ?? null, body: "", labels: [] }),
+      },
     ]),
     { match: ["pr", "list"], stdout: "[]" },
     { match: ["run", "list"], stdout: "[]" },

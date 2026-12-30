@@ -4,6 +4,9 @@
  * A frozen tree is written to by nothing. Refused requests are left open, not closed, so
  * that they are judged again once the freeze is lifted.
  */
+import { listComments } from "./comment-list.ts";
+import { actorOfUserType } from "./actor.ts";
+import { FREEZE_STOP_TAG, FREEZE_TAG, withLLMContext } from "./tags.ts";
 import { treeHold } from "../../domain/work/tree-hold.ts";
 import { holdMarksOn, readStartChain } from "./start-chain.ts";
 
@@ -44,4 +47,22 @@ export function leftFrozen(repo: string, number: number, what: string): boolean 
   if (state.kind !== "frozen") return false;
   console.error(`[freeze] #${state.node} is frozen, so ${what} #${number} was not done`);
   return true;
+}
+
+/** The id of the newest freeze accepted on `number`. Throws when the thread cannot be read. */
+export function freezeMarkOn(repo: string, number: number): number | undefined {
+  return listComments(repo, number).findLast(
+    (comment) => actorOfUserType(comment.user?.type) !== "person" && FREEZE_TAG.hasProse(comment.body ?? ""),
+  )?.id;
+}
+
+/** The record that a run here was stopped by the freeze `freeze`, which `!unfreeze` starts `agent` again from. */
+export function freezeStopBody(freeze: number, agent: string, root: number): string {
+  return withLLMContext(
+    "exclude",
+    [
+      FREEZE_STOP_TAG.write({ freeze, agent }),
+      `Atomaton: #${root} is frozen, so \`${agent}\` is stopped here. Comment \`!unfreeze\` on #${root} to start it again.`,
+    ].join("\n"),
+  );
 }
