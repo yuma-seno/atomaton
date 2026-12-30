@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T08:19:16.289Z",
+  "generatedAt": "2026-12-30T08:25:22.157Z",
   "fullReadAt": "2026-12-30T08:14:33.426Z",
   "runNumber": "4726",
   "truncated": [],
@@ -445,14 +445,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2286,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T08:18:50Z",
-          "prs": []
+          "updatedAt": "2026-12-30T08:24:55Z",
+          "prs": [
+            {
+              "number": 2442,
+              "title": "新しい取り込み PR が開いたら古い取り込み PR を閉じ、差分の欠けた PR では engineer を起動しない",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2442",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T08:24:52Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2424
+              ]
+            }
+          ]
         },
         {
           "number": 2422,
