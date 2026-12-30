@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T08:58:16.525Z",
+  "generatedAt": "2026-12-30T09:01:41.976Z",
   "fullReadAt": "2026-12-30T08:14:33.426Z",
-  "runNumber": "4734",
+  "runNumber": "2309",
   "truncated": [],
   "issues": [
     {
@@ -216,7 +216,7 @@
         "login": "yuma-seno",
         "at": "2026-12-30T08:39:06Z"
       },
-      "agent": "engineer",
+      "agent": "atomaton",
       "parent": null,
       "children": [
         {
@@ -320,8 +320,28 @@
         "done": 2,
         "total": 2
       },
-      "updatedAt": "2026-12-30T08:43:17Z",
+      "updatedAt": "2026-12-30T09:01:12Z",
       "prs": [
+        {
+          "number": 2452,
+          "title": "このリポジトリの config から fonts-noto-cjk の導入を外す",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2452",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-30T09:01:09Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2381
+          ]
+        },
         {
           "number": 2427,
           "title": "配布先のエージェントの run でも shot.mjs が起動するようにする",
@@ -1653,7 +1673,7 @@
             "done": 11,
             "total": 11
           },
-          "updatedAt": "2026-12-30T08:56:36Z",
+          "updatedAt": "2026-12-30T09:00:28Z",
           "prs": []
         },
         {
