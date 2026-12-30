@@ -326,7 +326,7 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    * it is removed with a notice saying whose the turn is. Before #965 this read as the
    * person's, and the comment was kept with no run to reach.
    *
-   * The guard is the reader of this answer (`commentWouldBeRemoved`), and the answer is
+   * The guard is the reader of this answer, and the answer is
    * the whole rule: a comment is removed exactly when the holder is not a person. The
    * claim outranks the newest event — a claim still open under an ending that answered
    * another ask is the agent's — and the event rule decides the rest.
@@ -382,22 +382,6 @@ export function eventOf(entry: Pick<ThreadEntry, "body" | "quoted">, readers: Tu
 }
 
 /**
- * The turn-changing events in a thread, oldest first.
- *
- * A body that is neither an agent's result nor a request for one is not an event:
- * ordinary discussion does not move the turn, and reading it as though it did would
- * hand the node back to a person every time somebody said anything.
- */
-export function turnEvents(bodies: readonly string[], readers: TurnReaders): TurnEvent[] {
-  const events: TurnEvent[] = [];
-  for (const body of bodies) {
-    const event = eventOf({ body }, readers);
-    if (event !== undefined) events.push(event);
-  }
-  return events;
-}
-
-/**
  * The newest comment that is a turn event, or nothing.
  *
  * `shapedThread`'s events say what happened and in what order, but not whose each one
@@ -419,14 +403,6 @@ export function newestEventEntry<T extends Pick<ThreadEntry, "body" | "quoted">>
     if (eventOf(entry, readers) !== undefined) return entry;
   }
   return undefined;
-}
-
-/** The body of the newest comment that is a turn event, or nothing. */
-export function newestEventBody(
-  entries: readonly (Pick<ThreadEntry, "body" | "quoted">)[],
-  readers: TurnReaders,
-): string | undefined {
-  return newestEventEntry(entries, readers)?.body;
 }
 
 /**

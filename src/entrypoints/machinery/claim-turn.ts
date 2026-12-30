@@ -556,7 +556,7 @@ async function main(): Promise<void> {
       // the outside sweep used to release. A completed run cannot be about to write
       // its ending, so taking the line over here is not a race; the fresh claim
       // carries the same ask and the same obligation. Same read the guard makes
-      // (`lockAbandoned`): an unreadable run stays the conservative answer.
+      // (`runLivenessOn`): an unreadable run stays the conservative answer.
       //
       // An answered ask is the other side of it (#1194): the run took this ask and
       // wrote its ending, so the work a duplicate dispatch would do here is the work

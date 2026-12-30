@@ -68,37 +68,6 @@ function ciRun(overrides: Partial<CiRun> = {}): CiRun {
   };
 }
 
-/**
- * What the guard would do with a person's comment on this thread, through the real reader.
- *
- * In a child process for the reason `adapters/github/thread.test.ts` gives: the `gh` seam
- * is an environment variable and a running process does not see one set after it started.
- * The answer a test here asks for is `removed` — whose turn the thread's shaping leaves —
- * so no test has to re-derive the guard's rule beside the rule itself.
- */
-function judgedByGuard(thread: unknown[], commentId: number): { removed: boolean; holder: string } {
-  const script = `
-    const { commentWouldBeRemoved } = await import(${JSON.stringify(join(import.meta.dir, "../../adapters/github/thread.ts"))});
-    const answer = commentWouldBeRemoved("o/r", 7, ${commentId});
-    process.stdout.write(JSON.stringify({ removed: answer.removed, holder: answer.holder }));
-  `;
-  const proc = Bun.spawnSync({
-    cmd: [process.execPath, "-e", script],
-    stdout: "pipe",
-    stderr: "pipe",
-    env: {
-      ...process.env,
-      ATOMATON_FAKE_GH: FAKE_GH_IMPL,
-      FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) }]),
-      GH_TOKEN: "fake-gh-must-be-used",
-      GITHUB_TOKEN: "fake-gh-must-be-used",
-    },
-  });
-  const out = proc.stdout.toString();
-  if (proc.exitCode !== 0) throw new Error(`the guard's read failed: ${proc.stderr.toString() || out}`);
-  return JSON.parse(out);
-}
-
 // `gh workflow run` returns nothing identifying the run it started, so it has to
 // be recognised afterwards. Everything here is about not adopting the wrong one.
 describe("pickDispatchedRun", () => {
@@ -2444,8 +2413,6 @@ jobs:
       expect(body).toContain(RATE_LIMITED);
       expect(body).toContain("atomaton:validation-refused=");
       expect(body).toContain("atomaton:ended=done");
-      const after = [...thread, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")];
-      expect(judgedByGuard(after, 701).removed).toBe(false);
     });
 
     test("a permission refusal is reported without waiting", () => {
@@ -2466,7 +2433,6 @@ jobs:
       expect(body).toContain("the required check could not be written");
       expect(body).toContain(RATE_LIMITED);
       expect(body).toContain("atomaton:ended=done");
-      expect(judgedByGuard([waiting, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")], 701).removed).toBe(false);
     }, WAIT);
 
     test("a report that cannot be posted is an error, and the workflow's step is left to try", () => {

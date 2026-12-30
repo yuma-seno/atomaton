@@ -126,7 +126,7 @@ export type Ending =
    * Named apart from `handed-off` because the two hold the node differently: a
    * hand-off moves this node to the next agent, while a park leaves it held by
    * this run's own machinery until what is under it closes — the label stays on
-   * (`shouldReleaseGuard`), and the aggregation re-invocation is the collection
+   * and the aggregation re-invocation is the collection
    * of the parked turn, not a new one. See `domain/work/thread.ts`'s `waiting`.
    */
   | "parked"
@@ -196,14 +196,13 @@ export interface TurnEnding {
    * with work in flight, forever.
    *
    * So `ended` says what became of THIS node (it handed back — `finished`, or a
-   * person was fetched), and this says what happened elsewhere. Read by exactly the
-   * two consumers that need it: `shouldReleaseGuard` (the dispatch's own label
-   * behaviour is unchanged) and `completion-mention.ts` (a started run still
-   * silences the "no agent will run next" sentence).
+   * person was fetched), and this says what happened elsewhere. Read by
+   * `completion-mention.ts`: a started run still silences the "no agent will run
+   * next" sentence.
    *
    * Also set when the dispatch could not be READ (`TurnSignals.chainContinuesUnread`):
-   * an unanswered question is not "nothing is coming", and the two readers above are
-   * the ones that act, so both take the hold.
+   * an unanswered question is not "nothing is coming", and the reader above is the one
+   * that acts on it, so it takes the hold.
    */
   readonly continues?: true;
   /**
@@ -218,8 +217,7 @@ export interface TurnEnding {
    *
    * Beside the word rather than a word of its own, for the reason `continues` is: the
    * two are different questions and one word for both is how a thread ends up
-   * promising something nobody sends. Read by `shouldReleaseGuard` and by the step that
-   * posts the chain limit's notice.
+   * promising something nobody sends.
    */
   readonly openUnder?: true;
 }
@@ -445,45 +443,10 @@ export function endingOf(signals: TurnSignals): TurnEnding {
 }
 
 /**
- * Whether the at-most-one-turn-per-node guard should be released.
- *
- * Three endings hold it. `handed-off` is work actively going on THIS node, possibly
- * after the run that held it stopped. `parked` is work going on UNDER this node —
- * something is still open under it, and the aggregation re-invocation is what
- * continues the turn (#208). `awaiting-checks` is the machinery holding the node
- * for a check it armed a validation for — or for a readiness answer nobody could read,
- * which the same validation reads again (#947): the turn is not over, and a person is
- * not the one who will take it next. Every other ending has handed back — to a person,
- * or to nobody — and a node nothing is working on must not stay locked.
- *
- * `continues` holds it too, and that arm is deliberately the same answer as before
- * #449 rather than a new opinion: a run this one started is a run somebody has to
- * account for, and the label's own moving is not what that issue was about. What
- * changed is only what the THREAD says — the ending is `finished`, so a merged pull
- * request stops promising a successor — while the label behaviour the aggregation
- * and the release rule already depend on is untouched.
- *
- * The mechanism that enacts this is the `atomaton/in-progress` label, in
- * `entrypoints/machinery/manage-turn-labels.ts`. It is deliberately not named
- * here: the rule is about turns and the label is one way to persist it.
- */
-export function shouldReleaseGuard(ending: TurnEnding): boolean {
-  // Work open under the node comes first, whatever the word says (#1118). It is the
-  // whole answer for a park, and for the endings decided above one — the chain's limit,
-  // a failure, a spent ceiling — the word is about what stopped the run and the label
-  // is about what is still going on under it. A person is told about those endings by
-  // the mention, which this does not silence; what it withholds is the claim that the
-  // node is free.
-  if (ending.openUnder === true) return false;
-  if (ending.continues === true) return false;
-  return ending.ended !== "handed-off" && ending.ended !== "parked" && ending.ended !== "awaiting-checks";
-}
-
-/**
  * Whether work is open UNDER this node that something is already coming for.
  *
- * One derivation, because three readers need the same answer: the park (`endingOf`),
- * the label (`shouldReleaseGuard`, through the ending's `openUnder`), and the chain
+ * One derivation, because two readers need the same answer: the park (`endingOf`),
+ * the ending's `openUnder`, and the chain
  * limit's notice, which must not tell a person to start what a running child will
  * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
  * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.

@@ -20,10 +20,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ENDED_TAG, TOOK_TAG } from "./tags.ts";
 import type { LockFreshness, RunPresenceRead, StandingAsk } from "../../domain/work/stale-lock.ts";
 
 const NODE_LOCK = join(import.meta.dir, "node-lock.ts");
 const STALE_LOCK = join(import.meta.dir, "../../domain/work/stale-lock.ts");
+const THREAD = join(import.meta.dir, "thread.ts");
 
 /** `now` for every case here: a fixed instant, so no test depends on when it runs. */
 const NOW = Date.parse("2026-12-05T01:30:00Z");
@@ -99,8 +101,9 @@ function inChild<T>(expression: string): T {
     cmd: [
       process.execPath,
       "-e",
-      `const { standingAskOn, liveRunForNode, lockAbandoned } = await import(${JSON.stringify(NODE_LOCK)});\n` +
+      `const { standingAskOn, liveRunForNode } = await import(${JSON.stringify(NODE_LOCK)});\n` +
         `const { askFreshness } = await import(${JSON.stringify(STALE_LOCK)});\n` +
+        `const { readThreadRequest } = await import(${JSON.stringify(THREAD)});\n` +
         `const out = await (async () => ${expression})();\n` +
         `process.stdout.write(JSON.stringify(out));`,
     ],
@@ -537,13 +540,22 @@ describe("standingAskOn", () => {
   });
 });
 
-describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
+describe("a park that waited on a pull request (#1831)", () => {
   // The sequence from #1822: a stop, then `create_pr` ends the run `waiting` (the result
   // comment, an `awaitingChecks` park), the pull request is closed, the issue is closed and
   // reopened, and a person comments. Nothing is open under the node, so what decides the
   // guard is whether the reopen after the park releases it inside the grace.
-  const PARKED_AT = ago(10);
-  const REOPENED_AT = ago(5);
+  // The judgement reads the real clock, so these instants are relative to it and not to `NOW`.
+  const recently = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+  const PARKED_AT = recently(10);
+  const REOPENED_AT = recently(5);
+  const bot = (id: number, body: string) => ({ id, body, user: { type: "Bot" }, created_at: PARKED_AT });
+  const parked = thread([
+    { id: 55, body: "/engineer", user: { login: "alice", type: "User" }, created_at: PARKED_AT },
+    bot(56, TOOK_TAG.write({ ask: 55, run: 900 })),
+    bot(57, `Result.\n\n${ENDED_TAG.write({ verb: "waiting", answers: 55, run: 900, checksSha: "abc1234" })}`),
+  ]);
+  const finishedRun: Rule = { match: ["api", "actions/runs/900"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
 
   const gql = (data: unknown) => JSON.stringify({ data });
   const page = (nodes: unknown[]) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
@@ -580,16 +592,12 @@ describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
     }),
   });
 
-  const abandoned = (rules: Rule[], parkedAt = PARKED_AT): boolean =>
-    // `thread([])`: what is open under a node includes the issues its thread says it waits for.
-    withFakeGh([history, thread([]), ...rules], () =>
-      inChild<boolean>(
-        `lockAbandoned("o/r", 42, ` +
-          `{ claim: { ask: 55, run: 900, at: ${JSON.stringify(parkedAt)} }, ` +
-          `park: { at: ${JSON.stringify(parkedAt)}, answers: 55, awaitingChecks: true } }, ` +
-          `{ source: "run-infrastructure", claim: { read: true, finished: true }, node: { read: true, live: false } }, ` +
-          `${NOW})`,
-      ),
+  const openingBody: Rule = { match: ["api", "repos/o/r/issues/42", ".body"], stdout: "" };
+
+  /** Whether the thread's judgement reads the park as no longer holding the node. */
+  const abandoned = (rules: Rule[]): boolean =>
+    withFakeGh([history, openingBody, parked, finishedRun, ...runs(), ...rules], () =>
+      inChild<boolean>(`readThreadRequest("o/r", 42).hold.kind === "free"`),
     ).result;
 
   test("a park whose pull request closed and whose issue was reopened is released inside its grace", () => {
@@ -605,7 +613,7 @@ describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
   });
 
   test("a reopen from before the park does not release it", () => {
-    expect(abandoned([links({ number: 7, state: "CLOSED" }), reopen(ago(20))])).toBe(false);
+    expect(abandoned([links({ number: 7, state: "CLOSED" }), reopen(recently(20))])).toBe(false);
   });
 
   test("a timeline that cannot be read keeps the hold", () => {

@@ -16,7 +16,11 @@ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env
 import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
-import { turnEvents, runComing } from "../../../domain/work/thread.ts";
+import { runComing, shapedThread } from "../../../domain/work/thread.ts";
+
+/** The turn events a thread folds to, from its comment bodies oldest first (a `/` command is a person's). */
+const eventsOf = (bodies: string[]) =>
+  shapedThread(bodies.map((body) => ({ body, isHuman: body.startsWith("/") })), readers).events;
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
 import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
@@ -7166,7 +7170,7 @@ describe("mcp/github.ts", () => {
       // The ask comes before the report, because it is the sentence the reader acts on.
       expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
       expect(readers.ending(body)).toBe("returned");
-      expect(runComing(turnEvents(["/engineer", body], readers))).toBe(false);
+      expect(runComing(eventsOf(["/engineer", body]))).toBe(false);
     } finally {
       removeTemp(dir);
     }
@@ -8392,7 +8396,7 @@ describe("mcp/atomaton.ts", () => {
       // The parked turn stays with the machinery (#208, 案1): a person's comment made
       // while the children run is an interruption the guard removes, not a turn the
       // person holds.
-      expect(runComing(turnEvents(["/atomaton", body], readers))).toBe(true);
+      expect(runComing(eventsOf(["/atomaton", body]))).toBe(true);
     } finally {
       removeTemp(dir);
     }

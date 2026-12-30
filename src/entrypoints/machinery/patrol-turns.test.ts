@@ -1255,7 +1255,7 @@ describe("patrol-turns.ts", () => {
   /**
    * The one rule the dispatch hold's judgement cannot give on its own: a node whose last
    * word gave the turn back to a person is nobody's to start, however stale the request
-   * behind that word is. `standingAskVerdict` answers `release` here — the older ask
+   * behind that word is. The stranded-ask verdict answers `release` here — the older ask
    * nothing answered looks exactly like a stranded one — so the holder is what stops it.
    */
   test("a node whose turn a run gave back to a person is not started", () => {
