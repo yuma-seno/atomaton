@@ -21,6 +21,8 @@
  * take away the only way to stop that run, which is the one moment the command exists
  * for. The in-progress guard carves out the same exception for the same reason.
  *
+ * `!unfreeze` passes too: a tree whose top was closed while frozen still has to be lifted.
+ *
  * Usage:
  *   guard-command-on-closed.ts --number N --commenter LOGIN --command /engineer
  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
@@ -61,7 +63,7 @@ function main(): void {
   const command = (values.command ?? "").trim() || "the command";
 
   const state = readTargetState(number, repo);
-  if (mayStartWorkOn(state)) {
+  if (command === "!unfreeze" || mayStartWorkOn(state)) {
     writeStepOutput({ blocked: false });
     return;
   }

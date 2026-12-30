@@ -10,7 +10,8 @@
  * Writes to $GITHUB_OUTPUT: frozen
  */
 import { parseArgs } from "node:util";
-import { freezeOn } from "../../adapters/github/freeze-gate.ts";
+import { freezeOn, freezeOnThread } from "../../adapters/github/freeze-gate.ts";
+import { readStartChain } from "../../adapters/github/start-chain.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -34,8 +35,15 @@ function main(): void {
     process.exit(2);
   }
   const state = freezeOn(repo, number);
-  const frozen = state.kind === "frozen" && !(values.control === "unfreeze" && state.node === number);
-  if (frozen) console.error(`[freeze] #${state.node} is frozen, so nothing is done about #${number}`);
+  let holder = state.kind === "frozen" ? state.node : undefined;
+  if (values.control === "unfreeze" && holder === number) {
+    // Its own freeze does not stop it from being lifted; one further up does.
+    holder = readStartChain(repo, number)
+      .slice(1)
+      .find((node) => node.read && freezeOnThread(repo, node.number).kind === "frozen")?.number;
+  }
+  const frozen = holder !== undefined;
+  if (frozen) console.error(`[freeze] #${holder} is frozen, so nothing is done about #${number}`);
   writeStepOutput({ frozen });
 }
 

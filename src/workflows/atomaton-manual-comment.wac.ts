@@ -15,6 +15,8 @@ import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard-c
 import { ref as requestStopRef } from "../entrypoints/machinery/request-stop.ts";
 import { ref as resolveResumeAgentRef } from "../entrypoints/machinery/resolve-resume-agent.ts";
 import { ref as resumeSubtreeRef } from "../entrypoints/machinery/resume-subtree.ts";
+import { ref as freezeTreeRef } from "../entrypoints/machinery/freeze-tree.ts";
+import { ref as unfreezeTreeRef } from "../entrypoints/machinery/unfreeze-tree.ts";
 import { ref as closeWithRemoveBranchRef } from "../entrypoints/machinery/close-with-remove-branch.ts";
 import { ref as dispatchPrValidationRef } from "../entrypoints/machinery/dispatch-pr-validation.ts";
 import { ref as dispatchUpdateRef } from "../entrypoints/machinery/dispatch-update.ts";
@@ -286,6 +288,36 @@ const stopStep = new TypedOutputsStep({
 });
 
 /**
+ * `!freeze` and `!unfreeze`. The closed guard refuses a freeze of what is closed and lets an
+ * unfreeze through: a tree whose top was closed while frozen still has to be lifted.
+ */
+const freezeStep = new TypedOutputsStep({
+  name: "Freeze this issue and the work under it",
+  if: `${parseCommandStep.rawOutputs.control} == 'freeze' && ${closedGuardStep.rawOutputs.blocked} != 'true'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    GITHUB_REPOSITORY: "${{ github.repository }}",
+    NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+    COMMENT_ID: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
+  },
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeTreeRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}" })}\n`,
+});
+
+const unfreezeStep = new TypedOutputsStep({
+  name: "Lift the freeze and start what it stopped",
+  if: `${parseCommandStep.rawOutputs.control} == 'unfreeze'`,
+  shell: "bash",
+  env: {
+    GH_TOKEN: "${{ github.token }}",
+    GITHUB_REPOSITORY: "${{ github.repository }}",
+    NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+    COMMENT_ID: githubEvent<IssueCommentCreatedEvent>((e) => e.comment.id),
+  },
+  run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, unfreezeTreeRef, { number: "\${NUMBER}", "comment-id": "\${COMMENT_ID}" })}\n`,
+});
+
+/**
  * `/resume`: fill in the agent name from what last ran here, and dispatch it.
  *
  * A step and not part of the parser, because the answer is in the thread rather than
@@ -534,6 +566,8 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
         closedGuardStep,
         targetStep,
         stopStep,
+        freezeStep,
+        unfreezeStep,
         upgradeStep,
         closeWithRemoveBranchStep,
         resumeStep,

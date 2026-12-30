@@ -212,6 +212,7 @@ import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
 import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+import { stopMissedByFreeze } from "./lib/patrol-frozen.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
 export interface PatrolTurnsArgs {
@@ -1226,6 +1227,8 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
 
   const cancelled = cancelUnstoppedRun(repo, number, standing);
   if (cancelled !== undefined) return cancelled;
+
+  if (stopMissedByFreeze(repo, number, standing.openClaim?.run ?? 0, standing.comments)) return "skipped";
 
   const untaken = patrolUntakenIssue(repo, node, runs);
   if (untaken !== undefined) return untaken;

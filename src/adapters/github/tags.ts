@@ -185,6 +185,29 @@ export const FREEZE_TAG = stringTag("freeze", "requested");
 export const UNFREEZE_TAG = stringTag("unfreeze", "requested");
 
 /**
+ * A run on this node was stopped, or had its start taken back, by the freeze whose comment
+ * id this carries; `agent` is who `!unfreeze` starts again. Not a `STOP_TAG`: a stop would
+ * end the freeze and outlive it.
+ */
+export const FREEZE_STOP_TAG = makeCompoundTag<{ freeze: number; agent: string }>(
+  "freeze-stop",
+  String.raw`(\d+) agent=([A-Za-z0-9_-]+)`,
+  (match) => {
+    const freeze = match[1];
+    const agent = match[2];
+    return freeze === undefined || agent === undefined ? undefined : { freeze: Number(freeze), agent };
+  },
+  ({ freeze, agent }) => `${freeze} agent=${agent}`,
+  () => "atomaton:freeze-stop",
+);
+
+/**
+ * The `/<agent>` comment with this id was typed during a freeze, so it is no request: the
+ * one the thread held before it still stands (`requestOf`).
+ */
+export const FROZEN_COMMAND_TAG = numericTag("frozen-command");
+
+/**
  * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
  * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
  * outside fences like every other, and a release script quoted in a body is not a marker.

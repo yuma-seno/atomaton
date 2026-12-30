@@ -62,6 +62,12 @@ export interface FakeGhRule {
   echoLastBody?: boolean;
 
   /**
+   * `stdout` is the comment listing of this issue: what the run has posted on it is
+   * answered after it, for a script that reads its own write back.
+   */
+  appendPosted?: number;
+
+  /**
    * Files this rule puts on disk, for a subcommand that downloads rather than answers.
    *
    * `gh release download` writes an asset and prints nothing useful, so a fixture for

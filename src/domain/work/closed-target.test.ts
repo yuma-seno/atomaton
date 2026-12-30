@@ -269,6 +269,19 @@ describe("dispatchRefusedNotice", () => {
     expect(notice).toContain("/atomaton");
   });
 
+  test("a launch refused on a frozen node says it is frozen, not closed", () => {
+    const frozen = dispatchRefusedNotice({
+      agent: "engineer",
+      number: 803,
+      context: "x",
+      state: CLOSED,
+      blocker: { node: 803, reason: "frozen" },
+      notify: "",
+    });
+    expect(frozen).toContain("#803 is frozen");
+    expect(frozen).not.toContain("closed");
+  });
+
   test("an unreadable state does not claim the target is closed", () => {
     const unknown = dispatchRefusedNotice({
       agent: "atomaton",

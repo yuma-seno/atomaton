@@ -129,10 +129,12 @@ import { readStartChain } from "../../adapters/github/start-chain.ts";
 import { startBlocker } from "../../domain/work/start-blocker.ts";
 import { dispatchBusyNotice } from "../../domain/work/closed-target.ts";
 import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
-import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+import { freezeMarkOn, freezeOn, freezeStopBody } from "../../adapters/github/freeze-gate.ts";
+import { commentOn } from "../../adapters/github/comments.ts";
 
 export interface ClaimTurnArgs {
   number: string | number;
@@ -417,6 +419,15 @@ export function raceOutcome(
   return "held";
 }
 
+/** The one thing a run under a freeze leaves: what `!unfreeze` starts it again from. */
+function recordStoppedByFreeze(repo: string, number: number, root: number, agent: string): void {
+  const freeze = freezeMarkOn(repo, root);
+  const name = agent || mostRecentAgentOn(repo, number);
+  if (freeze === undefined || name === "" || !commentOn(repo, number, freezeStopBody(freeze, name, root))) {
+    console.error(`::warning::#${number} is frozen and no record was left to start it again from.`);
+  }
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
@@ -467,6 +478,8 @@ async function main(): Promise<void> {
       console.error(
         `claim-turn: #${verdict.node} is ${verdict.reason}; releasing the claim on #${number} without starting the agent`,
       );
+      // The freeze may have read the tree before this claim was on it (`freeze-tree.ts`).
+      if (verdict.reason === "frozen") recordStoppedByFreeze(repo, number, verdict.node, values.agent ?? "");
       release();
       record(false, ask);
       return;
@@ -511,7 +524,9 @@ async function main(): Promise<void> {
   if (!Number.isInteger(number) || number <= 0) throw new Error("--number must be a positive number");
   // Ahead of the claim itself, which is a write. The ask stays open, and naming none
   // keeps the run from moving a label.
-  if (leftFrozen(repo, number, "claiming a turn on")) {
+  const freeze = freezeOn(repo, number);
+  if (freeze.kind === "frozen") {
+    recordStoppedByFreeze(repo, number, freeze.node, values.agent ?? "");
     record(false, 0);
     return;
   }

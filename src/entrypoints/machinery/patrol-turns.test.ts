@@ -9,7 +9,7 @@ import { eventOf, shapedThread, type IdentifiedComment } from "../../domain/work
 import { commandLinesIn } from "../../domain/work/comment-command.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
-import { TOOK_TAG, withLLMContext, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
+import { FREEZE_STOP_TAG, TOOK_TAG, withLLMContext, PARENT_ISSUE_TAG } from "../../adapters/github/tags.ts";
 import { ciWaitSummary } from "../../domain/delivery/ci-wait.ts";
 import { MIRROR_EXTERNAL_ID } from "../../domain/delivery/standing-verdict.ts";
 import {
@@ -2743,3 +2743,32 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
     });
   }
 });
+
+describe("the patrol around a freeze", () => {
+  const bot = (id: number, body: string, hours: number) => ({ id, body, user: { type: "Bot" }, created_at: hoursAgo(hours) });
+  const freeze = bot(920, "<!-- atomaton:freeze=requested -->", 3);
+
+  test("tells a run the freeze missed to stop", () => {
+    const claim = bot(900, "<!-- atomaton:dispatch=reviewer -->\n<!-- atomaton:took=900 run=42 -->", 4);
+    const runRead: FakeGhRule = {
+      match: ["api", "actions/runs/42"],
+      stdout: JSON.stringify({ status: "in_progress", run_started_at: hoursAgo(4) }),
+    };
+
+    const r = run(PASS, rules([claim, freeze], [runRead]));
+
+    expect(r.status).toBe(0);
+    expect(posted(r.ghCalls).map((body) => FREEZE_STOP_TAG.readProse(body))).toEqual([{ freeze: 920, agent: "reviewer" }]);
+  });
+
+  test("starts nothing for a command typed during the freeze, once `!unfreeze` has refused it", () => {
+    const command = { id: 930, body: "/engineer", user: { type: "User", login: "alice" }, created_at: hoursAgo(2) };
+    const refused = bot(940, "<!-- atomaton:ended=refused answers=930 run=0 -->", 1);
+    const lifted = bot(950, "<!-- atomaton:unfreeze=requested -->", 1);
+
+    // Without the refusal the pass takes the command up, which is what makes its silence mean something.
+    expect(dispatches(run(PASS, rules([freeze, command, lifted, markerVisible()])).ghCalls)).toHaveLength(1);
+    expect(dispatches(run(PASS, rules([freeze, command, refused, lifted, markerVisible()])).ghCalls)).toEqual([]);
+  });
+});
+
