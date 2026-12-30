@@ -6,7 +6,7 @@ import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.t
 import { patrolRecords } from "./patrol-turns.ts";
 import { readers } from "../../adapters/github/thread.ts";
 import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
-import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { githubWrites, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The claim's race check (#285): two runs reaching for one ask are separated by
@@ -321,10 +321,12 @@ describe("claim-turn.ts on a dispatch marker", () => {
   test("a pull request merged before the claim: the claim is released, no agent turn, nothing is posted", () => {
     const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
     const r = run([
+      // The freeze check reads the thread once, ahead of the claim.
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(MARKER) },
       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
-      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
       { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+      { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
       {
         match: ["api", "repos/owner/repo/issues/5"],
         notMatch: ["comments", "PATCH"],
@@ -364,11 +366,13 @@ describe("claim-turn.ts on a dispatch marker", () => {
           ...(event.stop?.node === n ? [STOP(event.stop.at)] : []),
         ]);
       return run([
+        // The freeze check reads the thread once, ahead of the claim.
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(marker) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(marker) },
         { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
         { match: ["api", "issues/comments/55", "--jq"], stdout: "2026-12-18T10:00:00Z" },
-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
         { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
         { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
         { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
@@ -578,11 +582,13 @@ describe("claim-turn.ts on a dispatch marker", () => {
     // The same fixture with the release landing is "a pull request merged before the claim".
     test("a claim released because the node closed, whose release fails", () => {
       failsRed(runTolerant([
+        // The freeze check reads the thread once, ahead of the claim.
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(MARKER) },
         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 1, stdout: "" },
         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, ...failed },
-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
         { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
+        { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
         {
           match: ["api", "repos/owner/repo/issues/5"],
           notMatch: ["comments", "PATCH"],
@@ -895,5 +901,41 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
     expect(deletes(r.ghCalls)).toEqual([]);
     // Not even read: the listing the race check already has settles it.
     expect(r.ghCalls.some((call) => call.some((arg) => arg.includes("issues/comments/40")))).toBe(false);
+  });
+});
+
+describe("claim-turn.ts on a frozen tree", () => {
+  const MARKER = [
+    LLM_CONTEXT_TAG.write("exclude"),
+    DISPATCH_TAG.write("engineer"),
+    "Atomaton: `engineer` starting on this issue.",
+  ].join("\n");
+
+  test("a claim on a node under a frozen ancestor posts no claim and writes nothing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-frozen-"));
+    const outputFile = join(dir, "github_output");
+    const threadOf = (n: number) =>
+      JSON.stringify(
+        n === 4 ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : n === 5 ? [{ id: 55, body: MARKER, user: { type: "Bot" } }] : [],
+      );
+    try {
+      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7"], {
+        rules: [
+          { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
+          { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
+          { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
+          ...parentChain(5, 4, 3),
+          ...[5, 4, 3].map((n) => ({ match: ["api", `repos/owner/repo/issues/${n}`], notMatch: ["comments", "PATCH", "--jq"], stdout: JSON.stringify({ state: "open", labels: [] }) })),
+          // Refused, so that a claim the gate lets through fails at once instead of being waited for.
+          { match: ["api", "issues/comments/55", "--method", "PATCH"], code: 1, stdout: "HTTP 403" },
+          { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+        ],
+        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+      });
+      expect(githubWrites(r.ghCalls)).toEqual([]);
+      expect(r.status).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

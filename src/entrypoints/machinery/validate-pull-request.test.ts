@@ -951,14 +951,13 @@ describe("notifyCiWaiting, through the whole script", () => {
           { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
           ...approvedRules,
           { match: ["issue", "comment"], notMatch: ["--paginate"], stdout: "" },
-          // The label move's state read, and after it the read-back that judges the move. The
-          // first still wears the run's label, or there would be no move to make.
-          ...["atomaton/in-progress", "atomaton/waiting-for-person"].map((name, index) => ({
+          // The node, as the freeze check and the label move read it. The fake applies the
+          // label writes to it, so the move reads back as made.
+          {
             match: ["repos/o/r/issues/7"],
             notMatch: ["--jq", "labels", "comments"],
-            ...(index === 0 ? { attempt: 1 } : {}),
-            stdout: JSON.stringify({ state: "open", labels: [{ name }] }),
-          })),
+            stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
+          },
         ],
       });
       const handedOver = v.comments.filter((body) => body.includes("merge queue could not be started. It is yours"));

@@ -1883,7 +1883,7 @@ function validate(values: Record<string, string | undefined>): void {
   // to judge against.
   // Dispatched ahead of the brief, which has to say whether the queue is coming, and after
   // the check runs and hold take-down the queue reads.
-  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
+  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef, Number(values.number));
   const brief = queued
     ? queueNotStarted
       ? "CI did not pass on a queued head, and the merge queue could not be started."

@@ -41,6 +41,7 @@
 import { parseArgs } from "node:util";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 import { withLLMContext } from "../../adapters/github/tags.ts";
 import { describePrHeadRefusal, validationNotDispatchedNotice } from "../../domain/work/pr-head-branch.ts";
 import { isTrue } from "./lib/flags.ts";
@@ -131,6 +132,7 @@ function main(): void {
 function resolvedBranch(repo: string, number: string, commenter: string): string {
   const { branch, refusal } = resolvePrHeadBranch(repo, Number(number));
   if (!refusal) return branch;
+  if (leftFrozen(repo, Number(number), "refusing the validation of")) process.exit(0);
 
   const notice = validationNotDispatchedNotice(commenter, Number(number), refusal);
   const posted = commentOnDetailed(repo, number, withLLMContext("exclude", notice));

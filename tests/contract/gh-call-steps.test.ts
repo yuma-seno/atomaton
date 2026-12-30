@@ -172,6 +172,7 @@ const PUSH_JOBS = [
   "atomaton-patrol.yml:dashboard",
   "atomaton-patrol.yml:prune-rescue",
   "atomaton-pr-closed.yml:aggregate-sub-issues",
+  "atomaton-pr-closed.yml:freeze-guard",
   "atomaton-pr-closed.yml:notify-parent",
   "atomaton-pr-closed.yml:notify-rejected",
   "atomaton-pr-closed.yml:parse",

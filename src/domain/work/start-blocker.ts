@@ -21,6 +21,8 @@ export type ChainNode =
       readonly read: true;
       readonly kind: "issue" | "pr";
       readonly state: "open" | "closed" | "merged";
+      /** A node that is not open and whose thread could not be read: whether it is frozen is unknown. */
+      readonly threadUnread?: true;
     })
   | {
       /** `0` when the node itself is unknown — a parent that could not be named. */
@@ -49,6 +51,9 @@ export type StartBlock =
 export function startBlocker(chain: readonly ChainNode[], since: number): StartBlock {
   const read = chain.map((node) => (node.read ? node : { number: node.number }));
   const hold = treeHold(read, since);
+  // Ahead of the walk: a frozen tree is refused differently (nothing is written), so a
+  // closed node under the freeze must not answer first.
+  if (hold.kind === "frozen") return { kind: "blocked", node: hold.node, reason: "frozen" };
   let unreadable: StartBlock | undefined;
   for (const node of chain) {
     if (hold.kind !== "none" && hold.node === node.number) return { kind: "blocked", node: node.number, reason: hold.kind };

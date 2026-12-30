@@ -166,6 +166,7 @@
  */
 import { parseArgs } from "node:util";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";
 import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
@@ -700,6 +701,9 @@ function main(): void {
     why,
     ciRun,
   });
+  // Asked here, before either write below.
+  if (decision.write !== "none" && leftFrozen(repo, num, "ending the wait for checks on")) return;
+
   if (decision.write === "none") {
     console.log(`info: the expiry on #${num} stands down: ${decision.why}`);
     if (standing.nodeClosed) {

@@ -211,6 +211,7 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { stopRequested } from "./watch-for-stop.ts";
 import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
 export interface PatrolTurnsArgs {
@@ -320,7 +321,7 @@ function closedNodesWearingTurnLabels(repo: string): OpenNode[] {
 /** Strips the turn labels off a closed node. A refused write is left for the next pass. */
 function stripClosedNode(node: OpenNode, repo: string): void {
   try {
-    applyTurnLabels("closed", repo, String(node.number));
+    applyTurnLabels("closed", repo, String(node.number), { unlessFrozen: true });
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: closed node's labels not stripped, left for the next pass: ${(error as Error).message}`);
   }
@@ -521,6 +522,7 @@ export function escalationBody(args: {
  * under way.
  */
 function postBody(repo: string, number: number, body: string): boolean {
+  if (leftFrozen(repo, number, "posting a patrol record on")) return false;
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     console.error(
@@ -648,6 +650,8 @@ function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStan
   if (run.status === "completed" || Number.isNaN(startedAt.getTime())) return undefined;
   const overdue = listComments(repo, number).filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
   if (!stopRequested(overdue, startedAt)) return undefined;
+
+  if (leftFrozen(repo, number, `cancelling run ${runId} of`)) return "skipped";
 
   const cancel = gh("run", "cancel", String(runId), "--repo", repo);
   if (cancel.code !== 0) {
@@ -837,7 +841,7 @@ function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStandi
 
   if (approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt })) {
     log(`#${number}: queued, so the queue of ${base} is walked`);
-    return dispatchMergeQueue(repo, base) ? "redispatched" : "refused";
+    return dispatchMergeQueue(repo, base, number) ? "redispatched" : "refused";
   }
   // The queue pushes its merge of the base before it records the new head.
   const commit = ghRead("api", `repos/${repo}/commits/${head}`, "--jq", ".commit.committer.date");
@@ -1350,7 +1354,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
   // came of it, which is what the limit counts. The thread having moved under the decision
   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
   if (overdue && (outcome === "deferred" || outcome === "refused-unreadable")) return stalled(refusal);
-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "refused-working-children") {
+  if (outcome === "superseded" || outcome === "refused-frozen" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "refused-working-children") {
     log(`#${number}: ${agent} was not started — ${outcome}`);
     return "refused";
   }
@@ -1523,7 +1527,7 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
     if (!move.write) return;
     // Only a difference is written. A write refused (a rate limit among them) is left for
     // the next pass, which computes the same projection again: nothing is recorded.
-    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number));
+    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number), { unlessFrozen: true });
   } catch (error) {
     console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
   }

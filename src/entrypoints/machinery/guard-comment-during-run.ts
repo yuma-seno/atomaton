@@ -81,6 +81,7 @@
  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
  */
 import { parseArgs } from "node:util";
+import { freezeOn } from "../../adapters/github/freeze-gate.ts";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
@@ -451,6 +452,15 @@ function main(): void {
     return;
   }
 
+  // Asked only here, where something is about to be written. A frozen tree keeps the
+  // comment and hears nothing; a chain that could not be read keeps it too.
+  const freeze = freezeOn(repo, Number(values.number));
+  if (freeze.kind === "frozen") {
+    console.error(`[freeze] #${freeze.node} is frozen, so comment #${values["comment-id"]} on #${values.number} was left alone`);
+    writeStepOutput({ blocked: true });
+    return;
+  }
+
   // The words, read back now that the comment is going: the comment still exists here,
   // and after the DELETE its text is gone. A comment that stays is not read again — its
   // words are on the page. A failed read is said in the notice rather than guessed past.
@@ -459,9 +469,10 @@ function main(): void {
   const original = couldNotRead ? "" : readBack.stdout ?? "";
   const commands = commandsIn(proseOnly(original)).map(commandLabel);
 
-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
-  );
+  const { code: delCode, stdout: delOut, stderr: delErr } =
+    freeze.kind === "unknown"
+      ? { code: 1, stdout: "", stderr: `whether a freeze holds it could not be read: ${freeze.why}` }
+      : gh("api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`);
   const deleted = delCode === 0;
   if (!deleted) {
     console.error(`Warning: could not delete comment #${values["comment-id"]} on #${values.number} (${delErr || delOut || "no output"}). The comment stays and its notifications continue.`);

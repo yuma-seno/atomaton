@@ -71,3 +71,12 @@ export function fakeGhEnv(
     GH_CONFIG_DIR: binDir,
   };
 }
+
+/** The reads the freeze gate makes of a pull request with no parent and nothing said on it. */
+export function rootPullReads(number: number, repo = "o/r"): { match: string[]; notMatch?: string[]; stdout: string }[] {
+  const path = `repos/${repo}/issues/${number}`;
+  return [
+    { match: [path, ".body"], notMatch: ["comments"], stdout: "" },
+    { match: [path], notMatch: ["comments", "labels", "--method"], stdout: JSON.stringify({ state: "open", pull_request: {} }) },
+  ];
+}

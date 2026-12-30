@@ -76,6 +76,8 @@ function fromMerge(repo: string, number: number, links: IssueLinks, parkedAt: nu
   // writing its directive, and every pass would write it again. Neither covers the other.
   if (workingChildren(repo, number).length > 0 || busyUnder(repo, number)) return undefined;
   const outcome = dispatchPostMergeAgent(repo, number, addresseeName(handoff.agent), word.notify);
+  // A freeze is not a refusal the patrol counts.
+  if (outcome === "refused-frozen") return undefined;
   return outcome === "dispatched" ? "redispatched" : "refused";
 }
 

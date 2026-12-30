@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { githubWrites, linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const issue = (body: string, reason: string | null): FakeGhRule => ({
   match: ["api", "issues/40"],
@@ -95,6 +95,13 @@ describe("resume-waiting-issue.ts", () => {
     expect(r.status).toBe(0);
     expect(r.calls).not.toContain("atomaton/waiting-for-person");
     expect(r.dispatched).toBe(false);
+  });
+
+  test("a waiter that is frozen itself is not handed over", () => {
+    const freeze = { id: 6, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
+    const r = run([issue(WAITING, "not_planned"), ...waiter([PARKED, freeze])]);
+    expect(r.status).toBe(0);
+    expect(githubWrites(r.ghCalls)).toEqual([]);
   });
 
   test("a refused command does not end the wait", () => {
