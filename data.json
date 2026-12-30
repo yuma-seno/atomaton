@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T21:10:32.293Z",
+  "generatedAt": "2026-12-30T21:41:46.966Z",
   "fullReadAt": "2026-12-30T21:10:32.293Z",
+  "runNumber": "4869",
   "truncated": [],
   "issues": [
     {
@@ -1106,7 +1107,7 @@
         "login": "yuma-seno",
         "at": "2026-12-30T07:09:12Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [
         {
@@ -1303,7 +1304,7 @@
         "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-30T21:07:33Z",
+      "updatedAt": "2026-12-30T21:41:07Z",
       "prs": []
     },
     {
@@ -22241,140 +22242,6 @@
           "agent": "reviewer",
           "issues": [
             1537
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1528,
-      "title": "サブ Issue の run が、親のブランチではなく main から始まる（作業ツリーとブランチの土台が食い違う）",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1528",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-16T21:41:16Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [
-        {
-          "number": 1531,
-          "title": "サブ Issue の run を、自分のブランチが無いとき親の先端から（detached で）始める",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1531",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-16T17:24:56Z"
-          },
-          "agent": "atomaton",
-          "parent": 1528,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-16T17:37:45Z",
-          "prs": []
-        },
-        {
-          "number": 1530,
-          "title": "branch-placement.ts の切り先解決を「計画」と「実行」に分ける（挙動は変えない）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/1530",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 1528,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-16T15:35:42Z",
-          "prs": [
-            {
-              "number": 1532,
-              "title": "branch-placement: split cut resolution into cutPlanOf / materialize / startOf",
-              "url": "https://github.com/yuma-seno/atomaton/pull/1532",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-16T15:32:34Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                1530
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 2,
-        "total": 2
-      },
-      "updatedAt": "2026-12-16T21:41:29Z",
-      "prs": [
-        {
-          "number": 1536,
-          "title": "Start a sub-issue's run detached on its parent's branch",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1536",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-16T21:39:48Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-16T21:00:33Z"
-          },
-          "agent": "reviewer",
-          "issues": [
-            1528
           ]
         }
       ]
