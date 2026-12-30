@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:52:57.204Z",
+  "generatedAt": "2026-12-30T11:53:47.956Z",
   "fullReadAt": "2026-12-30T11:12:16.687Z",
-  "runNumber": "4778",
   "truncated": [],
   "issues": [
     {
@@ -27,7 +26,7 @@
       ],
       "lastHumanComment": {
         "login": "yuma-seno",
-        "at": "2026-12-30T11:01:22Z"
+        "at": "2026-12-30T11:53:12Z"
       },
       "agent": "atomaton",
       "parent": null,
@@ -22623,56 +22622,6 @@
           "agent": "reviewer",
           "issues": [
             1515
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1510,
-      "title": "dashboardの絞り込みを修正",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1510",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": null,
-      "agent": "atomaton",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-16T11:53:35Z",
-      "prs": [
-        {
-          "number": 1511,
-          "title": "dashboard: 絞り込み時にツリー全体を表示し、PRを表示する",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1511",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-16T11:48:50Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1510
           ]
         }
       ]
