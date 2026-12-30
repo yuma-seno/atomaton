@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T14:34:47.457Z",
+  "generatedAt": "2026-12-30T14:37:12.237Z",
   "fullReadAt": "2026-12-30T14:15:01.446Z",
-  "runNumber": "4805",
+  "runNumber": "4806",
   "truncated": [],
   "issues": [
     {
@@ -549,11 +549,13 @@
               "title": "docs: 未完了で返す・開き直すための指示と文書 (#2437)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2469",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T14:16:25Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:36:45Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -777,18 +779,18 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "SUCCESS",
+              "checks": "NONE",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T14:23:49Z",
+              "updatedAt": "2026-12-30T14:36:36Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "reviewer",
+              "agent": "engineer",
               "issues": [
                 2448
               ]
@@ -1868,7 +1870,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-30T14:34:10Z",
               "author": {
