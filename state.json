@@ -51656,7 +51656,10 @@
       "readAt": "2026-12-30T13:13:44.884Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T13:15:49Z"
+      },
       "number": 2461,
       "title": "段 2 子 6: ラベルは standNode の番を写し、呼び手のない古い判定を消す (#2453)",
       "state": "OPEN",
