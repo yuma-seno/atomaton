@@ -1,0 +1,2093 @@
+diff --git a/src/adapters/github/node-lock.test.ts b/src/adapters/github/node-lock.test.ts
+index f31570af90..7c68e212fe 100644
+--- a/src/adapters/github/node-lock.test.ts
++++ b/src/adapters/github/node-lock.test.ts
+@@ -20,10 +20,12 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
++import { ENDED_TAG, TOOK_TAG } from "./tags.ts";
+ import type { LockFreshness, RunPresenceRead, StandingAsk } from "../../domain/work/stale-lock.ts";
+ 
+ const NODE_LOCK = join(import.meta.dir, "node-lock.ts");
+ const STALE_LOCK = join(import.meta.dir, "../../domain/work/stale-lock.ts");
++const THREAD = join(import.meta.dir, "thread.ts");
+ 
+ /** `now` for every case here: a fixed instant, so no test depends on when it runs. */
+ const NOW = Date.parse("2026-12-05T01:30:00Z");
+@@ -99,8 +101,9 @@ function inChild<T>(expression: string): T {
+     cmd: [
+       process.execPath,
+       "-e",
+-      `const { standingAskOn, liveRunForNode, lockAbandoned } = await import(${JSON.stringify(NODE_LOCK)});\n` +
++      `const { standingAskOn, liveRunForNode } = await import(${JSON.stringify(NODE_LOCK)});\n` +
+         `const { askFreshness } = await import(${JSON.stringify(STALE_LOCK)});\n` +
++        `const { readThreadRequest } = await import(${JSON.stringify(THREAD)});\n` +
+         `const out = await (async () => ${expression})();\n` +
+         `process.stdout.write(JSON.stringify(out));`,
+     ],
+@@ -537,13 +540,22 @@ describe("standingAskOn", () => {
+   });
+ });
+ 
+-describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
++describe("a park that waited on a pull request (#1831)", () => {
+   // The sequence from #1822: a stop, then `create_pr` ends the run `waiting` (the result
+   // comment, an `awaitingChecks` park), the pull request is closed, the issue is closed and
+   // reopened, and a person comments. Nothing is open under the node, so what decides the
+   // guard is whether the reopen after the park releases it inside the grace.
+-  const PARKED_AT = ago(10);
+-  const REOPENED_AT = ago(5);
++  // The judgement reads the real clock, so these instants are relative to it and not to `NOW`.
++  const recently = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
++  const PARKED_AT = recently(10);
++  const REOPENED_AT = recently(5);
++  const bot = (id: number, body: string) => ({ id, body, user: { type: "Bot" }, created_at: PARKED_AT });
++  const parked = thread([
++    { id: 55, body: "/engineer", user: { login: "alice", type: "User" }, created_at: PARKED_AT },
++    bot(56, TOOK_TAG.write({ ask: 55, run: 900 })),
++    bot(57, `Result.\n\n${ENDED_TAG.write({ verb: "waiting", answers: 55, run: 900, checksSha: "abc1234" })}`),
++  ]);
++  const finishedRun: Rule = { match: ["api", "actions/runs/900"], stdout: JSON.stringify({ status: "completed", conclusion: "success" }) };
+ 
+   const gql = (data: unknown) => JSON.stringify({ data });
+   const page = (nodes: unknown[]) => ({ pageInfo: { hasNextPage: false, endCursor: null }, nodes });
+@@ -580,16 +592,12 @@ describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
+     }),
+   });
+ 
+-  const abandoned = (rules: Rule[], parkedAt = PARKED_AT): boolean =>
+-    // `thread([])`: what is open under a node includes the issues its thread says it waits for.
+-    withFakeGh([history, thread([]), ...rules], () =>
+-      inChild<boolean>(
+-        `lockAbandoned("o/r", 42, ` +
+-          `{ claim: { ask: 55, run: 900, at: ${JSON.stringify(parkedAt)} }, ` +
+-          `park: { at: ${JSON.stringify(parkedAt)}, answers: 55, awaitingChecks: true } }, ` +
+-          `{ source: "run-infrastructure", claim: { read: true, finished: true }, node: { read: true, live: false } }, ` +
+-          `${NOW})`,
+-      ),
++  const openingBody: Rule = { match: ["api", "repos/o/r/issues/42", ".body"], stdout: "" };
++
++  /** Whether the thread's judgement reads the park as no longer holding the node. */
++  const abandoned = (rules: Rule[]): boolean =>
++    withFakeGh([history, openingBody, parked, finishedRun, ...runs(), ...rules], () =>
++      inChild<boolean>(`readThreadRequest("o/r", 42).hold.kind === "free"`),
+     ).result;
+ 
+   test("a park whose pull request closed and whose issue was reopened is released inside its grace", () => {
+@@ -605,7 +613,7 @@ describe("lockAbandoned, a park that waited on a pull request (#1831)", () => {
+   });
+ 
+   test("a reopen from before the park does not release it", () => {
+-    expect(abandoned([links({ number: 7, state: "CLOSED" }), reopen(ago(20))])).toBe(false);
++    expect(abandoned([links({ number: 7, state: "CLOSED" }), reopen(recently(20))])).toBe(false);
+   });
+ 
+   test("a timeline that cannot be read keeps the hold", () => {
+diff --git a/src/adapters/github/node-lock.ts b/src/adapters/github/node-lock.ts
+index bfca49041c..7f5f9b633c 100644
+--- a/src/adapters/github/node-lock.ts
++++ b/src/adapters/github/node-lock.ts
+@@ -14,10 +14,7 @@
+  * One spelling, because the callers that ask this question must not disagree about the
+  * same node — the disagreement is the cost: one read releasing what another still calls
+  * live, or the guard deleting under a lock another read has written off. The judgement
+- * itself is `domain/work/stale-lock.ts`'s; this is the I/O that feeds it. `lockAbandoned`
+- * is the guard's door into it, and it is the whole verdict: with the outside sweep gone,
+- * the guard is where a missed park recovers on read, so a narrower reading of the verdict
+- * here would leave the guard and the dispatch hold answering differently about parks.
++ * itself is `domain/work/stale-lock.ts`'s; this is the I/O that feeds it.
+  *
+  * ## The run reads live in one place (#1146)
+  *
+@@ -29,16 +26,11 @@
+  * makes "which paths read a run's life" a grep for `runLivenessOn` and `RunLiveness`
+  * rather than a hunt through every judgement's own I/O.
+  */
+-import { openUnderOf } from "./issue-links.ts";
+-import { reopenedAfter } from "./reopened.ts";
+-import { awaitingChecksGraceMinutes } from "../runner/config.ts";
+ import type { listComments } from "./comment-list.ts";
+-import { readers, readAskState, endingWalkReaders, threadLockOn, type AskComment, type ThreadLock } from "./thread.ts";
++import { readers, readAskState, endingWalkReaders, type AskComment } from "./thread.ts";
+ import { askStanding, isRequest, newestEventEntry } from "../../domain/work/thread.ts";
+ import { handoverOf } from "../../domain/work/handover.ts";
+-import { claimFreshness, lockVerdict, type LockVerdict, type RunPresenceRead, type StandingAsk } from "../../domain/work/stale-lock.ts";
+-import type { RunLiveness } from "../../domain/work/thread-standing.ts";
+-import { claimLivenessOn } from "./run-status.ts";
++import type { RunPresenceRead, StandingAsk } from "../../domain/work/stale-lock.ts";
+ 
+ /**
+  * The run infrastructure's reads live beside `readRunStatus` now (#1146), and the fact
+@@ -51,46 +43,6 @@ import { claimLivenessOn } from "./run-status.ts";
+ export { askingRunId, claimLivenessOn, liveRunForNode, runLivenessOn } from "./run-status.ts";
+ import type { LiveRunListing } from "./run-status.ts";
+ 
+-/** What the guard asks: the lock it already read, and whether nobody is coming back for it. */
+-export function lockAbandoned(
+-  repo: string,
+-  number: string | number,
+-  lock: ThreadLock,
+-  /** The canonical fact about this lock, made at the call — see `runLivenessOn` (#1146). */
+-  liveness: RunLiveness,
+-  nowMs: number,
+-  /** The caller's own just-written comment, when it must not be read as the ask (#986). */
+-  excludeCommentId?: string | number,
+-): boolean {
+-  // Nothing claims the turn and nothing is parked on it: the node is a person's, or the
+-  // machinery's on a request no run took up. The second is the state a dispatch that
+-  // never fired leaves behind (#984), and `standingAskVerdict` is the one judgement
+-  // about it — read here rather than in each caller, so the guard and the dispatch
+-  // cannot come to different answers about the same node.
+-  if (lock.claim === undefined && lock.park === undefined) {
+-    return standingAskVerdict(repo, number, liveness, excludeCommentId).verdict === "release";
+-  }
+-  const openUnder = lock.park !== undefined ? openUnderOf(repo, number) : 0;
+-  return (
+-    lockVerdict({
+-      claim: lock.claim,
+-      parked: lock.park !== undefined,
+-      parkedSince: lock.park?.at ?? "",
+-      awaitingChecks: lock.park?.awaitingChecks === true,
+-      // The wait is the project's own: a check given more than the default 30 minutes
+-      // is waited for longer, and a grace written here would release a live
+-      // validation's lock while it was still polling.
+-      awaitingChecksGraceMinutes: awaitingChecksGraceMinutes(),
+-      openUnder,
+-      // Read only for a park with nothing open: the one case the answer can change.
+-      reopenedSincePark:
+-        lock.park !== undefined && openUnder === 0 && reopenedAfter(repo, Number(number), lock.park.at),
+-      liveness,
+-      nowMs,
+-    }) === "release"
+-  );
+-}
+-
+ /** The newest request standing on a node's thread, with what became of it (#985). */
+ export function standingAskOn(
+   repo: string,
+@@ -141,45 +93,6 @@ export function standingAskOn(
+   };
+ }
+ 
+-/**
+- * The stranded-ask half of the lock judgement, and the ask it is about (#986).
+- *
+- * `lockAbandoned` answers the same question as a boolean, which is all the guard needs; a
+- * dispatch needs the ask's id too, because going ahead past a dead request means taking it
+- * off the thread — a person's command down through the take-down (#822), the machinery's
+- * ask settled with the `wrapped-up` record its one writer owns. Both callers go through
+- * the `lockVerdict` call here, so the answer comes from `domain/work/stale-lock.ts` once
+- * and neither of them spells the judgement again.
+- *
+- * `standing` absent means nothing asks for a run on the node, which `lockVerdict` answers
+- * as a person's turn: there is nothing stranded and nothing to settle.
+- */
+-export function standingAskVerdict(
+-  repo: string,
+-  number: string | number,
+-  /** The canonical fact about this node, made at the call — see `runLivenessOn` (#1146). */
+-  liveness: RunLiveness,
+-  excludeCommentId?: string | number,
+-  /** The listing `liveness` was made from, when the caller read one — see `standingAskOn`. */
+-  runListing?: LiveRunListing,
+-): { readonly standing: StandingAsk | undefined; readonly verdict: LockVerdict } {
+-  const standing = standingAskOn(repo, number, liveness.node, excludeCommentId, runListing);
+-  return {
+-    standing,
+-    verdict: lockVerdict({
+-      claim: undefined,
+-      parked: false,
+-      parkedSince: "",
+-      openUnder: 0,
+-      ...(standing === undefined ? {} : { standing }),
+-      // No claim was read, so there is no run of one to ask GitHub about. The node's
+-      // presence, carried by `standing.run`, is the whole outside question this shape has.
+-      liveness,
+-      nowMs: Date.now(),
+-    }),
+-  };
+-}
+-
+ /**
+  * The newest comment asking for a run, or nothing when none does.
+  *
+diff --git a/src/adapters/github/thread.test.ts b/src/adapters/github/thread.test.ts
+index c945a5e14a..fd3805c778 100644
+--- a/src/adapters/github/thread.test.ts
++++ b/src/adapters/github/thread.test.ts
+@@ -662,58 +662,3 @@ describe("the park a thread leaves, read by position (#1210)", () => {
+     expect(answers.parkedOn).toBe(false);
+   });
+ });
+-
+-/**
+- * The guard's rule, against the shape the machinery's hold has carried since #1318.
+- *
+- * `atomaton:hold=validation` now names the turn that wrote it and the head it is for, and
+- * the reader it feeds (`TurnReaders.machineryHold`) had to be added beside
+- * `isMachineryHold`. The rule #965 established must survive untouched: a hold with no
+- * claim on the thread is the machinery's turn, and a person's comment there is kept out
+- * of a running validation's way — removed, with a notice to wait. A hold whose ask a run
+- * HAS claimed is a validation that started (#972), and the turn is that run's: still not
+- * a person's, and still removed.
+- */
+-describe("commentWouldBeRemoved, with an identity-carrying hold", () => {
+-  /** The pull request's thread, and the answer for the person's comment with id 910. */
+-  function judged(comments: unknown[]): unknown {
+-    const script = `
+-      const { commentWouldBeRemoved } = await import(${JSON.stringify(SRC)});
+-      const answer = commentWouldBeRemoved("o/r", 7, 910);
+-      process.stdout.write(JSON.stringify({ removed: answer.removed, holder: answer.holder }));
+-    `;
+-    const proc = Bun.spawnSync({
+-      cmd: [process.execPath, "-e", script],
+-      stdout: "pipe",
+-      stderr: "pipe",
+-      env: {
+-        ...process.env,
+-        ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+-        FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(comments) }]),
+-        GH_TOKEN: "fake-gh-must-be-used",
+-        GITHUB_TOKEN: "fake-gh-must-be-used",
+-      },
+-    });
+-    const out = proc.stdout.toString();
+-    if (proc.exitCode !== 0) throw new Error(`child failed: ${proc.stderr.toString() || out}`);
+-    return JSON.parse(out);
+-  }
+-
+-  const hold = (body = `<!-- atomaton:hold=validation head=${"4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192"} ask=10 run=34 -->`) =>
+-    comment(900, "2026-10-24T09:00:00Z", `${body}\nAtomaton: CI is running on this pull request.`);
+-  const person = comment(910, "2026-10-24T09:00:30Z", "/engineer", "User");
+-
+-  test("a hold no run has claimed is no request, so the person's comment stays", () => {
+-    expect(judged([hold(), person])).toEqual({ removed: false, holder: "machine" });
+-  });
+-
+-  /**
+-   * And with the claim a started validation leaves behind, the turn is the AGENT's — the
+-   * hold is still not a person's, so the comment is still taken away; what changed is who
+-   * it is taken away from, which is the state #965 was opened for.
+-   */
+-  test("a hold a run claimed is a validation that started, and the turn is the agent's", () => {
+-    const claim = comment(901, "2026-10-24T09:00:10Z", TOOK_TAG.write({ ask: 900, run: 34 }));
+-    expect(judged([hold(), claim, person])).toEqual({ removed: true, holder: "agent" });
+-  });
+-});
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 8fa18636f7..59b3ee7a0e 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -76,7 +76,6 @@ import {
+   type TurnEvent,
+   type TurnReaders,
+ } from "../../domain/work/thread.ts";
+-import type { ThreadHolder } from "../../domain/work/handover.ts";
+ import type { DatedComment, EndingWalkReaders, WatchComment } from "../../domain/work/run-report.ts";
+ import type { ClaimLock } from "../../domain/work/stale-lock.ts";
+ 
+@@ -412,74 +411,6 @@ function readThread(
+   return { body: issue.stdout ?? "", entries, shaped: shapedThread(entries, readers) };
+ }
+ 
+-/**
+- * Whether the guard's shaping removes a comment — the question the guard itself asks.
+- *
+- * The rule is `shapedThread`'s, applied to the whole thread in order: a person's comment
+- * is removed when the turn was NOT a person's WHEN IT ARRIVED — a claim open, or the
+- * event rule naming a run working or coming (#965). The comment is judged at its own
+- * position in that walk, not by removing it and asking whose turn the
+- * rest leaves. Judged by exclusion, a `/agent` command posted seconds AFTER the comment
+- * being judged moved the turn first, and an ordinary comment written on a person's turn
+- * was deleted for racing a run that started after it was written (#206).
+- *
+- * When the comment is in the listing, the answer is whether the shaping keeps it — the
+- * same walk `keptCommentIds` gives the context builder, so the guard and the run's own
+- * context cannot disagree about a comment that is on the page.
+- *
+- * When it is NOT, GitHub's read has not caught up with the write: the comment being
+- * judged is newer than everything the listing shows (read-after-write is not
+- * guaranteed; `MarkerCheck` has the same fact from the dispatch side). Taking "absent"
+- * as "kept" would open the very window this guard exists to close, so the fallback
+- * judges it as the latest arrival — whose turn the whole listed thread leaves.
+- *
+- * COMMENTS ONLY, never the body. A pull request body naming a reviewer is a request the
+- * validation dispatch is already handling, and counting it would delete a person's
+- * comment on the strength of a request their comment was not racing.
+- */
+-export interface WouldBeRemoved {
+-  removed: boolean;
+-  /**
+-   * Whether the hold this comment hit is a PARK — the newest turn event is a
+-   * `waiting` ending from a session-ending tool, so the node's agent is not running but is
+-   * parked on the agents working under it (#208). The guard's notice says so: "wait for the
+-   * subtree" reads differently from "a run is going right now", and the person who wrote
+-   * during a park needs the resume moment, not the run, named.
+-   *
+-   * False for the same `waiting` shape written by `post-result-comment` — the node is held
+-   * for a validation's checks, not for a subtree, and `awaitingChecks` is that one.
+-   */
+-  parked: boolean;
+-  /**
+-   * Whether the hold is a validation waiting on its checks (#937, #965).
+-   *
+-   * The same shape as a park and a different wait: nothing is running under the node, and
+-   * the verdict that ends the wait is a check's. Telling a person "the parent resumes when
+-   * the children finish" would name a resume that is not coming.
+-   */
+-  awaitingChecks: boolean;
+-  /**
+-   * Who holds the turn, so the notice can name it (#965).
+-   *
+-   * The guard's notice says whose ball the comment hit. `agent` and `machine` are
+-   * different waits — a run that has claimed the turn, and a run that has been asked for
+-   * and has not taken it up — and telling a person to wait for the second as though it
+-   * were the first is the message this field exists to correct.
+-   */
+-  holder: ThreadHolder;
+-  /**
+-   * The lock this answer rests on: which run took the turn, and whether a park holds it.
+-   *
+-   * Carried rather than folded away (#462) because "the ball is with an agent" and "an
+-   * agent is still there" are different facts, and this read has only ever answered the
+-   * first. The claim names the run; whether that run has FINISHED is a second read, and
+-   * the caller makes it — `stale-lock.ts` decides what the pair means. Handing the
+-   * identity over here rather than re-reading the thread there keeps one listing per
+-   * question.
+-   */
+-  lock: ThreadLock;
+-}
+-
+ /**
+  * The lock a node's thread holds — the claim, and whether a park is holding it.
+  *
+@@ -574,43 +505,6 @@ function newestWaiting<T extends DatedEntry>(
+   return undefined;
+ }
+ 
+-/** The lock a node's thread holds. Throws when the thread cannot be read. */
+-export function threadLockOn(repo: string, number: string | number): ThreadLock {
+-  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+-  return lockOf(entries, shapedThread(entries, readers));
+-}
+-
+-/**
+- * The lock a node's thread holds, and whether a comment on it would be removed.
+- *
+- * Both fold the SAME listing once and answer from the walk already made; the lock's
+- * own shape is `lockOf`'s.
+- *
+- * `commentWouldBeRemoved` throws when the thread cannot be read, like every other
+- * reader here: a caller deciding whether to remove a person's comment must not read a
+- * failed read as "keep everything".
+- */
+-export function commentWouldBeRemoved(repo: string, number: string | number, commentId: string | number): WouldBeRemoved {
+-  const entries = listComments(repo, number).map((comment) => ({ id: comment.id, ...shapeComment(comment) }));
+-  const shaped = shapedThread(entries, readers);
+-  const lock = lockOf(entries, shaped);
+-  const listed = entries.find((entry) => String(entry.id) === String(commentId));
+-  // The `waiting` ending's two shapes are two different waits (#965): a park on the agents
+-  // working under this node, and a validation holding the node for its checks. The notice
+-  // names the resume the person is actually waiting for, so they are answered separately.
+-  const awaitingChecks = lock.park?.awaitingChecks === true;
+-  const parked = lock.park !== undefined && !awaitingChecks;
+-  // The guard's rule is `agentTurn`: a claim is open, or `requestOf` says the newest request
+-  // waits for an agent inside the stale-ask grace. The notice's `holder` is only what it names.
+-  //
+-  // Read-after-write lag: the comment being judged is newer than the listing, so it has no
+-  // position of its own. Judge it as the latest arrival — whose turn the whole listed
+-  // thread leaves. The same rule as `keptCommentIds`, over the walk already made.
+-  if (listed === undefined)
+-    return { removed: shaped.agentTurn, parked, awaitingChecks, holder: shaped.holder, lock };
+-  return { removed: !shaped.comments.includes(listed), parked, awaitingChecks, holder: shaped.holder, lock };
+-}
+-
+ /**
+  * The park a node's thread leaves standing, and the claim that took it back up — read by
+  * POSITION, not by what happens to be newest.
+@@ -619,7 +513,7 @@ export function commentWouldBeRemoved(repo: string, number: string | number, com
+  * (`turn.ts`), and it is collected by the aggregation that runs when the last child
+  * closes. The SAME verb written by `post-result-comment` is a validation's hold on its
+  * checks (`awaitingChecks`, #937/#965), and a node held for its checks is not waiting for
+- * a child — the two are told apart by the writer, exactly as `commentWouldBeRemoved`
++ * a child — the two are told apart by the writer, as `parkedOn`
+  * tells them apart.
+  *
+  * A park somebody RE-TOOK is not one either: a re-invoked parent claims the parked ask
+@@ -1163,7 +1057,7 @@ function healedThread<T extends DatedEntry>(
+  * truth about who TOOK the turn and nothing about who is still there. A run killed
+  * by its job — cancelled, the runner lost, a timeout — leaves the claim standing,
+  * and the claim then reads as "in flight" forever: the guard heals itself (it asks
+- * the same run question, `lockAbandoned`) but a validation's verdict landed here and
++ * the same run question, `runLivenessOn`) but a validation's verdict landed here and
+  * refused to dispatch, so a person's next command went nowhere and nothing was ever
+  * coming. The outside sweep that released exactly this state is gone; what replaced
+  * it is the read healing itself, at the moment somebody asks.
+diff --git a/src/adapters/github/turn-comment.test.ts b/src/adapters/github/turn-comment.test.ts
+index 7fe9c98230..86c88eab70 100644
+--- a/src/adapters/github/turn-comment.test.ts
++++ b/src/adapters/github/turn-comment.test.ts
+@@ -3,7 +3,11 @@ import { turnCommentBody, turnHeader } from "./turn-comment.ts";
+ import { AGENT_TAG, ENDED_TAG, LLM_CONTEXT_TAG, TOOK_TAG } from "./tags.ts";
+ import { mostRecentAgent } from "./agent-on-issue.ts";
+ import { readers, type Comment } from "./thread.ts";
+-import { runComing, turnEvents } from "../../domain/work/thread.ts";
++import { runComing, shapedThread } from "../../domain/work/thread.ts";
++
++/** The turn events a thread folds to, from its comment bodies oldest first (a `/` command is a person's). */
++const eventsOf = (bodies: string[]) =>
++  shapedThread(bodies.map((body) => ({ body, isHuman: body.startsWith("/") })), readers).events;
+ 
+ /**
+  * The rule, and the bug it comes from.
+@@ -47,12 +51,12 @@ describe("turnCommentBody", () => {
+       body: "**This issue was opened by a person, so please close it yourself.**",
+     });
+     // The thread is: a person asked for an agent, then the agent's turn ended here.
+-    const events = turnEvents(["/engineer", askToClose], readers);
++    const events = eventsOf(["/engineer", askToClose]);
+     expect(runComing(events)).toBe(false);
+     // Without the ending, the same thread reads as the agent's — which is exactly what
+     // deleted the person's agreement to close the issue.
+     const withoutEnding = [LLM_CONTEXT_TAG.write("exclude"), "**...please close it yourself.**"].join("\n");
+-    expect(runComing(turnEvents(["/engineer", withoutEnding], readers))).toBe(true);
++    expect(runComing(eventsOf(["/engineer", withoutEnding]))).toBe(true);
+   });
+ 
+   // #208, 案1: a `waiting` comment PARKS the turn with the machinery, so a person's
+@@ -60,12 +64,12 @@ describe("turnCommentBody", () => {
+   // notice naming the resume moment — rather than a turn the person holds.
+   test("waiting parks the turn with the machinery, so a comment on it does not survive", () => {
+     const awaitingChildren = turnCommentBody({ ended: "waiting", audience: "person", body: "Launched: #7, #8" });
+-    expect(runComing(turnEvents(["/atomaton", awaitingChildren], readers))).toBe(true);
++    expect(runComing(eventsOf(["/atomaton", awaitingChildren]))).toBe(true);
+   });
+ 
+   test("handoff keeps the node with the agent, because the next one is on this node", () => {
+     const restartedHere = turnCommentBody({ ended: "handoff", audience: "person", body: "Restarting." });
+-    expect(runComing(turnEvents(["/engineer", restartedHere], readers))).toBe(true);
++    expect(runComing(eventsOf(["/engineer", restartedHere]))).toBe(true);
+   });
+ 
+   test("turnHeader is the same two lines, for a caller building a body itself", () => {
+diff --git a/src/domain/work/handover.ts b/src/domain/work/handover.ts
+index b32fcabf1a..9cb4e251b5 100644
+--- a/src/domain/work/handover.ts
++++ b/src/domain/work/handover.ts
+@@ -241,7 +241,7 @@ export type WrapUp =
+  * come to a different conclusion about a thread than the readers that will act on it.
+  */
+ export function wrapUpHandover(args: {
+-  /** The thread's comment bodies, oldest first — the same list `turnEvents` folds. */
++  /** The thread's comment bodies, oldest first — the same list `shapedThread`'s events fold. */
+   readonly bodies: readonly string[];
+   readonly readers: HandoverReaders;
+   /** The ask the run was dispatched for, or `0` when it had no comment to name. */
+diff --git a/src/domain/work/stale-lock.test.ts b/src/domain/work/stale-lock.test.ts
+index 1c4cb932f9..06f66f6fd5 100644
+--- a/src/domain/work/stale-lock.test.ts
++++ b/src/domain/work/stale-lock.test.ts
+@@ -314,8 +314,7 @@ describe("a validation's hold is given its own grace (#937, #965)", () => {
+ });
+ 
+ describe("the verdict the guard reads, `lockVerdict === 'release'`", () => {
+-  // `lockAbandoned` in adapters/github/node-lock.ts IS this comparison by name — the
+-  // guard keeps a person's comment exactly when the verdict below says release. The
++  // The guard keeps a person's comment exactly when the verdict below says release. The
+   // park cases here are the guard's too, since the outside sweep that used to be the
+   // only park releaser is gone and the read is where a missed park recovers. The
+   // detailed park matrix lives in the describes above; these pin the shapes the guard
+diff --git a/src/domain/work/stale-lock.ts b/src/domain/work/stale-lock.ts
+index e01a97ab07..c6c1a27dee 100644
+--- a/src/domain/work/stale-lock.ts
++++ b/src/domain/work/stale-lock.ts
+@@ -416,32 +416,6 @@ export function askExpired(at: string | undefined, nowMs: number): boolean {
+   return age !== undefined && age >= ASK_RUN_GRACE_MINUTES;
+ }
+ 
+-/**
+- * Whether a dispatch nobody has taken up yet is still on its way to a node (#1105).
+- *
+- * The question a finished run's ending asks, in place of grepping its own ops log for
+- * `"op":"dispatch"`. Three answers, because the caller has three:
+- *
+- * - `coming` — an ask stands on the thread that no run has claimed, no ending has
+- *   answered and no handover has settled, and it is not old enough to be a dispatch
+- *   that never fired (`askFreshness`, whose grace is `ASK_RUN_GRACE_MINUTES`).
+- * - `none` — nothing asks, or whatever asks has already been taken up or answered. A
+- *   run that claimed the ask is running; the question the ending asks is whether one
+- *   is still to COME, and its own claim says it arrived.
+- * - `unknown` — the ask's run presence could not be read, or the ask's time could not.
+- *   Not `none`: a listing that failed is not an empty one, and the direction that
+- *   holds costs a label where the other removes what a run was coming for.
+- *
+- * `nowMs` is an argument rather than the clock, like everything else here.
+- */
+-export function dispatchStillComing(ask: StandingAsk | undefined, nowMs: number): "coming" | "none" | "unknown" {
+-  if (ask === undefined) return "none";
+-  if (ask.claimed || ask.answered || ask.settled) return "none";
+-  const freshness = askFreshness(ask, nowMs);
+-  if (freshness === "unknown") return "unknown";
+-  return freshness === "fresh" ? "coming" : "none";
+-}
+-
+ /** Whether a park has sat past the grace the aggregation is given for it, or the longer
+  * one a validation's hold gets (#965 — see `AWAITING_CHECKS_GRACE_MINUTES`). */
+ export function parkOverdue(
+diff --git a/src/domain/work/thread.test.ts b/src/domain/work/thread.test.ts
+index 14aaadecdd..ba4b3ad5ef 100644
+--- a/src/domain/work/thread.test.ts
++++ b/src/domain/work/thread.test.ts
+@@ -5,7 +5,6 @@ import {
+   latestRequest,
+   shapedThread,
+   verdictHold,
+-  turnEvents,
+   runComing,
+   type IdentifiedComment,
+   type ThreadEntry,
+@@ -71,7 +70,8 @@ const readersStubs: Omit<TurnReaders, "request" | "now"> = {
+ };
+ const readers: TurnReaders = { ...readersStubs, request: requestReaderOf(readersStubs), now: Date.now };
+ 
+-const events = (bodies: string[]) => turnEvents(bodies, readers);
++/** The turn events a thread folds to, read off the shaping of its comments. */
++const events = (bodies: string[]) => shapedThread(bodies.map((body) => machine(body)), readers).events;
+ 
+ /** A person's comment, or the machinery's, as the shaping needs them. */
+ const human = (body: string): ThreadEntry => ({ body, isHuman: true });
+@@ -86,7 +86,7 @@ const at = (entry: ThreadEntry): IdentifiedComment => ({ id: nextCommentId++, ..
+ const humanAt = (body: string): IdentifiedComment => at(human(body));
+ const machineAt = (body: string): IdentifiedComment => at(machine(body));
+ 
+-describe("turnEvents", () => {
++describe("the turn events a thread folds to", () => {
+   test("a person's command is the node being handed to an agent", () => {
+     expect(events(["/engineer"])).toEqual(["asked"]);
+   });
+diff --git a/src/domain/work/thread.ts b/src/domain/work/thread.ts
+index cc9bb0a3b1..4b77249f96 100644
+--- a/src/domain/work/thread.ts
++++ b/src/domain/work/thread.ts
+@@ -326,7 +326,7 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
+    * it is removed with a notice saying whose the turn is. Before #965 this read as the
+    * person's, and the comment was kept with no run to reach.
+    *
+-   * The guard is the reader of this answer (`commentWouldBeRemoved`), and the answer is
++   * The guard is the reader of this answer, and the answer is
+    * the whole rule: a comment is removed exactly when the holder is not a person. The
+    * claim outranks the newest event — a claim still open under an ending that answered
+    * another ask is the agent's — and the event rule decides the rest.
+@@ -381,22 +381,6 @@ export function eventOf(entry: Pick<ThreadEntry, "body" | "quoted">, readers: Tu
+   return undefined;
+ }
+ 
+-/**
+- * The turn-changing events in a thread, oldest first.
+- *
+- * A body that is neither an agent's result nor a request for one is not an event:
+- * ordinary discussion does not move the turn, and reading it as though it did would
+- * hand the node back to a person every time somebody said anything.
+- */
+-export function turnEvents(bodies: readonly string[], readers: TurnReaders): TurnEvent[] {
+-  const events: TurnEvent[] = [];
+-  for (const body of bodies) {
+-    const event = eventOf({ body }, readers);
+-    if (event !== undefined) events.push(event);
+-  }
+-  return events;
+-}
+-
+ /**
+  * The newest comment that is a turn event, or nothing.
+  *
+@@ -421,14 +405,6 @@ export function newestEventEntry<T extends Pick<ThreadEntry, "body" | "quoted">>
+   return undefined;
+ }
+ 
+-/** The body of the newest comment that is a turn event, or nothing. */
+-export function newestEventBody(
+-  entries: readonly (Pick<ThreadEntry, "body" | "quoted">)[],
+-  readers: TurnReaders,
+-): string | undefined {
+-  return newestEventEntry(entries, readers)?.body;
+-}
+-
+ /**
+  * Whether the newest event leaves a run working or coming.
+  *
+diff --git a/src/domain/work/turn-labels.test.ts b/src/domain/work/turn-labels.test.ts
+index 0842d29e81..f387a89b35 100644
+--- a/src/domain/work/turn-labels.test.ts
++++ b/src/domain/work/turn-labels.test.ts
+@@ -1,17 +1,17 @@
+ /**
+- * turn-labels.test.ts — the labels a node should wear, from the thread alone (#1122
+- * group 3).
++ * turn-labels.test.ts — the labels a node should wear (#1122 group 3).
+  *
+  * The case this file exists for is the one production produced: `palm` #4 ended
+  * `ended=done`, the ending closed the ask, and the turn was a person's — while
+  * `atomaton/in-progress` stayed on the node for ten hours, because the step that should
+- * have moved it fired on a pair of step outputs that did not both arrive. The projection
+- * reads the same thread the ending was written to, so the answer does not depend on what
+- * a step published about itself.
++ * have moved it fired on a pair of step outputs that did not both arrive. The labels are
++ * read from the thread the ending was written to, so they do not depend on what a step
++ * published about itself.
+  */
+ import { describe, expect, test } from "bun:test";
+ import type { Request } from "./request.ts";
+-import { projectTurnLabels } from "./turn-labels.ts";
++import { claimOpenLabels, labelPhase, projectTurnLabels } from "./turn-labels.ts";
++import type { Due, Standing, Turn } from "./node-standing.ts";
+ import { PATROL_ATTEMPT_LIMIT, type RestartFacts } from "./patrol-restart.ts";
+ import { readThreadStanding, type ThreadStanding } from "./thread-standing.ts";
+ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+@@ -118,12 +118,12 @@ describe("projectTurnLabels", () => {
+    * outputs, and a run whose step published neither left `in-progress` behind.
+    */
+   test("a turn that ended with the ask answered is a person's, whatever a step said", () => {
+-    const move = projectTurnLabels(standing([ask, claim, done]), "reconciling");
++    const move = claimOpenLabels(standing([ask, claim, done]));
+     expect(move).toMatchObject({ write: true, phase: "with-person" });
+   });
+ 
+   test("a claim whose run is still running is work in flight", () => {
+-    const move = projectTurnLabels(standing([ask, claim]), "reconciling");
++    const move = claimOpenLabels(standing([ask, claim]));
+     expect(move).toMatchObject({ write: true, phase: "running" });
+   });
+ 
+@@ -134,13 +134,12 @@ describe("projectTurnLabels", () => {
+    * rather than leaving the guard on a node nothing is working.
+    */
+   test("a claim whose run has finished is a person's turn again", () => {
+-    const move = projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling");
++    const move = claimOpenLabels(standing([ask, claim], { finished: true }));
+     expect(move).toMatchObject({ write: true, phase: "with-person" });
+   });
+ 
+   test("a claim whose run nobody could read decides nothing", () => {
+-    const move = projectTurnLabels(
+-      readThreadStanding({
++    const move = claimOpenLabels(readThreadStanding({
+         readers,
+         thread: () => [ask, claim],
+         runLiveness: () => ({
+@@ -148,60 +147,43 @@ describe("projectTurnLabels", () => {
+           claim: { read: false, why: "the run read failed" },
+           node: { read: false, why: "the run list could not be read" },
+         }),
+-      }),
+-      "reconciling",
+-    );
++      }));
+     expect(move.write).toBe(false);
+   });
+ 
+   test("a standing that carries no run's liveness decides nothing about a claim", () => {
+-    const move = projectTurnLabels(standing([ask, claim], { liveness: "not-asked" }), "reconciling");
++    const move = claimOpenLabels(standing([ask, claim], { liveness: "not-asked" }));
+     expect(move.write).toBe(false);
+   });
+ 
+   /** A hand-off ending leaves the ball with the machinery — a run is on its way — so a
+    * chain that continues keeps the guard without any step naming the ending. */
+   test("a hand-off ending is work in flight, not a hand-back", () => {
+-    const move = projectTurnLabels(standing([ask, claim, entry(901, "HANDOFF")]), "reconciling");
++    const move = claimOpenLabels(standing([ask, claim, entry(901, "HANDOFF")]));
+     expect(move).toMatchObject({ write: true, phase: "running" });
+   });
+ 
+   test("a park keeps the turn: the waiting ending leaves the claim open", () => {
+-    const move = projectTurnLabels(standing([ask, claim, entry(901, "WAITING ANSWERS 55 RUN 4359")]), "reconciling");
++    const move = claimOpenLabels(standing([ask, claim, entry(901, "WAITING ANSWERS 55 RUN 4359")]));
+     expect(move).toMatchObject({ write: true, phase: "running" });
+   });
+ 
+   test("an ask nobody has claimed is a run on its way (#965)", () => {
+-    const move = projectTurnLabels(standing([ask, entry(901, "DISPATCH engineer")]), "reconciling");
++    const move = claimOpenLabels(standing([ask, entry(901, "DISPATCH engineer")]));
+     expect(move).toMatchObject({ write: true, phase: "running" });
+   });
+ 
+-  /** Nobody ever asked Atomaton for anything: an empty thread's "person" is not a hand-back. */
+-  test("an open node with no turn event and no claim is untouched, whatever its holder", () => {
+-    expect(projectTurnLabels(standing([]), "reconciling")).toMatchObject({ write: true, phase: "untouched" });
+-    expect(projectTurnLabels(standing([entry(7, "please look", { human: true })]), "reconciling")).toMatchObject({
+-      write: true,
+-      phase: "untouched",
+-    });
+-  });
+-
+   test("a closed node is closed, not untouched", () => {
+-    expect(projectTurnLabels(standing([], { nodeClosed: true }), "reconciling")).toMatchObject({ phase: "closed" });
+-  });
+-
+-  test("a dispatch marker alone is a turn event, so the node is not untouched", () => {
+-    const move = projectTurnLabels(standing([entry(8, "DISPATCH reviewer")]), "reconciling");
+-    expect(move).toMatchObject({ write: true });
+-    expect((move as { phase: string }).phase).not.toBe("untouched");
++    expect(claimOpenLabels(standing([], { nodeClosed: true }))).toMatchObject({ phase: "closed" });
+   });
+ 
+   test("a closed node wears neither label, whatever the thread says", () => {
+-    const move = projectTurnLabels(standing([ask, claim, done], { nodeClosed: true }), "reconciling");
++    const move = claimOpenLabels(standing([ask, claim, done], { nodeClosed: true }));
+     expect(move).toMatchObject({ write: true, phase: "closed" });
+   });
+ 
+   test("a thread nobody could read is not an answer, so nothing moves", () => {
+-    const move = projectTurnLabels(standing(undefined), "reconciling");
++    const move = claimOpenLabels(standing(undefined));
+     expect(move.write).toBe(false);
+   });
+ 
+@@ -221,7 +203,15 @@ describe("projectTurnLabels", () => {
+     });
+   });
+ 
+-  describe("a stopped request the patrol will restart", () => {
++  describe("labelPhase: the labels copy standNode's answer", () => {
++    const thread = standing([ask, claim]) as Extract<ThreadStanding, { readonly readable: true }>;
++    const settled = (turn: Turn, due: Due = { kind: "nothing" }): Standing => ({ kind: "settled", turn, due });
++    const phaseOf = (turn: Turn, over: Partial<Parameters<typeof labelPhase>[0]> = {}) =>
++      labelPhase({ open: true, standing: settled(turn), thread, escalated: false, ...over });
++    const run: Turn = { holder: "machine", on: "run" };
++    const start: Turn = { holder: "machine", on: "start" };
++    const child: Turn = { holder: "child", open: [2] };
++    const person: Turn = { holder: "person" };
+     const quiet: RestartFacts = {
+       nodeClosed: false,
+       stopRequested: false,
+@@ -232,55 +222,50 @@ describe("projectTurnLabels", () => {
+       attempts: 0,
+       askAgeMs: 0,
+     };
+-    const stranded = [ask, entry(901, "DISPATCH engineer")];
+ 
+-    test("waits for the retry, which is not a hand to a person", () => {
+-      expect(projectTurnLabels(standing(stranded), "reconciling", quiet)).toMatchObject({
+-        write: true,
+-        phase: "waiting-for-retry",
+-      });
++    test("the machinery's and a child's turn are running, a person's is with-person", () => {
++      for (const turn of [run, start, child]) expect(phaseOf(turn)).toMatchObject({ write: true, phase: "running" });
++      expect(phaseOf(person)).toMatchObject({ write: true, phase: "with-person" });
++    });
++
++    test("a closed node wears neither, and a node nothing started on is untouched", () => {
++      expect(phaseOf(run, { open: false })).toMatchObject({ phase: "closed" });
++      const empty = standing([]) as typeof thread;
++      expect(phaseOf(person, { thread: empty })).toMatchObject({ phase: "untouched" });
++    });
++
++    test("a turn that could not be read moves nothing", () => {
++      expect(phaseOf(person, { standing: { kind: "unreadable", why: "x" } }).write).toBe(false);
+     });
+ 
+-    test("goes to a person when the budget is spent or the failure will not mend", () => {
++    test("a stopped request the patrol will restart is waiting-for-retry", () => {
++      expect(phaseOf(person, { retry: () => quiet })).toMatchObject({ phase: "waiting-for-retry" });
++    });
++
++    test("a stopped request the patrol leaves is a person's", () => {
+       for (const facts of [
+         { ...quiet, attempts: PATROL_ATTEMPT_LIMIT },
+         { ...quiet, runOutcome: { kind: "startup-failure" as const, url: "u" } },
++        { ...quiet, stopRequested: true },
+       ]) {
+-        expect(projectTurnLabels(standing(stranded), "reconciling", facts)).toMatchObject({
+-          write: true,
+-          phase: "with-person",
+-        });
++        expect(phaseOf(person, { retry: () => facts })).toMatchObject({ phase: "with-person" });
+       }
+     });
+ 
+-    test("a person's decision leaves the turn with the person, not waiting", () => {
+-      const move = projectTurnLabels(standing(stranded), "reconciling", { ...quiet, stopRequested: true });
+-      expect(move).toMatchObject({ write: true, phase: "with-person" });
++    test("a live run is running, and nothing is asked about a restart", () => {
++      const retry = () => {
++        throw new Error("asked");
++      };
++      expect(phaseOf(run, { retry })).toMatchObject({ phase: "running" });
+     });
+ 
+-    test("an untouched or closed node takes neither, whatever the facts say", () => {
+-      expect(projectTurnLabels(standing([]), "reconciling", quiet)).toMatchObject({ phase: "untouched" });
+-      expect(projectTurnLabels(standing(stranded, { nodeClosed: true }), "reconciling", quiet)).toMatchObject({
+-        phase: "closed",
+-      });
+-    });
+-
+-    test("a claimed turn whose run finished waits for the retry the patrol will make", () => {
+-      const move = projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", quiet);
+-      expect(move).toMatchObject({ write: true, phase: "waiting-for-retry" });
+-    });
+-
+-    test("a claimed turn whose run finished goes to a person once the budget is spent", () => {
+-      const spent = { ...quiet, attempts: PATROL_ATTEMPT_LIMIT };
+-      expect(projectTurnLabels(standing([ask, claim], { finished: true }), "reconciling", spent)).toMatchObject({
+-        write: true,
+-        phase: "with-person",
+-      });
++    test("a held node is running although the turn reads as a person's", () => {
++      expect(phaseOf(person, { held: true })).toMatchObject({ phase: "running" });
+     });
+ 
+-    test("a claimed turn whose run is still running is running, whatever the retry says", () => {
+-      const move = projectTurnLabels(standing([ask, claim], { finished: false }), "reconciling", quiet);
+-      expect(move).toMatchObject({ write: true, phase: "running" });
++    test("once a person was told, a run that is only expected does not make it running", () => {
++      expect(phaseOf(start, { escalated: true })).toMatchObject({ phase: "with-person" });
++      expect(phaseOf(run, { escalated: true })).toMatchObject({ phase: "running" });
+     });
+   });
+ 
+@@ -294,23 +279,23 @@ describe("projectTurnLabels", () => {
+ 
+     test("a request for the subtree (a child or `create_pr`'s pull request working) is running when reconciled", () => {
+       const request = waitingOn("subtree");
+-      expect(projectTurnLabels(standing([ask, claim], { ...finishedRun, request }), "reconciling")).toMatchObject({
++      expect(claimOpenLabels(standing([ask, claim], { ...finishedRun, request }))).toMatchObject({
+         phase: "running",
+       });
+-      expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
++      expect(claimOpenLabels(standing([ask, claim, done], { request }))).toMatchObject({
+         phase: "running",
+       });
+     });
+ 
+     test("a request for an agent that has not taken it yet is running", () => {
+       expect(
+-        projectTurnLabels(standing([ask, claim, done], { request: waitingOn("agent") }), "reconciling"),
++        claimOpenLabels(standing([ask, claim, done], { request: waitingOn("agent") })),
+       ).toMatchObject({ phase: "running" });
+     });
+ 
+     test("a request for a person is a person's turn", () => {
+       const request = waitingOn("person");
+-      expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
++      expect(claimOpenLabels(standing([ask, claim, done], { request }))).toMatchObject({
+         phase: "with-person",
+       });
+     });
+@@ -323,7 +308,7 @@ describe("projectTurnLabels", () => {
+ 
+     test("no open request is a person's turn: none, handed over, returned and withdrawn", () => {
+       for (const request of [undefined, waitingOn("agent", "handed-over"), waitingOn("agent", "returned"), waitingOn("subtree", "withdrawn")]) {
+-        expect(projectTurnLabels(standing([ask, claim, done], { request }), "reconciling")).toMatchObject({
++        expect(claimOpenLabels(standing([ask, claim, done], { request }))).toMatchObject({
+           phase: "with-person",
+         });
+       }
+@@ -342,21 +327,21 @@ describe("projectTurnLabels", () => {
+       test(`an open ${kind} keeps the turn running, at the run's end and at the patrol's pass`, () => {
+         const work = { [key]: [open, closed] };
+         expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "running" });
+-        expect(projectTurnLabels(standing([ask, claim], { ...finishedRun, ...work }), "reconciling")).toMatchObject({ phase: "running" });
+-        expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "running" });
++        expect(claimOpenLabels(standing([ask, claim], { ...finishedRun, ...work }))).toMatchObject({ phase: "running" });
++        expect(claimOpenLabels(standing([ask, claim, done], work))).toMatchObject({ phase: "running" });
+       });
+ 
+       test(`a closed ${kind} hands the turn to a person`, () => {
+         const work = { [key]: [closed] };
+         expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "with-person" });
+-        expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "with-person" });
++        expect(claimOpenLabels(standing([ask, claim, done], work))).toMatchObject({ phase: "with-person" });
+       });
+     }
+ 
+     test("an open environment issue it waits for keeps the turn running, with nothing open under it", () => {
+       const work = { children: [closed], awaited: [13] };
+       expect(projectTurnLabels(standing([ask, claim], work), "giving-back")).toMatchObject({ phase: "running" });
+-      expect(projectTurnLabels(standing([ask, claim, done], work), "reconciling")).toMatchObject({ phase: "running" });
++      expect(claimOpenLabels(standing([ask, claim, done], work))).toMatchObject({ phase: "running" });
+     });
+   });
+ 
+@@ -364,7 +349,7 @@ describe("projectTurnLabels", () => {
+     const work = { children: [open] };
+ 
+     test("a waiting request for a person is a person's turn even with an open child", () => {
+-      const move = projectTurnLabels(standing([ask, claim, done], { ...work, request: waitingOn("person") }), "reconciling");
++      const move = claimOpenLabels(standing([ask, claim, done], { ...work, request: waitingOn("person") }));
+       expect(move).toMatchObject({ phase: "with-person" });
+     });
+ 
+diff --git a/src/domain/work/turn-labels.ts b/src/domain/work/turn-labels.ts
+index 5bd75105ce..427326746f 100644
+--- a/src/domain/work/turn-labels.ts
++++ b/src/domain/work/turn-labels.ts
+@@ -14,24 +14,17 @@
+  * `palm` #4 ended `ended=done` with the turn a person's and `atomaton/in-progress` still
+  * on, and `atoma` #25 kept it after the run was over.
+  *
+- * So the answer is one function over one read. `projectTurnLabels` takes the thread's
+- * standing — the canonical read (#1066, extended by #1144) — and says which label the
+- * node should be wearing. The labels the node is wearing now are deliberately NOT an
+- * input: a projection that read them would be describing the state it is supposed to
+- * correct.
++ * So the labels copy one answer: `standNode`'s (`labelPhase`). The labels the node is wearing
++ * now are deliberately NOT an input: a projection that read them would be describing the
++ * state it is supposed to correct.
+  *
+  * ## The act, and why it is the caller's
+  *
+- * `reconciling` is the projection proper: nothing in it comes from the caller but the
+- * node, and the thread decides — the holder, and for a claimed turn the run
+- * infrastructure's word on whether that run is still there (#1122's boundary: the thread
+- * cannot answer it). The two acts that name a side are there for the moment a caller has
+- * just written its own word and the thread may not show it yet: a run that has just
+- * claimed reads a thread that may still say the ask is unclaimed, and an expiry that has
+- * just posted its notice reads a thread whose newest word is still the run it is
+- * answering. Waiting for the write to become visible would mean moving the label on a
+- * later run's schedule; the act is the caller's identity in #1066's sense — who is
+- * asking, and on which side of the turn — not a state it read.
++ * `reconciling` is the copy proper: nothing in it comes from the caller but the node. The
++ * acts that name a side are there for the moment a caller has just written its own word and
++ * a read may not show it yet: a run that has just claimed reads a thread that may still say
++ * the ask is unclaimed, and an expiry that has just posted its notice reads a thread whose
++ * newest word is still the run it is answering.
+  *
+  * `closing` is the close-event strip: the caller's event IS the closure, and
+  * `applyTurnLabels` still reads the node open-or-closed itself at the write (#352),
+@@ -46,6 +39,7 @@
+  */
+ import { restartDecision, type RestartFacts } from "./patrol-restart.ts";
+ import { openUnder, type ThreadStanding } from "./thread-standing.ts";
++import type { Due, Standing, Turn } from "./node-standing.ts";
+ 
+ /**
+  * Which of the five states the node's labels should show. `untouched` is an open node no
+@@ -59,17 +53,15 @@ export type TurnLabelPhase = "running" | "with-person" | "waiting-for-retry" | "
+  * What the caller is doing at the moment it asks.
+  *
+  * The identity half: the thread says whose the ball has been, and this says which side of
+- * the turn the caller stands on. See the header for why the two acts besides
+- * `reconciling` cannot be dropped.
++ * the turn the caller stands on. See the header for why the acts besides `reconciling`
++ * cannot be dropped.
+  */
+ export type TurnLabelAct =
+   /** A run took the turn: its claim may be newer than anything a read has seen yet. */
+   | "taking"
+-  /** The thread names a claim, and the caller has established that its run is over. */
+-  | "claim-over"
+   /** The caller is handing the turn back: the word it just wrote may not be read yet. */
+   | "giving-back"
+-  /** Nothing but the thread speaks: the labels should say what it says. */
++  /** Nothing but the thread speaks: the labels copy `standNode`'s answer (`labelPhase`). */
+   | "reconciling"
+   /** The caller's own event is the node's close (#352). */
+   | "closing";
+@@ -87,30 +79,13 @@ export type TurnLabelMove =
+     };
+ 
+ /**
+- * What labels the node should wear, from the thread as it stands and the caller's act.
+- *
+- * Pure: the standing is the whole of the node's read, and nothing here makes a read of
+- * its own. `undefined` is a path that made no read — the acts that bring their own side
+- * do not need one, and the reconciling act cannot answer without it.
+- *
+- * The three acts that name their side always have a phase to move to, which is what the
+- * first overload says: a caller handing the turn back or stripping a closed node applies
+- * the phase without a stand-down branch of its own.
++ * The labels for a caller that names its side of the turn. Pure: `standing` is what says
++ * whether work is open under the node, and `undefined` is a path that made no read.
+  */
+ export function projectTurnLabels(
+   standing: ThreadStanding | undefined,
+-  act: "taking" | "giving-back" | "closing",
+-): Extract<TurnLabelMove, { readonly write: true }>;
+-export function projectTurnLabels(
+-  standing: ThreadStanding | undefined,
+-  act: TurnLabelAct,
+-  retry?: RestartFacts,
+-): TurnLabelMove;
+-export function projectTurnLabels(
+-  standing: ThreadStanding | undefined,
+-  act: TurnLabelAct,
+-  retry?: RestartFacts,
+-): TurnLabelMove {
++  act: Exclude<TurnLabelAct, "reconciling">,
++): Extract<TurnLabelMove, { readonly write: true }> {
+   switch (act) {
+     case "closing":
+       // The caller's event is the closure. Whether the node is still open at the write is
+@@ -127,113 +102,87 @@ export function projectTurnLabels(
+       return (
+         heldByOpenWork(standing) ?? { write: true, phase: "with-person", why: "the caller is handing the turn to a person" }
+       );
+-    case "reconciling":
+-      return reconciled(standing, retry);
+-    case "claim-over":
+-      // The caller's word that the claim's run is over.
+-      return stopped(standing, retry) ?? handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working");
+   }
+ }
+ 
+ /**
+- * The labels the thread alone asks for.
++ * `standNode`'s answer, as labels.
+  *
+- * `closed` first, because a closed node's turn is nobody's and the labels come off
+- * whatever the rest of the thread says (#352). Then the holder, which is the one field
+- * that answers whose the ball is: a person's is the release, the machinery's and an
+- * agent's are work in flight.
++ * A `with-person` out of here is still to be passed through `projectTurnLabels(…,
++ * "giving-back")` with the children read: work open under a node keeps it running (#1850,
++ * #2060), and the caller reads them only then.
+  */
+-function reconciled(standing: ThreadStanding | undefined, retry: RestartFacts | undefined): TurnLabelMove {
+-  if (standing === undefined) {
+-    return { write: false, why: "no read of the thread stands behind this move" };
+-  }
+-  if (standing.nodeClosed) {
+-    return { write: true, phase: "closed", why: "the node closed (#352), so neither turn label belongs on it" };
+-  }
+-  if (!standing.readable) {
+-    return { write: false, why: "the thread could not be read, so nobody can say whose turn this is" };
+-  }
++export function labelPhase(args: {
++  readonly open: boolean;
++  readonly standing: Standing;
++  /** The record of the same thread. */
++  readonly thread: Extract<ThreadStanding, { readonly readable: true }>;
++  /** A person was already told that nothing is coming. */
++  readonly escalated: boolean;
++  /** The caller knows the node is held (the patrol's waits). */
++  readonly held?: boolean;
++  /**
++   * What `restartDecision` is asked about, when a request of this node is stopped. Not
++   * called while a run is alive.
++   */
++  readonly retry?: (turn: Turn, due: Due) => RestartFacts | undefined;
++}): TurnLabelMove {
++  const { open, standing, thread, escalated } = args;
++  const to = (phase: TurnLabelPhase, why: string): TurnLabelMove => ({ write: true, phase, why });
++  if (!open) return to("closed", "the node closed (#352), so neither turn label belongs on it");
++  if (standing.kind === "unreadable") return { write: false, why: `whose turn it is could not be read (${standing.why})` };
+   // No turn event and no open claim: nothing ever started on this node, so its empty
+-  // thread's "person" holder is not a hand-back. Decided here, before the holder, so no
+-  // caller carries a condition of its own.
+-  if (standing.newestTurnEvent === undefined && standing.openClaim === undefined) {
+-    return { write: true, phase: "untouched", why: "the thread holds no turn event, so Atomaton never started on this node" };
++  // thread's "person" is not a hand-back.
++  if (thread.newestTurnEvent === undefined && thread.openClaim === undefined) {
++    return to("untouched", "the thread holds no turn event, so Atomaton never started on this node");
+   }
+-  switch (standing.holder) {
+-    case "machine":
+-      // An ask nobody has claimed is a run on its way (#965), so the work is still in
+-      // flight: this is also the state a hand-off ending leaves, which is why a chain
+-      // that continues keeps the guard without a step naming the ending to it.
+-      return (
+-        stopped(standing, retry) ?? {
+-          write: true,
+-          phase: "running",
+-          why: "a request stands that no run has claimed yet, so a run is on its way (#965)",
+-        }
+-      );
+-    case "person":
+-      return handedToPerson(standing, "the thread's newest word leaves the turn with a person");
+-    case "agent":
+-      return claimed(standing, retry);
++  const { turn, due } = standing;
++  if (turn.holder === "person" && args.held === true) return to("running", "the turn is held, not handed to a person");
++  const facts = turn.holder === "machine" && turn.on === "run" ? undefined : args.retry?.(turn, due);
++  if (facts !== undefined) {
++    const decision = restartDecision(facts);
++    return decision.action === "restart"
++      ? to("waiting-for-retry", "the turn is stopped and the patrol will restart it")
++      : to("with-person", `the patrol leaves it (${decision.why}), so the turn is a person's`);
+   }
++  if (turn.holder === "person") return to("with-person", "the turn is a person's");
++  // A person was told nothing is coming, and no run says otherwise.
++  if (escalated && turn.holder === "machine" && turn.on !== "run") return to("with-person", "a person was already told");
++  return to("running", turn.holder === "child" ? "work is open under this node" : "the machinery holds the turn");
+ }
+ 
+ /**
+- * Work in flight while the run that took the turn is there; otherwise the one rule.
++ * The labels for a checks-wait expiry that could not answer the claim the park left open.
+  *
+- * The claim is the thread's word and the run's life is the infrastructure's, which is the
+- * one fact #1122 bounded: a run killed by its budget, a lost runner or a timeout leaves
+- * its claim standing and no comment inside the run says so. `runLiveness` carries that
+- * answer, and a read that was not asked for, or could not be made, decides nothing —
+- * standing down is how a label is not moved over a state nobody measured.
++ * Not `labelPhase`, though the question is the same: the expiry has already read the claim's
++ * run, and `standNode` would read for itself on top of that. A run that could not be read
++ * decides nothing.
+  */
+-function claimed(standing: Extract<ThreadStanding, { readonly readable: true }>, retry: RestartFacts | undefined): TurnLabelMove {
+-  const liveness = standing.runLiveness;
+-  if (liveness === undefined) {
+-    return { write: false, why: "the standing carries no word on the run holding the turn, so nothing can be decided" };
+-  }
+-  const claim = liveness.claim;
+-  if (claim === undefined) {
+-    return { write: false, why: "the thread holds a claim this read could not name a run for" };
+-  }
+-  if (!claim.read) {
+-    return { write: false, why: `the run holding the turn could not be read (${claim.why})` };
++export function claimOpenLabels(standing: ThreadStanding): TurnLabelMove {
++  if (standing.nodeClosed) return { write: true, phase: "closed", why: "the node closed (#352), so neither turn label belongs on it" };
++  if (!standing.readable) return { write: false, why: "the thread could not be read, so nobody can say whose turn this is" };
++  if (standing.holder === "machine") return { write: true, phase: "running", why: "a request stands that no run has claimed yet (#965)" };
++  if (standing.holder === "agent") {
++    const claim = standing.runLiveness?.claim;
++    if (claim === undefined) return { write: false, why: "the standing carries no word on the run holding the turn" };
++    if (!claim.read) return { write: false, why: `the run holding the turn could not be read (${claim.why})` };
++    if (!claim.finished) return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
+   }
+-  if (!claim.finished) {
+-    return { write: true, phase: "running", why: "the run that claimed the turn is still running" };
++  const read = standing.request;
++  const request = read?.read === true ? read.request : undefined;
++  if (request?.state === "waiting" && request.to === "person") {
++    return { write: true, phase: "with-person", why: "the open request is for a person" };
+   }
+-  // A run that ended `failure` without an ending is one the patrol restarts: the caller passes
+-  // `retry` for exactly that state, and `stopped` answers what the next pass will do.
+-  return (
+-    stopped(standing, retry) ??
+-    handedToPerson(standing, "the run that claimed the turn has finished, so nothing is working and the turn is a person's")
+-  );
+-}
+-
+-/**
+- * Whether a request nobody has claimed is waiting for the patrol's restart.
+- *
+- * `retry` is the caller's word that the request is stranded (no run can take it up, or the
+- * run that claimed it ended `failure` with no ending) and carries what the patrol judges that
+- * on. A claimed turn whose run is still running is not here. It is
+- * judged by `restartDecision`, the function the patrol acts on, so the label says exactly
+- * what the next pass will do: a restart is `waiting-for-retry`, and everything else is left
+- * to the caller's own reading, because `waiting-for-person` belongs only where a person is
+- * really asked (the budget spent, a failure a restart cannot fix) or has already decided.
+- * `undefined` when the caller made no such judgement.
+- */
+-function stopped(standing: ThreadStanding | undefined, retry: RestartFacts | undefined): TurnLabelMove | undefined {
+-  if (retry === undefined) return undefined;
+-  const decision = restartDecision(retry);
+-  if (decision.action === "restart") {
+-    return { write: true, phase: "waiting-for-retry", why: "the turn is stopped and the patrol will restart it" };
++  const held = heldByOpenWork(standing);
++  if (held !== undefined) return held;
++  // A hand-back written after the request outranks it: one that answers no ask (`answers=0`)
++  // leaves the request reading as open, and the turn it gave away is a person's (#1872).
++  const newest = standing.newestTurnEvent;
++  const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
++  if (request?.state === "waiting" && !handedBackSince) {
++    return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
+   }
+-  return handedToPerson(
+-    standing,
+-    decision.action === "person"
+-      ? `the patrol will not restart it (${decision.why}), so a person is asked`
+-      : `the patrol leaves it (${decision.why}), so the turn is a person's`,
+-  );
++  return { write: true, phase: "with-person", why: "nothing is working on the node, so the turn is a person's" };
+ }
+ 
+ /**
+@@ -251,34 +200,3 @@ function heldByOpenWork(standing: ThreadStanding | undefined): Extract<TurnLabel
+   if (openUnder(standing.siblings) === 0) return undefined;
+   return { write: true, phase: "running", why: "work is still open under this node, so the turn waits on it, not on a person (#1850, #2060)" };
+ }
+-
+-/**
+- * The one rule for the person's label. An open request for a person puts it on. Otherwise a
+- * sub-issue or pull request still open under the node is work in flight (#1850, #2060), and
+- * so is a request still waiting for somebody else — a pull request's checks, the agent a
+- * hand-off named (#1868) — so both keep `running`. Anything else is a person's. A standing
+- * with no read (or none readable) of one of the two decides nothing by it.
+- */
+-function handedToPerson(
+-  standing: ThreadStanding | undefined,
+-  why: string,
+-): Extract<TurnLabelMove, { readonly write: true }> {
+-  const read = standing?.readable === true ? standing.request : undefined;
+-  const request = read?.read === true ? read.request : undefined;
+-  // `handed-over` is not waiting: the addressee took it, so whether work is in flight is
+-  // the claim's liveness, decided before this is reached.
+-  if (request?.state === "waiting" && request.to === "person") {
+-    return { write: true, phase: "with-person", why };
+-  }
+-  const held = heldByOpenWork(standing);
+-  if (held !== undefined) return held;
+-  // A hand-back to a person written after the request outranks it: a checks-wait expiry or a
+-  // validation failure that answers no ask (`answers=0`) leaves the request reading as open,
+-  // and the turn it gave away is still a person's (#1872).
+-  const newest = standing?.readable === true ? standing.newestTurnEvent : undefined;
+-  const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
+-  if (request?.state === "waiting" && !handedBackSince) {
+-    return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
+-  }
+-  return { write: true, phase: "with-person", why };
+-}
+diff --git a/src/domain/work/turn-standing.test.ts b/src/domain/work/turn-standing.test.ts
+index 03f3c82b5a..9cfb60a564 100644
+--- a/src/domain/work/turn-standing.test.ts
++++ b/src/domain/work/turn-standing.test.ts
+@@ -31,7 +31,7 @@ import type { IdentifiedComment, TurnReaders } from "./thread.ts";
+ import { requestReaderOf } from "./test-request-reader.ts";
+ import type { NodeState } from "./work-tree.ts";
+ import { shouldMentionOnCompletion } from "./completion-mention.ts";
+-import { armsChecksWait, shouldReleaseGuard, type TurnEnding } from "./turn.ts";
++import { armsChecksWait, type TurnEnding } from "./turn.ts";
+ import type { Standing } from "./node-standing.ts";
+ import { endingFromStanding, type RunWord } from "./turn-standing.ts";
+ 
+@@ -178,13 +178,11 @@ describe("endingFromStanding", () => {
+       const ended = endingFromStanding(standing(), word({ turn: COMING }));
+       expect(ended.chainContinues).toBe(true);
+       expect(ended.ending.ended, "a run on another node is not a hand-off here (#449)").toBe("finished");
+-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+     });
+ 
+     test("a person's turn is nothing coming, whatever a run listing would say", () => {
+       const ended = endingFromStanding(standing({ thread: ASKING, runLiveness: LIVE }), word({ turn: PERSONS }));
+       expect(ended.chainContinues).toBe(false);
+-      expect(shouldReleaseGuard(ended.ending)).toBe(true);
+     });
+ 
+     /** "Nobody could tell" is not "nothing is coming" (#1105): the node stays held. */
+@@ -192,13 +190,11 @@ describe("endingFromStanding", () => {
+       const ended = endingFromStanding(standing(), word({ turn: NO_TURN }));
+       expect(ended.chainContinues).toBe(true);
+       expect(ended.ending.continues).toBe(true);
+-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+     });
+ 
+     test("and a thread nobody could read holds too", () => {
+       const ended = endingFromStanding(standing({ thread: undefined }), word({ turn: NO_TURN }));
+       expect(ended.chainContinues).toBe(true);
+-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+     });
+ 
+     test("a thread nobody could read parks an issue, and is never a wait for its checks (#1701)", () => {
+@@ -212,7 +208,6 @@ describe("endingFromStanding", () => {
+       const ended = endingFromStanding(standing({ siblings: children({ state: "open" }, { state: "done" }) }), word());
+       expect(ended.ending.ended).toBe("parked");
+       expect(ended.heldByOpenWork).toBe(true);
+-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+     });
+ 
+     test("nothing open under it is a finish", () => {
+@@ -232,7 +227,6 @@ describe("endingFromStanding", () => {
+       const ended = endingFromStanding(standing({ siblings: children({}, { state: "done" }) }), word());
+       expect(ended.ending.ended).toBe("parked");
+       expect(ended.heldByOpenWork).toBe(true);
+-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+       expect(mentioned(ended.ending, ended.chainContinues)).toBe(false);
+     });
+ 
+@@ -249,7 +243,6 @@ describe("endingFromStanding", () => {
+       const ended = endingFromStanding(standing({ siblings: pullRequests(["open"]) }), word());
+       expect(ended.ending.ended).toBe("parked");
+       expect(ended.heldByOpenWork).toBe(true);
+-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+     });
+ 
+     test("and a pull request that landed is not", () => {
+@@ -261,7 +254,6 @@ describe("endingFromStanding", () => {
+     test("an open environment issue the turn waits for is a park too", () => {
+       const ended = endingFromStanding(standing({ siblings: { ...pullRequests([]), awaited: [40] } as SiblingsRead }), word());
+       expect(ended.ending.ended).toBe("parked");
+-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+     });
+ 
+     test("a path that did not ask the tree holds nothing", () => {
+@@ -277,7 +269,6 @@ describe("endingFromStanding", () => {
+       );
+       expect(ended.ending.ended).toBe("awaiting-checks");
+       expect(armsChecksWait(ended.ending)).toBe(true);
+-      expect(shouldReleaseGuard(ended.ending)).toBe(false);
+     });
+ 
+     /** A required context the commit carries nothing of is the same wait, for the same reason. */
+diff --git a/src/domain/work/turn.test.ts b/src/domain/work/turn.test.ts
+index f8c6f75ff2..18d530331d 100644
+--- a/src/domain/work/turn.test.ts
++++ b/src/domain/work/turn.test.ts
+@@ -6,7 +6,6 @@ import {
+   endingOf,
+   nextToDispatch,
+   refusedByChainLimit,
+-  shouldReleaseGuard,
+   type TurnSignals,
+ } from "./turn.ts";
+ 
+@@ -67,7 +66,6 @@ describe("endingOf", () => {
+   test("work still under way under the node parks the turn", () => {
+     expect(endingFor({ openUnder: 1, reported: false }).ended).toBe("parked");
+     expect(endingFor({ openUnder: 2 }).ended).toBe("parked");
+-    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
+     // Nothing under way is the ordinary ending: the node handed back.
+     expect(endingFor({ openUnder: 0 }).ended).toBe("finished");
+   });
+@@ -103,25 +101,23 @@ describe("endingOf", () => {
+    * both: a turn reported as `handed-off` would dispatch past the limit, and the
+    * notice naming who would have run is a sentence a person reads.
+    *
+-   * It wins the WORD and not the node. Work open under it is still running, so the
+-   * label stays where a park would leave it — `openUnder` rides on the ending, and
+-   * `shouldReleaseGuard` reads it first — and the limit's notice withholds its
++   * It wins the WORD and not the node. Work open under it is still running, and
++   * `openUnder` rides on the ending to say so; the limit's notice withholds its
+    * "post /X to resume" while it is set (#1118).
+    */
+   test("the chain limit outranks a park's word but not the work open under the node", () => {
+     const refused = endingFor({ openUnder: 1, loopLimitReached: true });
+     expect(refused.ended).toBe("chain-over");
+     expect(refused.openUnder).toBe(true);
+-    expect(shouldReleaseGuard(refused), "the node is not a person's while a child is working").toBe(false);
+ 
+     const named = endingFor({ openUnder: 1, loopLimitReached: true, directive: addressed("reviewer") });
+     expect(named.ended).toBe("chain-over");
+     expect(named.next).toEqual({ agent: addressed("reviewer") });
+     expect(refusedByChainLimit(named)).toEqual({ agent: addressed("reviewer") });
+-    expect(shouldReleaseGuard(named)).toBe(false);
++    expect(named.openUnder).toBe(true);
+ 
+-    // Nothing open under it: the refusal is the whole ending, and the label is moved.
+-    expect(shouldReleaseGuard(endingFor({ openUnder: 0, loopLimitReached: true }))).toBe(true);
++    // Nothing open under it: the refusal is the whole ending.
++    expect(endingFor({ openUnder: 0, loopLimitReached: true }).openUnder).toBeUndefined();
+   });
+ 
+   /**
+@@ -153,7 +149,6 @@ describe("endingOf", () => {
+   test("a readiness read that failed holds the turn for the validation that reads it again", () => {
+     const unread = endingFor({ checksUnread: true, reported: false });
+     expect(unread.ended, "the silence is the wait's, not `no-report`'s").toBe("awaiting-checks");
+-    expect(shouldReleaseGuard(unread)).toBe(false);
+     expect(armsChecksWait(unread)).toBe(true);
+ 
+     // A judgement delivered still outranks it: a run that merged or handed off has
+@@ -246,7 +241,6 @@ describe("endingOf", () => {
+     const ending = endingFor({ chainContinuesUnread: true });
+     expect(ending.ended).toBe("finished");
+     expect(ending.continues).toBe(true);
+-    expect(shouldReleaseGuard(ending)).toBe(false);
+     // And a hand-off written beside it is still the hand-off.
+     expect(endingFor({ chainContinuesUnread: true, directive: addressed("reviewer") }).ended).toBe("handed-off");
+   });
+@@ -302,77 +296,18 @@ describe("endingOf", () => {
+   });
+ });
+ 
+-/**
+- * One ending holds the guard. Every case below was a separate rule in
+- * `serialization-guard.ts`, and each is now the same sentence asked of a name.
+- */
+-describe("shouldReleaseGuard", () => {
+-  test("releases on every ending that handed back", () => {
+-    for (const overrides of [
+-      { succeeded: false },
+-      { succeeded: false, directive: addressed("engineer") },
+-      { endedBecause: "stopped" },
+-      { endedBecause: "runtime" },
+-      { endedBecause: "loop" },
+-      { endedBecause: "context_limit" },
+-      { loopLimitReached: true },
+-      // Nothing is working on a node whose agent went quiet, so the node must not
+-      // stay locked against the person the mention is about to fetch.
+-      { reported: false },
+-      {},
+-    ]) {
+-      expect(shouldReleaseGuard(endingFor(overrides)), JSON.stringify(overrides)).toBe(true);
+-    }
+-  });
+-
+-  test("stays held only while work is still going", () => {
+-    expect(shouldReleaseGuard(endingFor({ chainContinues: true }))).toBe(false);
+-    expect(shouldReleaseGuard(endingFor({ directive: addressed("reviewer") }))).toBe(false);
+-    expect(shouldReleaseGuard(endingFor({ chainContinues: true, directive: addressed("reviewer") }))).toBe(false);
+-    // A park is the second holder (#208): work is open under this node, and the
+-    // aggregation re-invocation is the collection of the turn, not a new one.
+-    expect(shouldReleaseGuard(endingFor({ openUnder: 1 }))).toBe(false);
+-    // And it holds whatever the word says (#1118): the endings decided above a park
+-    // are about what stopped THIS run or refused its hand-off, not about the subtree
+-    // that is still working.
+-    for (const overrides of [
+-      { loopLimitReached: true },
+-      { succeeded: false },
+-      { endedBecause: "runtime" },
+-      { endedBecause: "stopped" },
+-      { reported: false },
+-    ]) {
+-      expect(shouldReleaseGuard(endingFor({ openUnder: 1, ...overrides })), JSON.stringify(overrides)).toBe(false);
+-    }
+-    // The third (#937): the machinery armed a validation for this head and calls the
+-    // agent back when it lands. Releasing here would write `waiting-for-person` while
+-    // a run is on its way, which is the outcome the ending exists to prevent.
+-    expect(shouldReleaseGuard(endingFor({ checksNotLanded: true }))).toBe(false);
+-  });
+-
+-  /**
+-   * The arm #449 added, and the reason it is an arm rather than a consequence: the
+-   * ending became `finished` so the THREAD stops promising a successor, while the
+-   * label behaviour every existing consumer relies on is deliberately unchanged.
+-   * Removing this would make a merged pull request release a guard the aggregation
+-   * and the release rule were written against.
+-   */
+-  test("a run started elsewhere still holds the guard, though the ending handed back", () => {
++describe("endings with a run already going elsewhere", () => {
++  /** The ending still hands the node back; the run going elsewhere is the second fact. */
++  test("a run started elsewhere, though the ending handed back, is still finished", () => {
+     const ending = endingFor({ chainContinues: true });
+     expect(ending.ended).toBe("finished");
+-    expect(shouldReleaseGuard(ending)).toBe(false);
++    expect(ending.continues).toBe(true);
+   });
+ 
+   /** And `nextToDispatch` reads the ending, so nothing is started twice. */
+   test("nothing to dispatch for a run that is already going elsewhere", () => {
+     expect(nextToDispatch(endingFor({ chainContinues: true }))).toBeUndefined();
+   });
+-
+-  /** A ceiling reached mid-chain ends the turn even though something was in flight. */
+-  test("a ceiling beats work in flight", () => {
+-    expect(shouldReleaseGuard(endingFor({ endedBecause: "runtime", chainContinues: true }))).toBe(true);
+-    expect(shouldReleaseGuard(endingFor({ loopLimitReached: true, directive: addressed("reviewer") }))).toBe(true);
+-  });
+ });
+ 
+ /**
+diff --git a/src/domain/work/turn.ts b/src/domain/work/turn.ts
+index f58b65d374..e4dc9dab66 100644
+--- a/src/domain/work/turn.ts
++++ b/src/domain/work/turn.ts
+@@ -126,7 +126,7 @@ export type Ending =
+    * Named apart from `handed-off` because the two hold the node differently: a
+    * hand-off moves this node to the next agent, while a park leaves it held by
+    * this run's own machinery until what is under it closes — the label stays on
+-   * (`shouldReleaseGuard`), and the aggregation re-invocation is the collection
++   * and the aggregation re-invocation is the collection
+    * of the parked turn, not a new one. See `domain/work/thread.ts`'s `waiting`.
+    */
+   | "parked"
+@@ -196,14 +196,13 @@ export interface TurnEnding {
+    * with work in flight, forever.
+    *
+    * So `ended` says what became of THIS node (it handed back — `finished`, or a
+-   * person was fetched), and this says what happened elsewhere. Read by exactly the
+-   * two consumers that need it: `shouldReleaseGuard` (the dispatch's own label
+-   * behaviour is unchanged) and `completion-mention.ts` (a started run still
+-   * silences the "no agent will run next" sentence).
++   * person was fetched), and this says what happened elsewhere. Read by
++   * `completion-mention.ts`: a started run still silences the "no agent will run
++   * next" sentence.
+    *
+    * Also set when the dispatch could not be READ (`TurnSignals.chainContinuesUnread`):
+-   * an unanswered question is not "nothing is coming", and the two readers above are
+-   * the ones that act, so both take the hold.
++   * an unanswered question is not "nothing is coming", and the reader above is the one
++   * that acts on it, so it takes the hold.
+    */
+   readonly continues?: true;
+   /**
+@@ -218,8 +217,7 @@ export interface TurnEnding {
+    *
+    * Beside the word rather than a word of its own, for the reason `continues` is: the
+    * two are different questions and one word for both is how a thread ends up
+-   * promising something nobody sends. Read by `shouldReleaseGuard` and by the step that
+-   * posts the chain limit's notice.
++   * promising something nobody sends.
+    */
+   readonly openUnder?: true;
+ }
+@@ -444,46 +442,11 @@ export function endingOf(signals: TurnSignals): TurnEnding {
+   return { ended: "finished", ...continues };
+ }
+ 
+-/**
+- * Whether the at-most-one-turn-per-node guard should be released.
+- *
+- * Three endings hold it. `handed-off` is work actively going on THIS node, possibly
+- * after the run that held it stopped. `parked` is work going on UNDER this node —
+- * something is still open under it, and the aggregation re-invocation is what
+- * continues the turn (#208). `awaiting-checks` is the machinery holding the node
+- * for a check it armed a validation for — or for a readiness answer nobody could read,
+- * which the same validation reads again (#947): the turn is not over, and a person is
+- * not the one who will take it next. Every other ending has handed back — to a person,
+- * or to nobody — and a node nothing is working on must not stay locked.
+- *
+- * `continues` holds it too, and that arm is deliberately the same answer as before
+- * #449 rather than a new opinion: a run this one started is a run somebody has to
+- * account for, and the label's own moving is not what that issue was about. What
+- * changed is only what the THREAD says — the ending is `finished`, so a merged pull
+- * request stops promising a successor — while the label behaviour the aggregation
+- * and the release rule already depend on is untouched.
+- *
+- * The mechanism that enacts this is the `atomaton/in-progress` label, in
+- * `entrypoints/machinery/manage-turn-labels.ts`. It is deliberately not named
+- * here: the rule is about turns and the label is one way to persist it.
+- */
+-export function shouldReleaseGuard(ending: TurnEnding): boolean {
+-  // Work open under the node comes first, whatever the word says (#1118). It is the
+-  // whole answer for a park, and for the endings decided above one — the chain's limit,
+-  // a failure, a spent ceiling — the word is about what stopped the run and the label
+-  // is about what is still going on under it. A person is told about those endings by
+-  // the mention, which this does not silence; what it withholds is the claim that the
+-  // node is free.
+-  if (ending.openUnder === true) return false;
+-  if (ending.continues === true) return false;
+-  return ending.ended !== "handed-off" && ending.ended !== "parked" && ending.ended !== "awaiting-checks";
+-}
+-
+ /**
+  * Whether work is open UNDER this node that something is already coming for.
+  *
+- * One derivation, because three readers need the same answer: the park (`endingOf`),
+- * the label (`shouldReleaseGuard`, through the ending's `openUnder`), and the chain
++ * One derivation, because two readers need the same answer: the park (`endingOf`),
++ * the ending's `openUnder`, and the chain
+  * limit's notice, which must not tell a person to start what a running child will
+  * collect (`entrypoints/machinery/decide-turn-ending.ts`). An unreadable read is held
+  * too — see `TurnSignals.openUnderUnread` for why that direction and not the other.
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 9145e55e49..1b5f7b35a4 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -556,7 +556,7 @@ async function main(): Promise<void> {
+       // the outside sweep used to release. A completed run cannot be about to write
+       // its ending, so taking the line over here is not a race; the fresh claim
+       // carries the same ask and the same obligation. Same read the guard makes
+-      // (`lockAbandoned`): an unreadable run stays the conservative answer.
++      // (`runLivenessOn`): an unreadable run stays the conservative answer.
+       //
+       // An answered ask is the other side of it (#1194): the run took this ask and
+       // wrote its ending, so the work a duplicate dispatch would do here is the work
+diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
+index ecacb627f0..4b155b5d55 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.ts
+@@ -180,7 +180,7 @@ import { readRunState, runFinished, type RunStateRead } from "../../adapters/git
+ import { runNeverStarted } from "../../domain/work/pr-validation.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { claimAftermath, endingAnchor, type ParkClaim } from "./lib/park-handback.ts";
+-import { projectTurnLabels } from "../../domain/work/turn-labels.ts";
++import { claimOpenLabels, projectTurnLabels } from "../../domain/work/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { recordStandingOn } from "./lib/thread-standing.ts";
+ 
+@@ -784,12 +784,12 @@ function main(): void {
+  * a person's, so the label follows the caller's own act (`giving-back`). One that could
+  * not answer it leaves a thread still reading as an agent's, and stamping
+  * `waiting-for-person` over that is the same contradiction the notice is being fixed for:
+- * that arm asks the thread instead (`reconciling`), which stands the move down where the
+- * run's life is the deciding fact this read does not carry — a label named from nothing is
+- * the drift #1122 exists to remove.
++ * that arm asks the claim instead (`claimOpenLabels`), which stands the move down where the
++ * run's life could not be read — a label named from nothing is the drift #1122 exists to
++ * remove.
+  */
+ function handbackLabels(repo: string, number: string, standing: ThreadStanding, claim: WaitClaim): void {
+-  const move = projectTurnLabels(standing, claim.state === "open" ? "reconciling" : "giving-back");
++  const move = claim.state === "open" ? claimOpenLabels(standing) : projectTurnLabels(standing, "giving-back");
+   if (!move.write) {
+     console.log(`info: the labels on #${number} stay as they are: ${move.why}`);
+     return;
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index ec209d904c..09f8bcf70c 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -1114,7 +1114,7 @@ describe("guard-comment-during-run.ts", () => {
+ 
+   /**
+    * A park past its grace with NOTHING open under it is released by the verdict the
+-   * guard now asks (`lockAbandoned` is `lockVerdict(...) === "release"` — the whole
++   * guard now asks (the verdict is `lockVerdict(...) === "release"` — the whole
+    * verdict, not the narrower park-exempting reading it replaced): no aggregation is
+    * coming, so the person's comment is kept, and it reaches a node whose turn nothing
+    * holds. The fixture supplies what the verdict actually reads, because without them
+diff --git a/src/entrypoints/machinery/lib/stranded-retry.ts b/src/entrypoints/machinery/lib/stranded-retry.ts
+index 433870878e..168c7a17d0 100644
+--- a/src/entrypoints/machinery/lib/stranded-retry.ts
++++ b/src/entrypoints/machinery/lib/stranded-retry.ts
+@@ -16,15 +16,6 @@ import type { RestartFacts } from "../../../domain/work/patrol-restart.ts";
+ import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
+ import { patrolRecords, restartFacts, workingUnderOf } from "./restart-facts.ts";
+ 
+-/**
+- * One comment as the walks read it, shaped away or not: the standing thread drops a
+- * person's command written under a wait, and the judgement can name one once the wait is dead.
+- */
+-function commentEntry(repo: string, number: number, id: number) {
+-  const comment = listComments(repo, number).find((entry) => entry.id === id);
+-  return comment === undefined ? undefined : shapeComment(comment);
+-}
+-
+ /**
+  * What the patrol would judge about the request `standNode` found stranded, for a caller that
+  * is deciding the labels or whether to tell a person. `undefined` where the patrol would not
+@@ -77,12 +68,17 @@ export function restartFactsForAsk(
+   cancelled = false,
+ ): RestartFacts | undefined {
+   if (ask <= 0 || standing.nodeClosed || getPatrolMode() === PATROL_OFF) return undefined;
+-  const entry = commentEntry(repo, number, ask);
+-  if (entry === undefined || !readers.requestedAgent(entry.body)) return undefined;
++  // Not from `standing.comments`: it drops a person's command written under a wait, and the
++  // judgement can name one once the wait is dead.
++  const raw = listComments(repo, number);
++  const comment = raw.find((candidate) => candidate.id === ask);
++  if (comment === undefined) return undefined;
++  const entry = shapeComment(comment);
++  if (!readers.requestedAgent(entry.body)) return undefined;
+   if (entry.isHuman && !authorCanWrite(repo, entry.authorLogin)) return undefined;
+   const records = patrolRecords(standing.comments);
+   if (records.escalated) return undefined;
+   let listing: LiveRunListing | undefined;
+-  const facts = restartFacts(listComments(repo, number), false, number, ask, records, () => (listing ??= listLiveRuns(repo)));
++  const facts = restartFacts(raw, false, number, ask, records, () => (listing ??= listLiveRuns(repo)));
+   return cancelled ? { ...facts, runOutcome: { kind: "cancelled", url: "" } } : facts;
+ }
+diff --git a/src/entrypoints/machinery/manage-turn-labels.test.ts b/src/entrypoints/machinery/manage-turn-labels.test.ts
+index 5c2ed804f7..e2d016ca4b 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.test.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.test.ts
+@@ -333,6 +333,7 @@ describe("manage-turn-labels.ts", () => {
+               env: { GITHUB_REPOSITORY: "owner/repo" },
+               rules: [
+                 { match: ["run", "list"], stdout: "[]" },
++                { match: ["actions/runs?created="], stdout: JSON.stringify({ workflow_runs: [] }) },
+                 thread(comments),
+                 inProgressOnly,
+                 ...labelRulesOnly,
+diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
+index 4b73306d2b..4a8b6e1272 100644
+--- a/src/entrypoints/machinery/manage-turn-labels.ts
++++ b/src/entrypoints/machinery/manage-turn-labels.ts
+@@ -42,17 +42,12 @@
+  * no labels and logs the why: the newer flow that took the turn left the state it wants,
+  * and that state is what stays.
+  *
+- * What the `reconciling` act reads that the others do not:
++ * `reconciling` does not project: it copies `standNode`'s answer (`labelPhase`), read with
++ * the run of `--run-id` counted as over. A stopped request is put to the patrol's own
++ * `restartDecision`, and the children are read only where the answer is a person's.
+  *
+- *   - The node's closure, because a closed node's turn is nobody's and the projection
+- *     answers `closed` itself (#352).
+- *   - The run liveness of the claim the thread leaves open, because "is the run that
+- *     holds the turn still there" is the run infrastructure's fact and never the
+- *     thread's — the boundary #1122 drew. A read that could not be made decides nothing,
+- *     which is how a label is not moved over a state nobody measured.
+- *
+- * The two acts that name a side do not read either: a closed node is `applyTurnLabels`'
+- * own bend at the write (#352), and the run holding the turn is the caller's own claim.
++ * The two acts that name a side leave closure to `applyTurnLabels`' bend at the write
++ * (#352), and the run holding the turn is the caller's own claim.
+  *
+  * Usage:
+  *   manage-turn-labels.ts --act taking|giving-back|reconciling|closing --number N
+@@ -60,9 +55,10 @@
+  */
+ import { parseArgs } from "node:util";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+-import { threadStandingOn } from "./lib/thread-standing.ts";
++import { recordAndTurnOn, standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
++import { patrolRecords } from "./lib/restart-facts.ts";
+ import { handbackStands } from "../../domain/work/handback.ts";
+-import { projectTurnLabels, type TurnLabelAct } from "../../domain/work/turn-labels.ts";
++import { labelPhase, projectTurnLabels, type TurnLabelAct, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { restartFactsForAsk } from "./lib/stranded-retry.ts";
+ 
+@@ -100,6 +96,29 @@ export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
+ /** The acts a workflow step may name. `claim-over` rests on a read only its caller has made. */
+ const ACTS = ["taking", "giving-back", "reconciling", "closing"] as const;
+ 
++/**
++ * `standNode`'s answer for the node, as labels. A caller that names the request it was
++ * started for (`ask`) may be a run still inside its failing job: the patrol will restart
++ * that request unless a person decided otherwise, so it is judged by the same
++ * `restartDecision`.
++ */
++function copiedFromStanding(repo: string, number: number, ask: number, runId: number, cancelled: boolean): TurnLabelMove {
++  const { standing, turn } = recordAndTurnOn({ repo, number }, runId);
++  if (!standing.readable) return { write: false, why: "the thread could not be read, so nobody can say whose turn this is" };
++  const move = labelPhase({
++    open: !standing.nodeClosed,
++    standing: turn,
++    thread: standing,
++    escalated: patrolRecords(standing.comments).escalated,
++    retry: (_, due) => {
++      const stopped = ask > 0 ? ask : due.kind === "redispatch" ? due.ask : 0;
++      return restartFactsForAsk(repo, number, standing, stopped, cancelled);
++    },
++  });
++  if (!move.write || move.phase !== "with-person") return move;
++  return projectTurnLabels(standingBeside(standing, { repo, number, siblings: true }), "giving-back");
++}
++
+ function main(): void {
+   const { values } = parseArgs({
+     args: Bun.argv.slice(2),
+@@ -135,37 +154,27 @@ function main(): void {
+     return;
+   }
+ 
+-  // The read, once, at the call (#1066): the projection's input and — for a hand-back —
+-  // the judgment's, so the two cannot answer about two different moments.
+-  const reconciled = act === "reconciling";
+-  const standing = reconciled || act === "giving-back"
++  if (act === "reconciling") {
++    const move = copiedFromStanding(repo, Number(number), askId, Number(values["run-id"] ?? 0) || 0, values.cancelled === "true");
++    if (move.write) applyTurnLabels(move.phase, values.repo ?? "", number);
++    else console.error(`the label move on #${number} stands down: ${move.why}`);
++    return;
++  }
++
++  // The read, once, at the call (#1066): the hand-back's labels and its judgment answer
++  // about the same moment.
++  const standing =
++    act === "giving-back"
+       ? threadStandingOn({
+           repo,
+           number,
+-          // Only the reconciling act answers closure itself; for the acts that name a
+-          // side, closure is `applyTurnLabels`' bend at the write (#352).
+-          nodeClosed: reconciled,
+-          // Only the reconciling act decides about a claim, and "the run that claimed it
+-          // is gone" is the run infrastructure's answer.
+-          runLiveness: reconciled,
++          // Closure is `applyTurnLabels`' bend at the write (#352).
++          nodeClosed: false,
+           // Open work under the node keeps it running (#1850, #2060).
+           siblings: true,
+         })
+       : undefined;
+-
+-  // A `reconciling` caller that names the request it was started for is a run still inside
+-  // its failing job: the patrol will restart that request unless a person decided otherwise,
+-  // and the listing cannot call it stranded while this job lives, so the facts come from the
+-  // ask and go through the same `restartDecision` the patrol acts on.
+-  const retry =
+-    reconciled && askId > 0 && standing?.readable === true
+-      ? restartFactsForAsk(repo, Number(number), standing, askId, values.cancelled === "true")
+-      : undefined;
+-  const move = projectTurnLabels(standing, act, retry);
+-  if (!move.write) {
+-    console.error(`the label move on #${number} stands down: ${move.why}`);
+-    return;
+-  }
++  const move = projectTurnLabels(standing, act);
+ 
+   if (act === "giving-back" && askId > 0 && standing !== undefined) {
+     const runId = Number(values["run-id"] ?? 0) || 0;
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 9d783d9da2..84cda83884 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -1255,7 +1255,7 @@ describe("patrol-turns.ts", () => {
+   /**
+    * The one rule the dispatch hold's judgement cannot give on its own: a node whose last
+    * word gave the turn back to a person is nobody's to start, however stale the request
+-   * behind that word is. `standingAskVerdict` answers `release` here — the older ask
++   * behind that word is. The stranded-ask verdict answers `release` here — the older ask
+    * nothing answered looks exactly like a stranded one — so the holder is what stops it.
+    */
+   test("a node whose turn a run gave back to a person is not started", () => {
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index edeadf1fb8..5522d0064a 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -210,7 +210,7 @@ import { entryOfComment } from "../../adapters/github/request-thread.ts";
+ import { patrolRecords, REFUSAL_FENCE, restartFacts, workingUnderOf, type PatrolRecords } from "./lib/restart-facts.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { stopRequested } from "./watch-for-stop.ts";
+-import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
++import { labelPhase, projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
+ 
+ /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
+ export interface PatrolTurnsArgs {
+@@ -1304,7 +1304,7 @@ function recordAttempt(args: {
+ function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): void {
+   const worn = turnLabelsWorn(node);
+   try {
+-    let phase = labelPhase(patrolled, verdict, runs);
++    let phase = patrolPhase(patrolled, verdict, runs);
+     // Work still open under the node holds it as running (#1850, #2060), as the other label
+     // writers have it. Asked only where the person's label would be newly written.
+     if (phase === "with-person" && !sameLabels(worn, turnLabelsFor(phase))) {
+@@ -1320,24 +1320,21 @@ function reconcileLabels(repo: string, node: OpenNode, patrolled: Patrolled, ver
+ }
+ 
+ /** The labels a standing asks for; `undefined` when it says nothing. */
+-function labelPhase(patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): TurnLabelPhase | undefined {
++function patrolPhase(patrolled: Patrolled, verdict: Verdict, runs: () => LiveRunListing): TurnLabelPhase | undefined {
+   const { standing, found, thread } = patrolled;
+-  if (!found.open) return "closed";
+-  if (standing.kind === "unreadable") return undefined;
+-  // Nothing ever started here, so the empty thread's "person" is not a hand-back.
+-  if (thread.newestTurnEvent === undefined && thread.openClaim === undefined) return "untouched";
+-  const { turn, due } = standing;
+   const records = patrolRecords(thread.comments);
+-  if (turn.holder !== "person") {
+-    // A person was told nothing is coming, and no run says otherwise.
+-    return records.escalated && turn.holder === "machine" && turn.on !== "run" ? "with-person" : "running";
+-  }
+-  if (verdict === "waiting-on-children" || holdInForce(patrolled)) return "running";
+-  if (due.kind === "redispatch" && !records.escalated) {
+-    const facts = restartFacts(found.thread, false, found.number, due.ask, records, runs);
+-    if (restartDecision(facts).action === "restart") return "waiting-for-retry";
+-  }
+-  return "with-person";
++  const move = labelPhase({
++    open: found.open,
++    standing,
++    thread,
++    escalated: records.escalated,
++    held: verdict === "waiting-on-children" || holdInForce(patrolled),
++    retry: (turn, due) =>
++      turn.holder === "person" && due.kind === "redispatch" && !records.escalated
++        ? restartFacts(found.thread, false, found.number, due.ask, records, runs)
++        : undefined,
++  });
++  return move.write ? move.phase : undefined;
+ }
+ 
+ /** The turn labels the listing says the node wears. */
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index ac94c1725a..648d182d33 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -524,7 +524,8 @@ describe("reconcile-run-ending.ts", () => {
+       const comments = [apiComment(claim(), 900), apiComment(ending("waiting", ASK, RUN_ID, AGENT), 901)];
+       // A `waiting` leaves the claim open, so the run's life decides: it is finished.
+       const finishedRun = { match: ["api", `actions/runs/${RUN_ID}`], stdout: JSON.stringify({ status: "completed" }) };
+-      const r = run(argv(), [linkHistoryRule(NUMBER, null), finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? []), { match: ["graphql"], stdout: links }]);
++      const openChild = links.replace(`"subIssues":{"nodes":[]}`, `"subIssues":{"nodes":[{"number":8,"title":"#8","state":"OPEN","labels":{"nodes":[]}}]}`);
++      const r = run(argv(), [linkHistoryRule(NUMBER, null), linkHistoryRule(8, NUMBER), finishedRun, ...(rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }) ?? []), { match: ["graphql"], stdout: openChild }]);
+       expect(r.status).toBe(0);
+       expect(addedLabels(r.ghCalls)).not.toContain("atomaton/waiting-for-person");
+       expect(addedLabels(r.ghCalls)).toContain("atomaton/in-progress");
+@@ -689,6 +690,13 @@ describe("reconcile-run-ending.ts", () => {
+       expect(nodeReads(r)).toHaveLength(1);
+     });
+ 
++    test("a command nobody will act on leaves the labels to the patrol: no link reads, no write", () => {
++      const r = run(argv(COMMENT_RUN), rulesFor({ comments: [command("/reviewer", ASK)], wearing: ["atomaton/waiting-for-person"] }));
++      expect(r.status).toBe(0);
++      expect(linkReads(r)).toEqual([]);
++      expect(labelWrites(r)).toEqual([]);
++    });
++
+     test("a node wearing the wrong label is still moved, and the move read back", () => {
+       const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT)), command("thanks", 70)];
+       const r = run(argv(COMMENT_RUN), rulesFor({ comments, wearing: ["atomaton/in-progress"] }));
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index c3fb062510..137110e9bd 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -177,9 +177,10 @@ import { askStanding } from "../../domain/work/thread.ts";
+ import type { ReadableStanding } from "../../domain/work/thread-standing.ts";
+ import { listLiveRuns, type LiveRunListing } from "../../adapters/github/run-status.ts";
+ import { restartDecision } from "../../domain/work/patrol-restart.ts";
++import { patrolRecords } from "./lib/restart-facts.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { strandedRetryFacts } from "./lib/stranded-retry.ts";
+-import { projectTurnLabels, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
++import { labelPhase, projectTurnLabels, type TurnLabelMove } from "../../domain/work/turn-labels.ts";
+ import {
+   askAwaitingRun,
+   askUnanswered,
+@@ -677,11 +678,7 @@ function main(): void {
+   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
+ }
+ 
+-/**
+- * The labels for a watch that wrote nothing. Whether a claimed turn's run is still there is
+- * `turn`'s answer (`standNode`, where the watched run counts as over). The children are read
+- * only when the answer is a hand-back to a person, the one move an open child changes (#1850).
+- */
++/** The labels for a watch that wrote nothing: `standNode`'s answer, the watched run counting as over. */
+ function reconciledMove(
+   repo: string,
+   number: number,
+@@ -690,17 +687,22 @@ function reconciledMove(
+   turn: () => Standing,
+   runs: () => LiveRunListing,
+ ): TurnLabelMove {
+-  const claimed = standing.holder === "agent" && !standing.nodeClosed;
+-  if (claimed) {
+-    const judged = turn();
+-    if (judged.kind === "unreadable") return { write: false, why: `whose turn it is could not be read (${judged.why})` };
+-    if (judged.turn.holder === "machine") return { write: true, phase: "running", why: "a run holds the turn or is coming" };
+-  }
+-  const act = claimed ? "claim-over" : "reconciling";
+-  const retry = strandedRetryFacts(repo, number, watchRunId, standing, turn, runs);
+-  const move = projectTurnLabels(standing, act, retry);
++  const move = labelPhase({
++    open: !standing.nodeClosed,
++    standing: turn(),
++    thread: standing,
++    escalated: patrolRecords(standing.comments).escalated,
++    retry: () => strandedRetryFacts(repo, number, watchRunId, standing, turn, runs),
++  });
+   if (!move.write || move.phase !== "with-person") return move;
+-  return projectTurnLabels(standingBeside(standing, { repo, number, siblings: true }), act, retry);
++  // A request the record reads as open and `standNode` drops (a command from somebody who
++  // cannot write): copying it needs the children read, two calls this watch did not make
++  // before. The patrol, which reads them anyway, sets the labels.
++  const judged = turn();
++  if (standing.holder === "machine" && judged.kind === "settled" && judged.turn.holder === "person" && judged.due.kind === "nothing") {
++    return { write: false, why: "nobody will act on the open request; the patrol copies that onto the labels" };
++  }
++  return projectTurnLabels(standingBeside(standing, { repo, number, siblings: true }), "giving-back");
+ }
+ 
+ if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index bebf424b7f..1276c06f36 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -68,37 +68,6 @@ function ciRun(overrides: Partial<CiRun> = {}): CiRun {
+   };
+ }
+ 
+-/**
+- * What the guard would do with a person's comment on this thread, through the real reader.
+- *
+- * In a child process for the reason `adapters/github/thread.test.ts` gives: the `gh` seam
+- * is an environment variable and a running process does not see one set after it started.
+- * The answer a test here asks for is `removed` — whose turn the thread's shaping leaves —
+- * so no test has to re-derive the guard's rule beside the rule itself.
+- */
+-function judgedByGuard(thread: unknown[], commentId: number): { removed: boolean; holder: string } {
+-  const script = `
+-    const { commentWouldBeRemoved } = await import(${JSON.stringify(join(import.meta.dir, "../../adapters/github/thread.ts"))});
+-    const answer = commentWouldBeRemoved("o/r", 7, ${commentId});
+-    process.stdout.write(JSON.stringify({ removed: answer.removed, holder: answer.holder }));
+-  `;
+-  const proc = Bun.spawnSync({
+-    cmd: [process.execPath, "-e", script],
+-    stdout: "pipe",
+-    stderr: "pipe",
+-    env: {
+-      ...process.env,
+-      ATOMATON_FAKE_GH: FAKE_GH_IMPL,
+-      FAKE_GH_RESPONSES: JSON.stringify([{ match: ["repos/o/r/issues/7/comments"], stdout: JSON.stringify(thread) }]),
+-      GH_TOKEN: "fake-gh-must-be-used",
+-      GITHUB_TOKEN: "fake-gh-must-be-used",
+-    },
+-  });
+-  const out = proc.stdout.toString();
+-  if (proc.exitCode !== 0) throw new Error(`the guard's read failed: ${proc.stderr.toString() || out}`);
+-  return JSON.parse(out);
+-}
+-
+ // `gh workflow run` returns nothing identifying the run it started, so it has to
+ // be recognised afterwards. Everything here is about not adopting the wrong one.
+ describe("pickDispatchedRun", () => {
+@@ -2444,8 +2413,6 @@ jobs:
+       expect(body).toContain(RATE_LIMITED);
+       expect(body).toContain("atomaton:validation-refused=");
+       expect(body).toContain("atomaton:ended=done");
+-      const after = [...thread, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")];
+-      expect(judgedByGuard(after, 701).removed).toBe(false);
+     });
+ 
+     test("a permission refusal is reported without waiting", () => {
+@@ -2466,7 +2433,6 @@ jobs:
+       expect(body).toContain("the required check could not be written");
+       expect(body).toContain(RATE_LIMITED);
+       expect(body).toContain("atomaton:ended=done");
+-      expect(judgedByGuard([waiting, { id: 700, body, user: { type: "Bot" } }, person(701, "/reviewer")], 701).removed).toBe(false);
+     }, WAIT);
+ 
+     test("a report that cannot be posted is an error, and the workflow's step is left to try", () => {
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index f316473001..3b06c6cda3 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -493,8 +493,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+     }
+     // The turn is PARKED: this session ends inside this call, the work it started runs
+     // on the pull request, and the node keeps its `atomaton/in-progress` label — the
+-    // same treatment `launch_sub_agent`'s children get, and the reason
+-    // `shouldReleaseGuard` holds for a parked turn (`domain/work/turn.ts`). The runner
++    // same treatment `launch_sub_agent`'s children get. The runner
+     // reads it back out of this run's own ops log by grepping for the op name
+     // `logDispatch` writes with `elsewhere`; without the entry, this run's ending was
+     // read as `finished` and the node went to `atomaton/waiting-for-person` while a
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index d920725e72..0e76ecb61e 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -16,7 +16,11 @@ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env
+ import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+ import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
+ import { readers } from "../../../adapters/github/thread.ts";
+-import { turnEvents, runComing } from "../../../domain/work/thread.ts";
++import { runComing, shapedThread } from "../../../domain/work/thread.ts";
++
++/** The turn events a thread folds to, from its comment bodies oldest first (a `/` command is a person's). */
++const eventsOf = (bodies: string[]) =>
++  shapedThread(bodies.map((body) => ({ body, isHuman: body.startsWith("/") })), readers).events;
+ import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
+ import { DISPATCH_TAG, HOLD_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+ import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
+@@ -7166,7 +7170,7 @@ describe("mcp/github.ts", () => {
+       // The ask comes before the report, because it is the sentence the reader acts on.
+       expect(body.indexOf("close it yourself")).toBeLessThan(body.indexOf("It landed in #123."));
+       expect(readers.ending(body)).toBe("returned");
+-      expect(runComing(turnEvents(["/engineer", body], readers))).toBe(false);
++      expect(runComing(eventsOf(["/engineer", body]))).toBe(false);
+     } finally {
+       removeTemp(dir);
+     }
+@@ -8392,7 +8396,7 @@ describe("mcp/atomaton.ts", () => {
+       // The parked turn stays with the machinery (#208, 案1): a person's comment made
+       // while the children run is an interruption the guard removes, not a turn the
+       // person holds.
+-      expect(runComing(turnEvents(["/atomaton", body], readers))).toBe(true);
++      expect(runComing(eventsOf(["/atomaton", body]))).toBe(true);
+     } finally {
+       removeTemp(dir);
+     }
+diff --git a/tests/contract/awaiting-checks.test.ts b/tests/contract/awaiting-checks.test.ts
+index fa4a5baf3e..330a10e8af 100644
+--- a/tests/contract/awaiting-checks.test.ts
++++ b/tests/contract/awaiting-checks.test.ts
+@@ -43,7 +43,6 @@ import {
+   verdictHold,
+   type IdentifiedComment,
+ } from "../../src/domain/work/thread.ts";
+-import { shouldReleaseGuard } from "../../src/domain/work/turn.ts";
+ import { endingFromStanding } from "../../src/domain/work/turn-standing.ts";
+ import type { ThreadStanding } from "../../src/domain/work/thread-standing.ts";
+ import {
+@@ -145,9 +144,6 @@ describe("the ending itself (#937)", () => {
+   test("a readiness answer of not-yet, and no judgement delivered, is the ending", () => {
+     expect(waiting.ended).toBe("awaiting-checks");
+     expect(waiting.next).toBeUndefined();
+-    // Not the person's: the machinery armed the wait, and the label write is gated on
+-    // this one boolean.
+-    expect(shouldReleaseGuard(waiting)).toBe(false);
+   });
+ 
+   /** Criterion 4, in one place: an ending with a judgement in it is never this one. */
+@@ -168,10 +164,6 @@ describe("the ending itself (#937)", () => {
+       const ending = endingOn2(standing, directive);
+       const label = what;
+       expect(["finished", "handed-off"], label).toContain(ending.ended);
+-      // Held for the hand-off, released for every ending that delivered a merge or a
+-      // blocker that is a decision: those hand the node back, so nothing may keep its
+-      // label on the "somebody is working here" claim.
+-      expect(shouldReleaseGuard(ending), label).toBe(ending.ended !== "handed-off");
+     }
+   });
+ });
