@@ -45,6 +45,8 @@ describe("freeze gates of the generated workflows", () => {
     const steps = jobsOf("atomaton-manual-comment").parse!.steps!;
     const asked = steps.findIndex((step) => step.id === "freeze");
     expect(asked).toBeGreaterThan(0);
+    // The guard deletes comments, so the question comes ahead of it.
+    expect(steps.findIndex((step) => step.id === "guard")).toBeGreaterThan(asked);
     const after = steps.slice(asked + 1).filter((step) => !/gh[ -]call/.test(step.name ?? ""));
     expect(after.length).toBeGreaterThan(0);
     expect(after.filter((step) => !asksForOpen(step.if)).map((step) => step.name)).toEqual([]);

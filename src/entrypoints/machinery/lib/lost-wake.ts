@@ -27,6 +27,7 @@ import type { IssueLinks } from "../../../domain/work/issue-links.ts";
 import { ASK_RUN_GRACE_MINUTES } from "../../../domain/work/stale-lock.ts";
 import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
 import { settleWaiter } from "../resume-waiting-issue.ts";
+import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
 
 /** What the pass did, in the patrol's words; `undefined` when no wake-up was lost. */
 export type LostWake = "redispatched" | "escalated" | "refused" | undefined;
@@ -101,6 +102,7 @@ export function patrolLostWake(repo: string, number: number, standing: ReadableS
   const park = standing.newestTurnEvent;
   if (park?.event !== "waiting" || standing.standingStop !== undefined) return undefined;
   try {
+    if (leftFrozen(repo, number, "waking")) return undefined;
     const awaited = fromAwaited(repo, number);
     if (awaited !== undefined) return awaited === "open" ? undefined : awaited;
 

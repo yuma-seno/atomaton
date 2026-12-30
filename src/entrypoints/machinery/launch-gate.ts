@@ -55,6 +55,7 @@ import {
 import { dispatchSubAgent } from "../tools/lib/dispatch-sub-agent.ts";
 import { launchRefusal } from "../tools/lib/launch-readiness.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 export interface LaunchGateArgs {
   repo: string;
@@ -314,6 +315,8 @@ export function patrolLaunchGate(
   const recordedAt = standing.recordedAt === undefined ? NaN : Date.parse(standing.recordedAt);
   if (!Number.isFinite(recordedAt) || now - recordedAt < LAUNCH_GATE_STALE_MS) return undefined;
 
+  if (io.frozen()) return undefined;
+
   const workflow = ciWorkflow();
   const runs = io.runs(workflow);
   const { record } = standing;
@@ -361,6 +364,7 @@ export interface PatrolIo {
   readonly verdictOf: (run: CiRun) => string;
   readonly failureSummary: (run: CiRun) => string;
   readonly startCi: (head: string) => CiStart;
+  /** A frozen parent's launch is neither settled nor tried again: the record stays. */
   readonly frozen: () => boolean;
 }
 
@@ -371,7 +375,7 @@ function livePatrolIo(repo: string, parent: number): PatrolIo {
     verdictOf: (run) => verdictOfRun(run, readJobs(repo, run.id)),
     failureSummary: (run) => failureSummaryOf(repo, String(run.id)),
     startCi: (head) => startCi(repo, ciWorkflow(), head, parentBranch(parent)),
-    frozen: () => false,
+    frozen: () => leftFrozen(repo, parent, "the launch held for CI on"),
   };
 }
 
@@ -439,6 +443,8 @@ function main(): void {
     conclusion: values.result === "success" ? "success" : values.result === "failure" ? "failure" : "",
     url: `https://github.com/${repo}/actions/runs/${runId}`,
   };
+  // The record stays unsettled, and the patrol takes it after the freeze.
+  if (leftFrozen(repo, parent, "settling the launch held on")) return;
   log(`#${parent}: ${JSON.stringify(settleWithoutFailing(run, () => liveDeps(repo, parent, runId)))}`);
 }
 

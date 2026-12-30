@@ -146,3 +146,14 @@ describe("carrying the provenance status", () => {
     expect(status).toBeUndefined();
   });
 });
+
+describe("the queue's own answer about a freeze", () => {
+  test("a pull request with a freeze mark on it reads as frozen", () => {
+    const freeze = { id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
+    const { result } = withPorts(`return ports.frozen(7);`, [
+      { match: ["api", "issues/7/comments"], stdout: JSON.stringify([freeze]) },
+      ...rootPullReads(7),
+    ]);
+    expect(result).toBe(true);
+  });
+});

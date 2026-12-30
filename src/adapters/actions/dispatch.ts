@@ -446,6 +446,11 @@ export type DispatchOutcome =
   /** The target, or an issue above it, is closed or stopped. Nobody was dispatched. */
   | "refused-closed"
   /**
+   * The target is in a frozen tree. Nobody was dispatched and nothing was written: the
+   * request stays open, so a caller must write nothing about it either.
+   */
+  | "refused-frozen"
+  /**
    * Sub-issues are still working below the target, and no person asked for this run
    * (#2073). Nobody was dispatched, and a marker the caller or this module posted is
    * removed.
@@ -1643,6 +1648,11 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     // caller that cannot be deferred is stopped only by its own node being unreadable.
     if (defers(d, verdict.why)) return deferDispatch(d, verdict.why);
     if (verdict.of === "state" && verdict.node === target) return refuseClosedTarget(d, { known: false, why: verdict.why }, undefined, commandedByPerson);
+  } else if (verdict.kind === "blocked" && verdict.reason === "frozen") {
+    (d.log ?? ((message: string) => console.error(message)))(
+      `${d.context}: #${verdict.node} is frozen, so nothing was dispatched onto #${d.number} or written`,
+    );
+    return "refused-frozen";
   } else if (verdict.kind === "blocked") {
     const node = chain.find((entry) => entry.number === verdict.node);
     const kind = node?.read ? node.kind : "issue";

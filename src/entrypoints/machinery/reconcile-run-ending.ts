@@ -190,6 +190,7 @@ import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { runUrlOf } from "./lib/run-url.ts";
 import { standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 export interface ReconcileRunEndingArgs {
   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
@@ -337,6 +338,11 @@ export function missingEndingNotice(
  * name its own ask, is the silence this branch exists to end.
  */
 /** Whether the watch posted a record that gives the node back to a person. */
+let freezeAnswer: boolean | undefined;
+/** Asked once, ahead of the first notice: the script watches one node and exits. */
+const frozen = (repo: string, number: number): boolean =>
+  (freezeAnswer ??= leftFrozen(repo, number, "posting a run-watch notice on"));
+
 function settleHandoverNeverTaken(args: {
   repo: string;
   number: number;
@@ -461,6 +467,7 @@ function settleHandoverNeverTaken(args: {
       ask.id > 0,
     ).join("\n"),
   );
+  if (frozen(repo, number)) return false;
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     console.error(
@@ -594,6 +601,7 @@ function watchEnding(args: {
     notifyOn(repo, number),
     parkedParentOf(repo, number),
   );
+  if (frozen(repo, number)) return false;
   const posted = commentOnDetailed(repo, number, body);
   if (!posted.ok) {
     console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
@@ -666,11 +674,12 @@ function main(): void {
   if (posted) {
     // A hand-back is the one move the children can change (#1850), so they are read here.
     const handedBack = standingBeside(standing, { repo, number, siblings: true });
+    // No freeze question: the notice above was posted, so it has been answered.
     applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, repo, String(number));
     return;
   }
   const move = reconciledMove(repo, number, standing, runs);
-  if (move.write) applyTurnLabels(move.phase, repo, String(number));
+  if (move.write) applyTurnLabels(move.phase, repo, String(number), { unlessFrozen: true });
   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
 }
 

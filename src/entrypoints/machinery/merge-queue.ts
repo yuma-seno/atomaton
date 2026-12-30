@@ -30,13 +30,15 @@ export type MergeAttempt =
   | { readonly kind: "merged" }
   /** The head is no longer the approved one, so nothing was merged. */
   | { readonly kind: "moved" }
+  | { readonly kind: "frozen" }
   /** The gate allowed the merge and GitHub did not make it. */
   | { readonly kind: "refused"; readonly detail: string }
   | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
 
 export interface QueuePorts {
-  frozen(number: number): boolean;
   openPulls(base: string): readonly OpenPull[];
+  /** A freeze holds it: nothing about it is written, and it keeps its place. */
+  frozen(number: number): boolean;
   thread(number: number): QueueThread | undefined;
   /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
   record(number: number, record: QueueRecord, note: string): void;
@@ -76,9 +78,13 @@ export async function advance(ports: QueuePorts, base: string): Promise<void> {
 
 /** Deals with the head of the queue; true when the next one can be taken. */
 async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Promise<boolean> {
+  // Ahead of the merge attempt: its other outcomes write too (base merged in, hand-off).
+  if (ports.frozen(pull.number)) return true;
   let attempt = ports.merge(pull.number, pull.head);
   // Asked once more: a base that moved between the verdict and the merge reads as `behind` now.
   if (attempt.kind === "refused") attempt = ports.merge(pull.number, pull.head);
+  // Frozen since it was asked above.
+  if (attempt.kind === "frozen") return true;
   // Left in the queue, a pull request GitHub keeps refusing would stop everything behind it.
   if (attempt.kind === "refused") return leaveToPerson(ports, pull.number, attempt.detail);
   if (attempt.kind === "moved") {

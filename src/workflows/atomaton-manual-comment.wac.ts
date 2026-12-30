@@ -9,6 +9,7 @@ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
 import { setupBunSteps } from "./actions/setup-bun.ts";
 import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
 import { ref as parseCommentCommandRef } from "../entrypoints/machinery/parse-comment-command.ts";
+import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
 import { ref as guardCommentRef } from "../entrypoints/machinery/guard-comment-during-run.ts";
 import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard-command-on-closed.ts";
 import { ref as requestStopRef } from "../entrypoints/machinery/request-stop.ts";
@@ -78,6 +79,39 @@ const parseCommandStep = new TypedOutputsStep(
   },
   ["parsed", "matched", "agent", "control", "session_mode", "error", "commands"] as const,
 );
+
+/**
+ * A comment carrying a command, on a frozen tree, does nothing at all.
+ *
+ * A comment with no command is not asked about here: only the guard would write anything
+ * about it, and it asks just before it deletes (`guard-comment-during-run.ts`), so that
+ * ordinary talk costs no walk up the parents.
+ */
+const freezeGuardStep = new TypedOutputsStep(
+  {
+    name: "Leave a frozen tree alone",
+    id: "freeze",
+    if:
+      `${parseCommandStep.rawOutputs.agent} != '' || ${parseCommandStep.rawOutputs.control} != '' || ` +
+      `${parseCommandStep.rawOutputs.error} != ''`,
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+      NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
+      CONTROL: parseCommandStep.outputs.control,
+    },
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeGuardRef, { number: "\${NUMBER}", control: "\${CONTROL}" })}\n`,
+  },
+  ["frozen"] as const,
+);
+
+/** Every step after the freeze check goes through here, so that none of them can miss it. */
+function unlessFrozen(steps: TypedOutputsStep<string>[]): TypedOutputsStep<string>[] {
+  const open = `${freezeGuardStep.rawOutputs.frozen} != 'true'`;
+  for (const { step } of steps) step.if = step.if === undefined ? open : `(${step.if}) && ${open}`;
+  return steps;
+}
 
 /**
  * The guard, and the commands it must not eat.
@@ -494,18 +528,21 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
       // Parse first: the guard below has to know whether this is the one command it
       // must let through.
       parseCommandStep,
-      guardStep,
-      closedGuardStep,
-      targetStep,
-      stopStep,
-      upgradeStep,
-      closeWithRemoveBranchStep,
-      resumeStep,
-      resumeSubtreeStep,
-      dispatchStep,
-      commandErrorStep,
-      prValidationStep,
-      humanCommentStep,
+      freezeGuardStep,
+      ...unlessFrozen([
+        guardStep,
+        closedGuardStep,
+        targetStep,
+        stopStep,
+        upgradeStep,
+        closeWithRemoveBranchStep,
+        resumeStep,
+        resumeSubtreeStep,
+        dispatchStep,
+        commandErrorStep,
+        prValidationStep,
+        humanCommentStep,
+      ]),
     ],
   )
     // A pull request's command does NOT start the runner here. It goes through

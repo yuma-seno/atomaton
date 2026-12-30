@@ -35,6 +35,7 @@ import { AUTO_MERGE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
 import { applyTurnLabels } from "./lib/turn-labels.ts";
 import { defineScript } from "./lib/script-ref.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 export interface AutoMergeArgs {
   /** `owner/name` of the repository — this one. */
@@ -52,6 +53,7 @@ export const ref = defineScript<AutoMergeArgs>(import.meta.url);
  * only re-read what it just wrote, and a refusal must not start a run of its own.
  */
 function handBack(repo: string, number: number, detail: string): void {
+  if (leftFrozen(repo, number, "handing back")) return;
   console.error(`[auto-merge] #${number} is left to a person: ${detail}`);
   applyTurnLabels("with-person", repo, String(number), { handoffCheck: false });
   commentOn(repo, number, `Not merged automatically: ${detail}\n\nThis pull request is left for a person to merge.`);
@@ -59,6 +61,7 @@ function handBack(repo: string, number: number, detail: string): void {
 
 /** Records the head as waiting to be merged and starts the queue of its base. */
 function enqueue(repo: string, number: number, head: string, base: string): void {
+  if (leftFrozen(repo, number, "queueing")) return;
   const note = `Atomaton: queued to merge into \`${base}\`. The queue brings the base in and waits for CI as needed, then merges.`;
   const record = { kind: "entered", head, base, approvedAt: Math.floor(Date.now() / 1000) } as const;
   if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
@@ -66,7 +69,7 @@ function enqueue(repo: string, number: number, head: string, base: string): void
     return;
   }
   // Not left to the patrol: it passes over a pull request whose turn is a person's.
-  if (!dispatchMergeQueue(repo, base)) handBack(repo, number, `the merge queue of \`${base}\` could not be started`);
+  if (!dispatchMergeQueue(repo, base, number)) handBack(repo, number, `the merge queue of \`${base}\` could not be started`);
 }
 
 function main(): void {
@@ -116,6 +119,7 @@ function main(): void {
     console.error(`[auto-merge] merged #${number} into ${execution.refs.baseRefName}`);
     return;
   }
+  if (execution.stage === "frozen") return;
   if (execution.stage === "held") {
     enqueue(repo, number, execution.refs.headRefOid, execution.refs.baseRefName);
     return;

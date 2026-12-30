@@ -1705,7 +1705,8 @@ console.log(outcome);
 });
 
 describe("a frozen tree is written to by nothing (dispatchRunner's freeze gate)", () => {
-  function runFrozen(): { outcome: string; ghCalls: string[][] } {
+  /** `ask` is a person's command on the node, which a refusal answers with a notice. */
+  function runFrozen(ask?: number): { outcome: string; ghCalls: string[][] } {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-frozen-"));
     const shim = join(dir, "shim.ts");
     writeFileSync(
@@ -1718,6 +1719,7 @@ const outcome = dispatchRunner({
   number: 500,
   repo: "owner/repo",
   notify: "alice",
+  ${ask === undefined ? "" : `ask: ${ask},`}
 });
 console.log(outcome);
 `,
@@ -1725,7 +1727,7 @@ console.log(outcome);
     const rules: FakeGhRule[] = [
       // #400 is the frozen ancestor: the Bot's mark is on its thread.
       threadRule(400, [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]),
-      threadRule(500, []),
+      threadRule(500, ask === undefined ? [] : [{ id: ask, body: "/atomaton", user: { type: "User" }, created_at: "2026-12-18T09:00:00Z" }]),
       { match: ["api", "repos/owner/repo/issues/400"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
       { match: ["api", "repos/owner/repo/issues/500"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
       ...parentChain(500, 400),
@@ -1747,6 +1749,11 @@ console.log(outcome);
   test("a dispatch onto a node under a frozen ancestor is refused and writes nothing", () => {
     const { outcome, ghCalls } = runFrozen();
     expect(outcome).toBe("refused-frozen");
+    expect(githubWrites(ghCalls)).toEqual([]);
+  });
+
+  test("a person's command on a frozen tree is not answered with a notice either", () => {
+    const { ghCalls } = runFrozen(600);
     expect(githubWrites(ghCalls)).toEqual([]);
   });
 });

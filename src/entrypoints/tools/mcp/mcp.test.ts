@@ -5264,10 +5264,10 @@ describe("mcp/github.ts", () => {
               match: ["actions/workflows/atomaton-check.yml/runs"],
               stdout: JSON.stringify({ workflow_runs: [] }),
             },
+            ...rootPullReads(802, "owner/repo"),
             {
               match: ["rules/branches/main"],
               stdout: JSON.stringify([
-              ...rootPullReads(802, "owner/repo"),
                 {
                   type: "required_status_checks",
                   parameters: { required_status_checks: [{ context: "atomaton-check" }] },
@@ -6106,8 +6106,7 @@ describe("mcp/github.ts", () => {
               ...issueLinksGraphql(300, { parent: 299, children: [{ number: 301 }] }),
               ...issueLinksGraphql(301, { parent: 300 }),
               // #301, the child of the delivered issue, was asked for a moment ago.
-              { match: ["api", "issues/301/comments", "--paginate"], stdout: JSON.stringify([
-              ...rootPullReads(802, "owner/repo"),{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]) },
+              { match: ["api", "issues/301/comments", "--paginate"], stdout: JSON.stringify([{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]) },
               { match: ["run", "list"], stdout: "[]" },
               { match: ["issues/comments/999", "--method", "PATCH"] },
               // The merge gate. The base branch is an issue branch, so the merge's

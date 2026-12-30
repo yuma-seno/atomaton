@@ -13,6 +13,7 @@ import { ref as pruneAtomaDataRef } from "../entrypoints/machinery/prune-atomato
 import { ref as stopOnCloseRef } from "../entrypoints/machinery/stop-on-close.ts";
 import { ref as resumeWaitingIssueRef } from "../entrypoints/machinery/resume-waiting-issue.ts";
 import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
+import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
 import { ref as reopenIfBranchRemainsRef } from "../entrypoints/machinery/reopen-if-branch-remains.ts";
 import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
 
@@ -30,7 +31,8 @@ const DISPATCHED = "github.event_name == 'workflow_dispatch'";
 // This handles the case where a human closes a sub-issue manually.
 //
 // Job graph:
-//   branch-guard --> every job below (skipped when it reopened the issue)
+//   branch-guard --> every job below (skipped when it reopened the issue, or a freeze
+//                    holds it: then nothing here writes, the reopen included)
 //   check --> aggregate
 //   prune            (independent; every closed issue, not only sub-issues)
 //   stop-run         (independent; a person closing an issue an agent is working on)
@@ -199,12 +201,27 @@ const writeDashboardStep = new TypedOutputsStep(
  * which an agent's close (`GITHUB_TOKEN`, no event here) never reaches, and which a
  * person's close or a `not planned` one bypasses.
  */
+const freezeGuardStep = new TypedOutputsStep(
+  {
+    name: "Leave a frozen tree alone",
+    id: "freeze",
+    shell: "bash",
+    env: {
+      GH_TOKEN: "${{ github.token }}",
+      GITHUB_REPOSITORY: "${{ github.repository }}",
+      NUMBER: ISSUE_NUMBER,
+    },
+    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeGuardRef, { number: "\${NUMBER}" })}\n`,
+  },
+  ["frozen"] as const,
+);
+
 const branchGuardStep = new TypedOutputsStep(
   {
     name: "Reopen the issue if its branch is still on the remote",
     id: "guard",
     // Not for `!close_with_remove_branch`: it deleted the branches first, and the person asked.
-    if: `!(${DISPATCHED})`,
+    if: `!(${DISPATCHED}) && ${freezeGuardStep.rawOutputs.frozen} != 'true'`,
     shell: "bash",
     env: {
       GH_TOKEN: "${{ github.token }}",
@@ -222,13 +239,15 @@ const branchGuard = new DefinedJob(
     ghCalls: "data-branch",
     "runs-on": runsOn("default"),
     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
-    outputs: { reopened: branchGuardStep.outputs.reopened },
+    outputs: { reopened: branchGuardStep.outputs.reopened, frozen: freezeGuardStep.outputs.frozen },
   },
-  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), branchGuardStep],
+  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), freezeGuardStep, branchGuardStep],
 );
 
-/** The close stood: every other job runs only then. */
-const closeStood = JobCondition.isNot(branchGuard.rawOutputs.reopened, "true");
+/** The close stood and no freeze holds the issue: every other job runs only then. */
+const closeStood = JobCondition.isNot(branchGuard.rawOutputs.reopened, "true").and(
+  JobCondition.isNot(branchGuard.rawOutputs.frozen, "true"),
+);
 
 export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", {
   name: "Atomaton Sub-Issue Closed",

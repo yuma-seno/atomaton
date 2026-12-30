@@ -132,6 +132,7 @@ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 
 export interface ClaimTurnArgs {
   number: string | number;
@@ -508,6 +509,12 @@ async function main(): Promise<void> {
   };
 
   if (!Number.isInteger(number) || number <= 0) throw new Error("--number must be a positive number");
+  // Ahead of the claim itself, which is a write. The ask stays open, and naming none
+  // keeps the run from moving a label.
+  if (leftFrozen(repo, number, "claiming a turn on")) {
+    record(false, 0);
+    return;
+  }
   // Whether the ask was minted here rather than arriving in `--ask` — the only
   // arrival that needs the visibility poll above.
   let minted = false;

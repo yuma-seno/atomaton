@@ -55,6 +55,7 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
 import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
 import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
 import { mentionPrefix } from "../domain/work/mention.ts";
+import { leftFrozen } from "./github/freeze-gate.ts";
 
 /**
  * The agent that was working on the parent issue, read from its own thread.
@@ -146,6 +147,8 @@ export interface DispatchGateOptions {
  * that the return type cannot say what happened.
  */
 export type DispatchGateResult =
+  /** The parent is in a frozen tree: nothing was started or written. */
+  | { kind: "frozen" }
   /** Not this issue's business: GitHub has it under nothing. */
   | { kind: "not-tracked" }
   /**
@@ -242,6 +245,8 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
   // a different thing.
   const which = parent === undefined ? "the parent issue" : `#${parent}`;
   switch (result.kind) {
+    case "frozen":
+      return `${which} is under a freeze, so nothing was started or written for the completion of #${closedNum}.`;
     case "not-tracked":
       return `#${closedNum} is not a tracked sub-issue; nothing to aggregate.`;
     case "not-attributed":
@@ -306,6 +311,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // `undetermined` rather than "not ours", the same direction the rest of this gate
   // takes — waking the parent over work it does not own is the defect, and a person can
   // re-ask when the answer is unknown.
+  if (leftFrozen(opts.repo, opts.parent, "waking the parent")) return { kind: "frozen" };
   let attributed: boolean;
   try {
     attributed = wasLaunchedByAgentOn(opts.repo, opts.closedNum);
