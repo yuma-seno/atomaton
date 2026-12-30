@@ -1,8 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T08:26:51.746Z",
+  "generatedAt": "2026-12-30T08:27:16.884Z",
   "fullReadAt": "2026-12-30T08:14:33.426Z",
+  "runNumber": "4718",
   "truncated": [],
   "issues": [
     {
@@ -35,7 +36,7 @@
         "done": 0,
         "total": 0
       },
-      "updatedAt": "2026-12-30T07:17:45Z",
+      "updatedAt": "2026-12-30T08:26:11Z",
       "prs": []
     },
     {
@@ -460,7 +461,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-30T08:24:52Z",
               "author": {
@@ -763,14 +764,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2146,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T07:38:24Z",
-          "prs": []
+          "updatedAt": "2026-12-30T08:26:51Z",
+          "prs": [
+            {
+              "number": 2443,
+              "title": "未完了の子を親へ返す return_to_parent と、親の読み取り・関門・後片付けの除外（#2146 の 1/4）",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2443",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T08:26:49Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2434
+              ]
+            }
+          ]
         },
         {
           "number": 2437,
@@ -933,11 +956,11 @@
                   "state": "OPEN",
                   "turnState": "running",
                   "draft": false,
-                  "checks": "FAILURE",
+                  "checks": "NONE",
                   "labels": [
                     "atomaton/in-progress"
                   ],
-                  "updatedAt": "2026-12-30T08:05:12Z",
+                  "updatedAt": "2026-12-30T08:26:58Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
