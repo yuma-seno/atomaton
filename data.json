@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:05:57.338Z",
+  "generatedAt": "2026-12-30T11:08:20.338Z",
   "fullReadAt": "2026-12-30T10:13:34.269Z",
-  "runNumber": "2312",
+  "runNumber": "4763",
   "truncated": [],
   "issues": [
     {
@@ -377,8 +377,28 @@
         "done": 3,
         "total": 3
       },
-      "updatedAt": "2026-12-30T11:05:42Z",
+      "updatedAt": "2026-12-30T11:08:10Z",
       "prs": [
+        {
+          "number": 2459,
+          "title": "定義の差分が欠けている間は、取り込み PR が自動マージと engineer の起動を約束しないようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2459",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-30T11:08:05Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2286
+          ]
+        },
         {
           "number": 2455,
           "title": "定義側に変更がある取り込みでは、同じ PR で engineer に定義を直させる",
@@ -657,6 +677,54 @@
       "parent": null,
       "children": [
         {
+          "number": 2436,
+          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T11:07:48Z",
+          "prs": [
+            {
+              "number": 2458,
+              "title": "feat: 既存の Issue を待つ wait_for_issue を足す (#2436)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2458",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T11:07:44Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2436
+              ]
+            }
+          ]
+        },
+        {
           "number": 2435,
           "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2435",
@@ -680,32 +748,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-30T10:40:10Z",
-          "prs": []
-        },
-        {
-          "number": 2436,
-          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
-          "state": "running",
-          "subtreeState": "running",
-          "labels": [
-            "atomaton/in-progress",
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T10:39:55Z",
           "prs": []
         },
         {
@@ -847,7 +889,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [],
               "updatedAt": "2026-12-30T11:05:02Z",
               "author": {
