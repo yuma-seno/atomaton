@@ -6,6 +6,7 @@
  */
 
 import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
+import { createPullRequest } from "../../../../../adapters/github/ops/pull-request.ts";
 import { commentOnWithId, commentOnVerified, deleteComment } from "../../../../../adapters/github/ops/comment.ts";
 import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
@@ -338,11 +339,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // Asked after every refusal above, because it can create the parent's branch.
   const base = createPrBase(REPO) ?? getBaseBranch();
   log(`createPr: base=${JSON.stringify(base)}`);
-  const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
-  if (body) cmd.push("--body", body);
-  if (base) cmd.push("--base", base);
-  log(`createPr: running gh ${cmd.join(" ")}`);
-  const { code, stdout, stderr } = gh(...cmd);
+  log(`createPr: opening head=${JSON.stringify(branch)} title=${JSON.stringify(title)} body=${body?.length ?? 0} chars`);
+  const { code, stdout, stderr } = createPullRequest(REPO, { title, head: branch, base, body });
   log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr create failed (rc=${code}): ${stderr || stdout}`);
 
@@ -800,7 +798,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   const originAgent = (process.env.AGENT ?? "").trim();
   const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
 
-  const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
+  const created = createPullRequest(REPO, { title: a.title, head: branch, base: tip.base, body: fullBody });
   if (created.code) {
     throw new Error(
       `The commit ${commit} is pushed to \`${branch}\`, but the pull request could not be opened: ` +

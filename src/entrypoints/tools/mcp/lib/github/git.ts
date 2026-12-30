@@ -12,7 +12,8 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { gh, gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
+import { gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
+import { listOpenPullRequestsOnHeadOnce } from "../../../../../adapters/github/ops/pull-request.ts";
 import { commentOnWithIdDetailed, updateCommentDetailed } from "../../../../../adapters/github/ops/comment.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { report } from "../../../../../adapters/mcp/mcp-report.ts";
@@ -252,7 +253,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
  */
 function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}): void {
   const retried = options.retried === true;
-  const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
+  const open = listOpenPullRequestsOnHeadOnce(REPO, branch);
   if (!open.code) {
     try {
       // A branch name is not unique across a repository and its forks, and `--head` takes

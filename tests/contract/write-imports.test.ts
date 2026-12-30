@@ -40,7 +40,6 @@ const NOT_YET_MOVED = [
   "src/entrypoints/machinery/validate-pull-request.ts",
   "src/entrypoints/machinery/watch-for-stop.ts",
   "src/entrypoints/tools/mcp/lib/github-public/read.ts",
-  "src/entrypoints/tools/mcp/lib/github/git.ts",
   "src/entrypoints/tools/mcp/lib/github/issues.ts",
   "src/entrypoints/tools/mcp/lib/github/plumbing.ts",
   "src/entrypoints/tools/mcp/lib/github/pr-read.ts",

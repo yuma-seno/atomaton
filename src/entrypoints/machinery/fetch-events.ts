@@ -34,7 +34,8 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
-import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { searchPullRequestsOnce } from "../../adapters/github/ops/pull-request.ts";
 import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
 import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
 import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
@@ -407,11 +408,9 @@ function fetchPrEvents(
  * enumeration by search, confirmation by the tag on the body.
  */
 function linkedPrNumbers(owner: string, repo: string, issueNumber: number): number[] {
-  const prs = ghJson<{ number: number; body: string | null }[]>(
-    "pr", "list", "--repo", `${owner}/${repo}`, "--state", "all",
-    "--search", `"${PARENT_ISSUE_TAG.search(issueNumber)}" in:body`,
-    "--limit", "1000", "--json", "number,body",
-  ) ?? [];
+  const prs = searchPullRequestsOnce<{ number: number; body: string | null }>(
+    `${owner}/${repo}`, `"${PARENT_ISSUE_TAG.search(issueNumber)}" in:body`, 1000, "number,body",
+  );
   if (prs.length === 1000) {
     console.error(`::warning::Linked PR search for Issue #${issueNumber} reached GitHub's 1000-result search limit.`);
   }
