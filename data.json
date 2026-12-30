@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T15:56:03.663Z",
+  "generatedAt": "2026-12-30T15:58:06.444Z",
   "fullReadAt": "2026-12-30T15:12:46.291Z",
   "runNumber": "4830",
   "truncated": [],
@@ -795,20 +795,20 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T14:29:40Z",
+          "updatedAt": "2026-12-30T15:57:38Z",
           "prs": [
             {
               "number": 2470,
               "title": "閉じ忘れたコードブロックで印が読まれない不具合と、祖先を待てる不具合を直す (#2466)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2470",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T15:38:23Z",
+              "updatedAt": "2026-12-30T15:57:37Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1081,7 +1081,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -1862,20 +1862,18 @@
             "done": 12,
             "total": 12
           },
-          "updatedAt": "2026-12-30T14:34:13Z",
+          "updatedAt": "2026-12-30T15:56:59Z",
           "prs": [
             {
               "number": 2471,
               "title": "段 2: 番の読み手を standNode に移す (#2350)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2471",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
-              "labels": [
-                "atomaton/in-progress"
-              ],
-              "updatedAt": "2026-12-30T15:55:42Z",
+              "labels": [],
+              "updatedAt": "2026-12-30T15:58:03Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
