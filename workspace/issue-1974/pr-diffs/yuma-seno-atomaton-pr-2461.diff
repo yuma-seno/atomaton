@@ -1666,7 +1666,7 @@ index 5c2ed804f7..e2d016ca4b 100644
                  inProgressOnly,
                  ...labelRulesOnly,
 diff --git a/src/entrypoints/machinery/manage-turn-labels.ts b/src/entrypoints/machinery/manage-turn-labels.ts
-index 4b73306d2b..4a8b6e1272 100644
+index 4b73306d2b..ddaa0c47cf 100644
 --- a/src/entrypoints/machinery/manage-turn-labels.ts
 +++ b/src/entrypoints/machinery/manage-turn-labels.ts
 @@ -42,17 +42,12 @@
@@ -1705,8 +1705,12 @@ index 4b73306d2b..4a8b6e1272 100644
  import { defineScript } from "./lib/script-ref.ts";
  import { restartFactsForAsk } from "./lib/stranded-retry.ts";
  
-@@ -100,6 +96,29 @@ export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
- /** The acts a workflow step may name. `claim-over` rests on a read only its caller has made. */
+@@ -97,9 +93,32 @@ export interface ManageTurnLabelsArgs {
+ 
+ export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
+ 
+-/** The acts a workflow step may name. `claim-over` rests on a read only its caller has made. */
++/** The acts a workflow step may name. */
  const ACTS = ["taking", "giving-back", "reconciling", "closing"] as const;
  
 +/**
