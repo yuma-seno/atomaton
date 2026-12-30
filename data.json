@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T10:01:53.005Z",
+  "generatedAt": "2026-12-30T10:04:46.140Z",
   "fullReadAt": "2026-12-30T09:14:31.197Z",
-  "runNumber": "4751",
+  "runNumber": "4752",
   "truncated": [],
   "issues": [
     {
@@ -242,8 +242,29 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T09:48:14Z",
-          "prs": []
+          "updatedAt": "2026-12-30T10:04:40Z",
+          "prs": [
+            {
+              "number": 2454,
+              "title": "GitHub 部品化 2/6：Issue のクローズを部品に寄せる",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2454",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T10:04:39Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2445
+              ]
+            }
+          ]
         },
         {
           "number": 2449,
@@ -447,7 +468,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T10:00:55Z",
+          "updatedAt": "2026-12-30T10:04:20Z",
           "prs": [
             {
               "number": 2442,
