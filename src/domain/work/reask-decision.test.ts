@@ -51,17 +51,21 @@ const claim = (run: string, ask = 900): IdentifiedComment[] => [
 ];
 
 /** The thread, as the caller's read hands it over. */
-function standingOf(thread: readonly IdentifiedComment[] | undefined, over: { nodeClosed?: boolean } = {}) {
+function standingOf(thread: readonly IdentifiedComment[] | undefined, over: { parentAskedAt?: number; nodeClosed?: boolean } = {}) {
   return readThreadStanding({
     readers,
     thread: () => thread,
     // The stop reader the machinery's entry supplies (`lib/thread-standing.ts`), so a
     // fixture below can stand a `!stop` receipt on the thread and be read as one (#1232).
-    holdReads: {
-      stop: (body) => (body.startsWith("STOP") ? {} : undefined),
-      askedByPerson: (body) => (body === "ASKED" ? Date.now() : undefined),
-      freeze: () => false,
-      unfreeze: () => false,
+    hold: {
+      number: 2,
+      above: () => [{ number: 1, ...(over.parentAskedAt === undefined ? {} : { askedAt: over.parentAskedAt }) }],
+      reads: {
+        stop: (body) => (body.startsWith("STOP") ? { from: 1 } : undefined),
+        askedByPerson: (body) => (body === "ASKED" ? Date.now() : undefined),
+        freeze: () => false,
+        unfreeze: () => false,
+      },
     },
     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
   });
@@ -174,6 +178,12 @@ describe("decideReask", () => {
       // Measured on #1175: the stop takes no turn, so the claim stays open and the ball
       // still reads as this run's. The record alone would ask again.
       expect(decideReask({ standing: standingOf([...claim(RUN), STOP]), record: brokenEnding() })).toBe("");
+    });
+
+    test("a request a person made on the parent lifts the stop copied from it", () => {
+      const stop = { ...STOP, createdAt: "2026-01-01T00:00:00Z" };
+      const standing = standingOf([...claim(RUN), stop], { parentAskedAt: Date.parse("2026-01-01T00:01:00Z") });
+      expect(decideReask({ standing, record: brokenEnding() })).toBe("ending");
     });
 
     test("a run a person asked for after the stop is asked as before", () => {

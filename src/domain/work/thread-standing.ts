@@ -42,8 +42,9 @@
  * the shaping still says the ball is an agent's.
  *
  * `standingStop` is what the thread says about it instead, by `tree-hold.ts`'s rules: no
- * ending or claim lifts a stop, only a person's later request. This is the node's own
- * thread alone; a stop on an ancestor is found by walking up (`start-blocker.ts`).
+ * ending or claim lifts a stop, only a person's later request. It is about a stop on the
+ * node's own thread, and a request on an ancestor lifts it too; a stop that only an
+ * ancestor carries is found by walking up (`start-blocker.ts`).
  *
  * ## The facts beside the thread (#1144)
  *
@@ -81,7 +82,7 @@ import {
 import type { ThreadHolder } from "./handover.ts";
 import type { Request } from "./request.ts";
 import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
-import { holdMarks, treeHold, type HoldReads } from "./tree-hold.ts";
+import { holdMarks, treeHold, type HoldSource } from "./tree-hold.ts";
 import type { NodeState } from "./work-tree.ts";
 
 /**
@@ -333,13 +334,13 @@ export interface ThreadStandingReads {
   /** Fold the request the thread holds (`requestOf`), from the facts' own comments. */
   readonly request?: (facts: ThreadFacts) => Request | undefined;
   /**
-   * How a stop and what lifts it are read (#1232).
+   * How a stop and what lifts it are read, up to the root (#1232).
    *
    * Its own reader rather than a `TurnReaders` entry, because a stop is not a turn event:
    * see `ThreadFacts.standingStop`. Left out by a caller with no question about a stop,
    * which reads as one never standing.
    */
-  readonly holdReads?: HoldReads;
+  readonly hold?: HoldSource;
 }
 
 /** The thread's own facts, from the one walk the shaping takes. */
@@ -359,7 +360,7 @@ export interface ThreadFacts {
   /**
    * A stop a person asked for that no later request of a person's has lifted (#1232).
    *
-   * Absent when the path supplied no `holdReads`: a caller with no question about a stop
+   * Absent when the path supplied no `hold`: a caller with no question about a stop
    * reads no stop.
    */
   readonly standingStop?: { readonly id: number };
@@ -550,9 +551,11 @@ function standingStop(
   comments: readonly IdentifiedComment[],
   reads: ThreadStandingReads,
 ): { readonly id: number } | undefined {
-  if (reads.holdReads === undefined) return undefined;
-  const { marks, stopId } = holdMarks(comments, reads.holdReads);
-  if (stopId === undefined || treeHold([{ number: 0, ...marks }]).kind !== "stopped") return undefined;
+  if (reads.hold === undefined) return undefined;
+  const { marks, stopId } = holdMarks(comments, reads.hold.reads);
+  const own = { number: reads.hold.number, ...marks };
+  if (stopId === undefined || treeHold([own]).kind !== "stopped") return undefined;
+  if (treeHold([own, ...reads.hold.above()]).kind === "none") return undefined;
   return { id: stopId };
 }
 

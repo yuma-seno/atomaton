@@ -39,7 +39,7 @@ function standsStopped(thread: ReturnType<typeof bot>[]): boolean {
   const standing = readThreadStanding({
     readers,
     thread: () => thread.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, authorType: c.user.type, author: "", isHuman: false })),
-    holdReads,
+    hold: { reads: holdReads, number: 1, above: () => [] },
   });
   if (!standing.readable) throw new Error("unreadable thread");
   return standing.standingStop !== undefined;

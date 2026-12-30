@@ -9,7 +9,7 @@
 import { isMerged } from "../../domain/work/closed-target.ts";
 import type { ChainNode } from "../../domain/work/start-blocker.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
-import { holdMarks, type HoldMarks } from "../../domain/work/tree-hold.ts";
+import { holdMarks, type HoldMarks, type HoldSource } from "../../domain/work/tree-hold.ts";
 import { ghRead } from "./gh.ts";
 import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
 import { holdReads } from "./hold-reads.ts";
@@ -56,6 +56,15 @@ function tagParentOf(repo: string, number: number): ParentIssue {
   const { code, stdout, stderr } = ghRead("api", `repos/${repo}/issues/${number}`, "--jq", ".body");
   if (code !== 0) return { known: false, why: (stderr || stdout || `gh exited ${code}`).trim().split("\n")[0] ?? "" };
   return { known: true, parent: PARENT_ISSUE_TAG.readProse(stdout) ?? 0 };
+}
+
+/** The `hold` read of `readThreadStanding` for `number`. */
+export function holdSource(repo: string, number: number): HoldSource {
+  return {
+    reads: holdReads,
+    number,
+    above: () => readStartChain(repo, number).slice(1).map((node) => (node.read ? node : { number: node.number })),
+  };
 }
 
 /** The stops and what lifts them on one node's thread. */

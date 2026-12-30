@@ -178,7 +178,7 @@ function main(): void {
   }
 
   // Every wait is restored before anything is started: a child that finishes at once
-  // finds its parent already waiting, and no stop left on it.
+  // finds its parent already waiting, and the stop above it already lifted.
   const starting: WorkNode[] = [];
   const rootWaits = waitsOn(repo, nodes, rootNode);
   writeStepOutput({ hold: !rootWaits.read || rootWaits.waits ? "true" : "false" });

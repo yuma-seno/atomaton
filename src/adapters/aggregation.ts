@@ -40,9 +40,7 @@ import { allStillOpen, openSiblings, type OpenSiblings } from "./github/sibling-
 import { heldFromAutoWake } from "./github/awaited-issues.ts";
 import { dispatchRunner } from "./actions/dispatch.ts";
 import { resolveNotify } from "./github/notify.ts";
-import { holdReads } from "./github/hold-reads.ts";
-import { readStartChain } from "./github/start-chain.ts";
-import { startBlocker } from "../domain/work/start-blocker.ts";
+import { holdSource } from "./github/start-chain.ts";
 import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
 import { parentIssueOf, type ParentIssue } from "./github/parent-issue.ts";
 import type { IssueLinks } from "../domain/work/issue-links.ts";
@@ -202,7 +200,7 @@ export type DispatchGateResult =
    * Everything was ready and a person had stopped the parent, so no atomaton was
    * started (#1196).
    *
-   * A stop nobody has taken the turn since is a live instruction, and re-invoking the
+   * A stop no person has asked past is a live instruction, and re-invoking the
    * parent over it is exactly what the person asked not to happen. Nothing
    * malfunctioned, and work IS left undone — the aggregation has not run and nothing
    * will run it on its own — so this needs a person as much as a failure does. The
@@ -284,8 +282,8 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
       return `Did not aggregate #${closedNum}: ${result.why}. Nothing was dispatched, and nothing will retry.`;
     case "parent-stopped":
       return (
-        `All sub-tasks of ${which} complete, but a person stopped ${which} and nothing has taken the turn ` +
-        `since, so no agent was started. Nothing will start it on its own: comment \`!resume\` on ${which} ` +
+        `All sub-tasks of ${which} complete, but a person stopped ${which} and nobody has asked for it ` +
+        `again since, so no agent was started. Nothing will start it on its own: comment \`!resume\` on ${which} ` +
         `to run the aggregation. The reason is on the thread.`
       );
     case "parent-held":
@@ -413,8 +411,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // `shapeComment` before it reaches `markerCovering`, so their remark cannot claim a
   // completion (#1192).
   //
-  // `stopRequested` is the canonical stop reader (#1232), so "a person stopped this and
-  // nothing has taken the turn since" is the one answer `patrol-turns.ts` and
+  // `standingStop` is the canonical answer about a stop (#1232), so "a person stopped this
+  // and nobody has asked for it again" is the one answer `patrol-turns.ts` and
   // `reask-decision.ts` also act on — a second spelling of it here is how the gate would
   // come to re-invoke a node a person had already stopped.
   // The three readers of this thread below share one read: nothing is written between them.
@@ -423,7 +421,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   const standing = readThreadStanding({
     readers,
     thread: () => threadOrUnreadable(opts.repo, opts.parent, parentComments),
-    holdReads,
+    hold: holdSource(opts.repo, opts.parent),
   });
   if (!standing.readable) {
     const why = `could not read #${opts.parent}'s comments, so this cannot tell whether the aggregation already ran`;
@@ -446,7 +444,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
     return { kind: "already-aggregated" };
   }
 
-  // A stop that nothing has taken the turn since is a person saying no to the next run
+  // A stop no person has asked past is a person saying no to the next run
   // on this node (#1196). The gate used to re-invoke the parent over it: a person stopped
   // the parent, the remaining child closed, and the aggregation started the very run the
   // stop had asked not to happen — with the stop receipt still standing above it.
@@ -454,8 +452,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // Nothing is claimed here, deliberately. Writing the marker would make every later
   // close answer `already-aggregated` — the trap #7 is made of — so the completion stays
   // unclaimed and a close after the person resumes aggregates it.
-  // The parent's own thread cannot see a request made above it, so the chain confirms it.
-  if (standing.standingStop !== undefined && isHeld(opts.repo, opts.parent)) {
+  if (standing.standingStop !== undefined) {
     return stoppedParentNotice(opts, standing.standingStop.id);
   }
 
@@ -785,18 +782,13 @@ function markerCovering(opts: DispatchGateOptions, comments: readonly Identified
   return newest >= reopened.at ? { kind: "claimed" } : { kind: "unclaimed" };
 }
 
-/** Whether the chain above a node with a stop on its thread still holds it. */
-function isHeld(repo: string, number: number): boolean {
-  return startBlocker(readStartChain(repo, number), Number.NEGATIVE_INFINITY).kind !== "clear";
-}
-
 /**
  * A `parent-stopped` result, with the reason left on the parent's thread (#1196).
  *
  * `withNotice`'s shape, and for the same reason: the answer on its own reaches the run
  * log, and the log of a job nobody is watching is not where a person finds out that the
  * aggregation they expected did not happen. The gate stands down because of something a
- * person DID — a `!stop` nobody has taken the turn since — so the thread is where the
+ * person DID — a `!stop` no person has asked past — so the thread is where the
  * answer belongs, beside the receipt that caused it.
  *
  * It carries `llm-context=exclude` for the envelope every machinery notice uses: it is
@@ -814,7 +806,7 @@ function stoppedParentNotice(opts: DispatchGateOptions, stopId: number): Dispatc
   const body = withLLMContext(
     "exclude",
     `Atomaton: all sub-tasks of #${opts.parent} are complete, and no agent was re-invoked to aggregate them — ` +
-      `a person stopped this issue (#${stopId}), and nothing has taken the turn since.\n\n` +
+      `a person stopped this issue (#${stopId}), and no person has asked for it again since.\n\n` +
       `Nothing will start it on its own. Comment \`!resume\` here when you want the aggregation to run.`,
   );
   if (!commentOn(opts.repo, opts.parent, body)) {

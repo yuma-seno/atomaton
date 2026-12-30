@@ -51,6 +51,17 @@ export interface HoldReads {
 type Node = HoldMarks & { readonly number: number };
 
 /**
+ * What it takes to say whether the stop on one node's thread still holds it: a person's
+ * request on an ancestor lifts it, and the node's own thread cannot show that one.
+ */
+export interface HoldSource {
+  readonly reads: HoldReads;
+  readonly number: number;
+  /** The ancestors, nearest first. Asked only when the node's own thread has a stop. */
+  readonly above: () => readonly Node[];
+}
+
+/**
  * The hold on the first node of `chain`, which runs from the node itself to the root.
  *
  * `requestedAt` is the person's request this start answers, when a person made it: it

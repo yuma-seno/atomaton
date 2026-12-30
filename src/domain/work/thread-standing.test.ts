@@ -407,7 +407,7 @@ describe("the stop a person asked for (#1232)", () => {
 
   /** Reads over a fixed thread with the stop reader supplied, as the machinery's entry does. */
   const stoppingRead = (thread: readonly IdentifiedComment[] | undefined) =>
-    readThreadStanding({ thread: () => thread, readers, holdReads });
+    readThreadStanding({ thread: () => thread, readers, hold: { reads: holdReads, number: 3, above: () => [] } });
 
   /** A run's claim, then a stop that landed after it: the window #1175 measured. */
   const stoppedRun = [entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7"), entry(3, receipt)];
