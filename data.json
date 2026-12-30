@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T17:23:23.644Z",
+  "generatedAt": "2026-12-30T17:26:43.066Z",
   "fullReadAt": "2026-12-30T17:10:50.986Z",
-  "runNumber": "4848",
+  "runNumber": "4849",
   "truncated": [],
   "issues": [
     {
@@ -1059,7 +1059,7 @@
         "done": 6,
         "total": 6
       },
-      "updatedAt": "2026-12-30T17:21:46Z",
+      "updatedAt": "2026-12-30T17:26:04Z",
       "prs": []
     },
     {
@@ -1106,10 +1106,107 @@
           "commenters": [],
           "lastHumanComment": null,
           "parent": 1974,
-          "children": [],
+          "children": [
+            {
+              "number": 2477,
+              "title": "段 3-1: 終わりの印は起きたことだけにする（ended=waiting と to=subtree をやめ、legacyTarget を消す）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2477",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2475,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-30T17:26:42Z",
+              "prs": []
+            },
+            {
+              "number": 2480,
+              "title": "段 3-4: 古い判定を消す（handbackStands・ENDED_TAG の外向けの読み手・保留の畳み込み）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2480",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2475,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-30T17:26:29Z",
+              "prs": []
+            },
+            {
+              "number": 2479,
+              "title": "段 3-3: 外に書く直前に組み立て直し、古い姿は型エラーにする（reviewer の呼び直し後のラベルを含む）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2479",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2475,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-30T17:26:25Z",
+              "prs": []
+            },
+            {
+              "number": 2478,
+              "title": "段 3-2: エージェントの起動の判断と依頼の記録を 1 か所にする（二重起動を含む）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2478",
+              "state": "open",
+              "subtreeState": "open",
+              "labels": [
+                "atomaton/sub-issue"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "parent": 2475,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-30T17:26:19Z",
+              "prs": []
+            }
+          ],
           "progress": {
             "done": 0,
-            "total": 0
+            "total": 4
           },
           "updatedAt": "2026-12-30T17:21:49Z",
           "prs": []
