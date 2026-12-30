@@ -1063,8 +1063,8 @@ function healedThread<T extends DatedEntry>(
  * it is the read healing itself, at the moment somebody asks.
  *
  * So a hold that would start nothing is judged by the lock it stands on — the ONE
- * judgement `domain/work/stale-lock.ts` makes, the same `lockVerdict` the guard
- * reads and the claim path (claim-turn's dead-claim exception) applies:
+ * judgement `domain/work/stale-lock.ts` makes, the same `lockVerdict` the claim
+ * path (claim-turn's dead-claim exception) applies:
  *
  *   - `in-flight` asks about the claim's RUN: finished and unanswered is dead, and
  *     the hold becomes `free` — the dispatch a person's command was waiting for

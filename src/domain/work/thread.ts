@@ -9,7 +9,7 @@
  * node is the agent's, and a comment a person makes then would reach the agent
  * mid-turn as though it had been part of the conversation all along.
  *
- * `guard-comment-during-run.ts` is what acts on the answer. It used to read the
+ * `guard-comment-during-run.ts` acts on the answer, as `standNode` gives it. It used to read the
  * `atomaton/in-progress` label, which the runner sets — so between a person's command
  * and the runner starting, the label is absent and the guard is off. That window is
  * minutes long on a pull request, where a command goes through validation and CI
@@ -298,9 +298,8 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
   /** The turn-changing events those comments are, oldest first. */
   events: TurnEvent[];
   /**
-   * Whether a person's comment arriving after the whole thread would be removed: a claim is
-   * open, or `requestOf` says the newest request waits for an agent within the stale-ask
-   * grace. Nothing but those two decides the guard.
+   * Whether the thread alone leaves the turn with an agent: a claim is open, or `requestOf`
+   * says the newest request waits for an agent within the stale-ask grace.
    */
   agentTurn: boolean;
   /**
@@ -326,9 +325,8 @@ export interface ShapedThread<T extends ThreadEntry = ThreadEntry> {
    * it is removed with a notice saying whose the turn is. Before #965 this read as the
    * person's, and the comment was kept with no run to reach.
    *
-   * The guard is the reader of this answer, and the answer is
-   * the whole rule: a comment is removed exactly when the holder is not a person. The
-   * claim outranks the newest event — a claim still open under an ending that answered
+   * This is the thread's word alone: it does not ask whether the claim's run is still
+   * there, which `standNode` does before the guard acts. The claim outranks the newest event — a claim still open under an ending that answered
    * another ask is the agent's — and the event rule decides the rest.
    *
    * One ending does not hand the ball back while answering: `waiting` PARKS the
@@ -812,9 +810,9 @@ export function shapedThread<T extends ThreadEntry>(
   return {
     comments: kept,
     events,
-    // A claim outranks the newest event. The guard does not read this — it reads `agentTurn`.
+    // A claim outranks the newest event.
     holder: openClaim !== undefined ? "agent" : runComing(events) ? "machine" : "person",
-    // The guard's answer for a comment arriving now: a claim is open, or the newest request
+    // A claim is open, or the newest request
     // waits for an agent inside the grace.
     agentTurn: openClaim !== undefined || waitingAsk !== undefined,
     waitingAsk,

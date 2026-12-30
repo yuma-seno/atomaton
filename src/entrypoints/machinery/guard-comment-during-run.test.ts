@@ -8,10 +8,9 @@ import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
 /**
  * The thread the guard reads, as the fake `gh` returns it.
  *
- * The guard reads the node's comments — never the body, which cannot race a run — and
- * folds them into "whose turn is it". The body rule stays in the fixture so that a
- * reintroduced body read either answers harmlessly or is caught by the assertions; the
- * fold itself is tested in `domain/work/thread.test.ts`.
+ * The guard asks `standNode` whose turn it is, and `domain/work/node-standing.ts` is
+ * tested on its own. The body rule stays in the fixture so that a reintroduced body read
+ * either answers harmlessly or is caught by the assertions.
  */
 /**
  * A thread whose ball is with an agent, in the #285 wire: a claim is open. The fixture

@@ -12,7 +12,7 @@
  *
  * That comment (or that line) is the turn's identity from the taking side. The run watch
  * compares it against the endings by run id ("did THIS run take a turn", "did THIS
- * run report"), and the guard's shaping reads it as the ball being with an agent.
+ * run report"), and `standNode` reads it, while the run lives, as the ball being with an agent.
  * What the claim replaces is estimation: a marker or a command inside a run's
  * lifetime used to be attributed by timestamp, and two runs close together were
  * attributed to the wrong one — #281's both halves.
@@ -86,7 +86,7 @@
  * A run started by a new issue's body has no comment to claim — the body is the ask,
  * and the body is not a comment. It used to take no turn the thread could name,
  * write no claim, and stay silent on the watch: the honest shape of "the body is
- * not an ask", until #634 showed what that honesty cost. The guard's shaping reads
+ * not an ask", until #634 showed what that honesty cost. `standNode` reads
  * the ball from an open claim, so a body-started run was invisible to it for its
  * whole life — a person's comment mid-run arrived on the page and, worse, raced a
  * slash-command dispatch.
@@ -555,7 +555,7 @@ async function main(): Promise<void> {
       // the ask forever (no run claims it, no ending answers it), which is the state
       // the outside sweep used to release. A completed run cannot be about to write
       // its ending, so taking the line over here is not a race; the fresh claim
-      // carries the same ask and the same obligation. Same read the guard makes
+      // carries the same ask and the same obligation. Same read `standNode` is given
       // (`runLivenessOn`): an unreadable run stays the conservative answer.
       //
       // An answered ask is the other side of it (#1194): the run took this ask and
