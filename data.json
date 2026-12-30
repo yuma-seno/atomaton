@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T17:00:09.153Z",
+  "generatedAt": "2026-12-30T17:02:21.370Z",
   "fullReadAt": "2026-12-30T16:13:07.583Z",
   "runNumber": "4841",
   "truncated": [],
@@ -467,9 +467,33 @@
         "login": "yuma-seno",
         "at": "2026-12-25T14:46:58Z"
       },
-      "agent": "engineer",
+      "agent": "atomaton",
       "parent": null,
       "children": [
+        {
+          "number": 2475,
+          "title": "段 3: 書き手を直す（書き込み直前の組み立て直し・起動の場所を 1 つに・終わりの印は起きたことだけ・古い読み手の削除）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2475",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 1974,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T17:01:25Z",
+          "prs": []
+        },
         {
           "number": 2350,
           "title": "段 2: 読み手を standNode に移す（guard・!stop・close・patrol・Run Watch・ラベル・dispatch）",
@@ -1185,9 +1209,9 @@
       ],
       "progress": {
         "done": 3,
-        "total": 3
+        "total": 4
       },
-      "updatedAt": "2026-12-30T16:58:59Z",
+      "updatedAt": "2026-12-30T17:01:43Z",
       "prs": []
     },
     {
@@ -1693,7 +1717,7 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
+          "checks": "SUCCESS",
           "labels": [
             "atomaton/in-progress"
           ],
@@ -1770,7 +1794,7 @@
               "state": "OPEN",
               "turnState": "open",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [],
               "updatedAt": "2026-12-30T16:43:02Z",
               "author": {
