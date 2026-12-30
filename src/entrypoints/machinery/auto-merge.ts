@@ -26,7 +26,7 @@
  */
 import { parseArgs } from "node:util";
 import { dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { executeMerge } from "../../adapters/github/merge-execution.ts";
 import { holdForQueue, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";

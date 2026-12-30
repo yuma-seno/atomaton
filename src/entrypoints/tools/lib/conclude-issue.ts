@@ -1,5 +1,6 @@
-import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+import { mustSucceed } from "../../../adapters/github/gh.ts";
+import { closeIssue, readIssueAuthorOnce } from "../../../adapters/github/ops/issue.ts";
+import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import {
   describeGateResult,
@@ -13,6 +14,7 @@ import {
   unlaunchedChildrenMessage,
 } from "../../../domain/work/close-readiness.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
+import { describeUnfinished, unfinishedChildren, unfinishedRefusal } from "../../../adapters/github/unfinished.ts";
 import type { IssueLinks } from "../../../domain/work/issue-links.ts";
 import { siblingsHoldingClose } from "../../../adapters/github/sibling-check.ts";
 import { remainingIssueBranches } from "../../../adapters/github/remaining-branches.ts";
@@ -104,7 +106,7 @@ export async function concludeIssue(
   // opened directly by a human" are different acts, and picking either one on a
   // failed lookup asserts something this did not determine. The same question is
   // asked fail-loud in `mcp/github.ts` via `ghJsonOrThrow`.
-  const { code, stdout } = gh("issue", "view", String(issue), "--repo", repo, "--json", "author");
+  const { code, stdout } = readIssueAuthorOnce(repo, issue);
   if (code !== 0) {
     throw new Error(
       `Could not read the author of issue #${issue}, so this cannot tell whether closing it is yours to do.`,
@@ -120,6 +122,18 @@ export async function concludeIssue(
   // until #15: the two said the same thing, and a reader had to decide which of them
   // was the report.
   const body = `Atomaton: the agent on this issue considers its work complete.\n\n${summary}`;
+
+  // The issue's own links, read once for every step below: the comments and the close
+  // this function writes move neither its parent, its sub-issues nor its pull requests.
+  const links = issueLinks(repo, issue);
+
+  // Ahead of the branch gate and the author, so that neither `force` nor a request to a
+  // person gets past an unfinished sub-issue. Throws when it cannot be read.
+  const unfinished = unfinishedChildren(repo, issue, links);
+  if (unfinished.length > 0) {
+    console.error(`close blocked: issue=#${issue} (unfinished: ${describeUnfinished(unfinished)})`);
+    return { outcome: "blocked", message: unfinishedRefusal(issue, unfinished, "It cannot be concluded") };
+  }
 
   // The branch gate (#1156, #1760), before the author is asked about: an issue is closed
   // as complete only when its own branches are gone from the remote, and a merged branch
@@ -159,10 +173,6 @@ export async function concludeIssue(
   }
 
   let commentId: string | undefined;
-
-  // The issue's own links, read once for every step below: the comments and the close
-  // this function writes move neither its parent, its sub-issues nor its pull requests.
-  const links = issueLinks(repo, issue);
 
   if (!isBot) {
     // What closing this now means, decided from a state read immediately before the
@@ -247,7 +257,7 @@ export async function concludeIssue(
     // turn's ending has to be written down rather than inferred from one.
     const posted = commentOnDetailed(repo, issue, turnCommentBody({ ended: "done", audience: "model", body, ...endingIdentity() }));
     mustSucceed(posted, `comment on issue #${issue}`);
-    mustSucceed(gh("issue", "close", String(issue), "--repo", repo), `close issue #${issue}`);
+    mustSucceed(closeIssue(repo, issue), `close issue #${issue}`);
     resumeWaiters(repo, issue);
     commentId = commentIdFromUrl(posted.stdout);
     console.error(`closed: issue=#${issue} (bot-authored)`);

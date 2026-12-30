@@ -34,10 +34,11 @@
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
-import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { searchPullRequestsOnce } from "../../adapters/github/ops/pull-request.ts";
 import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
 import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
-import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
+import { AGENT_TAG, DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
 import { keptCommentIds, listComments, type Comment } from "../../adapters/github/thread.ts";
 import { isNodeType } from "../../domain/work/node-type.ts";
 import { truncationMarker } from "./lib/diff-truncation.ts";
@@ -84,6 +85,11 @@ export interface GithubEvent {
    * comment, and the tag is gone by the time the file is read.
    */
   agent?: string;
+  /**
+   * Never dropped when a rebuilt conversation is cut to size. Read from the RAW body,
+   * for the same reason as `llm_context`.
+   */
+  pinned?: boolean;
   created_at: string;
   sha?: string;
 }
@@ -407,11 +413,9 @@ function fetchPrEvents(
  * enumeration by search, confirmation by the tag on the body.
  */
 function linkedPrNumbers(owner: string, repo: string, issueNumber: number): number[] {
-  const prs = ghJson<{ number: number; body: string | null }[]>(
-    "pr", "list", "--repo", `${owner}/${repo}`, "--state", "all",
-    "--search", `"${PARENT_ISSUE_TAG.search(issueNumber)}" in:body`,
-    "--limit", "1000", "--json", "number,body",
-  ) ?? [];
+  const prs = searchPullRequestsOnce<{ number: number; body: string | null }>(
+    `${owner}/${repo}`, `"${PARENT_ISSUE_TAG.search(issueNumber)}" in:body`, 1000, "number,body",
+  );
   if (prs.length === 1000) {
     console.error(`::warning::Linked PR search for Issue #${issueNumber} reached GitHub's 1000-result search limit.`);
   }
@@ -541,6 +545,8 @@ function main(): void {
       ...event,
       llm_context: LLM_CONTEXT_TAG.readProse(event.content),
       agent: AGENT_TAG.readProse(event.content),
+      // A continuation of a definitions' diff: the agent edits from the whole of it.
+      ...(DEFINITION_DIFF_PART_TAG.hasProse(event.content) ? { pinned: true } : {}),
       content: withoutTags(event.content),
     };
   });

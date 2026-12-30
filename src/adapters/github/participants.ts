@@ -6,7 +6,7 @@
  * as a participant" answered differently in two files is two policies nobody
  * decided on. What is done with the answer is `domain/work/mention.ts`.
  */
-import { gh } from "./gh.ts";
+import { ghRead } from "./gh.ts";
 import { listComments } from "./thread.ts";
 
 export interface Participant {
@@ -55,7 +55,7 @@ export function participantAccounts(repo: string, number: string | number): Part
   };
 
   const collect = (args: string[], read: (json: unknown) => unknown[]) => {
-    const { code, stdout } = gh(...args);
+    const { code, stdout } = ghRead(...args);
     if (code !== 0) return;
     try {
       for (const person of read(JSON.parse(stdout))) {

@@ -165,7 +165,7 @@
  *     [--ask COMMENT_ID]
  */
 import { parseArgs } from "node:util";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { turnHeader } from "../../adapters/github/turn-comment.ts";

@@ -498,6 +498,10 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
 export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
 /** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
 export const AWAITS_TAG = numericTag("awaits");
+/** On a sub-issue's thread: it was returned to its parent unfinished, needing that issue (`unfinished.ts`). */
+export const UNFINISHED_TAG = numericTag("unfinished");
+/** After `UNFINISHED_TAG` on the same thread: that return no longer stands. */
+export const UNFINISHED_LIFTED_TAG = stringTag("unfinished-lifted", "reopened|withdrawn");
 /**
  * On the first line of a defect report's body: its key, `<source>/<kind>`
  * (`domain/work/filed-issue.ts`). A later report with the same key is added to this issue.
@@ -523,6 +527,12 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
  * what keeps the automatic repair to one per pull request.
  */
 export const UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
+/**
+ * On the comment that starts the engineer to take a release's changes to the agent
+ * instructions in. Apart from the repair's mark, so that asking for this leaves a later
+ * red its one repair.
+ */
+export const UPDATE_ADOPT_TAG = stringTag("update-adopt", "requested");
 /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 
@@ -774,18 +784,25 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
  */
 export const LAUNCH_GATE_TAG = makeCompoundTag<LaunchGateRecordFields>(
   "launch-gate",
-  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?:,\d+:[a-z0-9_-]+)*)`,
+  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?::[A-Za-z0-9_-]+)?(?:,\d+:[a-z0-9_-]+(?::[A-Za-z0-9_-]+)?)*)`,
   (m) => ({
     id: m[1]!,
     sha: m[2]!,
     by: m[3]!,
     reds: Number(m[4]),
     tasks: m[5]!.split(",").map((pair) => {
-      const [issue, agent] = pair.split(":");
-      return { issue: Number(issue), agent: agent! };
+      const [issue, agent, note] = pair.split(":");
+      return {
+        issue: Number(issue),
+        agent: agent!,
+        ...(note !== undefined ? { reopenNote: Buffer.from(note, "base64url").toString("utf8") } : {}),
+      };
     }),
   }),
-  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks.map((t) => `${t.issue}:${t.agent}`).join(",")}`,
+  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks
+    // The note is free text, so it is encoded to stay inside the tag.
+    .map((t) => `${t.issue}:${t.agent}${t.reopenNote === undefined ? "" : `:${Buffer.from(t.reopenNote, "utf8").toString("base64url")}`}`)
+    .join(",")}`,
   () => "atomaton:launch-gate=",
 );
 
@@ -851,6 +868,19 @@ export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{
  * `llm-context=exclude`.
  */
 export const DECLINED_UPDATE_TAG = stringTag("update-declined", "[A-Za-z0-9][A-Za-z0-9._+-]*");
+
+/**
+ * A pull request comment that carries one continuation of the definitions' diff; the value
+ * is its place among them, from 1. The update reads it back so a second run posts no part
+ * twice, and the context rebuild never drops a comment that has it.
+ */
+export const DEFINITION_DIFF_PART_TAG = numericTag("definition-diff-part");
+
+/**
+ * On an update pull request's BODY: the definitions' diff is not all on the pull request,
+ * or nothing has confirmed that it is. A reader hands such a pull request to a person.
+ */
+export const DEFINITION_DIFF_TAG = stringTag("definition-diff", "incomplete");
 
 /**
  * The notice saying a run's session could not be saved — so the store still holds

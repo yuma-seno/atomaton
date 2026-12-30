@@ -19,6 +19,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLOSE_REQUEST_LINE } from "../../src/domain/work/close-request.ts";
+import { unlinkedIssue } from "../../src/entrypoints/machinery/testing/harness.ts";
 import { setupFakeGh } from "./fake-gh.ts";
 import { startMockLlmServer } from "./mock-llm-server.ts";
 import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from "./run-atoma.ts";
@@ -31,6 +32,8 @@ describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/github.ts", 
       { toolCalls: [{ id: "call_1", name: "request_close_issue", arguments: { summary: "All done. Shipped it." } }] },
     ]);
     const fakeGh = setupFakeGh([
+      // Its sub-issues, read for an unfinished one before anything else: there are none.
+      ...unlinkedIssue(99),
       // The branch gate (#1760) reads the issue's branches before it asks the person: none is left.
       { match: ["matching-refs"], stdout: "[]" },
       // concludeIssue: `gh issue view 99 --repo ... --json author`

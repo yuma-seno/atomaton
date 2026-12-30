@@ -12,7 +12,7 @@
  */
 import { parseArgs } from "node:util";
 import { actorOfUserType } from "../../adapters/github/actor.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { listComments } from "../../adapters/github/comment-list.ts";
 import { freezeMarkOn, freezeOnThread } from "../../adapters/github/freeze-gate.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";

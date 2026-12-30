@@ -327,9 +327,9 @@ describe("generated workflows", () => {
       // Whitespace-normalised, because these calls are written both on one line and
       // across five.
       const flat = source.replace(/\s+/g, " ");
-      // A close carries a comment too: `issue close --comment` writes a body the next
+      // A close carries a comment too: `closeIssue`'s `comment` writes a body the next
       // run reads just as much as a `comment` call does.
-      if (!/gh\( ?"issue", ?"(comment|close)"/.test(flat)) continue;
+      if (!/gh\( ?"issue", ?"comment"|\bcloseIssue\([^;]*?\bcomment\b/.test(flat)) continue;
       posters.push(file);
       expect(
         DECIDES_INCLUSION.test(source),

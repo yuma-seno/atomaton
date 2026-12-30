@@ -7,7 +7,7 @@
  */
 import { parseArgs } from "node:util";
 import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
-import { commentOn, commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
+import { commentOn, commentOnWithIdDetailed } from "../../adapters/github/ops/comment.ts";
 import { freezeStopBody } from "../../adapters/github/freeze-gate.ts";
 import { FREEZE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { openClaimOn } from "../../adapters/github/thread.ts";

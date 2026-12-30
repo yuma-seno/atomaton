@@ -17,12 +17,13 @@
  * had to reopen and could not, so no job that needs this one runs over a close nobody
  * checked.
  */
-import { commentOn } from "../../adapters/github/comments.ts";
-import { gh } from "../../adapters/github/gh.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
+import { reopenIssue } from "../../adapters/github/ops/issue.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { remainingIssueBranches } from "../../adapters/github/remaining-branches.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { reopenedNotice } from "../../domain/work/close-readiness.ts";
+import { unfinishedNeeds } from "../../adapters/github/unfinished.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -43,7 +44,14 @@ function main(): void {
     return;
   }
 
-  const reopen = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=open");
+  // An unfinished sub-issue keeps its branch on purpose.
+  if (unfinishedNeeds(repo, number) !== undefined) {
+    console.error(`#${number} is unfinished. Not reopened.`);
+    writeStepOutput({ reopened: false });
+    return;
+  }
+
+  const reopen = reopenIssue(repo, number);
   if (reopen.code !== 0) {
     console.error(`::error::Could not reopen #${number}: ${(reopen.stderr || reopen.stdout).trim()}`);
     process.exit(1);

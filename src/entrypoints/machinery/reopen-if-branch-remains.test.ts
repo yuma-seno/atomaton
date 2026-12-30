@@ -14,7 +14,7 @@ const branches = (...names: string[]): FakeGhRule => ({
 const issueRead: FakeGhRule = {
   match: [`repos/owner/repo/issues/${ISSUE}`],
   notMatch: ["PATCH", "matching-refs", "comments"],
-  stdout: JSON.stringify({ body: "<!-- atomaton:notify=alice -->", user: { login: "github-actions[bot]", type: "Bot" } }),
+  stdout: JSON.stringify({ state: "closed", state_reason: "completed", body: "<!-- atomaton:notify=alice -->", user: { login: "github-actions[bot]", type: "Bot" } }),
 };
 
 const reopenOk: FakeGhRule = { match: ["PATCH"], stdout: "{}" };
@@ -58,10 +58,30 @@ describe("reopen-if-branch-remains.ts", () => {
   });
 
   test("a branch list that cannot be read reopens rather than letting the close stand", () => {
-    const r = run([reopenOk, { match: ["matching-refs"], code: 1, stderr: "HTTP 502" }, issueRead]);
+    const r = run([reopenOk, { match: ["matching-refs"], code: 1, stderr: "HTTP 403" }, issueRead]);
     expect(r.out.reopened).toBe("true");
     expect(r.reopens).toHaveLength(1);
     expect(commentWrites(r.ghCalls).find((write) => write.number === String(ISSUE))?.body).toContain("could not be listed");
+  });
+
+  test("an unfinished sub-issue keeps its branch and stays closed", () => {
+    const r = run([
+      reopenOk,
+      branches(`atomaton/issue-${ISSUE}`),
+      {
+        match: [`issues/${ISSUE}/comments`],
+        stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=20 -->", user: { type: "Bot" } }]),
+      },
+      {
+        match: [`repos/owner/repo/issues/${ISSUE}`],
+        notMatch: ["PATCH", "matching-refs", "comments"],
+        stdout: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
+      },
+    ]);
+    expect(r.status).toBe(0);
+    expect(r.out.reopened).toBe("false");
+    expect(r.reopens).toEqual([]);
+    expect(commentWrites(r.ghCalls)).toEqual([]);
   });
 
   test("a reopen GitHub refuses fails the job, so the jobs behind it do not run", () => {

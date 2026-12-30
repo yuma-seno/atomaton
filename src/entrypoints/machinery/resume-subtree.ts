@@ -50,7 +50,7 @@
 import { parseArgs } from "node:util";
 import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type WorkNode } from "../../domain/work/work-tree.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
-import { commentOn } from "../../adapters/github/comments.ts";
+import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";

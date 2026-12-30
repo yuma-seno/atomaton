@@ -57,7 +57,7 @@
  * checkout on -- and only that one counts. A fork's pull request is answered as "none",
  * so the caller opens its own rather than editing that one.
  */
-import { ghReadAs } from "../../../adapters/github/gh.ts";
+import { listPullRequestsOnHeadAs } from "../../../adapters/github/ops/pull-request.ts";
 import type { UpdateToken } from "../../../adapters/github/update-token.ts";
 
 /** One entry of `gh pr list --json number,isCrossRepository,state`, as GitHub sent it. */
@@ -76,14 +76,15 @@ export type PrOnHead =
 /** The answer for a branch with neither: also the answer to a read that failed. */
 const NONE: PrOnHead = { kind: "none" };
 
-export function prOnHead(repo: string, branch: string, token: UpdateToken): PrOnHead {
-  const argv = [
-    // `all`, not `open`: a closed pull request is the answer that stops a declined
-    // version from being opened again, and an open-only read cannot see it (#1227).
-    "pr", "list", "--repo", repo, "--head", branch, "--state", "all",
-    "--json", "number,isCrossRepository,state",
-  ];
-  const result = ghReadAs(token, ...argv);
+export function prOnHead(
+  repo: string,
+  branch: string,
+  token: UpdateToken,
+  list: typeof listPullRequestsOnHeadAs = listPullRequestsOnHeadAs,
+): PrOnHead {
+  // Every state, not `open`: a closed pull request is the answer that stops a declined
+  // version from being opened again, and an open-only read cannot see it (#1227).
+  const result = list(token, repo, branch);
   if (result.code !== 0) {
     // Named rather than swallowed: "none" is the answer that dispatches an update (or
     // opens a pull request), so the reason it was given belongs in the log of the run

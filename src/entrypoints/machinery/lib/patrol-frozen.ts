@@ -3,7 +3,7 @@
  * being read, or whose stop record did not land.
  */
 import { mostRecentAgentOn } from "../../../adapters/github/agent-on-issue.ts";
-import { commentOn } from "../../../adapters/github/comments.ts";
+import { commentOn } from "../../../adapters/github/ops/comment.ts";
 import { freezeMarkOn, freezeOn, freezeStopBody } from "../../../adapters/github/freeze-gate.ts";
 import { readRunState } from "../../../adapters/github/run-status.ts";
 import { FREEZE_STOP_TAG } from "../../../adapters/github/tags.ts";

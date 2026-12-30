@@ -5,10 +5,11 @@
  * Two writers, two roads. `applyTurnLabels` moves the turn labels through the REST issues
  * endpoints — `api --method POST .../issues/<n>/labels -f labels[]=<name>` and
  * `api --method DELETE .../issues/<n>/labels/<URL-encoded name>` (#1154) — while a
- * sub-issue launch still adds its own with `gh issue edit <n> --add-label`
- * (`dispatch-sub-agent.ts`). The fake `gh` applies what it saw to the state reads it
- * answers with, and the tests ask which labels a run put on and took off: the same
- * question about the same grammar, asked twice, so it is answered once, here.
+ * sub-issue launch still adds its own with `gh issue edit <n> --add-label`. Both are
+ * spelled in `adapters/github/ops/label.ts`.
+ * The fake `gh` applies what it saw to the state reads it answers with, and the tests ask
+ * which labels a run put on and took off: the same question about the same grammar, asked
+ * twice, so it is answered once, here.
  *
  * Only the shapes the machinery itself writes are read. This is not a model of the API:
  * `PUT .../labels` (which replaces every label on the node) is not one of them, and a

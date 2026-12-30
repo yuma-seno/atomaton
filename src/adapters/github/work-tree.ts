@@ -37,8 +37,10 @@
  * closes every node — and a partial tree silently treated as whole is a close that
  * leaves work running with nobody told.
  */
-import { gh, ghRead } from "./gh.ts";
-import { commentOn, commentOnVerified } from "./comments.ts";
+import { ghRead } from "./gh.ts";
+import { closePullRequest, searchPullRequests } from "./ops/pull-request.ts";
+import { commentOn, commentOnVerified } from "./ops/comment.ts";
+import { closeIssue } from "./ops/issue.ts";
 import { issueLinks } from "./issue-links.ts";
 import { startedAtOf } from "./link-history.ts";
 import { listComments, runInFlight, shapeComment } from "./thread.ts";
@@ -186,11 +188,7 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
   const nodes: WorkNode[] = [];
   const problems: string[] = [];
 
-  const prs = ghRead(
-    "pr", "list", "--repo", repo, "--state", "all", "--limit", "200",
-    "--search", `${PARENT_ISSUE_TAG.search(parent)} in:body`,
-    "--json", "number,body,state,labels",
-  );
+  const prs = searchPullRequests(repo, `${PARENT_ISSUE_TAG.search(parent)} in:body`, 200, "number,body,state,labels");
   if (prs.code !== 0) problems.push(`could not list the pull requests for #${parent}`);
   const listedPrs = parseListed(prs.stdout);
   if (listedPrs === null) problems.push(`the pull request listing for #${parent} was not readable`);
@@ -591,8 +589,8 @@ function across(args: {
     for (const node of nodesToClose(descendants(all, root))) {
       // A pull request is closed through its own command; `gh issue close` refuses one.
       const closeIt = node.kind === "pr"
-        ? gh("pr", "close", String(node.number), "--repo", repo)
-        : gh("issue", "close", String(node.number), "--repo", repo);
+        ? closePullRequest(repo, node.number)
+        : closeIssue(repo, node.number);
       if (closeIt.code === 0) propagation.closed.push(node.number);
       else {
         propagation.unclosed.push(node.number);

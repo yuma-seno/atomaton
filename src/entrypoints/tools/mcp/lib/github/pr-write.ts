@@ -5,7 +5,9 @@
  * three refuse through `bodies.ts`, and all three leave the branch to `git.ts`.
  */
 
-import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
+import { gitRun } from "../../../../../adapters/github/gh.ts";
+import { createPullRequest, editPullRequest } from "../../../../../adapters/github/ops/pull-request.ts";
+import { commentOnWithId, commentOnVerified, deleteComment } from "../../../../../adapters/github/ops/comment.ts";
 import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
@@ -19,6 +21,7 @@ import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from ".
 import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
 import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
+import { unfinishedChildren, unfinishedRefusal } from "../../../../../adapters/github/unfinished.ts";
 import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
@@ -28,7 +31,6 @@ import { acceptedAddressee, writtenName } from "../../../../../domain/work/addre
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
-import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
 import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
@@ -329,6 +331,12 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     );
   }
 
+  const own = nodeNumber();
+  if (own !== undefined) {
+    const unfinished = unfinishedChildren(REPO, own);
+    if (unfinished.length > 0) mcpFail(unfinishedRefusal(own, unfinished, "No pull request is opened for it"));
+  }
+
   // Where this pull request aims is part of the tree, not a choice. A sub-issue's
   // pull request targets its parent's branch, so the parent's work accumulates in
   // one place and reaches the base as a single reviewed change; anything else
@@ -338,11 +346,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // Asked after every refusal above, because it can create the parent's branch.
   const base = createPrBase(REPO) ?? getBaseBranch();
   log(`createPr: base=${JSON.stringify(base)}`);
-  const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
-  if (body) cmd.push("--body", body);
-  if (base) cmd.push("--base", base);
-  log(`createPr: running gh ${cmd.join(" ")}`);
-  const { code, stdout, stderr } = gh(...cmd);
+  log(`createPr: opening head=${JSON.stringify(branch)} title=${JSON.stringify(title)} body=${body?.length ?? 0} chars`);
+  const { code, stdout, stderr } = createPullRequest(REPO, { title, head: branch, base, body });
   log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr create failed (rc=${code}): ${stderr || stdout}`);
 
@@ -524,7 +529,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       // it is waiting — and say what actually happened, with no ending, the way the
       // pre-#285 failure path wrote it.
       if (waitingCommentId !== undefined) {
-        gh("api", `repos/${REPO}/issues/comments/${waitingCommentId}`, "--method", "DELETE");
+        deleteComment(REPO, waitingCommentId);
       }
       const text =
         `Atomaton: PR #${num} created (${stdout.trim()}). ` +
@@ -683,7 +688,7 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
   const current = readPullRequestOrThrow<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
   const furniture = prBodyFurniture(typeof current.body === "string" ? current.body : "");
   const body = composePrBody(withCheckedMentions(text), furniture);
-  const { code, stdout, stderr } = gh("pr", "edit", String(number), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = editPullRequest(REPO, number, { body });
   log(`updatePr: gh pr edit rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
   logOp("update_pr", { number });
@@ -771,11 +776,13 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
 
   const staged: StagedFile[] = [...rewritten];
 
+  const originAgent = (process.env.AGENT ?? "").trim();
   const body = baseEditPrBody({
     observing: nodeNumber() === undefined ? "" : `#${nodeNumber()}`,
     base: tip.base,
     reviewer,
     files: staged.map((file) => file.path),
+    ...(originAgent ? { mark: ORIGIN_AGENT_TAG.write(originAgent) } : {}),
     // The caller's own words, with the same mention check every other body an agent
     // writes gets: an `@login` this run cannot confirm as a participant is escaped, so a
     // pull request does not notify a stranger.
@@ -793,14 +800,13 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   const commit = buildCommitOnBase(tip.sha, staged, a.message);
   const branch = amendBranchName(Date.now());
   pushCommit(commit, branch);
-  // Who opened it, in both spellings `create_pr` writes: the hidden tag is the name a red
-  // CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
+  // Who opened it, in both spellings `create_pr` writes: the hidden tag above is the name a
+  // red CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
   // line is the same fact where a person reads the body. Neither is a link to the issue:
   // the parent-issue tag is what this pull request deliberately does not carry.
-  const originAgent = (process.env.AGENT ?? "").trim();
-  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
+  const fullBody = originAgent ? `${body}${footnote(openedBy())}` : body;
 
-  const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
+  const created = createPullRequest(REPO, { title: a.title, head: branch, base: tip.base, body: fullBody });
   if (created.code) {
     throw new Error(
       `The commit ${commit} is pushed to \`${branch}\`, but the pull request could not be opened: ` +
