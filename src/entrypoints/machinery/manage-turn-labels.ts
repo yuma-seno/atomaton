@@ -93,7 +93,7 @@ export interface ManageTurnLabelsArgs {
 
 export const ref = defineScript<ManageTurnLabelsArgs>(import.meta.url);
 
-/** The acts a workflow step may name. `claim-over` rests on a read only its caller has made. */
+/** The acts a workflow step may name. */
 const ACTS = ["taking", "giving-back", "reconciling", "closing"] as const;
 
 /**
