@@ -67,3 +67,8 @@ export function readIssueAuthorOnce(repo: string, number: number | string): RunR
 export function reopenIssue(repo: string, number: number | string): RunResult {
   return gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=open");
 }
+
+/** The same as `reopenIssue` through `gh issue reopen`, which `reopen-unfinished.ts` uses. */
+export function reopenIssueByCommand(repo: string, number: number | string): RunResult {
+  return gh("issue", "reopen", String(number), "--repo", repo);
+}

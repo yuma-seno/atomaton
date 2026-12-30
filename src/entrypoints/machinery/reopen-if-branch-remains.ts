@@ -23,6 +23,7 @@ import { resolveNotify } from "../../adapters/github/notify.ts";
 import { remainingIssueBranches } from "../../adapters/github/remaining-branches.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { reopenedNotice } from "../../domain/work/close-readiness.ts";
+import { unfinishedNeeds } from "../../adapters/github/unfinished.ts";
 import { defineScript } from "./lib/script-ref.ts";
 import { writeStepOutput } from "./lib/step-output.ts";
 
@@ -39,6 +40,13 @@ function main(): void {
   const left = remainingIssueBranches(repo, number);
   if (!left.remains) {
     console.error(`#${number} has no branch left on the remote. Nothing to reopen.`);
+    writeStepOutput({ reopened: false });
+    return;
+  }
+
+  // An unfinished sub-issue keeps its branch on purpose.
+  if (unfinishedNeeds(repo, number) !== undefined) {
+    console.error(`#${number} is unfinished. Not reopened.`);
     writeStepOutput({ reopened: false });
     return;
   }

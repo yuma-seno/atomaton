@@ -12,7 +12,7 @@ An update compares three things: the release your tree came from (recorded in
 | --- | --- |
 | `.github/atomaton-runtime/` and `.github/workflows/` (the machinery) | **Replaced** with the release's own files, byte for byte. A file you had edited there is replaced too. |
 | `.github/atomaton-release.json` (the version ledger) | **Replaced** with the release's, after the update has read it to learn where you came from. |
-| `.github/atomaton/config.yaml`, `models.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). Taking any of it is your own commit. |
+| `.github/atomaton/config.yaml`, `models.yaml`, `agent-definitions/`, `delegates/`, `skills/`, `prompt-template.md`, `rulesets/`, `README.md` (your definitions) | **Left alone.** Nothing here is written. The pull request body shows what the release changed in them, under the heading `## 定義の差分`, as a diff between the two releases (not between the release and your edited copy). A diff too long for the body goes on in comments on the pull request; while the body says it is not all there, read the two releases instead. Taking any of it is your own commit. |
 | Anything no release ships: your own workflows, skills you added, scripts you keep in `.github/atomaton/scripts/` | **Never looked at**, so never written or deleted. |
 
 The release's copy of the machinery stands after the update even where you had changed it.
@@ -112,13 +112,35 @@ does the checking, so a new rule protects the updates after the one that brings 
 branch, with no secret. A red result in either stage blocks the merge. A release that
 drops one of your `checks` entries is also left for a person to merge.
 
+A release that changes what your agents are instructed by (`agent-definitions/`, `delegates/`,
+`skills/` or `prompt-template.md`) is never merged by the machinery. The `engineer` agent is
+started on the update branch, once, to take the change into your definitions: it keeps what you
+added and changed, fixes calls to tools the release removed, and reports what it left out. It
+hands a change to `reviewer`, and a person merges, also when nothing needed changing. A change to
+`config.yaml`, `models.yaml`, `rulesets/` or `README.md` alone does not count. With no
+`engineer` definition, or when the request cannot be posted, the pull request says so and a
+person takes the change in. There is no setting for this.
+
+While the body says the definitions' diff is not all there (`definition-diff=incomplete`), or the
+body cannot be read, `engineer` is not started for either reason here or below, and the machinery
+does not merge the pull request.
+
 When the update's CI is red and the thread names nobody, the `engineer` agent is started
 once (not while a run is working on the pull request, or after one handed it back to a
-person), on the update branch. A comment carrying `atomaton:update-repair`, the end of the
+person), on the update branch. Where the same verdict also starts it for changed agent
+instructions, both are asked in one comment. A comment carrying `atomaton:update-repair`, the end of the
 failed job's log and a brief says what to fix: only `.github/atomaton/` and your own code,
 the cause first looked for in the body's `## 定義の差分`, and a fault in the release itself
 handed back to a person. A second red, or a project with no `engineer` definition, mentions
 a person as for any other pull request. There is no setting for this.
+
+## Older update pull requests
+
+Opening (or rewriting) an update pull request closes the open ones for older releases, with a
+link to the newer one, and closes their follow-up issues. Their branches are kept. A closed one
+counts as declined, for its own release only. One that carries a commit whose author or
+committer is not `atomaton[bot]` (a person's, or `engineer`'s), or whose commits cannot be read,
+stays open: a comment there names the newer pull request, and you close it.
 
 ## Appendix: by hand
 

@@ -40,9 +40,9 @@ export function editPullRequest(
   );
 }
 
-/** Close one pull request without merging it. No retry. */
-export function closePullRequest(repo: string, number: number | string): RunResult {
-  return gh("pr", "close", String(number), "--repo", repo);
+/** Close one pull request without merging it, saying `comment` on it when given. No retry. */
+export function closePullRequest(repo: string, number: number | string, comment?: string): RunResult {
+  return gh("pr", "close", String(number), "--repo", repo, ...(comment === undefined ? [] : ["--comment", comment]));
 }
 
 /**
@@ -62,6 +62,17 @@ export function listPullRequestsOnce(repo: string, state: string, limit: number)
   return gh(
     "pr", "list", "--repo", repo, "--state", state, "--limit", String(limit),
     "--json", "number,title,state,headRefName,baseRefName",
+  );
+}
+
+/**
+ * OPEN pull requests of every base and head with their head branches, with retries: a
+ * fork's are included, and told apart by `isCrossRepository`.
+ */
+export function listOpenPullRequestHeads(repo: string, limit: number): RunResult {
+  return ghRead(
+    "pr", "list", "--repo", repo, "--state", "open", "--limit", String(limit),
+    "--json", "number,headRefName,isCrossRepository",
   );
 }
 

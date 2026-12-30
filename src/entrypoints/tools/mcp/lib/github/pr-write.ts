@@ -21,6 +21,7 @@ import { postTurnComment, postTurnCommentDetailed, recordEndingComment } from ".
 import { z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
 import { isAttended, unattendedNotice } from "../../../../../domain/work/unattended-pull-request.ts";
 import { createPrBase, resolveBranch } from "../../../../../adapters/github/branch-placement.ts";
+import { unfinishedChildren, unfinishedRefusal } from "../../../../../adapters/github/unfinished.ts";
 import { isUpdateBranch } from "../../../../../domain/machinery/update-follow-up.ts";
 import { readOriginBranch } from "../../../../../adapters/github/branch-reads.ts";
 import { readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
@@ -328,6 +329,12 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       `Remote branch '${branch}' is not at local HEAD. Call sync_branch and inspect its status; ` +
       `if it reports 'ahead', call commit_and_push before creating the PR.`,
     );
+  }
+
+  const own = nodeNumber();
+  if (own !== undefined) {
+    const unfinished = unfinishedChildren(REPO, own);
+    if (unfinished.length > 0) mcpFail(unfinishedRefusal(own, unfinished, "No pull request is opened for it"));
   }
 
   // Where this pull request aims is part of the tree, not a choice. A sub-issue's
@@ -769,11 +776,13 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
 
   const staged: StagedFile[] = [...rewritten];
 
+  const originAgent = (process.env.AGENT ?? "").trim();
   const body = baseEditPrBody({
     observing: nodeNumber() === undefined ? "" : `#${nodeNumber()}`,
     base: tip.base,
     reviewer,
     files: staged.map((file) => file.path),
+    ...(originAgent ? { mark: ORIGIN_AGENT_TAG.write(originAgent) } : {}),
     // The caller's own words, with the same mention check every other body an agent
     // writes gets: an `@login` this run cannot confirm as a participant is escaped, so a
     // pull request does not notify a stranger.
@@ -791,12 +800,11 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   const commit = buildCommitOnBase(tip.sha, staged, a.message);
   const branch = amendBranchName(Date.now());
   pushCommit(commit, branch);
-  // Who opened it, in both spellings `create_pr` writes: the hidden tag is the name a red
-  // CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
+  // Who opened it, in both spellings `create_pr` writes: the hidden tag above is the name a
+  // red CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
   // line is the same fact where a person reads the body. Neither is a link to the issue:
   // the parent-issue tag is what this pull request deliberately does not carry.
-  const originAgent = (process.env.AGENT ?? "").trim();
-  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
+  const fullBody = originAgent ? `${body}${footnote(openedBy())}` : body;
 
   const created = createPullRequest(REPO, { title: a.title, head: branch, base: tip.base, body: fullBody });
   if (created.code) {

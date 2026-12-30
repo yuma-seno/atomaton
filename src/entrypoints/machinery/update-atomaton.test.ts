@@ -176,6 +176,45 @@ describe("a clean update", () => {
     expect(r.ghCalls.filter((call) => call[0] === "pr" && (call[1] === "checks" || call[1] === "merge"))).toEqual([]);
   });
 
+  test("a release that changes a definition is validated, without the mark that would merge it", () => {
+    const sentFor = (path: string) => {
+      const { dir } = fixtureRepo(BASE_FILES, "v0.1.0");
+      const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, { target: { ...TARGET_FILES, [path]: "new upstream\n" } });
+      expect(r.status).toBe(0);
+      return {
+        marked: r.ghCalls.some((call) => call.join(" ").includes("context=atomaton/auto-merge")),
+        validated: r.ghCalls.some((call) => call[0] === "workflow" && call.includes("atomaton-validate-pr.yml")),
+      };
+    };
+    expect(sentFor(".github/atomaton/models.yaml")).toEqual({ marked: true, validated: true });
+    expect(sentFor(".github/atomaton/agent-definitions/engineer.md")).toEqual({ marked: false, validated: true });
+  });
+
+  test("an update that does not merge itself is still validated", () => {
+    const CONFIG = ".github/atomaton/config.yaml";
+    const checks = "checks:\n  jobs:\n    - name: verify\n";
+    const sentFor = (tree: Tree, releases: { base: Tree; target: Tree }) => {
+      const { dir } = fixtureRepo(tree, "v0.1.0");
+      const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, releases);
+      expect(r.status).toBe(0);
+      return {
+        marked: r.ghCalls.some((call) => call.join(" ").includes("context=atomaton/auto-merge")),
+        validated: r.ghCalls.some((call) => call[0] === "workflow" && call.includes("atomaton-validate-pr.yml")),
+      };
+    };
+    // A path this repository had written is replaced.
+    expect(sentFor({ ...BASE_FILES, [CHECK]: "check: mine\n" }, { base: BASE_FILES, target: TARGET_FILES })).toEqual({
+      marked: false,
+      validated: true,
+    });
+    // The release drops a `checks` entry.
+    const base = { ...BASE_FILES, [CONFIG]: checks };
+    expect(sentFor(base, { base, target: { ...TARGET_FILES, [CONFIG]: "checks:\n  jobs: []\n" } })).toEqual({
+      marked: false,
+      validated: true,
+    });
+  });
+
   /**
    * A fork holds branches of its own, and `atomaton/update-<tag>` in somebody's fork is
    * the same name as this repository's. The read that looks for an existing pull request
