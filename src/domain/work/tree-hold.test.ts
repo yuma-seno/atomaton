@@ -26,6 +26,10 @@ describe("treeHold: a stop", () => {
     expect(treeHold([{ ...node, askedAt: 11 }])).toEqual({ kind: "none" });
   });
 
+  test("is not lifted by a request above where it was typed", () => {
+    expect(treeHold([{ number: 2, stops: [{ at: 10 }] }, { number: 1, askedAt: 20 }])).toEqual({ ...stopped, node: 2 });
+  });
+
   test("a request on a child of a stopped parent runs that child only", () => {
     const parent = { number: 1, stops: [{ at: 10 }] };
     const copy = { stops: [{ at: 10, from: 1 }] };

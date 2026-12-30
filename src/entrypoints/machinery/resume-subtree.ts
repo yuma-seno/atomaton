@@ -24,9 +24,6 @@
  * closes. The question asked is the aggregation's own, so a park and its wake-up cannot
  * disagree, and nothing new is remembered.
  *
- * The record is also what withdraws a stop still standing on that node: without a turn
- * event after it, the stop would refuse the aggregation later.
- *
  * ## The root is not started here
  *
  * The workflow dispatches the node the comment was typed on, through
