@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T23:24:48.689Z",
+  "generatedAt": "2026-12-30T23:27:21.891Z",
   "fullReadAt": "2026-12-30T23:11:42.195Z",
   "runNumber": "4876",
   "truncated": [],
@@ -1356,55 +1356,6 @@
           "parent": 1974,
           "children": [
             {
-              "number": 2477,
-              "title": "段 3-1: 終わりの印は起きたことだけにする（ended=waiting と to=subtree をやめ、legacyTarget を消す）",
-              "url": "https://github.com/yuma-seno/atomaton/issues/2477",
-              "state": "running",
-              "subtreeState": "running",
-              "labels": [
-                "atomaton/in-progress",
-                "atomaton/sub-issue",
-                "atomaton/launched"
-              ],
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "engineer",
-              "parent": 2475,
-              "children": [],
-              "progress": {
-                "done": 0,
-                "total": 0
-              },
-              "updatedAt": "2026-12-30T23:24:21Z",
-              "prs": [
-                {
-                  "number": 2482,
-                  "title": "終わりの印は起きたことだけにする（ended=waiting と to=subtree をやめ、legacyTarget を消す）",
-                  "url": "https://github.com/yuma-seno/atomaton/pull/2482",
-                  "state": "MERGED",
-                  "turnState": "done",
-                  "draft": false,
-                  "checks": "SUCCESS",
-                  "labels": [],
-                  "updatedAt": "2026-12-30T23:21:23Z",
-                  "author": {
-                    "login": "github-actions",
-                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-                  },
-                  "commenters": [],
-                  "lastHumanComment": null,
-                  "agent": "reviewer",
-                  "issues": [
-                    2477
-                  ]
-                }
-              ]
-            },
-            {
               "number": 2480,
               "title": "段 3-4: 古い判定を消す（handbackStands・ENDED_TAG の外向けの読み手・保留の畳み込み）",
               "url": "https://github.com/yuma-seno/atomaton/issues/2480",
@@ -1475,13 +1426,61 @@
               },
               "updatedAt": "2026-12-30T17:26:19Z",
               "prs": []
+            },
+            {
+              "number": 2477,
+              "title": "段 3-1: 終わりの印は起きたことだけにする（ended=waiting と to=subtree をやめ、legacyTarget を消す）",
+              "url": "https://github.com/yuma-seno/atomaton/issues/2477",
+              "state": "done",
+              "subtreeState": "done",
+              "labels": [
+                "atomaton/sub-issue",
+                "atomaton/launched"
+              ],
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "engineer",
+              "parent": 2475,
+              "children": [],
+              "progress": {
+                "done": 0,
+                "total": 0
+              },
+              "updatedAt": "2026-12-30T23:27:20Z",
+              "prs": [
+                {
+                  "number": 2482,
+                  "title": "終わりの印は起きたことだけにする（ended=waiting と to=subtree をやめ、legacyTarget を消す）",
+                  "url": "https://github.com/yuma-seno/atomaton/pull/2482",
+                  "state": "MERGED",
+                  "turnState": "done",
+                  "draft": false,
+                  "checks": "SUCCESS",
+                  "labels": [],
+                  "updatedAt": "2026-12-30T23:21:23Z",
+                  "author": {
+                    "login": "github-actions",
+                    "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+                  },
+                  "commenters": [],
+                  "lastHumanComment": null,
+                  "agent": "reviewer",
+                  "issues": [
+                    2477
+                  ]
+                }
+              ]
             }
           ],
           "progress": {
-            "done": 0,
+            "done": 1,
             "total": 4
           },
-          "updatedAt": "2026-12-30T17:26:49Z",
+          "updatedAt": "2026-12-30T23:26:29Z",
           "prs": []
         },
         {
