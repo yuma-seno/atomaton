@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T03:13:56.794Z",
-  "fullReadAt": "2026-12-30T03:13:56.794Z",
+  "generatedAt": "2026-12-30T04:13:26.166Z",
+  "fullReadAt": "2026-12-30T04:13:26.166Z",
   "truncated": [],
   "issues": [
     {
@@ -21940,54 +21940,6 @@
           "agent": "reviewer",
           "issues": [
             1510
-          ]
-        }
-      ]
-    },
-    {
-      "number": 1474,
-      "title": "update 特例: リリースを PR ツリー外に展開し、下流ジョブで PR ツリーのスクリプトを実行しない",
-      "url": "https://github.com/yuma-seno/atomaton/issues/1474",
-      "state": "done",
-      "subtreeState": "done",
-      "labels": [],
-      "author": {
-        "login": "github-actions",
-        "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-      },
-      "commenters": [],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-16T01:56:28Z"
-      },
-      "agent": "engineer",
-      "parent": null,
-      "children": [],
-      "progress": {
-        "done": 0,
-        "total": 0
-      },
-      "updatedAt": "2026-12-16T03:25:48Z",
-      "prs": [
-        {
-          "number": 1490,
-          "title": "update 特例: 第二段階をリリース asset から展開したプログラムで実行する（PR ツリーのスクリプトを実行しない）",
-          "url": "https://github.com/yuma-seno/atomaton/pull/1490",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-16T03:23:15Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            1474
           ]
         }
       ]
