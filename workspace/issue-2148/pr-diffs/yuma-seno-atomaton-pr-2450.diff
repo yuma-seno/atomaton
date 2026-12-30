@@ -1,0 +1,1287 @@
+diff --git a/docs/how-to/stop-resume-restart.md b/docs/how-to/stop-resume-restart.md
+index b98f270fd0..647d379ce4 100644
+--- a/docs/how-to/stop-resume-restart.md
++++ b/docs/how-to/stop-resume-restart.md
+@@ -26,6 +26,8 @@ Your `!stop` comment is deleted so the agent does not read it as an instruction
+ 
+ A stopped run has handed back to a person: `atomaton/in-progress` comes off and nothing is dispatched next. On a parent issue, `!stop` reaches the sub-issues and pull requests underneath too, and the reply lists them.
+ 
++The stop stays after the run has ended. A merged pull request, a closed sub-issue or a finished check starts nothing on a stopped node or under it. Only a person's request lifts the stop, and only for the node you write it on and what is under it: `!resume`, or a `/<agent>` comment. A `/<agent>` on one child of a stopped parent runs that child; the parent and the other children stay stopped.
++
+ ## Resume
+ 
+ ```text
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index d06db137f8..04f8a5b0f0 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -78,6 +78,8 @@ import { mergeMightDeploy, resolveDeployJobs, type DeployTrigger } from "../../d
+ import { DEFAULT_CD_WORKFLOW, DEFAULT_CI_WORKFLOW, ISSUE_CLOSED_WORKFLOW, PR_VALIDATION_WORKFLOW, UPDATE_WORKFLOW,
+   MERGE_QUEUE_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ import { heldFromAutoWake } from "../github/awaited-issues.ts";
++import { readStartChain } from "../github/start-chain.ts";
++import { startBlocker } from "../../domain/work/start-blocker.ts";
+ import { readTargetState } from "../github/target-state.ts";
+ 
+ // Every workflow name this module starts is a constant in
+@@ -996,6 +998,14 @@ function dispatchDirective(
+     continuesChain?: boolean;
+   },
+ ): DispatchOutcome {
++  // Judged before the directive is written, so that a refused start leaves no request on the
++  // thread. An unreadable node is left to `dispatchRunner`.
++  const chain = readStartChain(repo, number);
++  const verdict = startBlocker(chain, Number.NEGATIVE_INFINITY);
++  if (verdict.kind === "blocked") {
++    log(`${request.context}: #${verdict.node} is ${verdict.reason}, so ${agent} was not started on #${number}`);
++    return "refused-closed";
++  }
+   // `dispatches=self` (#1299): this comment is both the marker and the request it
+   // dispatches — the caller wrote the directive and hands its id over as the marker, so
+   // there is no older request behind it to consume.
+@@ -1016,6 +1026,7 @@ function dispatchDirective(
+     notify: request.notify ?? "",
+     repo,
+     markerCommentId,
++    chain,
+     directive: request.directive,
+     ...(request.continuesChain === true ? { continuesChain: true } : {}),
+     log,
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index a5db558d18..5829b1b8d8 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -49,7 +49,7 @@ import {
+ } from "../../adapters/github/thread.ts";
+ import { runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
+ import { resolveRepoSlug } from "../../adapters/github/repo-slug.ts";
+-import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
++import { DISPATCHED_BY_TAG, DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PATROL_REDISPATCHED, PATROL_TAG, PERSON_ASKED_TAG, withLLMContext, withoutTags } from "../../adapters/github/tags.ts";
+ import { classifyDispatchRejection, dispatchBusyNotice, dispatchFailedNotice, dispatchOutcomeUnknown, dispatchRefusedNotice, dispatchUnconfirmedNotice, dispatchUnidentifiedNotice, type DispatchNoticeStanding, type TargetState } from "../../domain/work/closed-target.ts";
+ import { wrapUpHandover, type WrapUp } from "../../domain/work/handover.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+@@ -229,6 +229,8 @@ export interface RunnerDispatch {
+    * than it was withdrawn by it, the same as for a command on the target itself.
+    */
+   commandedAt?: number;
++  /** The start chain, when the caller has just read it to judge before writing its request. */
++  chain?: readonly ChainNode[];
+   /**
+    * This dispatch is the patrol restarting `ask`: its marker then also carries the
+    * `/<agent>` line a person would have written and the `atomaton:patrol=redispatched`
+@@ -806,6 +808,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+       // thread says who asked for what in the one shape every reader already knows.
+       ...(d.restart === undefined ? [] : [`/${d.agent}`]),
+       DISPATCH_TAG.write(d.agent),
++      ...(d.commandedAt === undefined ? [] : [PERSON_ASKED_TAG.write(d.commandedAt)]),
+       ...(d.restart === undefined ? [] : [PATROL_TAG.write(PATROL_REDISPATCHED)]),
+       ...(startedBy === "" ? [] : [DISPATCHED_BY_TAG.write(startedBy)]),
+       // The request this dispatch went out for (#1299), so the thread can say it was
+@@ -1631,7 +1634,7 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+ 
+   const target = Number(d.number);
+   const commandedAt = personCommandAt(d);
+-  const chain = readStartChain(repoOf(d), target);
++  const chain = d.chain ?? readStartChain(repoOf(d), target);
+   const verdict = startBlocker(chain, commandedAt ?? Number.NEGATIVE_INFINITY);
+   const commandedByPerson = commandedAt !== undefined;
+   if (verdict.kind === "unreadable") {
+@@ -1676,8 +1679,10 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+     ask = d.claim.kind === "comment" ? d.claim.id : undefined;
+   } else {
+     const provided = d.markerCommentId === undefined ? "" : String(d.markerCommentId).trim();
+-    markerId = provided === "" ? postDispatchMarker(d) : provided;
+-    const refusal = refuseOutstandingRequest(d, markerId, provided === "");
++    // The marker records the person's request, which is what lifts a stop for the run.
++    const marked = commandedAt === undefined ? d : { ...d, commandedAt };
++    markerId = provided === "" ? postDispatchMarker(marked) : provided;
++    const refusal = refuseOutstandingRequest(marked, markerId, provided === "");
+     if (refusal !== undefined) return refusal;
+     ask = markerId;
+   }
+diff --git a/src/adapters/aggregation.test.ts b/src/adapters/aggregation.test.ts
+index 4d2f6108b8..1d800a8237 100644
+--- a/src/adapters/aggregation.test.ts
++++ b/src/adapters/aggregation.test.ts
+@@ -955,6 +955,8 @@ describe("the aggregation scenes of #1196", () => {
+         "<!-- atomaton:dispatch=atomaton -->",
+         PARKED,
+         "<!-- atomaton:stop=requested -->\nAtomaton: this run stops at its next turn.",
++        // #2133: the stopped run ending does not lift the stop.
++        "<!-- atomaton:ended=stopped answers=1 run=9 -->",
+       ]),
+       AGGREGATION_MARKER_POST,
+       DISPATCH_WORKS,
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index aaa626612f..90c19233f8 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -40,7 +40,10 @@ import { allStillOpen, openSiblings, type OpenSiblings } from "./github/sibling-
+ import { heldFromAutoWake } from "./github/awaited-issues.ts";
+ import { dispatchRunner } from "./actions/dispatch.ts";
+ import { resolveNotify } from "./github/notify.ts";
+-import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
++import { holdReads } from "./github/hold-reads.ts";
++import { readStartChain } from "./github/start-chain.ts";
++import { startBlocker } from "../domain/work/start-blocker.ts";
++import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, SUB_RESULT_TAG, withLLMContext } from "./github/tags.ts";
+ import { parentIssueOf, type ParentIssue } from "./github/parent-issue.ts";
+ import type { IssueLinks } from "../domain/work/issue-links.ts";
+ import { lastReopenedAt } from "./github/reopened.ts";
+@@ -420,7 +423,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+   const standing = readThreadStanding({
+     readers,
+     thread: () => threadOrUnreadable(opts.repo, opts.parent, parentComments),
+-    stopRequested: (body) => STOP_TAG.hasProse(body),
++    holdReads,
+   });
+   if (!standing.readable) {
+     const why = `could not read #${opts.parent}'s comments, so this cannot tell whether the aggregation already ran`;
+@@ -451,7 +454,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+   // Nothing is claimed here, deliberately. Writing the marker would make every later
+   // close answer `already-aggregated` — the trap #7 is made of — so the completion stays
+   // unclaimed and a close after the person resumes aggregates it.
+-  if (standing.standingStop !== undefined) {
++  // The parent's own thread cannot see a request made above it, so the chain confirms it.
++  if (standing.standingStop !== undefined && isHeld(opts.repo, opts.parent)) {
+     return stoppedParentNotice(opts, standing.standingStop.id);
+   }
+ 
+@@ -781,6 +785,11 @@ function markerCovering(opts: DispatchGateOptions, comments: readonly Identified
+   return newest >= reopened.at ? { kind: "claimed" } : { kind: "unclaimed" };
+ }
+ 
++/** Whether the chain above a node with a stop on its thread still holds it. */
++function isHeld(repo: string, number: number): boolean {
++  return startBlocker(readStartChain(repo, number), Number.NEGATIVE_INFINITY).kind !== "clear";
++}
++
+ /**
+  * A `parent-stopped` result, with the reason left on the parent's thread (#1196).
+  *
+diff --git a/src/adapters/github/busy-descendants.ts b/src/adapters/github/busy-descendants.ts
+index 3b0cb38780..bd2d6efff6 100644
+--- a/src/adapters/github/busy-descendants.ts
++++ b/src/adapters/github/busy-descendants.ts
+@@ -14,7 +14,7 @@ import { standingAskOn } from "./node-lock.ts";
+ import { askingRunId, listLiveRuns, liveRunForNode, liveValidationRun, readRunStatus, type LiveRunListing } from "./run-status.ts";
+ import { heldLaunchTasks } from "./sibling-check.ts";
+ import { reportedChildren } from "./sub-issue-report.ts";
+-import { STOP_TAG } from "./tags.ts";
++import { holdReads } from "./hold-reads.ts";
+ import { readers, threadOrUnreadable } from "./thread.ts";
+ 
+ export type Descendants =
+@@ -78,7 +78,7 @@ function working(repo: string, number: number, ownRunId: number | undefined, run
+   const standing = readThreadStanding({
+     readers,
+     thread: () => threadOrUnreadable(repo, number),
+-    stopRequested: (body) => STOP_TAG.hasProse(body),
++    holdReads,
+   });
+   if (!standing.readable) throw new Error(`the thread of #${number} could not be read`);
+ 
+diff --git a/src/adapters/github/hold-reads.ts b/src/adapters/github/hold-reads.ts
+new file mode 100644
+index 0000000000..0711b375a5
+--- /dev/null
++++ b/src/adapters/github/hold-reads.ts
+@@ -0,0 +1,14 @@
++/** How `domain/work/tree-hold.ts`'s marks are spelled on a thread. */
++import type { HoldReads } from "../../domain/work/tree-hold.ts";
++import { FREEZE_TAG, PERSON_ASKED_TAG, STOP_FROM_TAG, STOP_TAG, UNFREEZE_TAG } from "./tags.ts";
++
++export const holdReads: HoldReads = {
++  stop: (body) => {
++    if (!STOP_TAG.hasProse(body)) return undefined;
++    const from = STOP_FROM_TAG.readProse(body);
++    return from === undefined ? {} : { from };
++  },
++  askedByPerson: (body) => PERSON_ASKED_TAG.readProse(body),
++  freeze: (body) => FREEZE_TAG.hasProse(body),
++  unfreeze: (body) => UNFREEZE_TAG.hasProse(body),
++};
+diff --git a/src/adapters/github/start-chain.ts b/src/adapters/github/start-chain.ts
+index 150c76be53..ba0d4a1761 100644
+--- a/src/adapters/github/start-chain.ts
++++ b/src/adapters/github/start-chain.ts
+@@ -1,6 +1,6 @@
+ /**
+  * start-chain.ts — read the nodes `startBlocker` judges: a node and every ancestor above
+- * it, each with its state and the `!stop` that still stands on it.
++ * it, each with its state and the stops on its thread.
+  *
+  * The walk is `parentChain`'s (depth limit, cycle guard). A pull request's edge up is the
+  * `atomaton:parent-issue` tag and an issue's is GitHub's own sub-issue link, as in
+@@ -9,23 +9,21 @@
+ import { isMerged } from "../../domain/work/closed-target.ts";
+ import type { ChainNode } from "../../domain/work/start-blocker.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
++import { holdMarks, type HoldMarks } from "../../domain/work/tree-hold.ts";
+ import { ghRead } from "./gh.ts";
+ import { parentChain, parentIssueOf, type ParentIssue } from "./parent-issue.ts";
+-import { PARENT_ISSUE_TAG, STOP_TAG } from "./tags.ts";
++import { holdReads } from "./hold-reads.ts";
++import { PARENT_ISSUE_TAG } from "./tags.ts";
+ import { readers, threadOrUnreadable } from "./thread.ts";
+ import { readTargetState } from "./target-state.ts";
+ 
+ /**
+  * The chain from `number` up to the root, one entry per node read.
+  *
+- * `ownRun` is the run that already holds the turn on `number`, when the caller is that
+- * run: its claim is written AFTER the stop it must still see, and a claim hides every
+- * stop behind it, so that one claim is read past.
+- *
+  * A lookup of the next edge that failed ends the chain with an unreadable entry: an
+  * ancestor nobody could name is an ancestor nobody could check.
+  */
+-export function readStartChain(repo: string, number: number, ownRun?: number): ChainNode[] {
++export function readStartChain(repo: string, number: number): ChainNode[] {
+   const chain: ChainNode[] = [];
+   const read = (current: number): { data: ChainNode; parent: ParentIssue } => {
+     const state = readTargetState(current, repo);
+@@ -35,11 +33,12 @@ export function readStartChain(repo: string, number: number, ownRun?: number): C
+     }
+     const parent = state.kind === "pr" ? tagParentOf(repo, current) : parentIssueOf(repo, current);
+     const nodeState = state.state === "open" ? "open" : isMerged(state) ? "merged" : "closed";
+-    const stopAt = nodeState === "open" ? standingStopAt(repo, current, current === number ? ownRun : undefined) : undefined;
+-    if (stopAt === "unreadable") {
++    // A node that is not open blocks whatever its thread says.
++    const marks = nodeState === "open" ? holdMarksOn(repo, current) : {};
++    if (marks === "unreadable") {
+       return { data: { number: current, read: false, of: "thread", why: `could not read the thread on #${current}` }, parent };
+     }
+-    return { data: { number: current, read: true, kind: state.kind, state: nodeState, ...(stopAt === undefined ? {} : { stopAt }) }, parent };
++    return { data: { number: current, read: true, kind: state.kind, state: nodeState, ...marks }, parent };
+   };
+   let last: { number: number; parent: ParentIssue } | undefined;
+   for (const hop of parentChain(number, read)) {
+@@ -59,26 +58,16 @@ function tagParentOf(repo: string, number: number): ParentIssue {
+   return { known: true, parent: PARENT_ISSUE_TAG.readProse(stdout) ?? 0 };
+ }
+ 
+-/** When the stop standing on this node was written, `undefined` when none stands. */
+-export function standingStopAt(repo: string, number: number, ownRun: number | undefined): number | undefined | "unreadable" {
++/** The stops and what lifts them on one node's thread. */
++function holdMarksOn(repo: string, number: number): HoldMarks | "unreadable" {
+   const entries = threadOrUnreadable(repo, number);
+   if (entries === undefined) return "unreadable";
+-  const standing = readThreadStanding({
+-    readers:
+-      ownRun === undefined
+-        ? readers
+-        : {
+-            ...readers,
+-            claim: (body) => {
+-              const claim = readers.claim(body);
+-              return claim?.run === ownRun ? undefined : claim;
+-            },
+-          },
+-    thread: () => entries,
+-    stopRequested: (body) => STOP_TAG.hasProse(body),
+-  });
+-  if (!standing.readable || standing.standingStop === undefined) return undefined;
+-  const id = standing.standingStop.id;
+-  const at = entries.find((entry) => entry.id === id)?.createdAt;
+-  return at === undefined ? undefined : Date.parse(at);
++  // The shaped comments, so that a tag a person wrote is not read as the machinery's.
++  const standing = readThreadStanding({ readers, thread: () => entries });
++  if (!standing.readable) return "unreadable";
++  const writtenAt = new Map(entries.map((entry) => [entry.id, entry.createdAt]));
++  return holdMarks(
++    standing.comments.map((comment) => ({ ...comment, createdAt: writtenAt.get(comment.id) })),
++    holdReads,
++  ).marks;
+ }
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 31f223e559..1e0d2a6849 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -171,6 +171,19 @@ function makeCompoundTag<T>(
+  */
+ export const STOP_TAG = stringTag("stop", "requested");
+ 
++/**
++ * On a comment the machinery writes when it accepts a person's request: when that person
++ * made it, in epoch milliseconds. It is what lifts a `!stop` (`domain/work/tree-hold.ts`).
++ */
++export const PERSON_ASKED_TAG = numericTag("person-asked");
++
++/** Beside `STOP_TAG` on a descendant: the node the stop was typed on. */
++export const STOP_FROM_TAG = numericTag("stop-from");
++
++/** A freeze, and its lifting, accepted on this node. */
++export const FREEZE_TAG = stringTag("freeze", "requested");
++export const UNFREEZE_TAG = stringTag("unfreeze", "requested");
++
+ /**
+  * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
+  * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
+@@ -1028,8 +1041,9 @@ export const STOP_REQUEST_NOTICE = "Atomaton: stop requested.";
+  * notification happens either way, and this line says only what the tag already says,
+  * so it adds no news. `domain/work/stop-receipt.ts` decides when that happens.
+  */
+-export function stopRequestTagsOnly(): string {
+-  return withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_REQUEST_NOTICE].join("\n"));
++export function stopRequestTagsOnly(from?: number): string {
++  const copied = from === undefined ? [] : [STOP_FROM_TAG.write(from)];
++  return withLLMContext("exclude", [STOP_TAG.write("requested"), ...copied, STOP_REQUEST_NOTICE].join("\n"));
+ }
+ 
+ // `readAnyParentTag` was here: `PARENT_TAG.read(text) ?? PARENT_ISSUE_TAG.read(text)`,
+diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
+index 6b471b34fd..41f4a791f0 100644
+--- a/src/adapters/github/work-tree.ts
++++ b/src/adapters/github/work-tree.ts
+@@ -43,7 +43,7 @@ import { issueLinks } from "./issue-links.ts";
+ import { startedAtOf } from "./link-history.ts";
+ import { listComments, runInFlight, shapeComment } from "./thread.ts";
+ import { issueOutcome, pullRequestOutcome, saysOpen } from "./outcome.ts";
+-import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
++import { ENDED_TAG, HANDOVER_TAG, PARENT_ISSUE_TAG, STOP_FROM_TAG, STOP_TAG, stopRequestTagsOnly, withLLMContext } from "./tags.ts";
+ import { requesterLookup } from "./notify.ts";
+ import { receiptRepeatsRunReport, sameLogin } from "../../domain/work/stop-receipt.ts";
+ import {
+@@ -575,8 +575,8 @@ function across(args: {
+         aRunReports: true,
+       });
+     const body = quiet
+-      ? stopRequestTagsOnly()
+-      : withLLMContext("exclude", [STOP_TAG.write("requested"), args.reached(root)].join("\n"));
++      ? stopRequestTagsOnly(root)
++      : withLLMContext("exclude", [STOP_TAG.write("requested"), STOP_FROM_TAG.write(root), args.reached(root)].join("\n"));
+     if (commentOn(repo, node.number, body)) {
+       stopped.push(node.number);
+       propagation.reached.push(node.number);
+diff --git a/src/domain/work/closed-target.ts b/src/domain/work/closed-target.ts
+index f178833228..6d1ff3a918 100644
+--- a/src/domain/work/closed-target.ts
++++ b/src/domain/work/closed-target.ts
+@@ -310,7 +310,7 @@ export interface RefusedDispatch {
+    * The node that stopped the start when it is not this one, or was stopped rather than
+    * closed (`startBlocker`). Absent: `number` itself is closed or unreadable.
+    */
+-  blocker?: { node: number; reason: "closed" | "merged" | "stopped" };
++  blocker?: { node: number; reason: "closed" | "merged" | "stopped" | "frozen" };
+   /** Who asked for this run, resolved by the chain that carries the login onward. */
+   notify: string;
+ }
+@@ -330,7 +330,7 @@ export interface RefusedDispatch {
+ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
+   const { agent, number, context, state, notify, blocker } = refused;
+   if (blocker !== undefined && (blocker.node !== number || blocker.reason === "stopped")) {
+-    const what = blocker.reason === "stopped" ? "stopped with `!stop`" : blocker.reason === "merged" ? "merged" : "closed";
++    const what = blocker.reason === "stopped" ? "stopped with `!stop`" : blocker.reason === "frozen" ? "frozen" : blocker.reason === "merged" ? "merged" : "closed";
+     return [
+       `${mentionList(notify ? [notify] : [])}Atomaton: \`${agent}\` was not started on #${number}, because #${blocker.node} is ${what}.`,
+       "",
+@@ -339,7 +339,10 @@ export function dispatchRefusedNotice(refused: RefusedDispatch): string {
+       "Nothing will retry this.",
+       "",
+       blocker.reason === "stopped"
+-        ? `Comment \`!resume\` on #${blocker.node} to lift the stop, then \`/${agent}\` on #${number} to ask again.`
++        ? `Comment \`/${agent}\` on #${number} to ask again, which lifts the stop for #${number} and what is under it, ` +
++          `or \`!resume\` on #${blocker.node} to restart everything the stop held.`
++        : blocker.reason === "frozen"
++        ? `Nothing is started under #${blocker.node} until it is unfrozen.`
+         : `Reopen #${blocker.node} and comment \`/${agent}\` on #${number} to ask again, or file the work as a new issue.`,
+     ].join("\n");
+   }
+diff --git a/src/domain/work/control-commands.ts b/src/domain/work/control-commands.ts
+index c1667115ad..b067bff915 100644
+--- a/src/domain/work/control-commands.ts
++++ b/src/domain/work/control-commands.ts
+@@ -36,12 +36,15 @@
+  * everything under it, and closes the issue as not planned. See
+  * `entrypoints/machinery/close-with-remove-branch.ts`.
+  *
+- * Neither stop nor resume is a state. A stopped run has ended and handed back to a
++ * Neither stop nor resume is a label. A stopped run has ended and handed back to a
+  * person, which is the same terminal state as an agent that finished its turn, ran
+  * out of time, or hit the chain's limit — `domain/work/turn.ts` tells them apart by
+  * name and treats all of them alike when it comes to the guard, and a stop joins
+  * them rather than adding a fourth. This is why there is no `paused` label: "nothing
+  * is executing here" is already said by the in-progress label being gone.
++ *
++ * The stop itself outlasts the run: until a person asks again, nothing the machinery
++ * starts runs on that node or under it. `tree-hold.ts` says what lifts it.
+  */
+ 
+ /** Every control command, as it is typed after the bang. */
+diff --git a/src/domain/work/reask-decision.test.ts b/src/domain/work/reask-decision.test.ts
+index 9b941473aa..315d5ff228 100644
+--- a/src/domain/work/reask-decision.test.ts
++++ b/src/domain/work/reask-decision.test.ts
+@@ -57,7 +57,12 @@ function standingOf(thread: readonly IdentifiedComment[] | undefined, over: { no
+     thread: () => thread,
+     // The stop reader the machinery's entry supplies (`lib/thread-standing.ts`), so a
+     // fixture below can stand a `!stop` receipt on the thread and be read as one (#1232).
+-    stopRequested: (body) => body.startsWith("STOP"),
++    holdReads: {
++      stop: (body) => (body.startsWith("STOP") ? {} : undefined),
++      askedByPerson: (body) => (body === "ASKED" ? Date.now() : undefined),
++      freeze: () => false,
++      unfreeze: () => false,
++    },
+     ...(over.nodeClosed === true ? { nodeClosed: () => true } : {}),
+   });
+ }
+@@ -171,9 +176,11 @@ describe("decideReask", () => {
+       expect(decideReask({ standing: standingOf([...claim(RUN), STOP]), record: brokenEnding() })).toBe("");
+     });
+ 
+-    test("a run that claimed the turn after the stop is asked as before", () => {
+-      // The stop is older than the claim: that run started after it and never saw it.
+-      expect(decideReask({ standing: standingOf([STOP, ...claim(RUN)]), record: brokenEnding() })).toBe("ending");
++    test("a run a person asked for after the stop is asked as before", () => {
++      // The person's request lifted the stop: that run started after it and never saw it.
++      const stop = { ...STOP, createdAt: "2026-01-01T00:00:00Z" };
++      const asked = { ...claim(RUN)[0]!, body: "ASKED" };
++      expect(decideReask({ standing: standingOf([stop, asked, ...claim(RUN)]), record: brokenEnding() })).toBe("ending");
+     });
+   });
+ });
+diff --git a/src/domain/work/start-blocker.test.ts b/src/domain/work/start-blocker.test.ts
+index bee8802623..331854c38a 100644
+--- a/src/domain/work/start-blocker.test.ts
++++ b/src/domain/work/start-blocker.test.ts
+@@ -6,7 +6,7 @@ const open = (number: number, stopAt?: number): ChainNode => ({
+   read: true,
+   kind: "issue",
+   state: "open",
+-  ...(stopAt === undefined ? {} : { stopAt }),
++  ...(stopAt === undefined ? {} : { stops: [{ at: stopAt }] }),
+ });
+ const ended = (number: number, state: "closed" | "merged"): ChainNode => ({ number, read: true, kind: "issue", state });
+ const unread = (number: number): ChainNode => ({ number, read: false, of: "state", why: "502" });
+diff --git a/src/domain/work/start-blocker.ts b/src/domain/work/start-blocker.ts
+index b26e600034..793bb9c75a 100644
+--- a/src/domain/work/start-blocker.ts
++++ b/src/domain/work/start-blocker.ts
+@@ -8,22 +8,20 @@
+  * stopped between the two was never seen. The chain is read by the caller
+  * (`adapters/github/start-chain.ts`); this decides.
+  *
++ * Whether a stop or a freeze holds the chain is `tree-hold.ts`'s answer.
++ *
+  * Pure: times are epoch milliseconds, and "nothing is older" is `-Infinity`.
+  */
++import { treeHold, type HoldMarks } from "./tree-hold.ts";
+ 
+ /** What the caller read of one node. */
+ export type ChainNode =
+-  | {
++  | (HoldMarks & {
+       readonly number: number;
+       readonly read: true;
+       readonly kind: "issue" | "pr";
+       readonly state: "open" | "closed" | "merged";
+-      /**
+-       * When the newest `!stop` receipt that nothing has taken the turn since was
+-       * written. Absent when no stop stands on the node.
+-       */
+-      readonly stopAt?: number;
+-    }
++    })
+   | {
+       /** `0` when the node itself is unknown — a parent that could not be named. */
+       readonly number: number;
+@@ -35,7 +33,7 @@ export type ChainNode =
+ 
+ export type StartBlock =
+   | { readonly kind: "clear" }
+-  | { readonly kind: "blocked"; readonly node: number; readonly reason: "closed" | "merged" | "stopped" }
++  | { readonly kind: "blocked"; readonly node: number; readonly reason: "closed" | "merged" | "stopped" | "frozen" }
+   /** No node blocks, but one could not be read — the caller decides what not knowing means. */
+   | { readonly kind: "unreadable"; readonly node: number; readonly of: "state" | "thread" | "parent"; readonly why: string };
+ 
+@@ -45,22 +43,20 @@ export type StartBlock =
+  * `chain` runs from the node itself to the root. A node that blocks wins over one that
+  * could not be read: a refusal that is certain is not made uncertain by a neighbour.
+  *
+- * A stop blocks only when it is newer than `since` — the moment the ask this run answers
+- * was made. A person who asked again after stopping has withdrawn the stop, and a stop
+- * older than the ask never saw it. A start the machinery began passes `-Infinity`:
+- * nobody asked for it after the stop, so any standing stop holds.
++ * `since` is when the person asked for this run; a start the machinery began passes
++ * `-Infinity`, which lifts nothing.
+  */
+ export function startBlocker(chain: readonly ChainNode[], since: number): StartBlock {
++  const read = chain.map((node) => (node.read ? node : { number: node.number }));
++  const hold = treeHold(read, since);
+   let unreadable: StartBlock | undefined;
+   for (const node of chain) {
++    if (hold.kind !== "none" && hold.node === node.number) return { kind: "blocked", node: node.number, reason: hold.kind };
+     if (!node.read) {
+       unreadable ??= { kind: "unreadable", node: node.number, of: node.of, why: node.why };
+       continue;
+     }
+     if (node.state !== "open") return { kind: "blocked", node: node.number, reason: node.state };
+-    if (node.stopAt !== undefined && node.stopAt > since) {
+-      return { kind: "blocked", node: node.number, reason: "stopped" };
+-    }
+   }
+   return unreadable ?? { kind: "clear" };
+ }
+diff --git a/src/domain/work/thread-standing.test.ts b/src/domain/work/thread-standing.test.ts
+index 6c748a6a50..97beca251c 100644
+--- a/src/domain/work/thread-standing.test.ts
++++ b/src/domain/work/thread-standing.test.ts
+@@ -375,7 +375,12 @@ describe("the stop a person asked for (#1232)", () => {
+    * `STOP_TAG.hasProse`, as the fold sees it: the machinery's tag above the fence counts,
+    * and the same text inside a fence — the removed comment's preserved copy — does not.
+    */
+-  const stopRequested = (body: string) => (body.split("```")[0] ?? "").includes("atomaton:stop=requested");
++  const holdReads = {
++    stop: (body: string) => ((body.split("```")[0] ?? "").includes("atomaton:stop=requested") ? {} : undefined),
++    askedByPerson: (body: string) => (body.startsWith("ASKED ") ? Date.parse(body.slice(6)) : undefined),
++    freeze: () => false,
++    unfreeze: () => false,
++  };
+ 
+   /** The receipt `request-stop.ts` posts for a bare `!stop`. */
+   const receipt = ["<!-- atomaton:stop=requested -->", "Atomaton: the stop was received."].join("\n");
+@@ -402,7 +407,7 @@ describe("the stop a person asked for (#1232)", () => {
+ 
+   /** Reads over a fixed thread with the stop reader supplied, as the machinery's entry does. */
+   const stoppingRead = (thread: readonly IdentifiedComment[] | undefined) =>
+-    readThreadStanding({ thread: () => thread, readers, stopRequested });
++    readThreadStanding({ thread: () => thread, readers, holdReads });
+ 
+   /** A run's claim, then a stop that landed after it: the window #1175 measured. */
+   const stoppedRun = [entry(1, "DISPATCH engineer"), entry(2, "CLAIM 1 RUN 7"), entry(3, receipt)];
+@@ -428,14 +433,14 @@ describe("the stop a person asked for (#1232)", () => {
+     expect(standing.readable && standing.standingStop).toBeUndefined();
+   });
+ 
+-  test("an ending after it has taken the turn, so the stop no longer stands", () => {
++  test("an ending after it does not lift it", () => {
+     const standing = stoppingRead([...stoppedRun, entry(4, "RETURNED ANSWERS 1")]);
+-    expect(standing.readable && standing.standingStop).toBeUndefined();
++    expect(standing.readable && standing.standingStop).toEqual({ id: 3 });
+   });
+ 
+-  test("a claim written after the stop makes it moot: that run started after it", () => {
++  test("a claim written after it does not lift it", () => {
+     const standing = stoppingRead([entry(1, receipt), entry(2, "DISPATCH engineer"), entry(3, "CLAIM 2 RUN 9")]);
+-    expect(standing.readable && standing.standingStop).toBeUndefined();
++    expect(standing.readable && standing.standingStop).toEqual({ id: 1 });
+   });
+ 
+   test("a caller that supplies no stop reader reads no stop", () => {
+diff --git a/src/domain/work/thread-standing.ts b/src/domain/work/thread-standing.ts
+index 0ed7aa0e6d..4ec6236543 100644
+--- a/src/domain/work/thread-standing.ts
++++ b/src/domain/work/thread-standing.ts
+@@ -23,8 +23,8 @@
+  *   - `openClaim` — the ask no ending has answered yet, and the run that took it;
+  *   - `newestTurnEvent` — the newest comment that is a turn event, and which event;
+  *   - `machineryHold` — the newest comment carrying the machinery's own hold;
+- *   - `standingStop` — the stop a person asked for that nothing has taken the turn
+- *     since (#1232);
++ *   - `standingStop` — the stop a person asked for that no person's request has
++ *     lifted (#1232);
+  *   - `newestWord` — the newest comment that is a quotation's opposite: the thread's
+  *     latest word as it was written, folded once so no group walks the comments again;
+  *   - `nodeClosed` — whether the node closed, read only where closure is the
+@@ -41,18 +41,9 @@
+  * the claim the stopped run took stays open, because only an ending answers a claim, so
+  * the shaping still says the ball is an agent's.
+  *
+- * `standingStop` is what the thread says about it instead: the newest stop with nothing
+- * after it that took the turn — no ending, no claim, no request. That is the window a stop
+- * leaves when nothing is there to honour it (a `!stop` that lands after the run exited
+- * `0`, measured on #1175): the thread reads "a run holds this node" while nothing is
+- * running. What reacts there is the run-side decision — `domain/work/reask-decision.ts`
+- * refuses the second turn on this fact. The scheduled pass does not read this field:
+- * `patrol-turns.ts` cancels a run that is still going under an old stop, and otherwise a
+- * stop leaves the node going on to the dispatch hold, which reads the claimed ask as
+- * `fresh` and stands down there.
+- *
+- * A stop followed by anything that took the turn is not standing. The thread has moved on,
+- * and whether that ending honoured the stop is not a question this fold can answer.
++ * `standingStop` is what the thread says about it instead, by `tree-hold.ts`'s rules: no
++ * ending or claim lifts a stop, only a person's later request. This is the node's own
++ * thread alone; a stop on an ancestor is found by walking up (`start-blocker.ts`).
+  *
+  * ## The facts beside the thread (#1144)
+  *
+@@ -90,6 +81,7 @@ import {
+ import type { ThreadHolder } from "./handover.ts";
+ import type { Request } from "./request.ts";
+ import type { RunPresenceRead, RunStatusRead } from "./stale-lock.ts";
++import { holdMarks, treeHold, type HoldReads } from "./tree-hold.ts";
+ import type { NodeState } from "./work-tree.ts";
+ 
+ /**
+@@ -341,13 +333,13 @@ export interface ThreadStandingReads {
+   /** Fold the request the thread holds (`requestOf`), from the facts' own comments. */
+   readonly request?: (facts: ThreadFacts) => Request | undefined;
+   /**
+-   * Whether a body is a stop a person asked for (#1232) — `STOP_TAG`'s receipt.
++   * How a stop and what lifts it are read (#1232).
+    *
+    * Its own reader rather than a `TurnReaders` entry, because a stop is not a turn event:
+    * see `ThreadFacts.standingStop`. Left out by a caller with no question about a stop,
+    * which reads as one never standing.
+    */
+-  readonly stopRequested?: (body: string) => boolean;
++  readonly holdReads?: HoldReads;
+ }
+ 
+ /** The thread's own facts, from the one walk the shaping takes. */
+@@ -365,15 +357,10 @@ export interface ThreadFacts {
+   /** The newest comment carrying the machinery's own hold, when one does. */
+   readonly machineryHold?: number;
+   /**
+-   * A stop a person asked for that nothing has taken the turn since (#1232).
+-   *
+-   * Set when a stop is the newest word that could take the turn: no ending, no claim and
+-   * no request came after it. That is a stop nothing is left to honour — the claim it was
+-   * aimed at stays open and no run is watching — which is how a judgment can refuse to act
+-   * for a run a person has already stopped.
++   * A stop a person asked for that no later request of a person's has lifted (#1232).
+    *
+-   * Absent when the path supplied no `stopRequested` reader: a caller with no question
+-   * about a stop reads no stop.
++   * Absent when the path supplied no `holdReads`: a caller with no question about a stop
++   * reads no stop.
+    */
+   readonly standingStop?: { readonly id: number };
+   /**
+@@ -558,36 +545,15 @@ function newestHold(comments: readonly IdentifiedComment[], readers: TurnReaders
+   return undefined;
+ }
+ 
+-/**
+- * The stop a person asked for that nothing has taken the turn since (#1232).
+- *
+- * One backward walk, and it answers nothing the moment it meets a word that owns the turn
+- * now: an ending, or any other turn event, or a claim — `atomaton:took`, which is how a run
+- * that started AFTER the stop makes it moot, since the watcher honours only stops written
+- * since its own start. What it finds is therefore a stop at the end of the thread's
+- * history rather than one anywhere in it.
+- *
+- * A quotation is NOT stepped over, and this is the one walk here where that is right. The
+- * receipt for a `!stop` that carried another command preserves the removed comment, so the
+- * body carries `atomaton:quotes` and the shaping reads it as somebody else's words — while
+- * the stop on it is the machinery's own prose, written above the fence. `stopRequested`
+- * reads prose only, so the tag inside the preserved fence stays invisible and the
+- * machinery's tag is read; skipping the quotation whole would lose the one word that says
+- * the person asked, which is `watch-for-stop.ts`'s rule for the same body (#297).
+- */
++/** The stop standing on this thread, as `tree-hold.ts` judges it (#1232). */
+ function standingStop(
+   comments: readonly IdentifiedComment[],
+   reads: ThreadStandingReads,
+ ): { readonly id: number } | undefined {
+-  const stop = reads.stopRequested;
+-  if (stop === undefined) return undefined;
+-  for (let index = comments.length - 1; index >= 0; index -= 1) {
+-    const entry = comments[index]!;
+-    if (eventOf(entry, reads.readers) !== undefined) return undefined;
+-    if (reads.readers.claim(entry.body) !== undefined) return undefined;
+-    if (stop(entry.body)) return { id: entry.id };
+-  }
+-  return undefined;
++  if (reads.holdReads === undefined) return undefined;
++  const { marks, stopId } = holdMarks(comments, reads.holdReads);
++  if (stopId === undefined || treeHold([{ number: 0, ...marks }]).kind !== "stopped") return undefined;
++  return { id: stopId };
+ }
+ 
+ /** A read whose failure is the caller's declared default, not an exception. */
+diff --git a/src/domain/work/tree-hold.test.ts b/src/domain/work/tree-hold.test.ts
+new file mode 100644
+index 0000000000..56b833eb3b
+--- /dev/null
++++ b/src/domain/work/tree-hold.test.ts
+@@ -0,0 +1,87 @@
++import { describe, expect, test } from "bun:test";
++import { holdReads } from "../../adapters/github/hold-reads.ts";
++import {
++  FREEZE_TAG,
++  PERSON_ASKED_TAG,
++  STOP_FROM_TAG,
++  STOP_TAG,
++  UNFREEZE_TAG,
++} from "../../adapters/github/tags.ts";
++import { holdMarks, treeHold } from "./tree-hold.ts";
++
++const stopped = { kind: "stopped" } as const;
++
++describe("treeHold: a stop", () => {
++  test("nothing marked holds nothing", () => {
++    expect(treeHold([{ number: 3 }, { number: 2 }])).toEqual({ kind: "none" });
++  });
++
++  test("holds everything under the node it is on", () => {
++    expect(treeHold([{ number: 3 }, { number: 2, stops: [{ at: 10 }] }])).toEqual({ ...stopped, node: 2 });
++  });
++
++  test("is lifted by a later person's request on the node, not by an earlier one", () => {
++    const node = { number: 3, stops: [{ at: 10 }] };
++    expect(treeHold([{ ...node, askedAt: 9 }])).toEqual({ ...stopped, node: 3 });
++    expect(treeHold([{ ...node, askedAt: 11 }])).toEqual({ kind: "none" });
++  });
++
++  test("a request on a child of a stopped parent runs that child only", () => {
++    const parent = { number: 1, stops: [{ at: 10 }] };
++    const copy = { stops: [{ at: 10, from: 1 }] };
++    expect(treeHold([{ number: 3, ...copy, askedAt: 20 }, parent])).toEqual({ kind: "none" });
++    // What that child hands to its own children passes, and its sibling stays stopped.
++    expect(treeHold([{ number: 4 }, { number: 3, ...copy, askedAt: 20 }, parent])).toEqual({ kind: "none" });
++    expect(treeHold([{ number: 2, ...copy }, parent]).kind).toBe("stopped");
++  });
++
++  test("a request below where the stop was typed does not lift it for the nodes above the request", () => {
++    const chain = [{ number: 3, askedAt: 20 }, { number: 2, stops: [{ at: 10 }] }];
++    expect(treeHold(chain.slice(1))).toEqual({ ...stopped, node: 2 });
++    expect(treeHold(chain)).toEqual({ kind: "none" });
++  });
++
++  test("the request this start answers counts before it is recorded", () => {
++    expect(treeHold([{ number: 3 }, { number: 2, stops: [{ at: 10 }] }], 11)).toEqual({ kind: "none" });
++  });
++
++  test("a reopen lifts the reopened node's stop and never an ancestor's", () => {
++    expect(treeHold([{ number: 3, stops: [{ at: 10 }], reopenedAt: 20 }])).toEqual({ kind: "none" });
++    expect(treeHold([{ number: 3, reopenedAt: 20 }, { number: 2, stops: [{ at: 10 }] }])).toEqual({ ...stopped, node: 2 });
++  });
++});
++
++describe("treeHold: a freeze", () => {
++  const frozen = { number: 1, frozenAt: 10 };
++
++  test("holds what is under it, whatever a person asks", () => {
++    expect(treeHold([{ number: 2, askedAt: 20 }, frozen], 30)).toEqual({ kind: "frozen", node: 1 });
++  });
++
++  test("is lifted by an unfreeze or by a newer stop", () => {
++    expect(treeHold([{ ...frozen, unfrozenAt: 11 }])).toEqual({ kind: "none" });
++    expect(treeHold([{ ...frozen, stops: [{ at: 11 }] }])).toEqual({ ...stopped, node: 1 });
++  });
++});
++
++describe("holdMarks", () => {
++  const comment = (id: number, body: string, minute: number) => ({ id, body, createdAt: `2026-01-01T00:0${minute}:00Z` });
++  const at = (minute: number) => Date.parse(`2026-01-01T00:0${minute}:00Z`);
++
++  test("reads the stops, the person's request and the freeze from a thread", () => {
++    const read = holdMarks(
++      [
++        comment(1, STOP_TAG.write("requested"), 1),
++        comment(2, `${STOP_TAG.write("requested")}\n${STOP_FROM_TAG.write(7)}`, 2),
++        comment(3, PERSON_ASKED_TAG.write(at(3)), 4),
++        comment(4, FREEZE_TAG.write("requested"), 5),
++        comment(5, UNFREEZE_TAG.write("requested"), 6),
++      ],
++      holdReads,
++    );
++    expect(read).toEqual({
++      stopId: 2,
++      marks: { stops: [{ at: at(1) }, { at: at(2), from: 7 }], askedAt: at(3), frozenAt: at(5), unfrozenAt: at(6) },
++    });
++  });
++});
+diff --git a/src/domain/work/tree-hold.ts b/src/domain/work/tree-hold.ts
+new file mode 100644
+index 0000000000..c961616c9b
+--- /dev/null
++++ b/src/domain/work/tree-hold.ts
+@@ -0,0 +1,110 @@
++/**
++ * tree-hold.ts — whether `!stop` or a freeze holds a node, judged over the node and every
++ * ancestor above it.
++ *
++ * The one place that says what lifts a hold:
++ *
++ *   - a stop is lifted by a person's request accepted after it, never by a run ending, a
++ *     claim or a request the machinery wrote. A request on a node lifts the stops typed on
++ *     that node or above it, and only for that node and what is under it. A stop copied
++ *     onto a descendant counts as typed where it came from
++ *   - a reopen lifts only the stops on the reopened node
++ *   - a freeze is lifted by an unfreeze, or by a newer stop on the frozen node
++ *
++ * All of it is read from the machinery's own comments, not from a person's: those were
++ * written after the person's permission was checked, and nobody edits them afterwards.
++ *
++ * Pure: times are epoch milliseconds.
++ */
++
++export interface Stop {
++  readonly at: number;
++  /** The node the stop was typed on, when this is the copy written on a descendant. */
++  readonly from?: number;
++}
++
++/** What one node's thread says. A time is absent when the thing never happened. */
++export interface HoldMarks {
++  readonly stops?: readonly Stop[];
++  /** The newest request of a person's that the machinery accepted on this node. */
++  readonly askedAt?: number;
++  /** The newest reopen. Nothing records one on a thread yet (#2146). */
++  readonly reopenedAt?: number;
++  readonly frozenAt?: number;
++  readonly unfrozenAt?: number;
++}
++
++export type TreeHold =
++  | { readonly kind: "none" }
++  | { readonly kind: "stopped" | "frozen"; readonly node: number };
++
++/** How each mark is recognised in one comment's body. */
++export interface HoldReads {
++  /** A stop receipt, with the node it was copied from when it is a copy. */
++  readonly stop: (body: string) => { readonly from?: number } | undefined;
++  /** When the person whose request this comment accepted made it. */
++  readonly askedByPerson: (body: string) => number | undefined;
++  readonly freeze: (body: string) => boolean;
++  readonly unfreeze: (body: string) => boolean;
++}
++
++type Node = HoldMarks & { readonly number: number };
++
++/**
++ * The hold on the first node of `chain`, which runs from the node itself to the root.
++ *
++ * `requestedAt` is the person's request this start answers, when a person made it: it
++ * counts on the node itself even before the machinery has recorded it there.
++ */
++export function treeHold(chain: readonly Node[], requestedAt = Number.NEGATIVE_INFINITY): TreeHold {
++  const frozen = chain.find(isFrozen);
++  if (frozen !== undefined) return { kind: "frozen", node: frozen.number };
++  const stopped = chain.find((node, index) =>
++    (node.stops ?? []).some((stop) => {
++      // A request lifts the stop only from between this node and where it was typed. A
++      // node the chain does not reach counts as not above, which holds more.
++      const typed = chain.findIndex((other) => other.number === (stop.from ?? node.number));
++      const askers = chain.slice(0, Math.max(typed, index) + 1);
++      const liftedAt = Math.max(
++        requestedAt,
++        node.reopenedAt ?? Number.NEGATIVE_INFINITY,
++        ...askers.map((asker) => asker.askedAt ?? Number.NEGATIVE_INFINITY),
++      );
++      // Negated so that a stop whose time cannot be told stands.
++      return !(liftedAt >= stop.at);
++    }),
++  );
++  return stopped === undefined ? { kind: "none" } : { kind: "stopped", node: stopped.number };
++}
++
++function isFrozen(node: Node): boolean {
++  const at = node.frozenAt;
++  if (at === undefined) return false;
++  return !(node.unfrozenAt !== undefined && node.unfrozenAt >= at) && !(node.stops ?? []).some((stop) => stop.at >= at);
++}
++
++/** The marks one thread carries, oldest first, and the comment holding the newest stop. */
++export function holdMarks(
++  comments: readonly { readonly id: number; readonly body: string; readonly createdAt?: string }[],
++  reads: HoldReads,
++): { readonly marks: HoldMarks; readonly stopId?: number } {
++  const stops: Stop[] = [];
++  const marks: { -readonly [K in keyof HoldMarks]: HoldMarks[K] } = {};
++  let stopId: number | undefined;
++  for (const comment of comments) {
++    const at = Date.parse(comment.createdAt ?? "");
++    // Quotations are not stepped over: a receipt that preserves a removed comment is one,
++    // and the stop on it is the machinery's own prose, above the fence (#297).
++    const stop = reads.stop(comment.body);
++    if (stop !== undefined) {
++      stops.push({ at, ...stop });
++      stopId = comment.id;
++    }
++    const asked = reads.askedByPerson(comment.body);
++    if (asked !== undefined) marks.askedAt = Math.max(asked, marks.askedAt ?? asked);
++    if (reads.freeze(comment.body)) marks.frozenAt = at;
++    if (reads.unfreeze(comment.body)) marks.unfrozenAt = at;
++  }
++  if (stops.length > 0) marks.stops = stops;
++  return stopId === undefined ? { marks } : { marks, stopId };
++}
+diff --git a/src/domain/work/work-tree.ts b/src/domain/work/work-tree.ts
+index 21c5bb395f..7041a926f8 100644
+--- a/src/domain/work/work-tree.ts
++++ b/src/domain/work/work-tree.ts
+@@ -13,7 +13,7 @@
+  *
+  * | | reach | ending | undone by |
+  * | --- | --- | --- | --- |
+- * | stop | the node and everything under it | held | `!resume` over the same subtree |
++ * | stop | the node and everything under it | held | a person's request (`tree-hold.ts`); `!resume` restarts the subtree |
+  * | close | the node and everything under it | over | nothing; reopening is not undo |
+  *
+  * ## Why not "you cannot stop a parent"
+@@ -32,10 +32,10 @@
+  * ## No new state
+  *
+  * A stopped run still ends and still drops the in-progress label — `control-commands.ts`
+- * argues that out, and nothing here reopens it. "Stopped" is not stored: a node is
++ * argues that out, and nothing here reopens it. There is no stored "stopped": a node is
+  * resumable when it is open, nothing is running on it, and its last run ended on a
+  * stop, and all three are readable from the tree and the thread. So `!resume` needs no
+- * record of what a `!stop` covered; it asks the same question again.
++ * list of what a `!stop` covered; it asks the same question again.
+  *
+  * ## One edge, two records
+  *
+@@ -229,7 +229,9 @@ export function stopReachedNotice(root: number): string {
+     "",
+     "It stops after its current step, so it may take a minute, and it will report here when it has.",
+     "",
+-    `To pick the work back up, comment \`!resume\` on #${root} — that restarts everything this stop held, rather than this piece alone.`,
++    "Until a person asks again, nothing is started here automatically.",
++    "",
++    `To pick the work back up, comment \`!resume\` on #${root} — that restarts everything this stop held, rather than this piece alone. A \`/<agent>\` comment here restarts this piece and what is under it.`,
+   ].join("\n");
+ }
+ 
+diff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts
+index e4c7dde0a6..b359297276 100644
+--- a/src/entrypoints/machinery/claim-turn.test.ts
++++ b/src/entrypoints/machinery/claim-turn.test.ts
+@@ -5,7 +5,7 @@ import { join } from "node:path";
+ import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
+ import { patrolRecords } from "./patrol-turns.ts";
+ import { readers } from "../../adapters/github/thread.ts";
+-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
++import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+ import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ /**
+@@ -354,13 +354,17 @@ describe("claim-turn.ts on a dispatch marker", () => {
+       created_at: at,
+     });
+ 
+-    function chainRun(event: { closed?: number; stop?: { node: number; at: string } }) {
+-      const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
++    function chainRun(event: { closed?: number; stop?: { node: number; at: string } }, marker = MARKER) {
++      const claimed = claimOnMarkerBody(marker, { ask: 55, run: 7 });
+       const stateOf = (n: number) =>
+         JSON.stringify({ state: event.closed === n ? "closed" : "open", labels: [] });
+-      const threadOf = (n: number) => JSON.stringify(event.stop?.node === n ? [{ id: 55, body: claimed, user: { type: "Bot" } }, STOP(event.stop.at)] : []);
++      const threadOf = (n: number) =>
++        JSON.stringify([
++          ...(n === 5 ? [{ id: 55, body: claimed, user: { type: "Bot" } }] : []),
++          ...(event.stop?.node === n ? [STOP(event.stop.at)] : []),
++        ]);
+       return run([
+-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
++        { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(marker) },
+         { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+         { match: ["api", "issues/comments/55", "--jq"], stdout: "2026-12-18T10:00:00Z" },
+         { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+@@ -390,10 +394,14 @@ describe("claim-turn.ts on a dispatch marker", () => {
+       test(`${name} stopped after the ask: the claim is released and nothing is posted`, () => {
+         noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T10:05:00Z" } }));
+       });
+-      test(`${name} stopped before the ask: the run goes on`, () => {
+-        const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } });
++      test(`${name} stopped before a person's ask: the run goes on`, () => {
++        const asked = `${MARKER}\n${PERSON_ASKED_TAG.write(Date.parse("2026-12-18T10:00:00Z"))}`;
++        const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }, asked);
+         expect(r.output).toContain("claimed=true");
+       });
++      test(`${name} stopped before the machinery's own ask: the claim is released and nothing is posted`, () => {
++        noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }));
++      });
+     }
+   });
+ 
+@@ -522,6 +530,19 @@ describe("claim-turn.ts on a dispatch marker", () => {
+     expect(r.ghCalls.some((c) => c.includes("PATCH"))).toBe(false);
+   });
+ 
++  // That record is what lifts a stop for this run and the hand-offs after it.
++  test("a claim on a person's ask records when they made it", () => {
++    const ask = { id: 55, body: "/engineer", user: { type: "User" }, created_at: "2026-12-18T10:00:00Z" };
++    const withClaim = JSON.stringify([ask, { id: 77, body: claimCommentBody({ ask: 55, run: 7 }) }]);
++    const r = run([
++      { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "77" },
++      { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: JSON.stringify([ask]) },
++      { match: ["api", "issues/5/comments", "--paginate"], stdout: withClaim },
++    ]);
++    const posted = r.ghCalls.find((c) => c.includes("POST")) ?? [];
++    expect(posted.join(" ")).toContain(PERSON_ASKED_TAG.write(Date.parse(ask.created_at)));
++  });
++
+   /**
+    * The back-offs that would leave this run's own claim up if a take-back were swallowed.
+    * `claimed=false` skips the runner's "Close the claim of a run that left no ending", and
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 9145e55e49..18ee6f6f7f 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -120,7 +120,7 @@
+ import { parseArgs } from "node:util";
+ import { gh, mustSucceed } from "../../adapters/github/gh.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+-import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
++import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, PERSON_ASKED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
+ import { listComments, readers } from "../../adapters/github/thread.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
+@@ -171,13 +171,14 @@ function runFinishedOn(repo: string, run: number): boolean {
+ }
+ 
+ /**
+- * When the ask comment was written, in epoch milliseconds; now when it cannot be read —
+- * which holds nothing against the run, since no stop is newer than now.
++ * When a person opened this node, in epoch milliseconds — the request an ask-less run
++ * answers. `undefined` when the machinery opened it, or it cannot be read.
+  */
+-function askTime(repo: string, ask: number): number {
+-  const { code, stdout } = gh("api", `repos/${repo}/issues/comments/${ask}`, "--jq", ".created_at");
+-  const at = code === 0 ? Date.parse(stdout.trim()) : Number.NaN;
+-  return Number.isNaN(at) ? Date.now() : at;
++function openedByPersonAt(repo: string, number: number): number | undefined {
++  const { code, stdout } = gh("api", `repos/${repo}/issues/${number}`, "--jq", '.user.type + " " + .created_at');
++  const [type, createdAt] = stdout.trim().split(" ");
++  const at = code === 0 && actorOfUserType(type) === "person" ? Date.parse(createdAt ?? "") : Number.NaN;
++  return Number.isNaN(at) ? undefined : at;
+ }
+ 
+ /**
+@@ -204,9 +205,10 @@ function answeredOn(comments: readonly { body: string }[], ask: number, run: num
+  * turn's identity, and a run that could not see the older claims must not decide
+  * it holds the turn.
+  */
+-function readComments(repo: string, number: number): { id: number; body: string; human: boolean }[] {
++function readComments(repo: string, number: number): { id: number; body: string; human: boolean; createdAt: string }[] {
+   return listComments(repo, number).map((comment) => ({
+     id: comment.id,
++    createdAt: comment.created_at ?? "",
+     body: comment.body ?? "",
+     human: actorOfUserType(comment.user?.type) === "person",
+   }));
+@@ -290,8 +292,15 @@ function closeOlderCommands(
+  */
+ const CLAIM_NOTICE = "Atomaton: claimed this turn.";
+ 
+-export function claimCommentBody(args: { ask: number; run: number; head?: string }): string {
+-  return withLLMContext("exclude", [TOOK_TAG.write(args), CLAIM_NOTICE].join("\n"));
++export function claimCommentBody(args: ClaimArgs): string {
++  return withLLMContext("exclude", [...claimTags(args), CLAIM_NOTICE].join("\n"));
++}
++
++/** `askedByPerson` is when a person made the request this claim accepts; absent for the machinery's. */
++type ClaimArgs = { ask: number; run: number; head?: string; askedByPerson?: number };
++
++function claimTags({ askedByPerson, ...claim }: ClaimArgs): string[] {
++  return [TOOK_TAG.write(claim), ...(askedByPerson === undefined ? [] : [PERSON_ASKED_TAG.write(askedByPerson)])];
+ }
+ 
+ /**
+@@ -304,8 +313,8 @@ export function claimCommentBody(args: { ask: number; run: number; head?: string
+  * directive from the run's context — the claim would delete the instruction it
+  * exists to let the run take up.
+  */
+-export function claimOnMarkerBody(original: string, args: { ask: number; run: number; head?: string }): string {
+-  return `${original.replace(/\s+$/, "")}\n${TOOK_TAG.write(args)}`;
++export function claimOnMarkerBody(original: string, args: ClaimArgs): string {
++  return [original.replace(/\s+$/, ""), ...claimTags(args)].join("\n");
+ }
+ 
+ /**
+@@ -424,6 +433,8 @@ async function main(): Promise<void> {
+   const number = Number(values.number);
+   const runId = Number(values["run-id"] ?? process.env.GITHUB_RUN_ID ?? 0);
+   let ask = Number(values.ask ?? 0) || 0;
++  // When the person whose request this run answers made it; stays absent for the machinery's.
++  let askedByPerson: number | undefined;
+ 
+   const record = (claimed: boolean, askId: number): void => {
+     // The ask the run holds travels beside the claim, minted when it had none. The
+@@ -448,10 +459,9 @@ async function main(): Promise<void> {
+     // dispatch (which checked) and this claim (#1688). Read AFTER the claim is on the
+     // thread: an event before it shows here, one after it is found by `stop-on-close`,
+     // which stops runs that hold a claim. Read before, it could fall between the two.
+-    // `since` is the ask's own time, so a stop the person withdrew by asking again is
+-    // not held against this run. An unreadable node is not a stopped one, the same as
++    // Only a person's ask lifts a stop, from the time they made it. An unreadable node is not a stopped one, the same as
+     // `dispatchRunner`. Nothing is posted: a notice on a merged pull request is the defect.
+-    const verdict = startBlocker(readStartChain(repo, number, runId), askTime(repo, ask));
++    const verdict = startBlocker(readStartChain(repo, number), askedByPerson ?? Number.NEGATIVE_INFINITY);
+     if (verdict.kind === "blocked") {
+       console.error(
+         `claim-turn: #${verdict.node} is ${verdict.reason}; releasing the claim on #${number} without starting the agent`,
+@@ -530,6 +540,8 @@ async function main(): Promise<void> {
+   const head = headOf(repo, number, values.type ?? "");
+   const comments = readComments(repo, number);
+   const askComment = comments.find((comment) => comment.id === ask);
++  if (askComment?.human === true) askedByPerson = Date.parse(askComment.createdAt);
++  else if (minted) askedByPerson = openedByPersonAt(repo, number);
+   // The machinery's own dispatch marker: it is not a person's comment, and its
+   // body carries the dispatch tag that makes it the ask. Edited in place rather
+   // than answered with a second comment — see the module comment.
+@@ -571,7 +583,7 @@ async function main(): Promise<void> {
+         .split("\n")
+         .filter((line) => !TOOK_TAG.hasProse(line))
+         .join("\n");
+-      const takenOver = patchCommentBody(repo, ask, claimOnMarkerBody(stripped, { ask, run: runId, head }));
++      const takenOver = patchCommentBody(repo, ask, claimOnMarkerBody(stripped, { ask, run: runId, head, askedByPerson }));
+       mustSucceed(takenOver, `claim the dispatch marker on #${number}`);
+       const readBack = readComments(repo, number).find((comment) => comment.id === ask);
+       const nowOurs = readBack === undefined ? undefined : TOOK_TAG.readProse(readBack.body);
+@@ -590,7 +602,7 @@ async function main(): Promise<void> {
+       return;
+     }
+ 
+-    const edited = patchCommentBody(repo, ask, claimOnMarkerBody(original, { ask, run: runId, head }));
++    const edited = patchCommentBody(repo, ask, claimOnMarkerBody(original, { ask, run: runId, head, askedByPerson }));
+     mustSucceed(edited, `claim the dispatch marker on #${number}`);
+ 
+     // GitHub does not guarantee read-after-write, and that now applies to the
+@@ -639,7 +651,7 @@ async function main(): Promise<void> {
+     return;
+   }
+ 
+-  const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId, head })}`, "--jq", ".id");
++  const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId, head, askedByPerson })}`, "--jq", ".id");
+   mustSucceed(posted, `post the claim on #${number}`);
+   const claimId = Number(posted.stdout.trim());
+   if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);
+diff --git a/src/entrypoints/machinery/dispatch-post-merge.test.ts b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+index f83dcb9f96..8fc45fc6eb 100644
+--- a/src/entrypoints/machinery/dispatch-post-merge.test.ts
++++ b/src/entrypoints/machinery/dispatch-post-merge.test.ts
+@@ -327,6 +327,25 @@ describe("dispatch-post-merge.ts", () => {
+     expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
+   });
+ 
++  // #2071: a stopped parent gets no run, and no request is left on its thread.
++  test("does not write a request on a parent a person stopped", () => {
++    const r = run(BODY, [
++      {
++        match: ["api", "issues/17/comments", "--paginate"],
++        stdout: JSON.stringify([
++          { id: 70, body: "<!-- atomaton:stop=requested -->", user: { type: "Bot" }, created_at: "2026-01-01T00:00:00Z" },
++          { id: 71, body: "<!-- atomaton:ended=stopped answers=1 run=9 -->", user: { type: "Bot" }, created_at: "2026-01-01T00:01:00Z" },
++        ]),
++      },
++      ...unlinkedIssue(17),
++      { match: ["api", "issues/17/comments", "POST"], stdout: "555" },
++      { match: ["workflow", "run"] },
++      open,
++    ]);
++    expect(r.ghCalls.some((c) => c.includes("POST") && c.join(" ").includes("issues/17/comments"))).toBe(false);
++    expect(r.ghCalls.some((c) => c[0] === "workflow")).toBe(false);
++  }, 30_000);
++
+   // No origin agent tagged: the aggregate job is the fallback, so this stands down and
+   // lets it run -- the same fallback `mergePr`'s `close-directly` case is.
+   test("stands down so the aggregate job runs when no origin agent is tagged", () => {
+diff --git a/src/entrypoints/machinery/lib/thread-standing.ts b/src/entrypoints/machinery/lib/thread-standing.ts
+index 2c42a3259a..6bdc7df1d1 100644
+--- a/src/entrypoints/machinery/lib/thread-standing.ts
++++ b/src/entrypoints/machinery/lib/thread-standing.ts
+@@ -39,7 +39,7 @@ import type { LiveRunListing } from "../../../adapters/github/run-status.ts";
+ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
+ import { requestFieldsOf } from "../../../adapters/github/request-fields.ts";
+-import { STOP_TAG } from "../../../adapters/github/tags.ts";
++import { holdReads } from "../../../adapters/github/hold-reads.ts";
+ import { readers, threadOrUnreadable } from "../../../adapters/github/thread.ts";
+ import { sessionDir } from "../../../domain/machinery/data-layout.ts";
+ import { requestOf } from "../../../domain/work/request.ts";
+@@ -110,7 +110,7 @@ export function threadStandingOn(source: ThreadStandingSource): ThreadStanding {
+   return readThreadStanding({
+     readers,
+     thread: () => threadOrUnreadable(source.repo, number),
+-    stopRequested: (body) => STOP_TAG.hasProse(body),
++    holdReads,
+     ...(source.nodeClosed === false ? {} : { nodeClosed: () => nodeIsClosed(source.repo, number) }),
+     ...(source.checks === true ? { checks: () => checksHaveConclusion(source.repo, number) } : {}),
+     ...besideReads(source),
+diff --git a/src/entrypoints/machinery/resume-subtree-tree.test.ts b/src/entrypoints/machinery/resume-subtree-tree.test.ts
+index cf1424cbe7..d68e36c0c6 100644
+--- a/src/entrypoints/machinery/resume-subtree-tree.test.ts
++++ b/src/entrypoints/machinery/resume-subtree-tree.test.ts
+@@ -8,7 +8,7 @@ import { join } from "node:path";
+ import { commentWrites, linkHistoryRule, makeConfigDir, parseGithubOutput, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ import { addedLabels } from "./testing/label-writes.ts";
+ import { readThreadStanding } from "../../domain/work/thread-standing.ts";
+-import { STOP_TAG } from "../../adapters/github/tags.ts";
++import { holdReads } from "../../adapters/github/hold-reads.ts";
+ import { strandedAskNotice } from "./request-stop.ts";
+ import { readers } from "../../adapters/github/thread.ts";
+ 
+@@ -39,7 +39,7 @@ function standsStopped(thread: ReturnType<typeof bot>[]): boolean {
+   const standing = readThreadStanding({
+     readers,
+     thread: () => thread.map((c) => ({ id: c.id, body: c.body, createdAt: c.created_at, authorType: c.user.type, author: "", isHuman: false })),
+-    stopRequested: (body) => STOP_TAG.hasProse(body),
++    holdReads,
+   });
+   if (!standing.readable) throw new Error("unreadable thread");
+   return standing.standingStop !== undefined;
+diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
+index 67f33f7a4c..ae4e8df7ad 100644
+--- a/src/entrypoints/machinery/resume-subtree.ts
++++ b/src/entrypoints/machinery/resume-subtree.ts
+@@ -55,8 +55,9 @@ import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type
+ import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
+ import { commentOn } from "../../adapters/github/comments.ts";
+ import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
+-import { standingStopAt } from "../../adapters/github/start-chain.ts";
+-import { withLLMContext } from "../../adapters/github/tags.ts";
++import { readStartChain } from "../../adapters/github/start-chain.ts";
++import { startBlocker } from "../../domain/work/start-blocker.ts";
++import { PERSON_ASKED_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { turnCommentBody } from "../../adapters/github/turn-comment.ts";
+ import { lastEnding, readWorkTree } from "../../adapters/github/work-tree.ts";
+ import { mostRecentAgentOn } from "./resolve-resume-agent.ts";
+@@ -112,21 +113,15 @@ function park(repo: string, number: number, ask: number): boolean {
+ }
+ 
+ /**
+- * Withdraw a stop on a node that `!resume` neither parks nor starts an agent on. Nothing
+- * else would write a turn after the stop, and it would refuse every later start under the
+- * node: those carry no `commandedAt`.
++ * Record the person's `!resume` on the node they typed it on, which lifts the stops on it
++ * and above it for it and everything under it. Not every node under it starts a run that
++ * would record it.
+  */
+-function withdrawStop(repo: string, number: number, ask: number): boolean {
++function liftStop(repo: string, number: number, askedAt: number): boolean {
+   return commentOn(
+     repo,
+     number,
+-    turnCommentBody({
+-      ended: "done",
+-      audience: "person",
+-      answers: ask,
+-      run: Number(process.env.GITHUB_RUN_ID ?? 0),
+-      body: "Atomaton: `!resume` lifted the stop on this node. No agent has run here, so none was started on it.",
+-    }),
++    withLLMContext("exclude", `${PERSON_ASKED_TAG.write(askedAt)}\nAtomaton: \`!resume\` lifted the stop on this node and the work under it.`),
+   );
+ }
+ 
+@@ -159,6 +154,11 @@ function main(): void {
+     return;
+   }
+ 
++  // Before anything is started, so that no start under this node meets the stop.
++  if (startBlocker(readStartChain(repo, root), Number.NEGATIVE_INFINITY).kind === "blocked" && !liftStop(repo, root, askedAt)) {
++    console.error(`::warning::could not lift the stop on #${root}.`);
++  }
++
+   // The endings come one node at a time, and only for the ones that could still be
+   // resumed on structure alone. Asking every node in a large tree how its last run
+   // ended would be a request per node for an answer most of them cannot use.
+@@ -194,12 +194,6 @@ function main(): void {
+     }
+   }
+ 
+-  // With no agent to resume here, `resolve-resume-agent.ts` dispatches nothing. A thread
+-  // that could not be read gets the record too: lifting the stop is what the person asked.
+-  if (rootWaits.read && !rootWaits.waits && !mostRecentAgentOn(repo, root) && standingStopAt(repo, root, undefined) !== undefined) {
+-    if (!withdrawStop(repo, root, ask)) console.error(`::warning::could not withdraw the stop on #${root}.`);
+-  }
+-
+   if (starting.length === 0) {
+     console.error(
+       unread.length === 0
