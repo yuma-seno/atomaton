@@ -632,7 +632,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 
 | workflow | endpoint | calls |
 | --- | --- | --- |
-| **Atomaton Patrol** | (all) | 466 |
+| **Atomaton Patrol** | (all) | 467 |
 | Atomaton Patrol | `api graphql` | 231 |
 | Atomaton Patrol | `api repos/:repo/issues/:n/comments` | 161 |
 | Atomaton Patrol | `api repos/:repo/actions/runs/:n` | 20 |
@@ -642,9 +642,9 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Patrol | `api repos/:repo/issues` | 4 |
 | Atomaton Patrol | `run list` | 4 |
 | Atomaton Patrol | `api repos/:repo/actions/artifacts/:n/zip` | 3 |
+| Atomaton Patrol | `api repos/:repo/git/matching-refs/heads/atomaton/rescue/` | 3 |
 | Atomaton Patrol | `pr view` | 3 |
 | Atomaton Patrol | `api repos/:repo/actions/runs/:n/jobs` | 2 |
-| Atomaton Patrol | `api repos/:repo/git/matching-refs/heads/atomaton/rescue/` | 2 |
 | Atomaton Patrol | `api repos/:repo/issues/comments` | 2 |
 | Atomaton Patrol | `issue list` | 2 |
 | Atomaton Patrol | `api repos/:repo/actions/runs` | 1 |
@@ -682,7 +682,7 @@ A `@untrusted` row is counted from a file the run's shell commands can write.
 | Atomaton Manual Comment | `pr view` | 2 |
 | Atomaton Manual Comment | `workflow run` | 2 |
 
-Total: 595 calls.
+Total: 596 calls.
 
 ### By hour
 
@@ -693,7 +693,7 @@ Total: 595 calls.
 | 2026-12-30 04:00 | 3 | 813 | 312 | Atomaton Patrol: 811, Atomaton New Release: 2 |
 | 2026-12-30 05:00 | 3 | 813 | 312 | Atomaton Patrol: 811, Atomaton New Release: 2 |
 | 2026-12-30 06:00 | 3 | 813 | 312 | Atomaton Patrol: 811, Atomaton New Release: 2 |
-| 2026-12-30 07:00 | 9 | 240 | 25 | Atomaton Manual Comment: 60, Atomaton Validate PR: 69, Atomaton Patrol: 111 |
+| 2026-12-30 07:00 | 10 | 241 | 25 | Atomaton Manual Comment: 60, Atomaton Validate PR: 69, Atomaton Patrol: 112 |
 
 ### Quotas by hour
 
@@ -712,9 +712,6 @@ Lowest `remaining` / `limit` GitHub returned in the hour. Jobs read it now and t
 
 | run | workflow / job | endpoint | calls | 304 | core.used Δ | graphql.used Δ |
 | --- | --- | --- | --- | --- | --- | --- |
-| **52668902061#1** |  |  | 2 | 0 |  |  |
-| 52668902061 | Atomaton New Release / notify | `api repos/:repo/releases/latest` | 1 |  |  |  |
-| 52668902061 | Atomaton New Release / notify | `issue list` | 1 |  |  |  |
 | **52672325563#1** |  |  | 355 | 156 | 6 | -51 |
 | 52672325563 | Atomaton Patrol / prune-rescue | `api repos/:repo/git/matching-refs/heads/atomaton/rescue/` | 1 |  |  |  |
 | 52672325563 | Atomaton Patrol / collect | `api rate_limit` | 2 |  |  |  |
@@ -961,3 +958,5 @@ Lowest `remaining` / `limit` GitHub returned in the hour. Jobs read it now and t
 | 52703021832 | Atomaton Validate PR / validate | `release download` | 1 |  |  |  |
 | 52703021832 | Atomaton Validate PR / validate | `workflow run` | 1 |  |  |  |
 | 52703021832 | Atomaton Validate PR / validate | `workflow view` | 1 |  |  |  |
+| **52704236311#1** |  |  | 1 | 0 |  |  |
+| 52704236311 | Atomaton Patrol / prune-rescue | `api repos/:repo/git/matching-refs/heads/atomaton/rescue/` | 1 |  |  |  |
