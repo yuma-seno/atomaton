@@ -1129,9 +1129,10 @@ function main(): void {
   } else {
     log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
   }
-  // Validation is also what starts the engineer on changed agent instructions, so that one
-  // is dispatched without a merge to follow. A merge needs one after its provenance status.
-  if (merging || (instructionsChanged && !opened.validationStarted)) {
+  // Dispatched on an unmerged verdict too: no event of this token's starts validation, and it
+  // is what runs CI and starts whoever the update is owed to. A merge needs one after its
+  // provenance status.
+  if (merging || !opened.validationStarted) {
     if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha || undefined })) {
       log(`WARN could not dispatch validation for #${prNumber} — it waits for a validation to run.`);
     }
