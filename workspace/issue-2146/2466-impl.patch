@@ -1,0 +1,168 @@
+diff --git a/src/adapters/github/turn-comment.ts b/src/adapters/github/turn-comment.ts
+index 939fa0ee3..41a11933a 100644
+--- a/src/adapters/github/turn-comment.ts
++++ b/src/adapters/github/turn-comment.ts
+@@ -124,7 +124,10 @@ export function turnHeader(h: TurnCommentHeader): string[] {
+  * marker on the thread in prose, where the guard reads it as a claim and the node reads
+  * as an agent's forever. A fenced sample survives, so a report that shows the format in
+  * a fence still shows it.
++ *
++ * A marker goes in `mark`, ahead of that text: one appended after it is not read when the
++ * text leaves a code block open.
+  */
+-export function turnCommentBody(h: TurnCommentHeader & { body: string }): string {
+-  return [...turnHeader(h), withoutTags(h.body)].join("\n");
++export function turnCommentBody(h: TurnCommentHeader & { body: string; mark?: string }): string {
++  return [...turnHeader(h), ...(h.mark === undefined ? [] : [h.mark]), withoutTags(h.body)].join("\n");
+ }
+diff --git a/src/domain/machinery/base-edit.ts b/src/domain/machinery/base-edit.ts
+index 94d5a630f..d271644ad 100644
+--- a/src/domain/machinery/base-edit.ts
++++ b/src/domain/machinery/base-edit.ts
+@@ -177,6 +177,8 @@ export interface BaseEditPrBody {
+   readonly reviewer: string;
+   /** Every path the commit holds. */
+   readonly files: readonly string[];
++  /** A hidden marker, ahead of `note`: a note can leave a code block open over what follows it. */
++  readonly mark?: string;
+   /** The caller's own words, appended below the machinery's part. */
+   readonly note?: string;
+ }
+@@ -208,6 +210,7 @@ export function baseEditPrBody(body: BaseEditPrBody): string {
+   const where = body.observing === "" ? "the run that made this change" : `the run working on ${body.observing}`;
+   const lines = [
+     ...(body.reviewer === "" ? [] : [`/${body.reviewer}`, ""]),
++    ...(body.mark === undefined ? [] : [body.mark]),
+     `Atomaton: ${where} amended this project's own machinery on \`${body.base}\`. That run's checkout is untouched, ` +
+       "and its work continues — this pull request is separate from it on purpose, so review it as a change to how " +
+       "agents behave rather than as part of a feature.",
+diff --git a/src/entrypoints/tools/lib/return-to-parent.ts b/src/entrypoints/tools/lib/return-to-parent.ts
+index aec62cf3b..03a7e9b85 100644
+--- a/src/entrypoints/tools/lib/return-to-parent.ts
++++ b/src/entrypoints/tools/lib/return-to-parent.ts
+@@ -101,12 +101,13 @@ export async function returnToParent(request: ReturnRequest): Promise<ReturnResu
+     agent: runAgent(),
+     // A pull request run holds no claim on the issue it delivers.
+     ...(pr === undefined ? endingIdentity() : {}),
++    mark: UNFINISHED_TAG.write(needs),
+     body: `${said}\n\n${summary}`,
+   });
+   const posted = postTurnCommentDetailed({
+     number: String(issue),
+     repo,
+-    body: `${ending}\n${UNFINISHED_TAG.write(needs)}`,
++    body: ending,
+     sessionEnds: pr === undefined,
+   });
+   if (!posted.ok) throw new Error(`could not comment on #${issue}: ${posted.error}`);
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index fa5356fdb..6c524af93 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -357,7 +357,7 @@ function checkCloseReason(issue: number, reason: string): void {
+ /** Stop counting an unfinished child against its parent. It is already closed; only the record changes. */
+ function withdrawUnfinished(issue: number, reason: string): string {
+   checkCloseReason(issue, reason);
+-  const body = `${withoutTags(withCheckedMentions(reason))}\n\n${UNFINISHED_LIFTED_TAG.write("withdrawn")}`;
++  const body = `${UNFINISHED_LIFTED_TAG.write("withdrawn")}\n\n${withoutTags(withCheckedMentions(reason))}`;
+   const { code, stdout, stderr } = gh("issue", "comment", String(issue), "--repo", REPO, "--body", body);
+   if (code) mcpFail(stderr || stdout);
+   logOp("close_sub_issue", { number: issue, withdrawn: true });
+@@ -473,9 +473,13 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
+ 
+   // The tag is how the close of this issue finds the one waiting for it
+   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
+-  // argument files a body byte-identical to before.
+-  const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
+-  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
++  // argument files a body byte-identical to before. Both tags go ahead of the body, which
++  // may leave a code block open.
++  const filedBody = [
++    ...(defectKey === undefined ? [] : [DEFECT_TAG.write(defectKey)]),
++    ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting)]),
++    body,
++  ].join("\n");
+   const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
+   for (const l of labels) cmd.push("--label", l);
+ 
+@@ -541,14 +545,15 @@ export function enterWait(waiting: number, on: number, report?: string): { enter
+   const posted = postTurnCommentDetailed({
+     number: String(waiting),
+     repo: REPO,
+-    body: `${turnCommentBody({
++    body: turnCommentBody({
+       ended: "waiting",
+       audience: "model",
+       agent: runAgent(),
+       // A pull request run holds no claim on the issue it delivers.
+       ...(pr === undefined ? endingIdentity() : {}),
++      mark: AWAITS_TAG.write(on),
+       body: text,
+-    })}\n${AWAITS_TAG.write(on)}`,
++    }),
+     sessionEnds: pr === undefined,
+   });
+   if (!posted.ok) return { entered: false, error: posted.error };
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 595ac3d3e..41750969d 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -778,11 +778,13 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
+ 
+   const staged: StagedFile[] = [...rewritten];
+ 
++  const originAgent = (process.env.AGENT ?? "").trim();
+   const body = baseEditPrBody({
+     observing: nodeNumber() === undefined ? "" : `#${nodeNumber()}`,
+     base: tip.base,
+     reviewer,
+     files: staged.map((file) => file.path),
++    ...(originAgent ? { mark: ORIGIN_AGENT_TAG.write(originAgent) } : {}),
+     // The caller's own words, with the same mention check every other body an agent
+     // writes gets: an `@login` this run cannot confirm as a participant is escaped, so a
+     // pull request does not notify a stranger.
+@@ -800,12 +802,11 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
+   const commit = buildCommitOnBase(tip.sha, staged, a.message);
+   const branch = amendBranchName(Date.now());
+   pushCommit(commit, branch);
+-  // Who opened it, in both spellings `create_pr` writes: the hidden tag is the name a red
+-  // CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
++  // Who opened it, in both spellings `create_pr` writes: the hidden tag above is the name a
++  // red CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
+   // line is the same fact where a person reads the body. Neither is a link to the issue:
+   // the parent-issue tag is what this pull request deliberately does not carry.
+-  const originAgent = (process.env.AGENT ?? "").trim();
+-  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
++  const fullBody = originAgent ? `${body}${footnote(openedBy())}` : body;
+ 
+   const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
+   if (created.code) {
+diff --git a/src/entrypoints/tools/mcp/lib/github/wait.ts b/src/entrypoints/tools/mcp/lib/github/wait.ts
+index 4ba7c8186..e72552f34 100644
+--- a/src/entrypoints/tools/mcp/lib/github/wait.ts
++++ b/src/entrypoints/tools/mcp/lib/github/wait.ts
+@@ -1,5 +1,6 @@
+ /** wait.ts — `wait_for_issue`: parking the run's issue on an issue that already exists. */
+ import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
++import { parentChain, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
+ import { WAITING_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
+ import { readTargetState } from "../../../../../adapters/github/target-state.ts";
+ import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
+@@ -30,6 +31,17 @@ function refusal(own: number, awaited: number): string | undefined {
+     );
+   }
+   if (state.state === "abandoned") return `#${awaited} was closed without being completed, so nothing will deliver it.`;
++  return refusalForAncestor(own, awaited);
++}
++
++/** An ancestor waits for its children to close, so neither side would ever go on. */
++function refusalForAncestor(own: number, awaited: number): string | undefined {
++  for (const { parent } of parentChain(own, (n) => ({ data: null, parent: parentIssueOf(REPO, n) }))) {
++    if (!parent.known) return `${parent.why}.`;
++    if (parent.parent === awaited) {
++      return `#${awaited} is above #${own} in its tree and waits for #${own} to close, so this wait would never end.`;
++    }
++  }
+   return undefined;
+ }
+ 

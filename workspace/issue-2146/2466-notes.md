@@ -1,0 +1,1 @@
+Base: df5e9f2df51815fa12ec14d2b24186e07e4324ff. Full implementation files for #2466 are in /tmp/atomaton-workspace/2466-impl (copy over the tree; if the base moved, re-apply by hand from 2466-impl.patch). All 6377 tests passed with them (before the last 3 marker tests, which also pass).
