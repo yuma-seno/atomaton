@@ -248,6 +248,17 @@ describe("the patrol reads the verdict job, not the run", () => {
     verdictOf: (run) => verdictOfRun(run, jobs),
     failureSummary: () => "",
     startCi: () => ({ started: true }),
+    frozen: () => false,
+  });
+
+  test("a frozen parent's held launch does nothing: no child starts and the record stays", () => {
+    // The freeze check (`io.frozen()`) comes before any start; with it true the same red
+    // that launches on the test above launches nothing.
+    const w = world([held()]);
+    const io = { ...patrolWith(w, [{ name: "atomaton-check", conclusion: "success" }, { name: "launch-gate", conclusion: "failure" }]), frozen: () => true };
+    expect(patrolLaunchGate("o/r", 1, 3, Date.now(), io)).toBeUndefined();
+    expect(w.launched).toEqual([]);
+    expect(w.started).toEqual([]);
   });
 
   test("a run red only because the launch job fell over launches the children and does not wake the parent", () => {

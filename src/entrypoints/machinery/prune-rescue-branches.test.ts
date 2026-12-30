@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+import { makeConfigDir, parentChain, runWithFakeGh, scriptPath } from "./testing/harness.ts";
 
 describe("prune-rescue-branches.ts", () => {
   test("deletes the rescue branches of closed nodes only", () => {
@@ -21,6 +21,31 @@ describe("prune-rescue-branches.ts", () => {
       });
       const deletes = result.ghCalls.map((call) => call.join(" ")).filter((call) => call.includes("DELETE"));
       expect(deletes).toEqual(["api -X DELETE repos/owner/repo/git/refs/heads/atomaton/rescue/3/engineer"]);
+      expect(result.status).toBe(0);
+    } finally {
+      rmSync(configDir, { recursive: true, force: true });
+    }
+  });
+
+  test("a closed node under a freeze keeps its rescue branch: no DELETE is sent", () => {
+    // The freeze gate before the DELETE (`leftFrozen`): node 3 is closed, but the Bot's
+    // freeze mark on its thread means nothing is written.
+    const configDir = makeConfigDir({});
+    try {
+      const freeze = { id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
+      const result = runWithFakeGh(scriptPath("prune-rescue-branches.ts"), [], {
+        cwd: configDir,
+        env: { GITHUB_REPOSITORY: "owner/repo" },
+        rules: [
+          { match: ["matching-refs"], stdout: "refs/heads/atomaton/rescue/3/engineer" },
+          { match: ["DELETE"] },
+          { match: ["repos/owner/repo/issues/3/comments"], stdout: JSON.stringify([freeze]) },
+          { match: ["repos/owner/repo/issues/3", "--jq"], stdout: "closed" },
+          { match: ["repos/owner/repo/issues/3"], notMatch: ["comments"], stdout: '{"state":"closed"}' },
+          ...parentChain(3),
+        ],
+      });
+      expect(result.ghCalls.map((call) => call.join(" ")).filter((call) => call.includes("DELETE"))).toEqual([]);
       expect(result.status).toBe(0);
     } finally {
       rmSync(configDir, { recursive: true, force: true });

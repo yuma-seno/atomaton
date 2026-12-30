@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { importable, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+import { githubWrites, importable, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
 import { claimOnMarkerBody } from "../../entrypoints/machinery/claim-turn.ts";
 import { STOP_TAG } from "../github/tags.ts";
 
@@ -1701,5 +1701,52 @@ console.log(outcome);
     // is started with no ask and mints its own at claim time (#636) — the shape a
     // body-started run has always had.
     expect(dispatch.join(" ")).toContain("ask= ");
+  });
+});
+
+describe("a frozen tree is written to by nothing (dispatchRunner's freeze gate)", () => {
+  function runFrozen(): { outcome: string; ghCalls: string[][] } {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-frozen-"));
+    const shim = join(dir, "shim.ts");
+    writeFileSync(
+      shim,
+      `import { dispatchRunner } from "${importable(join(LIB_DIR, "dispatch.ts"))}";
+const outcome = dispatchRunner({
+  context: "the frozen test",
+  agent: "atomaton",
+  type: "issue",
+  number: 500,
+  repo: "owner/repo",
+  notify: "alice",
+});
+console.log(outcome);
+`,
+    );
+    const rules: FakeGhRule[] = [
+      // #400 is the frozen ancestor: the Bot's mark is on its thread.
+      threadRule(400, [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]),
+      threadRule(500, []),
+      { match: ["api", "repos/owner/repo/issues/400"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+      { match: ["api", "repos/owner/repo/issues/500"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
+      ...parentChain(500, 400),
+      { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
+      { match: ["workflow", "run"], stdout: "" },
+      { match: ["api", "--method"], stdout: "{}" },
+    ];
+    try {
+      const r = runWithFakeGh(shim, [], {
+        rules,
+        env: { ATOMATON_OPS_LOG: join(dir, "ops.log") },
+      });
+      return { outcome: r.stdout.trim(), ghCalls: r.ghCalls };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test("a dispatch onto a node under a frozen ancestor is refused and writes nothing", () => {
+    const { outcome, ghCalls } = runFrozen();
+    expect(outcome).toBe("refused-frozen");
+    expect(githubWrites(ghCalls)).toEqual([]);
   });
 });

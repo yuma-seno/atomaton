@@ -361,6 +361,7 @@ export interface PatrolIo {
   readonly verdictOf: (run: CiRun) => string;
   readonly failureSummary: (run: CiRun) => string;
   readonly startCi: (head: string) => CiStart;
+  readonly frozen: () => boolean;
 }
 
 function livePatrolIo(repo: string, parent: number): PatrolIo {
@@ -370,6 +371,7 @@ function livePatrolIo(repo: string, parent: number): PatrolIo {
     verdictOf: (run) => verdictOfRun(run, readJobs(repo, run.id)),
     failureSummary: (run) => failureSummaryOf(repo, String(run.id)),
     startCi: (head) => startCi(repo, ciWorkflow(), head, parentBranch(parent)),
+    frozen: () => false,
   };
 }
 

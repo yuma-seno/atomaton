@@ -22,6 +22,7 @@ import {
 import { checksWaitExpiredNotice } from "./expire-checks-wait.ts";
 import {
   commentWrites,
+  githubWrites,
   linkHistoryRule,
   makeConfigDir,
   removeTemp,
@@ -644,6 +645,15 @@ describe("a waiting request that expired", () => {
     expect(r.status).toBe(0);
     expect(returnedBodies(r.ghCalls)).toEqual([]);
     expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
+  });
+
+  test("a frozen node is told nothing and returned to nobody", () => {
+    // escalate() asks `leftFrozen` before the notice: the Bot's freeze mark on the node
+    // means no comment, no label, no dispatch.
+    const freeze = { id: 920, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" }, created_at: hoursAgo(0.05) };
+    const r = run(PASS, rules([markerVisible(), park(900, 3), freeze]));
+    expect(r.status).toBe(0);
+    expect(githubWrites(r.ghCalls)).toEqual([]);
   });
 
   test("is not returned by a pass that only reads it, when the patrol leaves it alone", () => {
@@ -2476,6 +2486,16 @@ describe("a `!stop` that did not take effect", () => {
     expect(body).toContain("`!stop` did not take effect");
     expect(body).not.toContain("atomaton:ended");
     expect(body.split("\n").some((line) => line.startsWith("/"))).toBe(false);
+  });
+
+  test("a frozen node's overdue run is not cancelled", () => {
+    // cancelUnstoppedRun asks `leftFrozen` before `gh run cancel`: the Bot's freeze mark on
+    // the node leaves the run alone, and nothing is written.
+    const freeze = { id: 920, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" }, created_at: hoursAgo(0.05) };
+    const r = run(PASS, rules([claim, receipt(20), freeze], [runRead("in_progress"), { match: ["run", "cancel"] }]));
+    expect(r.status).toBe(0);
+    expect(cancels(r.ghCalls)).toEqual([]);
+    expect(githubWrites(r.ghCalls)).toEqual([]);
   });
 
   test.each([

@@ -35,6 +35,7 @@ export type MergeAttempt =
   | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
 
 export interface QueuePorts {
+  frozen(number: number): boolean;
   openPulls(base: string): readonly OpenPull[];
   thread(number: number): QueueThread | undefined;
   /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */

@@ -38,20 +38,12 @@ function runScript(view: unknown, files: string[], env: Record<string, string> =
           ...reads(files),
           { match: ["api", "issues/7/comments"], stdout: "[]" },
           { match: ["pr", "merge"], stdout: "" },
-          // The turn-label move reads the node before it writes and again to confirm: the
-          // label is not worn at first, and is once the write has been made. The first rule
-          // leaves the thread read (`issues/7/comments`) out: that read comes first, and
-          // counting it as attempt 1 would answer the node's own first read with the label
-          // already worn — a move that looks done and writes nothing.
+          // The node, as the freeze check and the label move read it. The fake applies the
+          // label writes to it, so the move reads back as made.
           {
             match: ["api", "repos/o/r/issues/7"],
             notMatch: ["/comments"],
-            attempt: 1,
             stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [] }),
-          },
-          {
-            match: ["api", "repos/o/r/issues/7"],
-            stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [{ name: "atomaton/waiting-for-person" }] }),
           },
           // The label and the comment: whatever else the script writes is answered too.
           { match: ["POST"], stdout: "{}" },

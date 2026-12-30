@@ -149,5 +149,6 @@ export function githubQueuePorts(repo: string): QueuePorts {
       return dispatchReturnedPullRequest(repo, pull.number, addresseeName(agent), why);
     },
     handToPerson,
+    frozen: () => false,
   };
 }

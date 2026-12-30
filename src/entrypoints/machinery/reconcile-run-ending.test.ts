@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PATROL_ATTEMPT_LIMIT, PATROL_STALL_MS } from "../../domain/work/patrol-restart.ts";
-import { linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
+import { githubWrites, linkHistoryRule, parentChain, runWithFakeGh, scriptPath, makeConfigDir, removeTemp, threadReadPrecedes } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 
 /**
@@ -371,9 +371,10 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.status).toBe(0);
     // Read → judge → write (#1066): ONE canonical read, and the notice after it (#1067 —
     // the gates and the judgment answer from the same reading, so no word can land between
-    // them). A second read would be the path's own snapshot back by another door.
+    // them). A second JUDGING read would be that snapshot back
+    // by another door. The other read here is the freeze check's, just ahead of the post.
     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
-    expect(threadReads).toHaveLength(1);
+    expect(threadReads).toHaveLength(2);
     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
     const body = postedNotice(r);
     expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
@@ -394,7 +395,24 @@ describe("reconcile-run-ending.ts", () => {
     expect(r.status).toBe(0);
     expect(postedNotice(r)).toBeDefined();
     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
-    expect(threadReads).toHaveLength(1);
+    // One for the judgment, one for the freeze check ahead of the post.
+    expect(threadReads).toHaveLength(2);
+  });
+
+  test("a node frozen by its own mark gets no notice and no label write", () => {
+    // The freeze gate ahead of the post (`frozen` → `leftFrozen`): the node carries the
+    // Bot's freeze mark, so nothing is written to GitHub at all.
+    const FREEZE = { id: 2, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" }, created_at: PLACED_AT };
+    const comments = [
+      apiComment(ending("done", 41, 9, "engineer"), 41),
+      command("/engineer\ndo the thing", ASK),
+      apiComment(claim()),
+      FREEZE,
+    ];
+    const r = run(argv(), rulesFor({ comments }));
+    expect(r.status).toBe(0);
+    expect(postedNotice(r)).toBeUndefined();
+    expect(githubWrites(r.ghCalls)).toEqual([]);
   });
 
   test("the checks are never read on this path, so a conclusion on them stands nothing down", () => {
@@ -463,6 +481,17 @@ describe("reconcile-run-ending.ts", () => {
     expect(postedNotice(r)).toBeDefined();
     expect(removedLabels(r.ghCalls)).toEqual(["atomaton/in-progress"]);
     expect(addedLabels(r.ghCalls)).toEqual(["atomaton/waiting-for-person"]);
+  });
+
+  test("a frozen node's never-taken handover is settled by no comment and no label write", () => {
+    // The freeze gate ahead of settleHandoverNeverTaken's post (`frozen` → `leftFrozen`).
+    const FREEZE = { id: 2, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" }, created_at: PLACED_AT };
+    const r = run(
+      argv({ "display-title": `#${NUMBER}`, conclusion: "cancelled" }),
+      rulesFor({ comments: [command("/engineer\nfix the flake please", ASK), FREEZE] }),
+    );
+    expect(r.status).toBe(0);
+    expect(githubWrites(r.ghCalls)).toEqual([]);
   });
 
   /** The ways a watched run ends with nothing of its own on the thread (#1769). */

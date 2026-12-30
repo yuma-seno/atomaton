@@ -13,7 +13,7 @@ import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
-import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+import { fakeGhEnv, rootPullReads } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, runComing } from "../../../domain/work/thread.ts";
@@ -4966,7 +4966,8 @@ describe("mcp/github.ts", () => {
           ...fakeGhSeam(),
           NUMBER: "21",
           FAKE_GH_LOG: log,
-          FAKE_GH_RESPONSES: JSON.stringify([{ match: ["issue", "create"], stdout: "https://github.com/o/r/issues/7" }]),
+          FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),{ match: ["issue", "create"], stdout: "https://github.com/o/r/issues/7" }]),
         },
       );
       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
@@ -5266,6 +5267,7 @@ describe("mcp/github.ts", () => {
             {
               match: ["rules/branches/main"],
               stdout: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
                 {
                   type: "required_status_checks",
                   parameters: { required_status_checks: [{ context: "atomaton-check" }] },
@@ -5736,6 +5738,7 @@ describe("mcp/github.ts", () => {
               ATOMATON_MACHINERY_ROOT: configDir,
               FAKE_GH_LOG: ghLog,
               FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
                 // First: the posted body is prose, and could match another rule's needles.
                 options.comment,
                 {
@@ -5888,6 +5891,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               nothingUnder(300),
               // The merge gate. The base branch is an issue branch, so the merge's
               // own CD dispatch is skipped (a sub-issue's merge never deploys).
@@ -5970,7 +5974,7 @@ describe("mcp/github.ts", () => {
         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
         // The hand-off reads the merged pull request from what the gate read.
-        expect(ghCallsIn(ghLog)).toEqual({ total: 32, "pr view": 1, graphql: 10, comments: 6 });
+        expect(ghCallsIn(ghLog)).toEqual({ total: 35, "pr view": 1, graphql: 10, comments: 7 });
       } finally {
         removeTemp(dir);
         rmSync(configDir, { recursive: true, force: true });
@@ -5998,6 +6002,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               // The merge gate. The base branch is an issue branch, so the merge's
               // own CD dispatch is skipped (a sub-issue's merge never deploys).
               {
@@ -6096,11 +6101,13 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               ...first,
               ...issueLinksGraphql(300, { parent: 299, children: [{ number: 301 }] }),
               ...issueLinksGraphql(301, { parent: 300 }),
               // #301, the child of the delivered issue, was asked for a moment ago.
-              { match: ["api", "issues/301/comments", "--paginate"], stdout: JSON.stringify([{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]) },
+              { match: ["api", "issues/301/comments", "--paginate"], stdout: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]) },
               { match: ["run", "list"], stdout: "[]" },
               { match: ["issues/comments/999", "--method", "PATCH"] },
               // The merge gate. The base branch is an issue branch, so the merge's
@@ -6226,6 +6233,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               // The branch gate (#1760) reads the issue's branches first: none is left.
               { match: ["matching-refs"], stdout: "[]" },
               // First: the fake takes the first matching rule, and a GraphQL query's own text
@@ -6326,6 +6334,7 @@ describe("mcp/github.ts", () => {
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
               // The branch gate (#1760) reads the issue's branches first: none is left.
+              ...rootPullReads(802, "owner/repo"),
               { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-300", object: { sha: "abc123" } }]) },
               // First: the fake takes the first matching rule, and a GraphQL query's own text
               // carries "issue" and "close", so a later `gh issue close` rule swallows it.
@@ -6413,6 +6422,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               // The branch gate (#1760) reads the issue's branches first: none is left.
               { match: ["matching-refs"], stdout: "[]" },
               // First: the fake takes the first matching rule, and a GraphQL query's own text
@@ -6512,6 +6522,7 @@ describe("mcp/github.ts", () => {
             ATOMATON_MACHINERY_ROOT: configDir,
             FAKE_GH_LOG: ghLog,
             FAKE_GH_RESPONSES: JSON.stringify([
+              ...rootPullReads(802, "owner/repo"),
               // The branch gate (#1760) reads the issue's branches first: none is left.
               { match: ["matching-refs"], stdout: "[]" },
               // First, for the reason the test above gives: a GraphQL query's own text

@@ -1,7 +1,8 @@
 /**
  * How many GitHub calls `request_close_issue`'s work costs, per representative case.
  * The fake `gh` logs every invocation; a GraphQL one is `api graphql`, the rest count
- * as REST (`gh issue …` and `gh workflow run` included).
+ * as REST (`gh issue …` and `gh workflow run` included). The freeze check ahead of
+ * waking the parent is two REST reads and one GraphQL per node up the parent's chain.
  */
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -116,24 +117,24 @@ console.log(JSON.stringify(await concludeIssue(5, "done")));
 describe("request_close_issue's GitHub calls", () => {
   test("the parent's last sub-issue: closed, reported and the parent dispatched", () => {
     expect(conclude(world({ authorIsBot: true }))).toMatchObject({
-      rest: 17,
-      graphql: 14,
+      rest: 19,
+      graphql: 15,
       result: { outcome: "closed", aggregation: { kind: "dispatched" } },
     });
   }, 60_000);
 
   test("a sibling still open: waiting for a lagging close asks only for its state", () => {
     expect(conclude(world({ authorIsBot: true, openSibling: true }))).toMatchObject({
-      rest: 10,
-      graphql: 9,
+      rest: 12,
+      graphql: 10,
       result: { outcome: "closed", aggregation: { kind: "waiting", remaining: 1 } },
     });
   }, 60_000);
 
   test("a sibling that reads closed during the wait is counted again in full", () => {
     expect(conclude(world({ authorIsBot: true, openSibling: true, siblingStateNow: "CLOSED" }))).toMatchObject({
-      rest: 16,
-      graphql: 18,
+      rest: 18,
+      graphql: 19,
     });
   }, 60_000);
 

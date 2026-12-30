@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { FAKE_GH_IMPL } from "../testing/fake-gh-env.ts";
 import { hermeticEnv, importable, makeConfigDir, removeTemp } from "../testing/harness.ts";
 import { reads, VIEW } from "../testing/marked-pull.ts";
+import { rootPullReads } from "../testing/fake-gh-env.ts";
 
 /** Runs `body` against `githubQueuePorts("o/r")` as `ports`, and reports what it returned and what `gh` was asked. */
 function withPorts(body: string, rules: unknown[], env: Record<string, string> = {}): { result: unknown; calls: string[] } {
@@ -84,6 +85,7 @@ describe("which pull requests the queue may merge as the machinery", () => {
           { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: view.body }) },
           ...reads([".github/workflows/x.yml", "src/a.ts"]),
           { match: ["api", "issues/7/comments"], stdout: "[]" },
+          ...rootPullReads(7),
           { match: ["pr", "merge"], stdout: "" },
         ],
         env,

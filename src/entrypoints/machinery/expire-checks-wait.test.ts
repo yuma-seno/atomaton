@@ -19,7 +19,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { checksWaitExpiredNotice, checksWaitReturnRecord, checksWaitWrite, type WaitClaim } from "./expire-checks-wait.ts";
-import { runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
+import { githubWrites, parentChain, runWithFakeGh, scriptPath, threadReadPrecedes, type FakeGhRule } from "./testing/harness.ts";
 import { addedLabels, removedLabels } from "./testing/label-writes.ts";
 import { endingWalkReaders, readers } from "../../adapters/github/thread.ts";
 import { readThreadStanding } from "../../domain/work/thread-standing.ts";
@@ -323,6 +323,25 @@ describe("expire-checks-wait.ts", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(removed(r)).toContain("atomaton/in-progress");
     expect(added(r)).toContain("atomaton/waiting-for-person");
+  });
+
+  test("a frozen node's expired wait is left as it is: no notice and no label write", () => {
+    // The freeze gate before the write (`leftFrozen`, "ending the wait for checks on"): the
+    // Bot's freeze mark on the node is asked for, so nothing goes to GitHub.
+    const FREEZE = { id: 901, body: "<!-- atomaton:freeze=requested -->" };
+    const r = runWithFakeGh(scriptPath("expire-checks-wait.ts"), [...RUN, "--why", "not-armed", "--ask", "900"], {
+      rules: [
+        { match: ["api", "repos/o/r/issues/7", "--jq"], stdout: "open" },
+        // Already wearing the label, so that a move the gate lets through is not retried.
+        { match: ["api", "repos/o/r/issues/7"], notMatch: ["comments"], stdout: '{"state":"open","labels":[{"name":"atomaton/waiting-for-person"}]}' },
+        // Answers a notice that is written, so a write shows in the calls, not as a timeout.
+        { match: ["issue", "comment", "--body"], stdout: "" },
+        ...parentChain(7),
+        ...standingRules(thread([WAIT_ENDING, FREEZE])),
+      ],
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(githubWrites(r.ghCalls)).toEqual([]);
   });
 
   test("posts the notice, in words a person can act on", () => {

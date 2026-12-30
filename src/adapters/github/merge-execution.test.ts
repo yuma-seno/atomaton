@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+import { FAKE_GH_IMPL, rootPullReads } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { hermeticEnv, makeConfigDir, removeTemp } from "../../entrypoints/machinery/testing/harness.ts";
 
 /**
@@ -69,6 +69,7 @@ const READY_READS = [
   // has been said on it, so no run has handed the turn to anybody. Last, because a case
   // that overrides the merge state does so by replacing the FIRST rule.
   { match: ["api", "issues/7/comments"], stdout: "[]" },
+  ...rootPullReads(7),
 ];
 
 /**
@@ -638,6 +639,53 @@ describe("executeMerge", () => {
       expect(second.ok, second.error).toBe(true);
       expect(second.stage, "the resolver's commit, once its check passed").toBe("merged");
       expect(merged(calls())).toBe(true);
+    } finally {
+      cleanUp();
+    }
+  });
+});
+
+describe("executeMerge on a frozen tree", () => {
+  const FREEZE = { id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
+  const WITH_FREEZE_ON_7 = [{ match: ["api", "issues/7/comments", "--paginate"], stdout: JSON.stringify([FREEZE]) }];
+
+  test("a pull request whose own node is frozen is not merged, and the stage says so", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...WITH_FREEZE_ON_7,
+          ...READY_READS.filter((rule) => !rule.match.includes("issues/7/comments")),
+          { match: ["pr", "merge"], stdout: "" },
+        ],
+        { actor: "agent" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(answer.stage).toBe("frozen");
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
+    } finally {
+      cleanUp();
+    }
+  });
+
+  test("a pull request whose parent chain cannot be read is not merged", () => {
+    const { configDir, log, calls, cleanUp } = fixture();
+    try {
+      const answer = run(
+        [
+          // A pull request's parent is the tag in its body, so that is the read that fails.
+          { match: ["api", "issues/7", ".body"], notMatch: ["comments"], code: 1, stdout: "HTTP 403" },
+          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
+          ...READY_READS,
+          { match: ["pr", "merge"], stdout: "" },
+        ],
+        { actor: "agent" },
+        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
+      );
+      expect(answer.ok).toBe(true);
+      expect(merged(calls()), "the merge call was made anyway").toBe(false);
     } finally {
       cleanUp();
     }
