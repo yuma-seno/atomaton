@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
@@ -17,7 +17,7 @@ import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, runComing } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
-import { DISPATCH_TAG, HOLD_TAG, TOOK_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { AWAITS_TAG, DISPATCH_TAG, HOLD_TAG, LAUNCH_GATE_TAG, ORIGIN_AGENT_TAG, TOOK_TAG, UNFINISHED_LIFTED_TAG, UNFINISHED_TAG, WAITING_ISSUE_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
 import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 
@@ -1839,6 +1839,44 @@ describe("mcp/github.ts", () => {
       removeTemp(dir);
     }
   });
+
+  test("open_base_edit_pr: who opened it is still read when the note leaves a code block open", async () => {
+    const { root, work } = makeRemoteBranchFixture();
+    const log = join(root, "gh.log");
+    try {
+      const r = await sendRequest(
+        "github.ts",
+        {
+          jsonrpc: "2.0", id: 50, method: "tools/call",
+          params: {
+            name: "open_base_edit_pr",
+            arguments: {
+              title: "Sharpen one line",
+              message: "sharpens one line",
+              files: [{ path: ".github/atomaton/prompt-template.md", content: "you are an agent\n" }],
+              reviewer: "",
+              body: "Before:\n```\nnever closed",
+            },
+          },
+        },
+        {
+          ...fakeGhSeam(),
+          AGENT: "engineer",
+          ATOMATON_MACHINERY_ROOT: process.cwd(),
+          GITHUB_REPOSITORY: "owner/repo",
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify([{ match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/9" }]),
+        },
+        work,
+      );
+      const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+      const create = calls.find((c) => c[0] === "pr" && c[1] === "create");
+      expect(create, r.result.content[0].text).toBeDefined();
+      expect(ORIGIN_AGENT_TAG.readProse(create![create!.indexOf("--body") + 1]!)).toBe("engineer");
+    } finally {
+      removeTemp(root);
+    }
+  }, 30_000);
 
   /**
    * A pull request is a leaf of the tree, so a pull request run does not open another
@@ -4387,6 +4425,8 @@ describe("mcp/github.ts", () => {
       try {
         expect(await bodyOfFiling({ waiting_issue: 21 })).toContain("<!-- atomaton:waiting-issue=21 -->");
         expect(await bodyOfFiling({})).toBe("It fails.");
+        // Read back even when the body leaves a code block open.
+        expect(WAITING_ISSUE_TAG.readProse(await bodyOfFiling({ waiting_issue: 21, body: "Log:\n```\nnever closed" }))).toBe(21);
       } finally {
         removeTemp(dir);
         removeTemp(configDir);
@@ -7986,12 +8026,67 @@ describe("mcp/atomaton.ts", () => {
       compare?: string;
       startFails?: boolean;
       closeFails?: boolean;
+      /** The needed issue was completed with no pull request. */
+      noPr?: boolean;
+      /** The child's state still reads closed on this read, though it was reopened. */
+      staleRead?: number;
+      /** Launch from the record held for CI, once CI is green, instead of from the tool call. */
+      afterCi?: boolean;
     }) {
       const { root, seed, work } = makeRemoteBranchFixture();
       git(seed, "push", "origin", "HEAD:refs/heads/atomaton/issue-3");
       const log = join(root, "gh.log");
       const needs = opts.needs ?? { state: "closed", reason: "completed" };
-      try {
+      const rules: FakeGhRule[] = [
+        { match: ["graphql", "number=20"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
+          __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: opts.noPr ? [] : [mergedPr] }, timelineItems: { nodes: [] },
+        } } } }) },
+        linkHistoryRule(20, null),
+        nothingUnder(7),
+        ...launchableParent(3),
+        ...parentChain(7, 3),
+        // Unless it is open to begin with, the child reads closed until it is reopened.
+        ...(opts.staleRead ? [{ ...stateOf(7, "closed", "not_planned"), attempt: opts.staleRead }] : []),
+        ...(opts.open ? [stateOf(7, "open")] : [{ ...stateOf(7, "open"), after: ["issue", "reopen"] }, stateOf(7, "closed", "not_planned")]),
+        stateOf(20, needs.state, needs.reason),
+        { match: ["api", "pulls/30"], stdout: JSON.stringify({ merge_commit_sha: "abc123" }) },
+        { match: ["api", "compare/atomaton/issue-3...abc123"], stdout: opts.compare ?? "behind" },
+        { match: ["matching-refs/heads/atomaton/issue-3"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-3", object: { sha: "aaa" } }]) },
+        { match: ["head=owner:atomaton/issue-3"], stdout: "[]" },
+        { match: ["run", "list"], stdout: "[]" },
+        { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
+        { match: ["api", "issues/7/comments"], stdout: JSON.stringify([
+          bot(900, "<!-- atomaton:dispatch=engineer -->"),
+          ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : unfinished),
+        ]) },
+        { match: ["label", "create"] },
+        { match: ["issue", "reopen"] },
+        { match: ["issue", "close"], code: opts.closeFails ? 1 : 0 },
+        { match: ["issue", "edit"] },
+        { match: ["issue", "comment"] },
+        { match: ["workflow", "run"], code: opts.startFails ? 1 : 0, stderr: opts.startFails ? "gh: Unprocessable (HTTP 422)" : "" },
+        { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
+      ];
+      // The parent's thread holds the launch, and its branch is at the head CI passed.
+      const held = LAUNCH_GATE_TAG.write({
+        id: "r1", sha: "aaaaaaa", by: "atomaton", reds: 0,
+        tasks: [{ issue: 7, agent: "engineer", ...(opts.note !== undefined ? { reopenNote: opts.note } : {}) }],
+      });
+      // Recorded after the earlier run's marker: a marker no older than the record reads as this launch's own.
+      const recorded = { ...bot(10, `${held}\nheld`), created_at: new Date(Date.now() + 60_000).toISOString() };
+      const heldRules: FakeGhRule[] = [
+        { match: ["api", "issues/3/comments", "POST"], stdout: "901" },
+        { match: ["api", "issues/3/comments"], stdout: JSON.stringify([recorded]) },
+        { match: ["api", "git/ref/heads/atomaton/issue-3"], stdout: "aaaaaaa" },
+      ];
+      const env = {
+        ...fakeGhSeam(),
+        NUMBER: "3",
+        GITHUB_REPOSITORY: "owner/repo",
+        FAKE_GH_LOG: log,
+        FAKE_GH_RESPONSES: JSON.stringify(opts.afterCi ? [...heldRules, ...rules] : rules),
+      };
+      const callTool = async () => {
         const r = await sendRequest(
           "atomaton.ts",
           {
@@ -8001,52 +8096,28 @@ describe("mcp/atomaton.ts", () => {
               arguments: { tasks: [{ issue: 7, agent: "engineer", ...(opts.note !== undefined ? { reopen_note: opts.note } : {}) }] },
             },
           },
-          {
-            ...fakeGhSeam(),
-            // The fixture repository has the branches, this one the config and agents.
-            ATOMATON_MACHINERY_ROOT: process.cwd(),
-            NUMBER: "3",
-            GITHUB_REPOSITORY: "owner/repo",
-            FAKE_GH_LOG: log,
-            FAKE_GH_RESPONSES: JSON.stringify([
-              { match: ["graphql", "number=20"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: {
-                __typename: "Issue", subIssues: { nodes: [] }, closedByPullRequestsReferences: { nodes: [mergedPr] }, timelineItems: { nodes: [] },
-              } } } }) },
-              linkHistoryRule(20, null),
-              nothingUnder(7),
-              ...launchableParent(3),
-              ...parentChain(7, 3),
-              // Unless it is open to begin with, the child reads closed until it is reopened.
-              ...(opts.open ? [stateOf(7, "open")] : [{ ...stateOf(7, "open"), after: ["issue", "reopen"] }, stateOf(7, "closed", "not_planned")]),
-              stateOf(20, needs.state, needs.reason),
-              { match: ["api", "pulls/30"], stdout: JSON.stringify({ merge_commit_sha: "abc123" }) },
-              { match: ["api", "compare/atomaton/issue-3...abc123"], stdout: opts.compare ?? "behind" },
-              { match: ["matching-refs/heads/atomaton/issue-3"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-3", object: { sha: "aaa" } }]) },
-              { match: ["head=owner:atomaton/issue-3"], stdout: "[]" },
-              { match: ["run", "list"], stdout: "[]" },
-              { match: ["api", "issues/7/comments", "POST"], stdout: "900" },
-              { match: ["api", "issues/7/comments"], stdout: JSON.stringify([
-                bot(900, "<!-- atomaton:dispatch=engineer -->"),
-                ...(opts.open ? [launched, bot(2, `${ended}\nDone.`)] : unfinished),
-              ]) },
-              { match: ["label", "create"] },
-              { match: ["issue", "reopen"] },
-              { match: ["issue", "close"], code: opts.closeFails ? 1 : 0 },
-              { match: ["issue", "edit"] },
-              { match: ["issue", "comment"] },
-              { match: ["workflow", "run"], code: opts.startFails ? 1 : 0, stderr: opts.startFails ? "gh: Unprocessable (HTTP 422)" : "" },
-              { match: ["api", "issues"], stdout: JSON.stringify({ state: "open" }) },
-            ]),
-          },
+          // The fixture repository has the branches, this one the config and agents.
+          { ...env, ATOMATON_MACHINERY_ROOT: process.cwd() },
           work,
           [],
           20_000,
         );
+        return { failed: r.result.isError as boolean, text: r.result.content[0].text as string };
+      };
+      const settle = () => {
+        const r = spawnSync(
+          "bun",
+          ["run", scriptPath("launch-gate.ts"), "--repo", "owner/repo", "--parent", "3", "--sha", "aaaaaaa", "--result", "success", "--run-id", "9"],
+          { encoding: "utf8", cwd: work, env: { ...hermeticEnv(), ...env, ATOMATON_MACHINERY_ROOT: process.cwd() } },
+        );
+        return { failed: r.status !== 0, text: r.stderr };
+      };
+      try {
+        const outcome = opts.afterCi ? settle() : await callTool();
         const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
         const at = (a: string, b: string) => calls.findIndex((c) => c[0] === a && c[1] === b);
         return {
-          failed: r.result.isError as boolean,
-          text: r.result.content[0].text as string,
+          ...outcome,
           reopened: at("issue", "reopen"),
           started: at("workflow", "run"),
           closed: calls.find((c) => c[0] === "issue" && c[1] === "close"),
@@ -8089,6 +8160,32 @@ describe("mcp/atomaton.ts", () => {
       expect(r.text).toContain("reopen_note");
       expect(r.reopened).toBe(-1);
       expect(r.started).toBe(-1);
+    }, 30_000);
+
+    test("a needed issue completed with no pull request leaves nothing to look for in the branch", async () => {
+      const r = await launch({ note: "go on", noPr: true, compare: "diverged" });
+      expect(r.failed, r.text).toBe(false);
+      expect(r.started).toBeGreaterThan(r.reopened);
+      expect(r.calls.some((c) => c.join(" ").includes("compare/"))).toBe(false);
+    }, 30_000);
+
+    test("a read that still says closed right after the reopen is read again before the start", async () => {
+      // The third read of its state is the first one after the reopen.
+      const r = await launch({ note: "go on", staleRead: 3 });
+      expect(r.failed, r.text).toBe(false);
+      expect(r.started).toBeGreaterThan(r.reopened);
+      expect(r.calls.slice(0, r.reopened).filter((c) => c[1] === "repos/owner/repo/issues/7")).toHaveLength(2);
+    }, 30_000);
+
+    test.each([
+      ["starts it when what it needs still allows it", {}, true],
+      ["starts nothing when the needed issue is open again by then", { needs: { state: "open" } }, false],
+    ] as const)("a launch held for CI is judged again once CI is green, and %s", async (_, opts, starts) => {
+      const r = await launch({ note: "go on", afterCi: true, ...opts });
+      expect(r.failed, r.text).toBe(false);
+      expect(r.reopened >= 0, r.text).toBe(starts);
+      expect(r.started >= 0, r.text).toBe(starts);
+      if (!starts) expect(r.writes).toContain("still open");
     }, 30_000);
 
     test("it can go another way when the needed issue was closed without being completed", async () => {
@@ -12347,6 +12444,12 @@ describe("return_to_parent", () => {
     }, 30_000);
   }
 
+  test("the unfinished mark is still read when the summary leaves a code block open", async () => {
+    const r = await call("return_to_parent", { needs: 20, summary: "Half:\n```\nnever closed" }, returnRules());
+    expect(r.result.isError, r.text).toBeFalsy();
+    expect(UNFINISHED_TAG.readProse(r.writes[0]!.body)).toBe(20);
+  }, 30_000);
+
   test("from a pull request's run it returns the issue the pull request delivers", async () => {
     const prBody: FakeGhRule = {
       match: ["pr", "view", "8"],
@@ -12458,6 +12561,17 @@ describe("return_to_parent", () => {
     expect(r.writes[0]!.body).toContain("<!-- atomaton:unfinished-lifted=withdrawn -->");
   });
 
+  test("the withdrawal is still read when the reason leaves a code block open", async () => {
+    const r = await call(
+      "close_sub_issue",
+      { issue: 5, reason: "Not wanted:\n```\nnever closed" },
+      [...parentRules([launched, unfinishedMark]), issueState(5, { state: "closed", state_reason: "not_planned" })],
+      onParent,
+    );
+    expect(r.result.isError, r.text).toBeFalsy();
+    expect(UNFINISHED_LIFTED_TAG.readProse(r.writes[0]!.body)).toBe("withdrawn");
+  });
+
   test("a sub-issue holds its parent while unfinished, and not once withdrawn", async () => {
     const withdrawn = { id: 3, user: { type: "Bot" }, body: "Not wanted.\n\n<!-- atomaton:unfinished-lifted=withdrawn -->" };
     const held = await call("request_close_issue", { summary: "Done." }, parentRules([launched, unfinishedMark]), onParent);
@@ -12493,14 +12607,14 @@ describe("wait_for_issue", () => {
   const ON_20 = "<!-- atomaton:waiting-issue=5 -->";
   const PARK = "<!-- atomaton:ended=waiting answers=0 run=0 -->\nWaiting.\n<!-- atomaton:awaits=20 -->";
 
-  async function wait(issue: number, rules: FakeGhRule[]) {
+  async function wait(issue: number, rules: FakeGhRule[], summary = "The rest needs the fix.") {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-wait-"));
     const log = join(dir, "gh.log");
     const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
     try {
       const r = await sendRequest(
         "github.ts",
-        { jsonrpc: "2.0", id: 91, method: "tools/call", params: { name: "wait_for_issue", arguments: { issue, summary: "The rest needs the fix." } } },
+        { jsonrpc: "2.0", id: 91, method: "tools/call", params: { name: "wait_for_issue", arguments: { issue, summary } } },
         {
           TYPE: "issue",
           NUMBER: "5",
@@ -12555,6 +12669,20 @@ describe("wait_for_issue", () => {
     } finally {
       removeTemp(configDir);
     }
+  }, 30_000);
+
+  test("the wait is still read when the summary leaves a code block open", async () => {
+    const r = await wait(20, [issueState(20, OPEN), ...resumeOf5], "Blocked:\n```\nnever closed");
+    expect(r.result._meta, r.text).toEqual({ session_ends: true });
+    const on5 = r.writes.find((w) => w.number === "5")?.body ?? "";
+    expect(AWAITS_TAG.readProse(on5)).toBe(20);
+  }, 30_000);
+
+  test("refuses an issue above the run's own in its tree, writing nothing", async () => {
+    const r = await wait(1, [issueState(1, OPEN), ...parentChain(5, 3, 1)]);
+    expect(r.result.isError, r.text).toBe(true);
+    expect(r.text).toContain("is above #5");
+    expect(r.writes).toEqual([]);
   }, 30_000);
 
   test("an issue that closes while the wait is being entered still resumes it", async () => {
