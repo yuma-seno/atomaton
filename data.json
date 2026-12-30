@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T07:43:26.545Z",
+  "generatedAt": "2026-12-30T07:46:20.298Z",
   "fullReadAt": "2026-12-30T07:12:50.932Z",
-  "runNumber": "4719",
+  "runNumber": "4720",
   "truncated": [],
   "issues": [
     {
@@ -432,9 +432,10 @@
           "number": 2438,
           "title": "止めの判定を 1 つの関数 treeHold にまとめ、!stop の停止が run の終わりで解けないようにする（#2148 の 1/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2438",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -450,7 +451,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T07:42:47Z",
+          "updatedAt": "2026-12-30T07:46:00Z",
           "prs": []
         },
         {
@@ -732,7 +733,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
+              "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
