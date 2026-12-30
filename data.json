@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T16:43:45.624Z",
+  "generatedAt": "2026-12-30T16:44:40.382Z",
   "fullReadAt": "2026-12-30T16:13:07.583Z",
-  "runNumber": "4826",
+  "runNumber": "4839",
   "truncated": [],
   "issues": [
     {
@@ -474,9 +474,10 @@
           "number": 2440,
           "title": "!freeze と !unfreeze を足し、凍結時に動いていた葉だけを戻す（#2148 の 3/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2440",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -492,7 +493,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T16:40:56Z",
+          "updatedAt": "2026-12-30T16:44:28Z",
           "prs": []
         },
         {
@@ -924,17 +925,18 @@
           "state": "OPEN",
           "turnState": "running",
           "draft": false,
-          "checks": "SUCCESS",
+          "checks": "NONE",
           "labels": [
             "atomaton/in-progress"
           ],
-          "updatedAt": "2026-12-30T16:40:49Z",
+          "updatedAt": "2026-12-30T16:44:32Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "reviewer",
           "issues": [
             2146
           ]
