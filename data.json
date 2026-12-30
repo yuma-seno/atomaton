@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T15:09:08.547Z",
+  "generatedAt": "2026-12-30T15:10:08.771Z",
   "fullReadAt": "2026-12-30T14:15:01.446Z",
-  "runNumber": "4819",
+  "runNumber": "4820",
   "truncated": [],
   "issues": [
     {
@@ -738,7 +738,7 @@
         "done": 5,
         "total": 6
       },
-      "updatedAt": "2026-12-30T15:05:34Z",
+      "updatedAt": "2026-12-30T15:09:32Z",
       "prs": []
     },
     {
@@ -848,14 +848,14 @@
               "number": 2469,
               "title": "docs: 未完了で返す・開き直すための指示と文書 (#2437)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2469",
-              "state": "OPEN",
-              "turnState": "running",
+              "state": "MERGED",
+              "turnState": "done",
               "draft": false,
               "checks": "SUCCESS",
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T15:08:44Z",
+              "updatedAt": "2026-12-30T15:10:08Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
