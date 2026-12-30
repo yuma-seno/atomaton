@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T16:28:55.528Z",
+  "generatedAt": "2026-12-30T16:41:13.459Z",
   "fullReadAt": "2026-12-30T16:13:07.583Z",
-  "runNumber": "4838",
+  "runNumber": "4839",
   "truncated": [],
   "issues": [
     {
@@ -471,6 +471,31 @@
       "parent": null,
       "children": [
         {
+          "number": 2440,
+          "title": "!freeze と !unfreeze を足し、凍結時に動いていた葉だけを戻す（#2148 の 3/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2440",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2148,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T16:40:56Z",
+          "prs": []
+        },
+        {
           "number": 2441,
           "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる（#2148 の 4/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2441",
@@ -492,30 +517,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-30T11:51:42Z",
-          "prs": []
-        },
-        {
-          "number": 2440,
-          "title": "!freeze と !unfreeze を足し、凍結時に動いていた葉だけを戻す（#2148 の 3/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2440",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2148,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T11:51:34Z",
           "prs": []
         },
         {
@@ -640,7 +641,7 @@
         "done": 2,
         "total": 4
       },
-      "updatedAt": "2026-12-30T16:28:23Z",
+      "updatedAt": "2026-12-30T16:40:57Z",
       "prs": []
     },
     {
@@ -921,11 +922,13 @@
           "title": "feat: 進めない子が未完了で親へ返し、親が同じ枝のまま開き直せるようにする (#2146)",
           "url": "https://github.com/yuma-seno/atomaton/pull/2472",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
-          "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-30T16:19:52Z",
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-30T16:40:49Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
