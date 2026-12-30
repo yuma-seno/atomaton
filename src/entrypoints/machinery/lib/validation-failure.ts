@@ -4,7 +4,7 @@
  * person's command stays the machinery's with nothing running, and the guard takes down the
  * comment that would start it again.
  */
-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
 import { readPullRequest } from "../../../adapters/github/pull-request.ts";
 import { VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";

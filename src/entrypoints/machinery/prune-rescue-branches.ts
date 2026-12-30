@@ -12,7 +12,8 @@
  *
  * Env: GH_TOKEN, GITHUB_REPOSITORY
  */
-import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { deleteBranch } from "../../adapters/github/ops/branch.ts";
 import { RESCUE_PREFIX, rescueNodeOf } from "../../domain/work/rescue.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -35,7 +36,7 @@ function main(): void {
       states.set(number, read.code === 0 ? read.stdout.trim() : "");
     }
     if (states.get(number) !== "closed") continue;
-    const deleted = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
+    const deleted = deleteBranch(repo, branch);
     if (deleted.code !== 0) console.log(`::warning::could not delete ${branch}: ${(deleted.stderr || deleted.stdout).trim()}`);
     else console.error(`prune-rescue-branches: deleted ${branch} (#${number} is closed)`);
   }

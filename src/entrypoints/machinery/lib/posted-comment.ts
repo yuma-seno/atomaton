@@ -13,7 +13,7 @@
  *
  * ## What is here, and what is not
  *
- * The post and its read back live in `adapters/github/comments.ts`
+ * The post and its read back live in `adapters/github/ops/comment.ts`
  * (`commentOnVerified`), where the `gh` calls live, together with the retry window
  * GitHub needs before it shows a comment it has just accepted. That helper answers a
  * report — `ok`, the id, the body it read — because a caller like `request-stop.ts` has
@@ -35,7 +35,7 @@
  * comment throws, and the step goes red: the thread is then empty where the machinery
  * promised something, and red is the only signal left that says so.
  */
-import { commentOnVerified } from "../../../adapters/github/comments.ts";
+import { commentOnVerified } from "../../../adapters/github/ops/comment.ts";
 
 export interface PostedComment {
   /** The new comment's id, as GitHub handed it back. */

@@ -26,7 +26,8 @@
  * the number it was dispatching onto, and a guard that each of them has to remember is
  * one the fifth will not have. See #827.
  */
-import { dispatchWorkflowRetrying, gh } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying } from "../../adapters/github/gh.ts";
+import { commentOnDetailed, commentOnWithIdDetailed, updateCommentDetailed, deleteComment } from "../github/ops/comment.ts";
 import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
 import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
 import { nodeNumber } from "../runner/run-node.ts";
@@ -599,9 +600,7 @@ function refuseClosedTarget(
         notify: d.notify ?? "",
       }),
     ].join("\n");
-    const { code, stdout, stderr } = gh(
-      "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
-    );
+    const { code, stdout, stderr } = commentOnDetailed(d.repo, d.number, body);
     // A warning rather than a throw: the refusal stands either way, and the caller has
     // its own way of reporting. What is lost is the person being told, which is worth a
     // line in the log that says so rather than an exception that hides the refusal.
@@ -634,8 +633,7 @@ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undef
 function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, directive: string, notice: string): void {
   const log = d.log ?? ((message: string) => console.error(message));
   const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(directive)}`);
-  const path = `repos/${repoOf(d)}/issues/comments/${markerId}`;
-  const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
+  const patched = updateCommentDetailed(repoOf(d), markerId, body);
   if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
 }
 
@@ -667,7 +665,7 @@ function refuseBusyTarget(
     rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
   } else if (commandedByPerson || d.refusalEnding !== undefined) {
     const body = [...refusalEndingLines(d), notice].join("\n");
-    const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+    const posted = commentOnDetailed(d.repo, d.number, body);
     if (posted.code !== 0) log(`${d.context}: could not post the notice on #${d.number}: ${posted.stderr || posted.stdout}`);
   }
   const askId = askIdOf(d) ?? d.fulfils;
@@ -817,16 +815,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
           `so the patrol started it (attempt ${d.restart.attempt} of ${d.restart.limit}).`,
     ].join("\n"),
   );
-  const { code, stdout, stderr } = gh(
-    "api",
-    `repos/${repoOf(d)}/issues/${d.number}/comments`,
-    "--method",
-    "POST",
-    "-f",
-    `body=${body}`,
-    "--jq",
-    ".id",
-  );
+  const { code, stdout, stderr } = commentOnWithIdDetailed(repoOf(d), d.number, body);
   if (code !== 0) {
     log(`${d.context}: could not post the dispatch marker on #${d.number}: ${stderr || stdout}`);
     return undefined;
@@ -949,7 +938,7 @@ function refuseOutstandingRequest(
   const repoPath = repoOf(d);
   const removeMarker = (): void => {
     if (markerId === undefined) return;
-    gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${markerId}`);
+    deleteComment(repoPath, markerId);
   };
 
   // No marker means the ordering check has nothing to be ordered against, so it cannot
@@ -1006,7 +995,7 @@ function refuseOutstandingRequest(
         } catch (e) {
           log(`${d.context}: could not read the thread on #${d.number} after reposting the marker: ${e}`);
         }
-        gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${reposted}`);
+        deleteComment(repoPath, reposted);
       }
     }
     // The marker this dispatch posted is taken back even though it never showed: a
@@ -1119,9 +1108,7 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
       ...(d.fulfils === undefined ? { nothingToRestart: { notify: d.notify ?? "" } } : {}),
     }),
   ].join("\n");
-  const { code, stdout, stderr } = gh(
-    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
-  );
+  const { code, stdout, stderr } = commentOnDetailed(d.repo, d.number, body);
   if (code !== 0) {
     log(`${d.context}: could not post the unconfirmed notice on #${d.number}: ${stderr || stdout}`);
   }
@@ -1346,9 +1333,7 @@ function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
       why,
     }),
   ].join("\n");
-  const { code, stderr, stdout } = gh(
-    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
-  );
+  const { code, stderr, stdout } = commentOnDetailed(d.repo, d.number, body);
   if (code !== 0) {
     log(`${d.context}: could not post the unidentified-request notice on #${d.number}: ${stderr || stdout}`);
   }
@@ -1523,7 +1508,7 @@ function refuseRejectedDispatch(
     return "failed";
   }
   if (markerId !== undefined) {
-    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+    deleteComment(repoOf(d), markerId);
   }
 
   const settlement = settleHandover(d, ending);
@@ -1555,7 +1540,7 @@ function refuseRejectedDispatch(
   // The record's writer is also the audience tag's, so the notice does not write a second
   // one over it: a comment carrying both would say whose words those are twice.
   const body = settlement?.write === true ? handoverRecordBody(settlement.record, notice) : withLLMContext("exclude", notice);
-  gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
+  commentOnDetailed(d.repo, d.number, body);
   return "failed";
 }
 
@@ -1602,7 +1587,7 @@ function refuseWhileChildrenWork(
       `so ${d.agent} was not started on #${target}`,
   );
   if (d.markerCommentId !== undefined && String(d.markerCommentId).trim() !== "") {
-    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${d.markerCommentId}`);
+    deleteComment(repoOf(d), d.markerCommentId);
   }
   return "refused-working-children";
 }
@@ -1707,7 +1692,7 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
     // may have started: it claims the marker, and only the marker says the restarted ask was
     // served. A refused delete leaves it counted.
     if (d.restart !== undefined && markerId !== undefined && !start.maybeStarted) {
-      gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
+      deleteComment(repoOf(d), markerId);
     }
     return deferDispatch(d, start.cause);
   }

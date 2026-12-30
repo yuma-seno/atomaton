@@ -5,7 +5,9 @@
  * three refuse through `bodies.ts`, and all three leave the branch to `git.ts`.
  */
 
-import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
+import { gitRun } from "../../../../../adapters/github/gh.ts";
+import { createPullRequest, editPullRequest } from "../../../../../adapters/github/ops/pull-request.ts";
+import { commentOnWithId, commentOnVerified, deleteComment } from "../../../../../adapters/github/ops/comment.ts";
 import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
 import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
@@ -29,7 +31,6 @@ import { acceptedAddressee, writtenName } from "../../../../../domain/work/addre
 import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
 import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
 import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
-import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
 import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
 import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
@@ -345,11 +346,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
   // Asked after every refusal above, because it can create the parent's branch.
   const base = createPrBase(REPO) ?? getBaseBranch();
   log(`createPr: base=${JSON.stringify(base)}`);
-  const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
-  if (body) cmd.push("--body", body);
-  if (base) cmd.push("--base", base);
-  log(`createPr: running gh ${cmd.join(" ")}`);
-  const { code, stdout, stderr } = gh(...cmd);
+  log(`createPr: opening head=${JSON.stringify(branch)} title=${JSON.stringify(title)} body=${body?.length ?? 0} chars`);
+  const { code, stdout, stderr } = createPullRequest(REPO, { title, head: branch, base, body });
   log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr create failed (rc=${code}): ${stderr || stdout}`);
 
@@ -531,7 +529,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
       // it is waiting — and say what actually happened, with no ending, the way the
       // pre-#285 failure path wrote it.
       if (waitingCommentId !== undefined) {
-        gh("api", `repos/${REPO}/issues/comments/${waitingCommentId}`, "--method", "DELETE");
+        deleteComment(REPO, waitingCommentId);
       }
       const text =
         `Atomaton: PR #${num} created (${stdout.trim()}). ` +
@@ -690,7 +688,7 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
   const current = readPullRequestOrThrow<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
   const furniture = prBodyFurniture(typeof current.body === "string" ? current.body : "");
   const body = composePrBody(withCheckedMentions(text), furniture);
-  const { code, stdout, stderr } = gh("pr", "edit", String(number), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = editPullRequest(REPO, number, { body });
   log(`updatePr: gh pr edit rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
   logOp("update_pr", { number });
@@ -808,7 +806,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   // the parent-issue tag is what this pull request deliberately does not carry.
   const fullBody = originAgent ? `${body}${footnote(openedBy())}` : body;
 
-  const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
+  const created = createPullRequest(REPO, { title: a.title, head: branch, base: tip.base, body: fullBody });
   if (created.code) {
     throw new Error(
       `The commit ${commit} is pushed to \`${branch}\`, but the pull request could not be opened: ` +

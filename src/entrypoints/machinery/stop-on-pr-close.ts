@@ -65,7 +65,7 @@
 import { parseArgs } from "node:util";
 import { STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
 import { openClaimStopState } from "../../adapters/github/thread.ts";
-import { commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import { looksTransient } from "../../adapters/github/gh.ts";
 import { requesterLookup } from "../../adapters/github/notify.ts";
 import { stopOnPullRequestCloseNotice } from "../../domain/work/closed-target.ts";

@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_GOVERNED_PATHS } from "../../domain/delivery/merge-readiness.ts";
 import { type CheckExtras, resolveChecks } from "../../domain/delivery/check-jobs.ts";
 import { resolveExtras } from "../../domain/delivery/environment-extras.ts";
+import { DEFAULT_LABELS } from "../../domain/work/label-names.ts";
 import { DEFAULT_CHECK_WAIT_MINUTES, WAIT_MARGIN_MINUTES, waitFor } from "../../domain/delivery/wave-plan.ts";
 import { type DeclaredJobsResolution, resolveDeclaredJobs } from "../../domain/delivery/declared-jobs.ts";
 import { configProblems, configWarnings, isRecord } from "../../domain/delivery/deliverable-integrity.ts";
@@ -230,33 +231,11 @@ export function loadConfig(): AtomatonConfig {
 }
 
 /**
- * The label each key means when `config.yaml` does not say.
- *
- * One place, because a default written at the call site is written at every call site: the
- * sub-issue label's fallback appeared in `sibling-check.ts` and in `mcp/github.ts`, the
- * launched one in `sibling-check.ts` and `dispatch-sub-agent.ts`, the in-progress one in
- * two scripts. Change the writer's and not the reader's and the two disagree on what
- * the label is called, with every run green.
- *
- * Keyed by [`ChainLabelName`] rather than declared as a set of its own, so the keys are
- * [`CHAIN_LABELS`]' and nothing else: a name added to the list without a default here, or
- * a default for a name the list does not carry, does not compile.
- */
-export const DEFAULT_LABELS: Record<ChainLabelName, string> = {
-  in_progress: "atomaton/in-progress",
-  /** The complement of `in_progress`: the turn came back and a person holds it (#223). */
-  waiting_for_person: "atomaton/waiting-for-person",
-  /** Stopped, and the patrol will restart it by itself: nobody is asked to act. */
-  waiting_for_retry: "atomaton/waiting-for-retry",
-  sub_issue: "atomaton/sub-issue",
-  launched: "atomaton/launched",
-};
-
-/**
  * Look up a label from the `chain.labels` section of config.yaml.
  *
- * The fallback comes from [`DEFAULT_LABELS`] rather than from the caller, so two callers
- * asking for the same label cannot disagree about what it is called.
+ * The fallback comes from [`DEFAULT_LABELS`] rather than from the caller. A default
+ * written at the call site is written at every one of them, and once the writer's and the
+ * reader's differ the two disagree on what the label is called, with every run green.
  */
 export function getLabel(key: ChainLabelName): string {
   return loadConfig().chain?.labels?.[key] ?? DEFAULT_LABELS[key];

@@ -6,8 +6,10 @@
  */
 import { dispatchOrchestratorIfSubIssueReady, type DispatchGateResult } from "../../../adapters/aggregation.ts";
 import { postTurnCommentDetailed } from "../../../adapters/github/ending-comment.ts";
-import { gh, gitRun, mustSucceed } from "../../../adapters/github/gh.ts";
+import { gitRun, mustSucceed } from "../../../adapters/github/gh.ts";
 import { issueLinks } from "../../../adapters/github/issue-links.ts";
+import { closeIssue } from "../../../adapters/github/ops/issue.ts";
+import { closePullRequest } from "../../../adapters/github/ops/pull-request.ts";
 import { parentChain, parentIssueOf } from "../../../adapters/github/parent-issue.ts";
 import { openSiblings } from "../../../adapters/github/sibling-check.ts";
 import { reportSubIssueToParent } from "../../../adapters/github/sub-issue-report.ts";
@@ -114,9 +116,9 @@ export async function returnToParent(request: ReturnRequest): Promise<ReturnResu
 
   for (const open of links.pullRequests.filter((p) => p.state === "open")) {
     // No `--delete-branch`: the branch is what the work is picked up from.
-    mustSucceed(gh("pr", "close", String(open.number), "--repo", repo), `close pull request #${open.number}`);
+    mustSucceed(closePullRequest(repo, open.number), `close pull request #${open.number}`);
   }
-  mustSucceed(gh("issue", "close", String(issue), "--repo", repo, "--reason", "not planned"), `close issue #${issue}`);
+  mustSucceed(closeIssue(repo, issue, { reason: "not planned" }), `close issue #${issue}`);
 
   // Before the aggregation: it starts nobody while a run still holds a claim under the parent.
   if (pr !== undefined) {

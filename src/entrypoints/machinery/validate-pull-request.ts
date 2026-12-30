@@ -140,7 +140,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
+import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/ops/comment.ts";
 import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
 import {
   contextsPassed,
@@ -154,7 +154,8 @@ import {
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { queuedApproval, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
-import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying, ghRead } from "../../adapters/github/gh.ts";
+import { saveCheckRun } from "../../adapters/github/ops/check-run.ts";
 import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import {
   aboutHead,
@@ -183,7 +184,7 @@ import { readRequest } from "../../adapters/github/request-thread.ts";
 import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
 import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
 import { closeAsk } from "../../adapters/github/removed-comment.ts";
-import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
+import { commentOnWithIdDetailed } from "../../adapters/github/ops/comment.ts";
 import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
 import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
 import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
@@ -719,8 +720,7 @@ function sendCheckRun(
   path: string,
   fields: CheckRunFields,
 ): string {
-  const send = () =>
-    gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
+  const send = () => saveCheckRun(verb, path, fields);
 
   let written = send();
   for (const seconds of writeBackoffSeconds()) {

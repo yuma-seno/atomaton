@@ -324,7 +324,7 @@ function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
     // before that rule keeps the answer it was written against: a node with no children
     // is re-dispatched exactly as it was.
     { match: ["api", "graphql"], stdout: linksAnswer() },
-    // The writes that are not reads of the thread: `comments.ts` posts with
+    // The writes that are not reads of the thread: `ops/comment.ts` posts with
     // `gh issue comment`, and the label writes are `gh label create` and the REST
     // labels endpoints (`lib/turn-labels.ts`, #1154).
     { match: ["issue", "comment"], stdout: "" },
@@ -390,7 +390,7 @@ function dispatches(calls: readonly (readonly string[])[]): string[] {
   return calls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
 }
 
-/** The comments the pass posted, as bodies — `--body` is the one spelling `comments.ts` writes. */
+/** The comments the pass posted, as bodies — `--body` is the one spelling `ops/comment.ts` writes. */
 function posted(calls: readonly (readonly string[])[]): string[] {
   return calls.flatMap((call) => {
     const at = call.indexOf("--body");

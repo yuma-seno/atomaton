@@ -154,14 +154,15 @@
  * pass that cannot see the nodes must not read as "nothing is stranded".
  */
 import { parseArgs } from "node:util";
-import { gh, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
+import { cancelRun } from "../../adapters/github/ops/workflow-run.ts";
 import { openUnderOf } from "../../adapters/github/issue-links.ts";
 import { workingChildren } from "../../adapters/github/sibling-check.ts";
 import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapters/github/node-lock.ts";
 import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
 import { patrolLaunchGate } from "./launch-gate.ts";
 import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
-import { commentOn, commentOnDetailed } from "../../adapters/github/comments.ts";
+import { commentOn, commentOnDetailed } from "../../adapters/github/ops/comment.ts";
 import type { Request } from "../../domain/work/request.ts";
 import { readRequest } from "../../adapters/github/request-thread.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
@@ -649,7 +650,7 @@ function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStan
   const overdue = listComments(repo, number).filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
   if (!stopRequested(overdue, startedAt)) return undefined;
 
-  const cancel = gh("run", "cancel", String(runId), "--repo", repo);
+  const cancel = cancelRun(repo, runId);
   if (cancel.code !== 0) {
     console.error(`::warning::could not cancel run ${runId} for #${number}: ${cancel.stderr || cancel.stdout}`);
     return "skipped";

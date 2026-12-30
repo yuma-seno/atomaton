@@ -5688,9 +5688,9 @@ describe("mcp/github.ts", () => {
      * branch" because GitHub was down would be a confident wrong answer in exactly the
      * place a caller is deciding whether to create something.
      */
-    test("a server error is still an error, not a missing branch", async () => {
+    test("a refusal that is not a 404 is still an error, not a missing branch", async () => {
       const r = await call("get_branch", { branch: "main" }, [
-        { match: ["branches/main"], code: 1, stdout: "gh: Server Error (HTTP 500)" },
+        { match: ["branches/main"], code: 1, stdout: "gh: Forbidden (HTTP 403)" },
       ]);
       expect(r.result.isError).toBe(true);
       expect(r.result.content[0].text).not.toContain("exists");

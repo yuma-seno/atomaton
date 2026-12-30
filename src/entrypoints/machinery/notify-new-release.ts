@@ -71,7 +71,8 @@
  *   notify-new-release.ts --repo OWNER/REPO   (or set GITHUB_REPOSITORY)
  */
 import { parseArgs } from "node:util";
-import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { closeIssue } from "../../adapters/github/ops/issue.ts";
 import { updateTokenFromEnv } from "../../adapters/github/update-token.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { RELEASE_MANIFEST } from "../../domain/machinery/machinery-layout.ts";
@@ -84,7 +85,7 @@ import { changedDefinitionPaths } from "./lib/definition-diff.ts";
 import { overwritePlan } from "./lib/overwrite-plan.ts";
 import { treeContents } from "./lib/git-read.ts";
 import { defineScript } from "./lib/script-ref.ts";
-import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
+import { findOpenNotice, NOTICE_MARKER, writeNotice } from "./lib/notice-issue.ts";
 import { prOnHead } from "./lib/open-pull-request.ts";
 import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
@@ -643,13 +644,11 @@ function main(): void {
       log(`${local.manifest.version} is the latest release; nothing to announce`);
       return;
     }
-    const closed = gh(
-      "issue", "close", String(existing), "--repo", repo,
-      "--comment",
+    const closed = closeIssue(repo, existing, {
       // Tagged `exclude`: this is bookkeeping addressed to nobody who will act
       // on it -- the notice is settled, and a newer release opens a new notice.
-      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n\`.github/\` is on ${local.manifest.version}, which is the latest release, so this notice is settled and closes itself. A newer one opens a new notice.`,
-    );
+      comment: `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n\`.github/\` is on ${local.manifest.version}, which is the latest release, so this notice is settled and closes itself. A newer one opens a new notice.`,
+    });
     if (closed.code !== 0) {
       console.error(
         `::error::this tree caught up to ${local.manifest.version}, but the open notice #${existing} could not ` +
@@ -851,10 +850,7 @@ function main(): void {
   const title = noticeTitle(input);
   const body = noticeBody(input);
 
-  const written =
-    existing === 0
-      ? gh("issue", "create", "--repo", repo, "--title", title, "--body", body)
-      : gh("issue", "edit", String(existing), "--repo", repo, "--title", title, "--body", body);
+  const written = writeNotice(repo, existing, { title, body }, { retitle: true });
   if (written.code !== 0) {
     console.error(
       `::error::could not ${existing === 0 ? "open" : `update #${existing} in`} ${repo} with the notice for ` +
