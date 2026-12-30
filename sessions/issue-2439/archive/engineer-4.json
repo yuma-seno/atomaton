@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2439: 凍結中は仕組みが何も書かないように、すべての入口に関門を置く（#2148 の 2/4）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2148\n\n## 背景\n\n親 #2148 は、木の止め方を `!stop` と凍結の 2 つにします。作り方は #2148 のスレッドにある architect の報告（決定 4）で決まっています。このサブ Issue は 2 番目です。子 1 が作る `treeHold` を使います。`!freeze`・`!unfreeze` を実際に足すのは子 3 です。子 1 がマージされた後に始めます。\n\n## 範囲\n\nGitHub を変える直前に `treeHold` を確かめ、凍結なら何も書かずに終えます。断った依頼は閉じずに残します。\n\n| 入口 | 関門の場所 |\n|---|---|\n| run の起動すべて | `dispatchRunner` と `claim-turn` |\n| コメント | `atomaton-manual-comment` の最初。凍結した Issue への `!unfreeze` だけ通す。実行中のコメントを消す guard より前に置く |\n| マージ（エージェント、自動、待ち行列） | `executeMerge`（`merge-execution.ts:157`）の 1 か所 |\n| PR の検証とマージ待ちの起動 | `dispatchPrValidation`、`dispatchMergeQueue` |\n| Issue や PR が閉じた、PR がマージされた | 各ワークフローの最初。枝が残る Issue の開き直しも含む |\n| 巡回、Run Watch | 再起動、取り消し、通知の直前。凍結の伝え漏れを止める処理だけは行う（処理そのものは子 3） |\n\n- 親をたどれないとき、マージとコメントの削除は行いません。run の起動は今の規則のままです。\n- コマンドのない普通のコメントでは、guard が消そうとするときだけ親をたどり、API の回数を抑えます。\n- ワークフローは `.github/workflows/` を直接編集せず、生成元を直してください。\n\n## 受け入れ条件（関門を外すと落ちるテストにする）\n\n- 上の表の入口ごとに、凍結中は GitHub への書き込みが 0 件になる。\n- 凍結中の人のコメントは、コマンドの有無によらず消えない。\n- 親をたどれないとき、マージとコメントの削除は行われない。\n- 凍結がないときの API 回数の前後を、#1960 の数え方で PR 本文に書く。\n- 型検査と全テストが通る。\n\n## 閉じる条件\n\n上の条件を満たす PR が `atomaton/issue-2148` にマージされ、その head で確認できること。\n",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2439",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T07:42:12Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "87fd48a3b11904f607e948ae55fc7f8ad1e3bbd9a94a35fe90215564d125ebe4",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
