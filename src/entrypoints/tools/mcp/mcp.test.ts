@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 // The servers are spawned with the ambient environment, and inside an Atomaton run that
 // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
-import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
+import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain, removeTemp, runWithFakeGh, scriptPath } from "../../../entrypoints/machinery/testing/harness.ts";
 import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
 import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
 import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
@@ -14,7 +14,6 @@ import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
 const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
 import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
 import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
-import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
 import { readers } from "../../../adapters/github/thread.ts";
 import { turnEvents, runComing } from "../../../domain/work/thread.ts";
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
@@ -12320,4 +12319,120 @@ describe("return_to_parent", () => {
     expect(r.result.isError, r.text).toBeFalsy();
     expect(r.writes.map((w) => w.number)).toEqual(["3"]);
   });
+});
+
+describe("wait_for_issue", () => {
+  const OPEN = { state: "open" };
+  const COMPLETED = { state: "closed", state_reason: "completed" };
+  const bot = (body: string, id: number) => ({ id, body, user: { type: "Bot" } });
+  const issueState = (number: number, state: Record<string, unknown>, extra: Partial<FakeGhRule> = {}): FakeGhRule => ({
+    match: ["api", `repos/owner/repo/issues/${number}`],
+    notMatch: ["comments"],
+    stdout: JSON.stringify({ body: "", ...state }),
+    ...extra,
+  });
+  const thread = (number: number, comments: unknown[]): FakeGhRule => ({
+    match: ["api", `issues/${number}/comments`],
+    stdout: JSON.stringify(comments),
+  });
+  /** What `resume-waiting-issue.ts` needs to start an agent on #5 once #20 has closed. */
+  const resumeOf5: FakeGhRule[] = [
+    { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "900" },
+    { match: ["workflow", "run"] },
+    ...issueLinksGraphql(5),
+    { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
+  ];
+  const ON_20 = "<!-- atomaton:waiting-issue=5 -->";
+  const PARK = "<!-- atomaton:ended=waiting answers=0 run=0 -->\nWaiting.\n<!-- atomaton:awaits=20 -->";
+
+  async function wait(issue: number, rules: FakeGhRule[]) {
+    const dir = mkdtempSync(join(tmpdir(), "atomaton-wait-"));
+    const log = join(dir, "gh.log");
+    const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+    try {
+      const r = await sendRequest(
+        "github.ts",
+        { jsonrpc: "2.0", id: 91, method: "tools/call", params: { name: "wait_for_issue", arguments: { issue, summary: "The rest needs the fix." } } },
+        {
+          TYPE: "issue",
+          NUMBER: "5",
+          ...fakeGhSeam(),
+          ATOMATON_RUN_DIR: dir,
+          ATOMATON_MACHINERY_ROOT: configDir,
+          FAKE_GH_LOG: log,
+          FAKE_GH_RESPONSES: JSON.stringify(rules),
+        },
+      );
+      const calls = existsSync(log)
+        ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[])
+        : [];
+      return {
+        result: r.result,
+        text: r.result.content[0].text as string,
+        writes: commentWrites(calls),
+        dispatched: calls.some((c) => c[0] === "workflow" && c[1] === "run"),
+      };
+    } finally {
+      removeTemp(dir);
+      removeTemp(configDir);
+    }
+  }
+
+  test("parks the run's issue on an open one, and completing that one resumes it", async () => {
+    const r = await wait(20, [issueState(20, OPEN), ...resumeOf5]);
+    expect(r.result._meta, r.text).toEqual({ session_ends: true });
+    const on20 = r.writes.find((w) => w.number === "20")?.body ?? "";
+    const on5 = r.writes.find((w) => w.number === "5")?.body ?? "";
+    expect(on20.split("\n")[0]).toBe(ON_20);
+    expect(on5).toContain("<!-- atomaton:awaits=20 -->");
+    expect(on5).toContain("The rest needs the fix.");
+    expect(r.dispatched).toBe(false);
+
+    // What was written is what the close reads back.
+    const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
+    try {
+      const closed = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "20"], {
+        cwd: configDir,
+        rules: [
+          issueState(20, COMPLETED),
+          thread(20, [bot(on20, 1)]),
+          issueState(5, OPEN),
+          ...resumeOf5.slice(0, 1),
+          thread(5, [bot(on5, 2), bot("<!-- atomaton:dispatch=atomaton -->", 900)]),
+          ...resumeOf5.slice(1),
+        ],
+      });
+      expect(closed.ghCalls.some((c) => c[0] === "workflow" && c.includes("number=5"))).toBe(true);
+    } finally {
+      removeTemp(configDir);
+    }
+  }, 30_000);
+
+  test("an issue that closes while the wait is being entered still resumes it", async () => {
+    const r = await wait(20, [
+      issueState(20, OPEN, { attempt: 1 }),
+      issueState(20, COMPLETED),
+      thread(20, [bot(ON_20, 1)]),
+      issueState(5, OPEN),
+      resumeOf5[0]!,
+      thread(5, [bot(PARK, 2), bot("<!-- atomaton:dispatch=atomaton -->", 900)]),
+      ...resumeOf5.slice(1),
+    ]);
+    expect(r.result._meta, r.text).toEqual({ session_ends: true });
+    expect(r.dispatched).toBe(true);
+  }, 30_000);
+
+  for (const [what, issue, state, says] of [
+    ["a completed issue", 20, COMPLETED, "merge_base_into_branch"],
+    ["an issue closed without being completed", 20, { state: "closed", state_reason: "not_planned" }, "without being completed"],
+    ["a pull request", 20, { state: "open", pull_request: {} }, "is a pull request"],
+    ["the run's own issue", 5, OPEN, "itself"],
+  ] as const) {
+    test(`refuses ${what}, writing nothing`, async () => {
+      const r = await wait(issue, [issueState(issue, state)]);
+      expect(r.result.isError, r.text).toBe(true);
+      expect(r.text).toContain(says);
+      expect(r.writes).toEqual([]);
+    });
+  }
 });
