@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T10:36:41.806Z",
+  "generatedAt": "2026-12-30T10:40:20.870Z",
   "fullReadAt": "2026-12-30T10:13:34.269Z",
-  "runNumber": "4761",
+  "runNumber": "4763",
   "truncated": [],
   "issues": [
     {
@@ -220,37 +220,13 @@
       "parent": null,
       "children": [
         {
-          "number": 2436,
-          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2146,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T10:36:31Z",
-          "prs": []
-        },
-        {
           "number": 2435,
           "title": "launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2435",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -266,7 +242,33 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T10:36:21Z",
+          "updatedAt": "2026-12-30T10:40:10Z",
+          "prs": []
+        },
+        {
+          "number": 2436,
+          "title": "既存の Issue を待つ wait_for_issue（#2146 の 3/4）",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2436",
+          "state": "running",
+          "subtreeState": "running",
+          "labels": [
+            "atomaton/in-progress",
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2146,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T10:39:55Z",
           "prs": []
         },
         {
@@ -766,11 +768,13 @@
           "title": "定義側に変更がある取り込みでは、同じ PR で engineer に定義を直させる",
           "url": "https://github.com/yuma-seno/atomaton/pull/2455",
           "state": "OPEN",
-          "turnState": "open",
+          "turnState": "running",
           "draft": false,
           "checks": "PENDING",
-          "labels": [],
-          "updatedAt": "2026-12-30T10:27:12Z",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-30T10:37:48Z",
           "author": {
             "login": "github-actions",
             "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
