@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T11:59:34.266Z",
+  "generatedAt": "2026-12-30T12:00:43.771Z",
   "fullReadAt": "2026-12-30T11:12:16.687Z",
-  "runNumber": "2313",
+  "runNumber": "4781",
   "truncated": [],
   "issues": [
     {
@@ -189,258 +189,6 @@
           "agent": "reviewer",
           "issues": [
             2380
-          ]
-        }
-      ]
-    },
-    {
-      "number": 2286,
-      "title": "取り込みで定義が古くなる問題の対処の方向を決める",
-      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
-      "state": "running",
-      "subtreeState": "running",
-      "labels": [
-        "atomaton/in-progress"
-      ],
-      "author": {
-        "login": "yuma-seno",
-        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
-      },
-      "commenters": [
-        {
-          "login": "github-actions",
-          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-        }
-      ],
-      "lastHumanComment": {
-        "login": "yuma-seno",
-        "at": "2026-12-30T11:53:12Z"
-      },
-      "agent": "atomaton",
-      "parent": null,
-      "children": [
-        {
-          "number": 2424,
-          "title": "新しい取り込み PR が開いたら古い取り込み PR を閉じ、差分の欠けた PR では engineer を起動しない",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2424",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2286,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T10:06:17Z",
-          "prs": [
-            {
-              "number": 2442,
-              "title": "新しい取り込み PR が開いたら古い取り込み PR を閉じ、差分の欠けた PR では engineer を起動しない",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2442",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T10:01:48Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": null,
-              "agent": "reviewer",
-              "issues": [
-                2424
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2422,
-          "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2422",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-26T21:22:07Z"
-          },
-          "agent": "engineer",
-          "parent": 2286,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T07:55:12Z",
-          "prs": [
-            {
-              "number": 2430,
-              "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2430",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-30T07:50:18Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-30T07:08:30Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                2422
-              ]
-            }
-          ]
-        },
-        {
-          "number": 2423,
-          "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2423",
-          "state": "done",
-          "subtreeState": "done",
-          "labels": [
-            "atomaton/sub-issue",
-            "atomaton/launched"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "engineer",
-          "parent": 2286,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-26T22:27:18Z",
-          "prs": [
-            {
-              "number": 2426,
-              "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
-              "url": "https://github.com/yuma-seno/atomaton/pull/2426",
-              "state": "MERGED",
-              "turnState": "done",
-              "draft": false,
-              "checks": "SUCCESS",
-              "labels": [],
-              "updatedAt": "2026-12-26T22:22:30Z",
-              "author": {
-                "login": "github-actions",
-                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-              },
-              "commenters": [],
-              "lastHumanComment": {
-                "login": "yuma-seno",
-                "at": "2026-12-26T21:20:43Z"
-              },
-              "agent": "reviewer",
-              "issues": [
-                2423
-              ]
-            }
-          ]
-        }
-      ],
-      "progress": {
-        "done": 3,
-        "total": 3
-      },
-      "updatedAt": "2026-12-30T11:59:02Z",
-      "prs": [
-        {
-          "number": 2463,
-          "title": "何も検出しないテストの 1 行を、実際の文面に合わせる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2463",
-          "state": "OPEN",
-          "turnState": "open",
-          "draft": false,
-          "checks": "NONE",
-          "labels": [],
-          "updatedAt": "2026-12-30T11:58:59Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "issues": [
-            2286
-          ]
-        },
-        {
-          "number": 2459,
-          "title": "定義の差分が欠けている間は、取り込み PR が自動マージと engineer の起動を約束しないようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2459",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [
-            "atomaton/in-progress"
-          ],
-          "updatedAt": "2026-12-30T11:46:43Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2286
-          ]
-        },
-        {
-          "number": 2455,
-          "title": "定義側に変更がある取り込みでは、同じ PR で engineer に定義を直させる",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2455",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-30T10:54:20Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2286
           ]
         }
       ]
@@ -691,8 +439,260 @@
         "done": 3,
         "total": 6
       },
-      "updatedAt": "2026-12-30T11:56:14Z",
+      "updatedAt": "2026-12-30T11:59:54Z",
       "prs": []
+    },
+    {
+      "number": 2286,
+      "title": "取り込みで定義が古くなる問題の対処の方向を決める",
+      "url": "https://github.com/yuma-seno/atomaton/issues/2286",
+      "state": "running",
+      "subtreeState": "running",
+      "labels": [
+        "atomaton/in-progress"
+      ],
+      "author": {
+        "login": "yuma-seno",
+        "avatarUrl": "https://avatars.githubusercontent.com/u/118330057?u=21aaa84b2d2c2c5de74ac83557d30c7a94fff204&v=4"
+      },
+      "commenters": [
+        {
+          "login": "github-actions",
+          "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+        }
+      ],
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T11:53:12Z"
+      },
+      "agent": "atomaton",
+      "parent": null,
+      "children": [
+        {
+          "number": 2424,
+          "title": "新しい取り込み PR が開いたら古い取り込み PR を閉じ、差分の欠けた PR では engineer を起動しない",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2424",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2286,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T10:06:17Z",
+          "prs": [
+            {
+              "number": 2442,
+              "title": "新しい取り込み PR が開いたら古い取り込み PR を閉じ、差分の欠けた PR では engineer を起動しない",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2442",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T10:01:48Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "agent": "reviewer",
+              "issues": [
+                2424
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2422,
+          "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2422",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-26T21:22:07Z"
+          },
+          "agent": "engineer",
+          "parent": 2286,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T07:55:12Z",
+          "prs": [
+            {
+              "number": 2430,
+              "title": "定義側の変更がある取り込み PR で engineer を起動し、自動マージを止める",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2430",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-30T07:50:18Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-30T07:08:30Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                2422
+              ]
+            }
+          ]
+        },
+        {
+          "number": 2423,
+          "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2423",
+          "state": "done",
+          "subtreeState": "done",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "engineer",
+          "parent": 2286,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-26T22:27:18Z",
+          "prs": [
+            {
+              "number": 2426,
+              "title": "取り込み PR の定義の差分を、途中で切らずにコメントへ続けて渡す",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2426",
+              "state": "MERGED",
+              "turnState": "done",
+              "draft": false,
+              "checks": "SUCCESS",
+              "labels": [],
+              "updatedAt": "2026-12-26T22:22:30Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": {
+                "login": "yuma-seno",
+                "at": "2026-12-26T21:20:43Z"
+              },
+              "agent": "reviewer",
+              "issues": [
+                2423
+              ]
+            }
+          ]
+        }
+      ],
+      "progress": {
+        "done": 3,
+        "total": 3
+      },
+      "updatedAt": "2026-12-30T11:59:02Z",
+      "prs": [
+        {
+          "number": 2463,
+          "title": "何も検出しないテストの 1 行を、実際の文面に合わせる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2463",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "PENDING",
+          "labels": [],
+          "updatedAt": "2026-12-30T11:58:59Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2286
+          ]
+        },
+        {
+          "number": 2459,
+          "title": "定義の差分が欠けている間は、取り込み PR が自動マージと engineer の起動を約束しないようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2459",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [
+            "atomaton/in-progress"
+          ],
+          "updatedAt": "2026-12-30T11:46:43Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2286
+          ]
+        },
+        {
+          "number": 2455,
+          "title": "定義側に変更がある取り込みでは、同じ PR で engineer に定義を直させる",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2455",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-30T10:54:20Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "agent": "reviewer",
+          "issues": [
+            2286
+          ]
+        }
+      ]
     },
     {
       "number": 2148,
@@ -932,7 +932,7 @@
               "labels": [
                 "atomaton/in-progress"
               ],
-              "updatedAt": "2026-12-30T11:55:46Z",
+              "updatedAt": "2026-12-30T12:00:24Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
