@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T14:08:30.437Z",
+  "generatedAt": "2026-12-30T14:12:52.480Z",
   "fullReadAt": "2026-12-30T13:12:20.702Z",
   "runNumber": "4801",
   "truncated": [],
@@ -731,11 +731,13 @@
               "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2467",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-30T13:54:44Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:12:44Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1029,11 +1031,13 @@
               "title": "凍結中は仕組みが何も書かないように、すべての入口に関門を置く (#2439)",
               "url": "https://github.com/yuma-seno/atomaton/pull/2468",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
               "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-30T14:01:56Z",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T14:12:26Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1244,20 +1248,18 @@
                 "done": 0,
                 "total": 0
               },
-              "updatedAt": "2026-12-30T11:14:32Z",
+              "updatedAt": "2026-12-30T14:11:13Z",
               "prs": [
                 {
                   "number": 2461,
                   "title": "段 2 子 6: ラベルは standNode の番を写し、呼び手のない古い判定を消す (#2453)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2461",
-                  "state": "OPEN",
-                  "turnState": "running",
+                  "state": "MERGED",
+                  "turnState": "done",
                   "draft": false,
                   "checks": "SUCCESS",
-                  "labels": [
-                    "atomaton/in-progress"
-                  ],
-                  "updatedAt": "2026-12-30T14:08:03Z",
+                  "labels": [],
+                  "updatedAt": "2026-12-30T14:12:49Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
@@ -1272,7 +1274,7 @@
                     "login": "yuma-seno",
                     "at": "2026-12-30T14:01:44Z"
                   },
-                  "agent": "engineer",
+                  "agent": "reviewer",
                   "issues": [
                     2453
                   ]
