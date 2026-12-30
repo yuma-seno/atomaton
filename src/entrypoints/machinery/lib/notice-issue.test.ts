@@ -1,35 +1,30 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import * as issues from "../../../adapters/github/ops/issue.ts";
+import { describe, expect, test } from "bun:test";
 import { writeNotice } from "./notice-issue.ts";
 
-const ok = { code: 0, stdout: "", stderr: "" };
 const notice = { title: "the title", body: "the body" };
 
-describe("writeNotice", () => {
-  const create = spyOn(issues, "createIssue");
-  const edit = spyOn(issues, "editIssue");
-  afterEach(() => {
-    create.mockReset();
-    edit.mockReset();
+/** Fakes of the two writes: what each was called with. */
+function written(standing: number, options?: { retitle?: boolean }) {
+  const ok = { code: 0, stdout: "", stderr: "" };
+  const creates: unknown[][] = [];
+  const edits: unknown[][] = [];
+  writeNotice("o/r", standing, notice, options, {
+    createIssue: (...args) => (creates.push(args), ok),
+    editIssue: (...args) => (edits.push(args), ok),
   });
+  return { creates, edits };
+}
 
+describe("writeNotice", () => {
   test("opens the notice when none is standing", () => {
-    create.mockReturnValue(ok);
-    writeNotice("o/r", 0, notice);
-    expect(create.mock.calls).toEqual([["o/r", notice]]);
-    expect(edit).not.toHaveBeenCalled();
+    expect(written(0)).toEqual({ creates: [["o/r", notice]], edits: [] });
   });
 
   test("rewrites only the body of a standing notice", () => {
-    edit.mockReturnValue(ok);
-    writeNotice("o/r", 7, notice);
-    expect(edit.mock.calls).toEqual([["o/r", 7, { body: "the body" }]]);
-    expect(create).not.toHaveBeenCalled();
+    expect(written(7)).toEqual({ creates: [], edits: [["o/r", 7, { body: "the body" }]] });
   });
 
   test("rewrites the title too when asked to", () => {
-    edit.mockReturnValue(ok);
-    writeNotice("o/r", 7, notice, { retitle: true });
-    expect(edit.mock.calls).toEqual([["o/r", 7, notice]]);
+    expect(written(7, { retitle: true })).toEqual({ creates: [], edits: [["o/r", 7, notice]] });
   });
 });

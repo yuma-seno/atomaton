@@ -75,22 +75,32 @@ function checkQueue(repo: string): void {
   syncJoblessNotice(repo, jobless);
 }
 
-export function syncWaitingNotice(repo: string, stalled: readonly StalledRun[]): void {
-  const notice = findOpenNotice(repo, { marker: RUNNER_STALL_MARKER, titleWords: RUNNER_STALL_TITLE });
+interface WaitingNoticePorts {
+  findOpenNotice: typeof findOpenNotice;
+  writeNotice: typeof writeNotice;
+  closeIssue: typeof closeIssue;
+}
+
+export function syncWaitingNotice(
+  repo: string,
+  stalled: readonly StalledRun[],
+  ports: WaitingNoticePorts = { findOpenNotice, writeNotice, closeIssue },
+): void {
+  const notice = ports.findOpenNotice(repo, { marker: RUNNER_STALL_MARKER, titleWords: RUNNER_STALL_TITLE });
   if (notice === null) {
     log("the open notice could not be looked up, so nothing was written");
     return;
   }
   if (stalled.length === 0) {
     if (notice > 0) {
-      const closed = closeIssue(repo, notice, { comment: `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.` });
+      const closed = ports.closeIssue(repo, notice, { comment: `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.` });
       log(`#${notice}: no stalled run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
     }
     return;
   }
   // The mention rides on the creation only; an edit rewrites the body without it.
   const body = notice === 0 ? stalledRunsBody(stalled, QUEUED_ALERT_MINUTES, repo.split("/")[0]) : stalledRunsBody(stalled);
-  const result = writeNotice(repo, notice, { title: RUNNER_STALL_TITLE, body });
+  const result = ports.writeNotice(repo, notice, { title: RUNNER_STALL_TITLE, body });
   console.log(`::warning title=Atomaton queued runs::${stalled.length} run(s) queued for over ${QUEUED_ALERT_MINUTES} minutes`);
   if (result.code !== 0) {
     console.error(`[patrol-runner-health] could not write the notice: ${(result.stderr || result.stdout).trim().split("\n")[0]}`);

@@ -89,9 +89,10 @@ export function writeNotice(
   standing: number,
   notice: { title: string; body: string },
   options: { retitle?: boolean } = {},
+  issues: { createIssue: typeof createIssue; editIssue: typeof editIssue } = { createIssue, editIssue },
 ): RunResult {
-  if (standing === 0) return createIssue(repo, notice);
-  return editIssue(repo, standing, options.retitle ? notice : { body: notice.body });
+  if (standing === 0) return issues.createIssue(repo, notice);
+  return issues.editIssue(repo, standing, options.retitle ? notice : { body: notice.body });
 }
 
 function log(message: string): void {
