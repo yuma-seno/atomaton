@@ -51,7 +51,9 @@ export function requestTags(ending: TurnEnding, headSha?: string): { to?: "agent
     case "handed-off":
       return { to: "agent" };
     case "awaiting-checks":
-      if (headSha === undefined) return {};
+      // With the head unread the wait is still recorded, or the node reads as handed back
+      // while CI is running. No `to=`: a request on no commit is one nothing would start.
+      if (headSha === undefined) return { checksSha: "unread" };
       return { ...(ending.next === undefined ? {} : { to: "agent" as const }), checksSha: headSha };
     default:
       return {};

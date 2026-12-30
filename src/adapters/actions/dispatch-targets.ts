@@ -64,6 +64,7 @@ import {
   HOLD_TAG,
   RESUMED_BY_TAG,
   withLLMContext,
+  MERGED_DIRECTIVE_OPENING,
 } from "../../adapters/github/tags.ts";
 import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
 import { validationRefusalLines } from "../github/validation-refusal.ts";
@@ -401,7 +402,7 @@ export function dispatchPostMergeAgent(
     context: `the pull request for #${subIssueNum} was merged, so ${agent} was to judge whether it satisfies the issue`,
     notify: recipient,
     directive:
-      "Atomaton: the pull request for this issue merged. Decide whether what merged satisfies what " +
+      `${MERGED_DIRECTIVE_OPENING} Decide whether what merged satisfies what ` +
       "this issue asked for. Say which acceptance criteria are met and which are not; conclude the " +
       "issue when they are met, and carry on with the work when they are not.",
     // This dispatch is the merging run's own conclusion. The run sits on the pull

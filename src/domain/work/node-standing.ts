@@ -26,6 +26,12 @@ export interface NodeComment extends RequestEntry {
   readonly dispatchedAgent?: string;
   /** The machinery recorded that this node's children were started and its run ended. */
   readonly launched?: true;
+  /** That record is of child issues only, not of a pull request. */
+  readonly launchedChildren?: true;
+  /** The machinery collected the finished children and asked for the parent's agent. */
+  readonly aggregated?: true;
+  /** The machinery asked for an agent because a pull request of this issue merged. */
+  readonly mergeCollected?: true;
   /** The comment records an environment issue the node waits for. */
   readonly awaits?: true;
   /** The machinery already told a person this node is stuck. */
@@ -249,10 +255,12 @@ function newestIsOldWaiting(comments: readonly NodeComment[]): number {
 }
 
 /** Whether this ending says the node went somewhere else than the work under it. */
-function takesBack({ ended }: NodeComment): boolean {
+function takesBack({ ended, endedRun }: NodeComment): boolean {
   if (ended === undefined || ended.verb === "waiting") return false;
-  // `answers=0 done` is the machinery handing the node back with no run's claim to name.
-  return ended.to !== undefined || ["handoff", "stopped", "refused"].includes(ended.verb) || (ended.verb === "done" && ended.answers === 0);
+  // `answers=0 done` with no run is the machinery handing the node back. A run that claimed
+  // nothing writes `answers=0` too, and it gives nothing back.
+  const handedBack = ended.verb === "done" && ended.answers === 0 && endedRun === undefined;
+  return ended.to !== undefined || ["handoff", "stopped", "refused"].includes(ended.verb) || handedBack;
 }
 
 /**
@@ -261,7 +269,14 @@ function takesBack({ ended }: NodeComment): boolean {
  * endings since the newest claim can take the node back.
  */
 export function handedBelow(comments: readonly NodeComment[]): number {
-  const index = Math.max(comments.findLastIndex(recordsWorkBelow), newestIsOldWaiting(comments));
+  // What the machinery collected is not waited for again: children by their aggregation, a
+  // pull request (`create_pr`'s record) by the directive that follows its merge. Neither
+  // collects the other's.
+  const aggregated = comments.findLastIndex((c) => c.aggregated === true);
+  const merged = comments.findLastIndex((c) => c.mergeCollected === true);
+  const collected = (c: NodeComment, i: number) => !c.awaits && i < (c.launchedChildren === true ? aggregated : merged);
+  const record = comments.findLastIndex((c, i) => recordsWorkBelow(c) && !collected(c, i));
+  const index = Math.max(record, newestIsOldWaiting(comments));
   if (index < 0) return -1;
   const since = Math.max(index, comments.findLastIndex((c) => c.tookAsk !== undefined));
   // The record itself may be such an ending (`awaits` written with no claim), so only later ones count.

@@ -5,8 +5,7 @@
  * Pure. The tag formats live in `adapters/github/tags.ts`; a caller decodes each comment
  * into a `RequestEntry` and this module only folds them.
  *
- * A request is made by an ending comment (`ended=handoff` / `ended=waiting`, or any
- * ending carrying `to=`) or by a person's `/<agent>` comment. Its state then moves only on
+ * A request is made by an ending comment carrying `to=`, or by a person's `/<agent>` comment. Its state then moves only on
  * later comments that point at that comment's id with `answers=`: a dispatch marker or a claim hands it over, a
  * `refused` or `done` ending gives it back, a `stopped` ending withdraws it.
  */

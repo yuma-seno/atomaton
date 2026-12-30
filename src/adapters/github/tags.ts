@@ -234,11 +234,11 @@ export const ENDED_TAG = makeCompoundTag<{
   run: number;
   /** Who the request this ending makes is addressed to. Absent on endings written before `to=` existed. */
   to?: "agent" | "person";
-  /** The head sha of a `when=checks@<sha>` condition: the request is for after that commit's checks. */
+  /** The head sha of a `when=checks@<sha>` condition: the request is for after that commit's checks. `unread` when the head could not be read. */
   checksSha?: string;
 }>(
   "ended",
-  String.raw`(stopped|limit|done|handoff|launched|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}))?`,
+  String.raw`(stopped|limit|done|handoff|launched|waiting|refused) answers=(\d+) run=(\d+)(?: to=(agent|person|subtree))?(?: when=checks@([0-9a-f]{7,64}|unread))?`,
   (match) => {
     const verb = match[1];
     const answers = match[2];
@@ -998,6 +998,12 @@ export function isResultComment(body: string): boolean {
   const verb = ENDED_TAG.readProse(body)?.verb;
   return (verb !== "launched" && verb !== "waiting") || CHANGED_TAG.hasProse(body);
 }
+
+/**
+ * How the post-merge directive opens. Named because the thread is read for it: it is what
+ * says the pull request `create_pr` recorded has been collected.
+ */
+export const MERGED_DIRECTIVE_OPENING = "Atomaton: the pull request for this issue merged.";
 
 /**
  * Whether this ending leaves the node waiting on something that will move it: children it

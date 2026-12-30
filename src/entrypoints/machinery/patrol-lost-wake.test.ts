@@ -5,6 +5,7 @@
  * over the thread that job left behind.
  */
 import { describe, expect, test } from "bun:test";
+import { MERGED_DIRECTIVE_OPENING } from "../../adapters/github/tags.ts";
 import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const RATE_LIMITED = "gh: API rate limit exceeded for installation ID 1234. (HTTP 403)";
@@ -237,6 +238,36 @@ describe("the patrol leaves alone", () => {
     const ended = bot(4, "<!-- atomaton:ended=waiting answers=3 run=101 -->\nAtomaton: waiting.", 1);
     stays({ thread: [...parked(), woken], children: [done] });
     stays({ thread: [...parked(), woken, ended], children: [done] });
+  });
+
+  /** #2477: a collected launch is no longer a wait, so it costs no read of the links or the thread. */
+  test("a parent that collected its children and then answered: nothing is read for a lost wake-up", () => {
+    const thread = [
+      parked()[0]!,
+      bot(2, "<!-- atomaton:ended=launched answers=1 run=100 -->\nAtomaton: Launched sub-agent(s):\n- #6→engineer", 4),
+      bot(3, "<!-- atomaton:dispatch=atomaton -->\n<!-- atomaton:aggregated=6 -->\nAtomaton: all done.\n<!-- atomaton:took=3 run=101 -->", 2),
+      bot(4, "<!-- atomaton:ended=done answers=3 run=101 -->\nAtomaton: which one do you want?", 1),
+    ];
+    const pass = patrol({ thread, children: [done] });
+    expect(pass.dispatches).toBe(0);
+    const calls = pass.ghCalls.map((c) => c.join(" "));
+    // As many as before the change, when the collected launch held nothing.
+    expect(calls.length).toBeLessThanOrEqual(15);
+    expect(calls.filter((c) => c.includes("graphql")).length).toBeLessThanOrEqual(4);
+  });
+
+  test("a parent whose merged pull request was judged: nothing is read for a lost wake-up", () => {
+    const thread = [
+      parked()[0]!,
+      bot(2, "<!-- atomaton:ended=launched answers=1 run=100 -->\nAtomaton: PR #70 created (url). Running CI.", 4),
+      bot(3, `<!-- atomaton:dispatch=engineer -->\n${MERGED_DIRECTIVE_OPENING}\n<!-- atomaton:took=3 run=101 -->`, 2),
+      bot(4, "<!-- atomaton:ended=done answers=3 run=101 -->\nAtomaton: which one do you want?", 1),
+    ];
+    const pass = patrol({ thread, merged: 3 });
+    expect(pass.dispatches).toBe(0);
+    // As many as before the change.
+    expect(pass.ghCalls.length).toBeLessThanOrEqual(14);
+    expect(pass.ghCalls.filter((c) => c.join(" ").includes("graphql")).length).toBeLessThanOrEqual(3);
   });
 
   test("a child that closed moments ago, whose own job may still be running", () => {

@@ -94,6 +94,43 @@ const nothing: Due = { kind: "nothing" };
 
 const due = (ask: number) => ({ kind: "redispatch" as const, ask });
 
+const launchedChildren = (id: number) => handedOver(id, { launchedChildren: true });
+/** The aggregation gate's marker, with the parent's run claimed on it and ended. */
+const collected = (id: number) => [
+  marker(id, "engineer", { aggregated: true, tookAsk: id, tookRun: 9 }),
+  ending(id + 1, "done", id, 9),
+];
+
+describe("children that were collected are not waited for again", () => {
+  test("launched, aggregated, claimed, done: a person's turn, and the children are not read", () => {
+    const { standing, reads } = stand({ comments: [launchedChildren(1), ...collected(2)] });
+    expect(standing).toMatchObject({ turn: { holder: "person" }, due: { kind: "nothing" } });
+    expect(reads).not.toContain("children");
+  });
+
+  test("a launch after the aggregation is waited for", () => {
+    const { standing } = stand({ comments: [launchedChildren(1), ...collected(2), launchedChildren(4)], children: [{ number: 7, open: true }] });
+    expect(standing).toMatchObject({ turn: { holder: "child", open: [7] } });
+  });
+
+  test("a pull request's record is not collected with the children", () => {
+    const { reads } = stand({ comments: [handedOver(1), ...collected(2)] });
+    expect(reads).toContain("children");
+  });
+
+  test("a merged pull request's record is not waited for again, and the children's is", () => {
+    const merged = marker(2, "engineer", { mergeCollected: true, tookAsk: 2, tookRun: 9 });
+    const ended = ending(3, "done", 2, 9);
+    expect(stand({ comments: [handedOver(1), merged, ended] }).reads).not.toContain("children");
+    expect(stand({ comments: [launchedChildren(1), merged, ended] }).reads).toContain("children");
+  });
+
+  test("a run that claimed nothing does not take the wait back", () => {
+    const { standing } = stand({ comments: [launchedChildren(1), ending(2, "done", 0, 9)], children: [{ number: 7, open: true }] });
+    expect(standing).toMatchObject({ turn: { holder: "child", open: [7] } });
+  });
+});
+
 const cases: [string, Facts, Turn, Due?][] = [
   ["nothing on the thread", {}, person],
 

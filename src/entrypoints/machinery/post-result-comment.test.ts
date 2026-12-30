@@ -3282,8 +3282,8 @@ describe("post-result-comment.ts and the handover judgment (#998)", () => {
     const r = run(PARK_ARGS, [parkListing([claimedMarker(810), hold(811)]), PR_VIEW, BRANCH_RULES, checkRuns("in_progress"), post]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.post, "the park is written").toHaveLength(1);
-    // No merge-readiness read answered, so there is no commit to name.
-    expect(r.body).toContain("<!-- atomaton:ended=done answers=810 run=42 -->");
+    // No merge-readiness read answered, so there is no commit to name. The wait is recorded all the same.
+    expect(r.body).toContain("<!-- atomaton:ended=done answers=810 run=42 when=checks@unread -->");
   });
 
   /** The verdict yields to a claimed run, so a conclusion cannot make this one yield back (#2211). */

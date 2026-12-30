@@ -253,6 +253,11 @@ describe("readProse and hasProse", () => {
     expect(ENDED_TAG.readProse("<!-- atomaton:ended=launched answers=7 run=8 -->")).toEqual({ verb: "launched", answers: 7, run: 8 });
   });
 
+  test("a wait whose head was not read is still read back as a wait on checks", () => {
+    const body = ENDED_TAG.write({ verb: "done", answers: 7, run: 8, checksSha: "unread" });
+    expect(ENDED_TAG.readProse(body)?.checksSha).toBe("unread");
+  });
+
   test("the ending carries an optional to= and when=checks@<sha>", () => {
     const value = { verb: "handoff", answers: 7, run: 8, to: "agent" as const, checksSha: "abc1234" };
     const body = ENDED_TAG.write(value);

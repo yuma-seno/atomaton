@@ -678,7 +678,7 @@ describe("a head nobody could read (#947)", () => {
       runUrl: "https://example.test/run/1",
       output: "The readiness read failed, so this merge cannot be decided.",
     });
-    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "done", answers: 77, run: REVIEWER_RUN });
+    expect(ENDED_TAG.readProse(body)).toEqual({ verb: "done", answers: 77, run: REVIEWER_RUN, checksSha: "unread" });
     expect(endingOn(standing).ended).toBe("awaiting-checks");
     expect(makesCompletionMention(standing, { notify: "octocat", reported: true, isPullRequest: true })).toBe(false);
   });
