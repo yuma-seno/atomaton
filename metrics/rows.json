@@ -126445,8 +126445,8 @@
     {
       "path": "sessions/issue-2217/atomaton.json",
       "agent": "atomaton",
-      "messages": 69,
-      "calls": 28,
+      "messages": 74,
+      "calls": 29,
       "failed": 0,
       "refused": 0,
       "skills": [
@@ -126464,7 +126464,7 @@
         "read": 1,
         "publish_draft": 1,
         "create_sub_issue": 6,
-        "launch_sub_agent": 3,
+        "launch_sub_agent": 4,
         "get_issue_comments": 1,
         "edit_sub_issue_body": 1
       },
@@ -126549,6 +126549,21 @@
           "seconds": 13,
           "ended_because": "completed",
           "messages": 69,
+          "compactions": 0,
+          "iterations": 2,
+          "server_calls": {
+            "atomaton": {
+              "launch_sub_agent": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-30T12:01:29Z",
+          "ended": "2026-12-30T12:01:44Z",
+          "seconds": 15,
+          "ended_because": "completed",
+          "messages": 74,
           "compactions": 0,
           "iterations": 2,
           "server_calls": {
@@ -235573,6 +235588,56 @@
             },
             "shell": {
               "bash": 59
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
+      "path": "sessions/pr-2460/archive/reviewer-1.json",
+      "agent": "reviewer",
+      "messages": 99,
+      "calls": 45,
+      "failed": 3,
+      "refused": 0,
+      "skills": [
+        "testing",
+        "japanese",
+        "object-design"
+      ],
+      "reported": true,
+      "tools": {
+        "get_workflow_run": 1,
+        "load_skill": 3,
+        "get_pr_reviews": 1,
+        "grep": 16,
+        "get_job_log": 4,
+        "read": 18,
+        "get_issue_comments": 1,
+        "check_merge_readiness": 1
+      },
+      "acts": {},
+      "runs": [
+        {
+          "started": "2026-12-30T11:33:54Z",
+          "ended": "2026-12-30T11:35:16Z",
+          "seconds": 82,
+          "ended_because": "completed",
+          "messages": 97,
+          "compactions": 0,
+          "iterations": 17,
+          "server_calls": {
+            "files_readonly": {
+              "grep": 16,
+              "read": 18
+            },
+            "github": {
+              "check_merge_readiness": 1,
+              "get_issue_comments": 1,
+              "get_job_log": 4,
+              "get_pr_reviews": 1,
+              "get_workflow_run": 1
             }
           },
           "loop_recoveries": 0
