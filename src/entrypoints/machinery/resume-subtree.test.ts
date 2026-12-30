@@ -18,7 +18,7 @@
  * node that is not resumable is decided before the first runner is called.
  */
 import { describe, expect, test } from "bun:test";
-import { linkHistoryRule, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { githubWrites, linkHistoryRule, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The tree: #5, with one open child #6 that nothing is running on, so #6 is the one
@@ -108,5 +108,51 @@ describe("resume-subtree.ts", () => {
     expect(r.stderr).toContain("Nothing under #5 was waiting to be resumed.");
     expect(r.stderr).not.toContain("::warning::");
     expect(r.ghCalls.some((argv) => argv.includes("workflow"))).toBe(false);
+  });
+});
+
+describe("resume-subtree.ts over a frozen node", () => {
+  const links = (number: number, children: number[]): FakeGhRule => ({
+    match: ["graphql", `number=${number}`],
+    stdout: JSON.stringify({
+      data: {
+        repository: {
+          issueOrPullRequest: {
+            __typename: "Issue",
+            parent: null,
+            subIssues: { nodes: children.map((child) => ({ number: child, title: `#${child}`, state: "OPEN", labels: { nodes: [] } })) },
+            closedByPullRequestsReferences: { nodes: [] },
+            timelineItems: { nodes: [] },
+          },
+        },
+      },
+    }),
+  });
+
+  test("a stopped node that waits on work of its own, frozen since, is written nothing", () => {
+    const thread = [
+      { id: 9, body: "<!-- atomaton:ended=stopped answers=0 run=0 -->", user: { type: "Bot" } },
+      { id: 10, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } },
+    ];
+    const r = runWithFakeGh(scriptPath("resume-subtree.ts"), ["--number", "5", "--ask", "7000", "--asked-at", "2026-01-03T00:00:00Z"], {
+      env: { GITHUB_REPOSITORY: "o/r" },
+      rules: [
+        linkHistoryRule(5, null),
+        linkHistoryRule(6, 5, { title: "#6" }),
+        linkHistoryRule(7, 6, { title: "#7" }),
+        links(5, [6]),
+        links(6, [7]),
+        links(7, []),
+        { match: ["api", "issues/6/comments"], stdout: JSON.stringify(thread) },
+        { match: ["api", "issues/5/comments"], stdout: "[]" },
+        // Launched by an agent, so that #6 is waiting for it.
+        { match: ["api", "issues/7/comments"], stdout: JSON.stringify([{ id: 11, body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->", user: { type: "Bot" } }]) },
+        { match: ["pr", "list", "parent-issue="], stdout: "[]" },
+        { match: ["api", "repos/o/r/issues/"], notMatch: ["comments", "--method"], stdout: '{"state":"open","body":"","labels":[]}' },
+      ],
+    });
+    expect(r.status, r.stderr).toBe(0);
+    // #5 is not frozen and waits again, which is written there.
+    expect(githubWrites(r.ghCalls).filter((write) => write.includes("6"))).toEqual([]);
   });
 });

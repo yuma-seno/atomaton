@@ -23,7 +23,8 @@
  * guard would undo. The order also makes a retry safe — a second command finds what is
  * left.
  *
- * Refused, with a comment saying why and nothing touched: on a pull request, and while a
+ * Refused, with a comment saying why and nothing touched: on a pull request, over a tree
+ * with a freeze in it, and while a
  * run is working anywhere in the tree (a branch deleted under a running agent comes back
  * with its next push). A closed node counts only while the run holding its claim has not
  * finished (`closedNodeRun`). Who may type the command is the parse step's: it reads nothing from
@@ -41,6 +42,7 @@ import { closedNodeRun } from "../../adapters/github/node-lock.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { readWorkTree } from "../../adapters/github/work-tree.ts";
 import { branchesRemovedNotice, closeWithRemoveBranchRefusal } from "../../domain/work/close-readiness.ts";
+import { freezeOnThread } from "../../adapters/github/freeze-gate.ts";
 import { subtree } from "../../domain/work/work-tree.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
@@ -84,6 +86,16 @@ function main(): void {
     refuse({ kind: "unreadable", detail: `could not read the work under #${number} (${problems.join("; ")})` }, true);
   }
   const tree = subtree(nodes, number);
+
+  // The workflow asked about this issue and what is above it. Ahead of the running check,
+  // whose way out is a `!stop`, and a newer stop lifts a freeze.
+  const frozen: number[] = [];
+  for (const node of tree) {
+    const freeze = freezeOnThread(repo, node.number);
+    if (freeze.kind === "unknown") refuse({ kind: "unreadable", detail: freeze.why }, true);
+    else if (freeze.kind === "frozen") frozen.push(node.number);
+  }
+  if (frozen.length > 0) refuse({ kind: "frozen", nodes: frozen }, false);
 
   const running: number[] = [];
   for (const node of tree.filter((candidate) => candidate.running)) {

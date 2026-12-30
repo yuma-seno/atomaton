@@ -89,6 +89,17 @@ describe("auto-merge", () => {
     expect(labelled(calls)).toBe(false);
   });
 
+  test("a frozen pull request is not handed to a person, even when the job cannot merge it", () => {
+    const view = { ...VIEW, body: "<!-- atomaton:auto-merge=update -->\n" };
+    const freeze = { id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
+    const calls = runScript(view, ["src/a.ts"], { ATOMATON_UPDATE_TOKEN: "" }, [
+      { match: ["api", "issues/7/comments"], stdout: JSON.stringify([freeze]) },
+      { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "PullRequest", parent: null } } } }) },
+    ]);
+    expect(labelled(calls)).toBe(false);
+    expect(commented(calls)).toBeUndefined();
+  });
+
   // The queue (#2320): what only has to wait, or be brought up to date, is not a person's.
   const another = {
     number: 3,

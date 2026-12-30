@@ -192,15 +192,6 @@ const writeDashboardStep = new TypedOutputsStep(
   [] as const,
 );
 
-/**
- * An issue closed with its own branch still on the remote is reopened (#1760).
- *
- * The first job, and every other job needs it: a close that was undone must not
- * aggregate into the parent, stop a run, strip labels, resume a waiter, prune the
- * session or mark the page `done`. It is a net under the tools' own check at the close,
- * which an agent's close (`GITHUB_TOKEN`, no event here) never reaches, and which a
- * person's close or a `not planned` one bypasses.
- */
 const freezeGuardStep = new TypedOutputsStep(
   {
     name: "Leave a frozen tree alone",
@@ -216,6 +207,15 @@ const freezeGuardStep = new TypedOutputsStep(
   ["frozen"] as const,
 );
 
+/**
+ * An issue closed with its own branch still on the remote is reopened (#1760).
+ *
+ * The first job, and every other job needs it: a close that was undone must not
+ * aggregate into the parent, stop a run, strip labels, resume a waiter, prune the
+ * session or mark the page `done`. It is a net under the tools' own check at the close,
+ * which an agent's close (`GITHUB_TOKEN`, no event here) never reaches, and which a
+ * person's close or a `not planned` one bypasses.
+ */
 const branchGuardStep = new TypedOutputsStep(
   {
     name: "Reopen the issue if its branch is still on the remote",

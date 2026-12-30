@@ -5,13 +5,20 @@
  * that they are judged again once the freeze is lifted.
  */
 import { treeHold } from "../../domain/work/tree-hold.ts";
-import { readStartChain } from "./start-chain.ts";
+import { holdMarksOn, readStartChain } from "./start-chain.ts";
 
 export type FreezeState =
   | { readonly kind: "clear" }
   | { readonly kind: "frozen"; readonly node: number }
   /** A node up the chain could not be read, so a freeze there cannot be ruled out. */
   | { readonly kind: "unknown"; readonly why: string };
+
+/** The freeze on `number`'s own thread, for a caller walking a tree whose top it has asked about. */
+export function freezeOnThread(repo: string, number: number): FreezeState {
+  const marks = holdMarksOn(repo, number);
+  if (marks === "unreadable") return { kind: "unknown", why: `could not read the thread on #${number}` };
+  return treeHold([{ number, ...marks }]).kind === "frozen" ? { kind: "frozen", node: number } : { kind: "clear" };
+}
 
 export function freezeOn(repo: string, number: number): FreezeState {
   const chain = readStartChain(repo, number);

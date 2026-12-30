@@ -73,7 +73,7 @@ export function holdSource(repo: string, number: number): HoldSource {
 }
 
 /** The stops and what lifts them on one node's thread. */
-function holdMarksOn(repo: string, number: number): HoldMarks | "unreadable" {
+export function holdMarksOn(repo: string, number: number): HoldMarks | "unreadable" {
   const entries = threadOrUnreadable(repo, number);
   if (entries === undefined) return "unreadable";
   // The shaped comments, so that a tag a person wrote is not read as the machinery's.

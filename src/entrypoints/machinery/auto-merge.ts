@@ -61,7 +61,6 @@ function handBack(repo: string, number: number, detail: string): void {
 
 /** Records the head as waiting to be merged and starts the queue of its base. */
 function enqueue(repo: string, number: number, head: string, base: string): void {
-  if (leftFrozen(repo, number, "queueing")) return;
   const note = `Atomaton: queued to merge into \`${base}\`. The queue brings the base in and waits for CI as needed, then merges.`;
   const record = { kind: "entered", head, base, approvedAt: Math.floor(Date.now() / 1000) } as const;
   if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {

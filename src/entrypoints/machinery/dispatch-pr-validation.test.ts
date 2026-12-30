@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+import { githubWrites, hermeticEnv, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 /**
  * The entrance a person's `/<agent>` comment on a pull request takes (#344).
@@ -117,6 +117,28 @@ describe("dispatch-pr-validation.ts", () => {
       expect(body).toContain("comes from a fork");
       expect(body).toContain("Nothing was dispatched");
       expect(body).toContain("atomaton:llm-context=exclude");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("a fork's head on a frozen pull request is not answered", () => {
+    const { root, work } = makeRemote(["main"]);
+    try {
+      const r = run(
+        [
+          headRule("main", true),
+          { match: ["api", "issues/9/comments"], stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]) },
+          { match: ["graphql"], stdout: JSON.stringify({ data: { repository: { issueOrPullRequest: { __typename: "PullRequest", parent: null } } } }) },
+          { match: ["api", "repos/owner/repo/issues/9"], notMatch: ["comments", "--method"], stdout: '{"state":"open","pull_request":{}}' },
+          dispatched,
+          commented,
+        ],
+        ["--repo", "owner/repo", "--number", "9", "--commenter", "octocat"],
+        work,
+      );
+      expect(r.status).toBe(0);
+      expect(githubWrites(r.ghCalls)).toEqual([]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

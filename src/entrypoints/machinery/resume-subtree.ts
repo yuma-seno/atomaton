@@ -51,6 +51,7 @@ import { parseArgs } from "node:util";
 import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type WorkNode } from "../../domain/work/work-tree.ts";
 import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
 import { commentOn } from "../../adapters/github/comments.ts";
+import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
 import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
 import { readStartChain } from "../../adapters/github/start-chain.ts";
 import { startBlocker } from "../../domain/work/start-blocker.ts";
@@ -185,7 +186,7 @@ function main(): void {
       console.error(`::warning::${state.why}; whether #${node.number} still waits is unknown, so it was left alone.`);
     } else if (!state.waits) {
       if (node !== rootNode) starting.push(node);
-    } else if (!node.running) {
+    } else if (!node.running && !leftFrozen(repo, node.number, "restoring the wait on")) {
       // A running node is already held, by a run or by its wait.
       if (!park(repo, node.number, ask)) console.error(`::warning::could not restore the wait on #${node.number}.`);
     }

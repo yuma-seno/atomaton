@@ -180,6 +180,7 @@ export function closeWithRemoveBranchRefusal(
   why:
     | { readonly kind: "pull-request" }
     | { readonly kind: "running"; readonly nodes: readonly number[] }
+    | { readonly kind: "frozen"; readonly nodes: readonly number[] }
     | { readonly kind: "unreadable"; readonly detail: string }
     | { readonly kind: "not-deleted"; readonly branches: readonly string[]; readonly deleted: readonly string[] },
 ): string {
@@ -191,6 +192,11 @@ export function closeWithRemoveBranchRefusal(
       return (
         `${head}: a run is working on ${why.nodes.map((n) => `#${n}`).join(", ")}, and a branch deleted under a running ` +
         "agent is created again by its next push. Comment `!stop` on the issue first, then `!close_with_remove_branch` again."
+      );
+    case "frozen":
+      return (
+        `${head}: ${why.nodes.map((n) => `#${n}`).join(", ")} is under a freeze, and nothing in a frozen tree is changed. ` +
+        "Comment it again once the freeze is lifted."
       );
     case "unreadable":
       return `${head}: ${why.detail}. Nothing was deleted and #${issue} is still open. Comment it again to retry.`;

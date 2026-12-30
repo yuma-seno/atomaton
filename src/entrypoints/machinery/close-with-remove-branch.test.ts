@@ -80,6 +80,16 @@ function run(rules: FakeGhRule[], type = "issue", first: FakeGhRule[] = []) {
 }
 
 describe("close-with-remove-branch.ts", () => {
+  test("a frozen node under the issue keeps every branch and leaves the issue open", () => {
+    const frozen = thread(CHILD, JSON.stringify([{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]));
+    const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD, `atomaton/issue-${CHILD}`)], "issue", [frozen]);
+    expect(r.status).toBe(0);
+    expect(r.deletes).toEqual([]);
+    expect(r.closes).toEqual([]);
+    expect(r.dispatches).toEqual([]);
+    expect(r.said).toContain(`#${CHILD} is under a freeze`);
+  });
+
   test("deletes the branches of the issue and of what is under it, names them, closes as not planned, and starts the close workflow", () => {
     const r = run([open(ROOT), open(CHILD), tree(CHILD), refs(ROOT, `atomaton/issue-${ROOT}`), refs(CHILD, `atomaton/issue-${CHILD}`, `atomaton/issue-${CHILD}-2`)]);
     expect(r.status).toBe(0);

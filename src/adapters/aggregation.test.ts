@@ -313,6 +313,17 @@ describe("aggregation.ts dispatch gate", () => {
     expect(dispatched(ghCalls)).toBe(true);
   });
 
+  test("a frozen parent gets no marker and no run", () => {
+    const frozen: FakeGhRule = {
+      match: ["api", "issues/5/comments"],
+      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]),
+    };
+    const { kind, ghCalls } = runGate([frozen, linkHistoryRule(5, null), ...NO_SIBLINGS, PARENT_AGENT, AGGREGATION_MARKER_POST, DISPATCH_WORKS, PARENT_IS_OPEN]);
+    expect(kind).toBe("frozen");
+    expect(wroteMarker(ghCalls)).toBe(false);
+    expect(dispatched(ghCalls)).toBe(false);
+  });
+
   /**
    * One completion, one comment.
    *

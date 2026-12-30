@@ -284,6 +284,11 @@ export function missingEndingNotice(
   return lines.join("\n");
 }
 
+let freezeAnswer: boolean | undefined;
+/** Asked once, ahead of the first notice: the script watches one node and exits. */
+const frozen = (repo: string, number: number): boolean =>
+  (freezeAnswer ??= leftFrozen(repo, number, "posting a run-watch notice on"));
+
 /**
  * The settlement of a handover nobody took, written from OUTSIDE the run (#848).
  *
@@ -338,11 +343,6 @@ export function missingEndingNotice(
  * name its own ask, is the silence this branch exists to end.
  */
 /** Whether the watch posted a record that gives the node back to a person. */
-let freezeAnswer: boolean | undefined;
-/** Asked once, ahead of the first notice: the script watches one node and exits. */
-const frozen = (repo: string, number: number): boolean =>
-  (freezeAnswer ??= leftFrozen(repo, number, "posting a run-watch notice on"));
-
 function settleHandoverNeverTaken(args: {
   repo: string;
   number: number;

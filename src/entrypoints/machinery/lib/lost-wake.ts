@@ -27,7 +27,6 @@ import type { IssueLinks } from "../../../domain/work/issue-links.ts";
 import { ASK_RUN_GRACE_MINUTES } from "../../../domain/work/stale-lock.ts";
 import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
 import { settleWaiter } from "../resume-waiting-issue.ts";
-import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
 
 /** What the pass did, in the patrol's words; `undefined` when no wake-up was lost. */
 export type LostWake = "redispatched" | "escalated" | "refused" | undefined;
@@ -77,6 +76,8 @@ function fromMerge(repo: string, number: number, links: IssueLinks, parkedAt: nu
   // writing its directive, and every pass would write it again. Neither covers the other.
   if (workingChildren(repo, number).length > 0 || busyUnder(repo, number)) return undefined;
   const outcome = dispatchPostMergeAgent(repo, number, addresseeName(handoff.agent), word.notify);
+  // A freeze is not a refusal the patrol counts.
+  if (outcome === "refused-frozen") return undefined;
   return outcome === "dispatched" ? "redispatched" : "refused";
 }
 
@@ -102,7 +103,6 @@ export function patrolLostWake(repo: string, number: number, standing: ReadableS
   const park = standing.newestTurnEvent;
   if (park?.event !== "waiting" || standing.standingStop !== undefined) return undefined;
   try {
-    if (leftFrozen(repo, number, "waking")) return undefined;
     const awaited = fromAwaited(repo, number);
     if (awaited !== undefined) return awaited === "open" ? undefined : awaited;
 
