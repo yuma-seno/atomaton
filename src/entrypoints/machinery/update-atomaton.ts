@@ -107,6 +107,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { writeProvenance } from "../../adapters/github/merge-execution.ts";
 import { gh, ghRead } from "../../adapters/github/gh.ts";
+import { closeIssue } from "../../adapters/github/ops/issue.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
@@ -1101,8 +1102,9 @@ function main(): void {
   // thread that asked hears where things stand.
   const said = doneComment(plan, prNumber, merging, checks);
   if (merging && notice !== null && notice !== 0) {
-    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
-      `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
+    const closed = closeIssue(repo, notice, {
+      comment: `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`,
+    });
     if (closed.code !== 0) log(`WARN could not close the notice #${notice}: ${closed.stderr.trim()}`);
   }
   // A pull request standing on a replaced path is the one verdict a person has to act

@@ -36,6 +36,7 @@ import { parseArgs } from "node:util";
 import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
 import { commentOn } from "../../adapters/github/ops/comment.ts";
 import { gh } from "../../adapters/github/gh.ts";
+import { closeIssueAsNotPlannedByRest } from "../../adapters/github/ops/issue.ts";
 import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
 import { closedNodeRun } from "../../adapters/github/node-lock.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
@@ -113,7 +114,7 @@ function main(): void {
 
   say(branchesRemovedNotice(number, deleted));
 
-  const close = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=closed", "-f", "state_reason=not_planned");
+  const close = closeIssueAsNotPlannedByRest(repo, number);
   if (close.code !== 0) {
     console.error(`::error::Could not close #${number}: ${(close.stderr || close.stdout).trim()}`);
     process.exit(1);

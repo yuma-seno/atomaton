@@ -18,6 +18,7 @@
  */
 import { parseArgs } from "node:util";
 import { gh, ghJson } from "../../adapters/github/gh.ts";
+import { closeIssue } from "../../adapters/github/ops/issue.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
 import { judgeRun, readRunState, runHasJobs } from "../../adapters/github/run-status.ts";
 import {
@@ -82,7 +83,7 @@ function syncWaitingNotice(repo: string, stalled: readonly StalledRun[]): void {
   }
   if (stalled.length === 0) {
     if (notice > 0) {
-      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.`);
+      const closed = closeIssue(repo, notice, { comment: `${LLM_CONTEXT_TAG.write("exclude")}\nNo run has been queued past the threshold in the latest pass.` });
       log(`#${notice}: no stalled run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
     }
     return;
@@ -152,7 +153,7 @@ function syncJoblessNotice(repo: string, jobless: readonly StalledRun[]): void {
     }
   }
   if (remaining === 0 && notice > 0) {
-    const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment", `${LLM_CONTEXT_TAG.write("exclude")}\nNo queued run without jobs is left in the latest pass.`);
+    const closed = closeIssue(repo, notice, { comment: `${LLM_CONTEXT_TAG.write("exclude")}\nNo queued run without jobs is left in the latest pass.` });
     log(`#${notice}: no jobless run left; ${closed.code === 0 ? "closed" : "could not close it"}`);
   }
 }
