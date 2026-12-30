@@ -25,6 +25,40 @@ index 4d2f6108b8..64f28a6cf7 100644
    test("a child reopened after it was aggregated is aggregated again", () => {
      const { kind, ghCalls } = runGate([
        ...NO_SIBLINGS,
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index fa3d28f9da..e977420f82 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -742,18 +742,25 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
+  */
+ export const LAUNCH_GATE_TAG = makeCompoundTag<LaunchGateRecordFields>(
+   "launch-gate",
+-  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?:,\d+:[a-z0-9_-]+)*)`,
++  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?::[A-Za-z0-9_-]+)?(?:,\d+:[a-z0-9_-]+(?::[A-Za-z0-9_-]+)?)*)`,
+   (m) => ({
+     id: m[1]!,
+     sha: m[2]!,
+     by: m[3]!,
+     reds: Number(m[4]),
+     tasks: m[5]!.split(",").map((pair) => {
+-      const [issue, agent] = pair.split(":");
+-      return { issue: Number(issue), agent: agent! };
++      const [issue, agent, note] = pair.split(":");
++      return {
++        issue: Number(issue),
++        agent: agent!,
++        ...(note !== undefined ? { reopenNote: Buffer.from(note, "base64url").toString("utf8") } : {}),
++      };
+     }),
+   }),
+-  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks.map((t) => `${t.issue}:${t.agent}`).join(",")}`,
++  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks
++    // The note is free text, so it is encoded to stay inside the tag.
++    .map((t) => `${t.issue}:${t.agent}${t.reopenNote === undefined ? "" : `:${Buffer.from(t.reopenNote, "utf8").toString("base64url")}`}`)
++    .join(",")}`,
+   () => "atomaton:launch-gate=",
+ );
+ 
 diff --git a/src/domain/work/launch-gate.ts b/src/domain/work/launch-gate.ts
 index fee949e58c..2f18692d6d 100644
 --- a/src/domain/work/launch-gate.ts
@@ -84,10 +118,10 @@ index 095f8f4429..b509256bb5 100644
      const w = world([held()], { parentRefusal: () => "the parent has concluded" });
      expect(settleLaunchGate(RUN("success"), w.deps).kind).toBe("refused");
 diff --git a/src/entrypoints/machinery/launch-gate.ts b/src/entrypoints/machinery/launch-gate.ts
-index 6d6857d4e7..f69d40ebd8 100644
+index 6d6857d4e7..36b67d2d09 100644
 --- a/src/entrypoints/machinery/launch-gate.ts
 +++ b/src/entrypoints/machinery/launch-gate.ts
-@@ -51,6 +51,7 @@ import {
+@@ -51,9 +51,11 @@ import {
    type GateStanding,
    type LaunchGateDoneFields,
    type LaunchGateRecordFields,
@@ -95,7 +129,11 @@ index 6d6857d4e7..f69d40ebd8 100644
  } from "../../domain/work/launch-gate.ts";
  import { dispatchSubAgent } from "../tools/lib/dispatch-sub-agent.ts";
  import { launchRefusal } from "../tools/lib/launch-readiness.ts";
-@@ -79,11 +80,11 @@ export interface GateDeps {
++import { judgeReopen } from "../tools/lib/reopen-unfinished.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ 
+ export interface LaunchGateArgs {
+@@ -79,11 +81,11 @@ export interface GateDeps {
    /** Why the parent may not launch at all (`launchRefusal`), if so. */
    readonly parentRefusal: () => string | undefined;
    /** Why this child may not be launched under the parent, if so. */
@@ -109,7 +147,7 @@ index 6d6857d4e7..f69d40ebd8 100644
    readonly post: (body: string) => void;
    /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */
    readonly startAgent: (agent: string, text: string) => boolean;
-@@ -167,7 +168,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
+@@ -167,7 +169,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
    const problems = [
      deps.parentRefusal(),
      ...record.tasks.map((task) => {
@@ -118,15 +156,33 @@ index 6d6857d4e7..f69d40ebd8 100644
        return why === undefined ? undefined : `#${task.issue}: ${why}`;
      }),
    ].filter((why): why is string => why !== undefined);
-@@ -235,7 +236,7 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps
+@@ -235,9 +237,16 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps
      comments: () => listComments(repo, parent),
      branchHead: () => readBranchHead(repo, parentBranch(parent)),
      parentRefusal: () => launchRefusal(repo, parent),
 -    childProblem: (issue) => {
-+    childProblem: ({ issue }) => {
++    childProblem: ({ issue, reopenNote }) => {
        const checked = childCheck(repo, issue, parent);
        if (!checked.child) return checked.unreadable ? `could not read its parent (${checked.what})` : `not a child of #${parent} (${checked.what})`;
++      // An unfinished child is closed until `launch` opens it.
++      try {
++        const judged = judgeReopen(repo, issue, reopenNote);
++        if (judged.kind !== "plain") return judged.kind === "refused" ? judged.why : undefined;
++      } catch (error) {
++        return (error as Error).message;
++      }
        const state = ghRead("api", `repos/${repo}/issues/${issue}`, "--jq", ".state");
+       if (state.code !== 0) return "its state could not be read";
+       return state.stdout.trim() === "open" ? undefined : "it is not open";
+@@ -258,7 +267,7 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps
+       if (refusal) throw new Error(refusal);
+       const addressee = acceptedAddressee(resolution);
+       if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${task.agent}`);
+-      if (dispatchSubAgent(task.issue, addressee, notify(), by).alreadyStarted) return "already-started";
++      if (dispatchSubAgent(task.issue, addressee, notify(), by, task.reopenNote).alreadyStarted) return "already-started";
+     },
+     post: (body) => {
+       if (!commentOn(repo, parent, body)) throw new Error(`could not write the settled record on #${parent}`);
 diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
 index b12ad00aed..5781b1f577 100755
 --- a/src/entrypoints/machinery/testing/bin/gh
@@ -174,18 +230,366 @@ index cfbee76342..b600b0fd2d 100644
    /**
     * Answer with the body of the most recent write that carried one.
     *
+diff --git a/src/entrypoints/tools/lib/dispatch-sub-agent.ts b/src/entrypoints/tools/lib/dispatch-sub-agent.ts
+index 7e05ddec55..44e5ad2714 100644
+--- a/src/entrypoints/tools/lib/dispatch-sub-agent.ts
++++ b/src/entrypoints/tools/lib/dispatch-sub-agent.ts
+@@ -4,6 +4,7 @@ import { isAgentName } from "../../../domain/work/agent-name.ts";
+ import { getLabel } from "../../../adapters/runner/config.ts";
+ import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
+ import { readChildRun } from "./child-run.ts";
++import { judgeReopen, startReopened } from "./reopen-unfinished.ts";
+ 
+ export interface DispatchSubAgentResult {
+   issue: number;
+@@ -46,6 +47,7 @@ export function dispatchSubAgent(
+   agent: Addressee,
+   notify = "",
+   dispatchedBy = (process.env.AGENT ?? "").trim(),
++  reopenNote?: string,
+ ): DispatchSubAgentResult {
+   if (!Number.isInteger(issue) || issue <= 0) {
+     throw new Error(`issue must be a positive integer, got: ${issue}`);
+@@ -61,6 +63,20 @@ export function dispatchSubAgent(
+   }
+ 
+   const repo = process.env.GITHUB_REPOSITORY ?? "";
++  const start = (): void => startRun(issue, name, notify, dispatchedBy);
++  if (reopenNote !== undefined) {
++    // Judged again here: a launch held for CI reaches this long after it was asked for.
++    // No look for a running run first: on a closed issue it can only be the tail of the
++    // run that returned it, which the runner's concurrency group queues behind.
++    const judged = judgeReopen(repo, issue, reopenNote);
++    if (judged.kind !== "reopen") {
++      throw new Error(judged.kind === "refused" ? judged.why : `#${issue} is not unfinished`);
++    }
++    startReopened(repo, issue, judged.needs, reopenNote, start);
++    markLaunched(issue);
++    return { issue, agent: name, alreadyStarted: false };
++  }
++
+   const before = readChildRun(repo, issue);
+   if (!before.read) {
+     // A dispatch cannot be taken back, so an unanswered question starts nothing.
+@@ -77,6 +93,13 @@ export function dispatchSubAgent(
+     );
+   }
+ 
++  start();
++  markLaunched(issue);
++  return { issue, agent: name, alreadyStarted: false };
++}
++
++/** Starts the runner on the sub-issue; throws on every outcome where nothing runs. */
++function startRun(issue: number, name: string, notify: string, dispatchedBy: string): void {
+   // Throws rather than returning quietly: `launch_sub_agent` reports each task's
+   // outcome to the atomaton individually, and a swallowed failure would leave a
+   // sub-issue that says an agent is working on it while nothing is.
+@@ -128,16 +151,16 @@ export function dispatchSubAgent(
+   if (outcome !== "dispatched") {
+     throw new Error(`could not dispatch ${name} on sub-issue #${issue}; see the workflow log for the gh error`);
+   }
++}
+ 
+-  // Only now, with the run actually started. Create the label first, as the
+-  // in-progress and sub-issue labels already do: adding a label that does not exist
+-  // fails, and the failure below is only a warning.
++/** Only after the run actually started. */
++function markLaunched(issue: number): void {
++  // Create the label first, as the in-progress and sub-issue labels already do:
++  // adding a label that does not exist fails, and the failure below is only a warning.
+   const launchedLabel = getLabel("launched");
+   gh("label", "create", launchedLabel, "--force", "-c", "1f883d", "-d", "Atomaton has dispatched an agent for this sub-task");
+   const { code: labelCode } = gh("issue", "edit", String(issue), "--add-label", launchedLabel);
+   if (labelCode !== 0) {
+     console.error(`Warning: failed to add '${launchedLabel}' label to #${issue}`);
+   }
+-
+-  return { issue, agent: name, alreadyStarted: false };
+ }
+\ No newline at end of file
+diff --git a/src/entrypoints/tools/lib/hold-launch.ts b/src/entrypoints/tools/lib/hold-launch.ts
+index ac180cc193..9097212fcc 100644
+--- a/src/entrypoints/tools/lib/hold-launch.ts
++++ b/src/entrypoints/tools/lib/hold-launch.ts
+@@ -17,7 +17,7 @@
+  */
+ import { findReusableCiRun, type CiRun } from "../../../adapters/actions/ci-run.ts";
+ import type { CiStart } from "../../../adapters/actions/dispatch-targets.ts";
+-import { redsCarriedInto, type GateStanding, type LaunchGateRecordFields } from "../../../domain/work/launch-gate.ts";
++import { redsCarriedInto, type GateStanding, type LaunchGateRecordFields, type LaunchTask } from "../../../domain/work/launch-gate.ts";
+ 
+ export interface HoldDeps {
+   /** The parent branch's head on origin; `undefined` when the branch does not exist. Throws when unreadable. */
+@@ -39,7 +39,7 @@ export type HoldResult =
+   | { readonly held: true; readonly sha: string; readonly ciRefusal?: string };
+ 
+ export function holdLaunchForCi(
+-  tasks: readonly { issue: number; agent: string }[],
++  tasks: readonly LaunchTask[],
+   by: string,
+   deps: HoldDeps,
+ ): HoldResult {
+diff --git a/src/entrypoints/tools/lib/reopen-unfinished.ts b/src/entrypoints/tools/lib/reopen-unfinished.ts
+new file mode 100644
+index 0000000000..e6d26417f5
+--- /dev/null
++++ b/src/entrypoints/tools/lib/reopen-unfinished.ts
+@@ -0,0 +1,119 @@
++/**
++ * Open an unfinished sub-issue again, on the branch it kept, to be started (`reopen_note`).
++ *
++ * The child is opened only immediately before its start, so one that is held for CI or
++ * refused stays closed, and one whose start fails is put back as unfinished.
++ */
++import { cutPlanOf, startOf } from "../../../adapters/github/branch-placement.ts";
++import { commentOn } from "../../../adapters/github/comments.ts";
++import { gh } from "../../../adapters/github/gh.ts";
++import { isContained } from "../../../adapters/github/git-tags.ts";
++import { issueLinks } from "../../../adapters/github/issue-links.ts";
++import { readPullRequestObject } from "../../../adapters/github/pull-request.ts";
++import { UNFINISHED_LIFTED_TAG, UNFINISHED_TAG, withLLMContext, withoutTags } from "../../../adapters/github/tags.ts";
++import { readTargetState } from "../../../adapters/github/target-state.ts";
++import { unfinishedNeeds } from "../../../adapters/github/unfinished.ts";
++import { getBaseBranch } from "../../../adapters/runner/config.ts";
++
++export type ReopenJudgement =
++  /** Not unfinished and no note: an ordinary launch. */
++  | { readonly kind: "plain" }
++  /** Unfinished, with a note, and nothing stands against opening it. */
++  | { readonly kind: "reopen"; readonly needs: number }
++  | { readonly kind: "refused"; readonly why: string };
++
++/** Whether `issue` may be launched with this `reopen_note`, or without one. Throws when unreadable. */
++export function judgeReopen(repo: string, issue: number, note: string | undefined): ReopenJudgement {
++  const refused = (why: string): ReopenJudgement => ({ kind: "refused", why });
++  const needs = unfinishedNeeds(repo, issue);
++  if (needs === undefined) {
++    if (note === undefined) return { kind: "plain" };
++    return refused(
++      "it is not an unfinished sub-issue, and `reopen_note` is only for one. If an earlier call already " +
++        "reopened it, pass this task again without `reopen_note`.",
++    );
++  }
++  if (note === undefined) {
++    return refused(
++      `it is unfinished (needs #${needs}). Pass \`reopen_note\` (what changed, and what to continue from) to open it again.`,
++    );
++  }
++  const why = whyStillWaiting(repo, issue, needs);
++  return why === undefined ? { kind: "reopen", needs } : refused(why);
++}
++
++/** Why `needs` does not let `issue` go on yet, or `undefined`. One closed uncompleted does. */
++function whyStillWaiting(repo: string, issue: number, needs: number): string | undefined {
++  const state = readTargetState(needs, repo);
++  if (!state.known) return `could not read #${needs}: ${state.why}`;
++  if (state.state === "open") return `#${needs}, which it needs, is still open`;
++  if (state.state === "abandoned") return undefined;
++
++  const links = issueLinks(repo, needs);
++  if (links.unavailable !== undefined) return `could not read the pull requests of #${needs}: ${links.unavailable}`;
++  const merged = links.pullRequests.filter((pr) => pr.state === "done");
++  if (merged.length === 0) return undefined;
++
++  // The branch the child's run takes in from: its parent's, or where that was delivered.
++  const start = startOf(cutPlanOf(repo, issue));
++  if (start.kind === "unknown") return `could not tell which branch it takes in from: ${start.why}`;
++  const branch = start.kind === "branch" ? start.name : getBaseBranch();
++  if (branch === "") return "could not tell which branch it takes in from";
++  for (const pr of merged) {
++    const read = readPullRequestObject<{ merge_commit_sha?: string }>(repo, pr.number);
++    const commit = read.known ? read.value.merge_commit_sha : undefined;
++    const contained = commit ? isContained(repo, branch, commit) : null;
++    if (contained === null) return `could not tell whether pull request #${pr.number} is in \`${branch}\``;
++    if (!contained) {
++      return (
++        `pull request #${pr.number}, which completed #${needs}, is not in \`${branch}\` yet. ` +
++        "Call `merge_base_into_branch` first, then launch this again."
++      );
++    }
++  }
++  return undefined;
++}
++
++/**
++ * Opens `issue`, lifts its unfinished mark, and runs `start`. Whatever fails after the
++ * open puts the issue back as unfinished, and the error says so.
++ */
++export function startReopened(repo: string, issue: number, needs: number, note: string, start: () => void): void {
++  const opened = gh("issue", "reopen", String(issue), "--repo", repo);
++  if (opened.code !== 0) throw new Error(`could not reopen #${issue}: ${(opened.stderr || opened.stdout).trim()}`);
++  try {
++    confirmOpen(repo, issue);
++    const body = withLLMContext(
++      "include",
++      `${UNFINISHED_LIFTED_TAG.write("reopened")}\nAtomaton: reopened to go on, on the same branch.\n\n${withoutTags(note)}`,
++    );
++    if (!commentOn(repo, issue, body)) throw new Error(`could not write the reopen note on #${issue}`);
++    start();
++  } catch (error) {
++    throw new Error(`${(error as Error).message}. ${putBack(repo, issue, needs)}`);
++  }
++}
++
++/** A read right after a reopen may still answer "closed", and a start would be refused over it. */
++function confirmOpen(repo: string, issue: number): void {
++  for (let attempt = 1; ; attempt += 1) {
++    const state = readTargetState(issue, repo);
++    if (state.known && state.state === "open") return;
++    if (attempt === 4) throw new Error(`#${issue} did not read as open after it was reopened`);
++    Bun.sleepSync(attempt * 500);
++  }
++}
++
++/** Marks `issue` unfinished and closes it again; says what became of it. */
++function putBack(repo: string, issue: number, needs: number): string {
++  // The mark goes first: a closed issue without it reads as given up.
++  const marked = commentOn(
++    repo,
++    issue,
++    withLLMContext("exclude", `${UNFINISHED_TAG.write(needs)}\nAtomaton: not started, so it is unfinished again (needs #${needs}).`),
++  );
++  const closed = marked && gh("issue", "close", String(issue), "--repo", repo, "--reason", "not planned").code === 0;
++  return closed
++    ? `#${issue} was closed again and is still unfinished.`
++    : `#${issue} could NOT be closed again and is still open.`;
++}
 diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
-index f1c1654306..ba050010f4 100644
+index f1c1654306..aa6441d617 100644
 --- a/src/entrypoints/tools/mcp/atomaton.ts
 +++ b/src/entrypoints/tools/mcp/atomaton.ts
-@@ -77,6 +77,7 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
+@@ -20,13 +20,15 @@
+  */
+ import { gh } from "../../../adapters/github/gh.ts";
+ import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
++import { judgeReopen } from "../lib/reopen-unfinished.ts";
++import { refuseCommandLines, withCheckedMentions } from "./lib/github/bodies.ts";
+ import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
+ import { commentOn } from "../../../adapters/github/comments.ts";
+ import { listComments } from "../../../adapters/github/thread.ts";
+ import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
+ import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
+ import { startCi } from "../../../adapters/actions/dispatch-targets.ts";
+-import { gateStanding } from "../../../domain/work/launch-gate.ts";
++import { gateStanding, type LaunchTask } from "../../../domain/work/launch-gate.ts";
+ import { holdLaunchForCi, type HoldDeps, type HoldResult } from "../lib/hold-launch.ts";
+ import { getWorkflowName } from "../../../adapters/runner/config.ts";
+ import { DEFAULT_CI_WORKFLOW } from "../../../domain/delivery/shipped-workflows.ts";
+@@ -77,6 +79,14 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
              "The agent to dispatch (e.g., 'engineer'). A name with no agent definition is refused, and the " +
                "error lists the agents that have one.",
            ),
-+        reopen_note: z.string().min(1).optional(),
++        reopen_note: z
++          .string()
++          .min(1)
++          .optional()
++          .describe(
++            "Only for an unfinished sub-issue (returned with `return_to_parent`), and required for one: what has " +
++              "changed, and what to continue from. It is opened again, on the same branch, when it is started.",
++          ),
        }),
      )
      .min(1, "tasks must be a non-empty list of {issue, agent} objects")
+@@ -117,7 +127,7 @@ function liveHoldDeps(repo: string, parent: number): HoldDeps {
+ function holdOrStart(
+   parent: number,
+   repo: string,
+-  tasks: readonly { issue: number; agent: string }[],
++  tasks: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>["tasks"],
+   errors: string[],
+   resolveAgent: ReturnType<typeof agentResolver>,
+ ): McpToolResult | undefined {
+@@ -134,14 +144,14 @@ function holdOrStart(
+     mcpFail(`Nothing was dispatched: this launch waits for CI, and a plan with a bad member is refused whole. ${errors.join("; ")}`);
+   }
+ 
+-  const named: { issue: number; agent: string }[] = [];
+-  for (const { issue, agent } of tasks) {
++  const named: LaunchTask[] = [];
++  for (const { issue, agent, reopen_note: reopenNote } of tasks) {
+     const resolution = resolveAgent(agent);
+     const refusal = unresolvedAddresseeRefusal(resolution);
+     if (refusal) mcpFail(`Nothing was dispatched: #${issue}/${agent}: ${refusal} Pass one of those as \`agent\`.`);
+     const addressee = acceptedAddressee(resolution);
+     if (addressee === undefined) mcpFail(`Nothing was dispatched: agent must be a valid lowercase agent name, got: ${agent}`);
+-    named.push({ issue, agent: addresseeName(addressee) });
++    named.push({ issue, agent: addresseeName(addressee), ...(reopenNote !== undefined ? { reopenNote } : {}) });
+   }
+ 
+   let result: HoldResult;
+@@ -187,7 +197,12 @@ function holdOrStart(
+ }
+ 
+ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): McpToolResult {
+-  const validTasks = args.tasks;
++  const validTasks = args.tasks.map((task) => {
++    if (task.reopen_note === undefined) return task;
++    // The note is posted on the sub-issue, where a command line would start somebody.
++    refuseCommandLines(task.reopen_note, "reopen_note", "Name the agent in `agent` instead.");
++    return { ...task, reopen_note: withCheckedMentions(task.reopen_note) };
++  });
+ 
+   log(`Dispatching ${validTasks.length} sub-issue(s): ${JSON.stringify(validTasks)}`);
+ 
+@@ -261,7 +276,7 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
+   // broken would replace a wrong dispatch with no dispatch at all.
+   const parentNum = parentIssue ?? 0;
+   const unrelated: string[] = [];
+-  const tasks = parentNum === 0 ? validTasks : validTasks.filter(({ issue }) => {
++  const related = parentNum === 0 ? validTasks : validTasks.filter(({ issue }) => {
+     const checked = childCheck(repo, issue, parentNum);
+     if (checked.child) return true;
+     if (checked.unreadable) {
+@@ -287,6 +302,19 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
+     );
+   }
+ 
++  // An unfinished child is opened only with a note, and only once what it needs allows it.
++  // Judged before the hold, so a plan with such a member is refused whole like any other.
++  const tasks = related.filter(({ issue, reopen_note: note }) => {
++    try {
++      const judged = judgeReopen(repo, issue, note);
++      if (judged.kind !== "refused") return true;
++      errors.push(`#${issue}: ${judged.why}`);
++    } catch (e) {
++      errors.push(`#${issue}: ${(e as Error).message}, so nothing was dispatched onto it`);
++    }
++    return false;
++  });
++
+   // One resolver for the whole call: every task's `agent` is a name the model wrote,
+   // and it becomes a destination here or not at all. A task that is refused does not
+   // stop the rest — each is dispatched on its own line, and a batch half launched is
+@@ -302,14 +330,14 @@ function handleLaunchSubAgent(args: z.infer<typeof LAUNCH_SUB_AGENT_SCHEMA>): Mc
+     if (held) return held;
+   }
+ 
+-  for (const { issue, agent } of tasks) {
++  for (const { issue, agent, reopen_note: reopenNote } of tasks) {
+     try {
+       const resolution = resolveAgent(agent);
+       const refusal = unresolvedAddresseeRefusal(resolution);
+       if (refusal) throw new Error(`${refusal} Pass one of those as \`agent\`.`);
+       const addressee = acceptedAddressee(resolution);
+       if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${agent}`);
+-      const { alreadyStarted } = dispatchSubAgent(issue, addressee, notify);
++      const { alreadyStarted } = dispatchSubAgent(issue, addressee, notify, undefined, reopenNote);
+       dispatched.push(alreadyStarted ? `#${issue} (already started; ${agent} was not started again)` : `#${issue}→${agent}`);
+     } catch (e) {
+       const message = (e as Error).message ?? String(e);
+@@ -580,7 +608,10 @@ const { tools: TOOLS, dispatch } = buildMcpTools([
+       "issue's thread, not from this one's. " +
+       "It carries no report: the comment this call posts on the issue you are on is the record of " +
+       "what was dispatched, and the session ends when every dispatch succeeds. " +
+-      "The atomaton will be automatically re-invoked when ALL sub-issues are closed.",
++      "The atomaton will be automatically re-invoked when ALL sub-issues are closed. " +
++      "An unfinished sub-issue is launched here too, with `reopen_note`: refused while the issue it needs is " +
++      "open, or while the pull request that completed it is not in your branch (`merge_base_into_branch` first). " +
++      "If that issue was closed without being completed, say in `reopen_note` what to do instead.",
+     schema: LAUNCH_SUB_AGENT_SCHEMA,
+     handler: handleLaunchSubAgent,
+     // `summary` was retired (#15). A run restored from an older session still holds
 diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
 index 32c04a83f5..a6ecfef486 100644
 --- a/src/entrypoints/tools/mcp/mcp.test.ts
