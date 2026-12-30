@@ -52,6 +52,11 @@ export interface FakeGhRule {
    */
   attempt?: number;
   /**
+   * Match only once an earlier call has matched these substrings — how a read answers
+   * differently after a write. Needs `FAKE_GH_LOG`, as `attempt` does.
+   */
+  after?: string[];
+  /**
    * Answer with the body of the most recent write that carried one.
    *
    * For a script that reads its own write back: `commentOnVerified` posts a comment and

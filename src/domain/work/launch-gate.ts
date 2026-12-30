@@ -8,6 +8,13 @@
  * so each branch is testable without a workflow.
  */
 
+export interface LaunchTask {
+  readonly issue: number;
+  readonly agent: string;
+  /** Set for an unfinished child, which is opened again only when it is started. */
+  readonly reopenNote?: string;
+}
+
 /** A launch waiting for CI, as the parent's thread carries it. */
 export interface LaunchGateRecordFields {
   readonly id: string;
@@ -17,7 +24,7 @@ export interface LaunchGateRecordFields {
   readonly by: string;
   /** Reds this same request has had so far. */
   readonly reds: number;
-  readonly tasks: readonly { readonly issue: number; readonly agent: string }[];
+  readonly tasks: readonly LaunchTask[];
 }
 
 export interface LaunchGateDoneFields {
