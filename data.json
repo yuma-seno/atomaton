@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T16:41:13.459Z",
+  "generatedAt": "2026-12-30T16:43:45.624Z",
   "fullReadAt": "2026-12-30T16:13:07.583Z",
-  "runNumber": "4839",
+  "runNumber": "4826",
   "truncated": [],
   "issues": [
     {
@@ -1730,15 +1730,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "atomaton",
+          "agent": "engineer",
           "parent": 2217,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T15:33:01Z",
-          "prs": []
+          "updatedAt": "2026-12-30T16:43:06Z",
+          "prs": [
+            {
+              "number": 2473,
+              "title": "GitHub 部品化 6/6：gh・ghAs・ghGraphql を import できるのを部品だけにする (#2449)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2473",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T16:43:02Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2449
+              ]
+            }
+          ]
         },
         {
           "number": 2448,
