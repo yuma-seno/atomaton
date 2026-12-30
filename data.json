@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T07:35:58.680Z",
+  "generatedAt": "2026-12-30T07:38:46.781Z",
   "fullReadAt": "2026-12-30T07:12:50.932Z",
-  "runNumber": "4717",
+  "runNumber": "4718",
   "truncated": [],
   "issues": [
     {
@@ -465,9 +465,10 @@
           "number": 2434,
           "title": "未完了の記録と return_to_parent、親の読み取りと関門、後片付けの除外（#2146 の 1/4）",
           "url": "https://github.com/yuma-seno/atomaton/issues/2434",
-          "state": "open",
-          "subtreeState": "open",
+          "state": "running",
+          "subtreeState": "running",
           "labels": [
+            "atomaton/in-progress",
             "atomaton/sub-issue",
             "atomaton/launched"
           ],
@@ -483,7 +484,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T07:35:20Z",
+          "updatedAt": "2026-12-30T07:38:24Z",
           "prs": []
         },
         {
@@ -816,11 +817,13 @@
                   "title": "Run Watch の手番判定を standNode に移す (#2397)",
                   "url": "https://github.com/yuma-seno/atomaton/pull/2433",
                   "state": "OPEN",
-                  "turnState": "open",
+                  "turnState": "running",
                   "draft": false,
-                  "checks": "NONE",
-                  "labels": [],
-                  "updatedAt": "2026-12-30T07:34:39Z",
+                  "checks": "PENDING",
+                  "labels": [
+                    "atomaton/in-progress"
+                  ],
+                  "updatedAt": "2026-12-30T07:37:32Z",
                   "author": {
                     "login": "github-actions",
                     "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
