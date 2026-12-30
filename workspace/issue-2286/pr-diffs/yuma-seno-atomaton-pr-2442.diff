@@ -1,3 +1,33 @@
+diff --git a/docs/setup/update.md b/docs/setup/update.md
+index d1e94d5fd3..be0b71f222 100644
+--- a/docs/setup/update.md
++++ b/docs/setup/update.md
+@@ -121,6 +121,10 @@ hands a change to `reviewer`, and a person merges, also when nothing needed chan
+ `engineer` definition, or when the request cannot be posted, the pull request says so and a
+ person takes the change in. There is no setting for this.
+ 
++While the body says the definitions' diff is not all there (`definition-diff=incomplete`), or the
++body cannot be read, `engineer` is not started for either reason here or below, and the machinery
++does not merge the pull request.
++
+ When the update's CI is red and the thread names nobody, the `engineer` agent is started
+ once (not while a run is working on the pull request, or after one handed it back to a
+ person), on the update branch. Where the same verdict also starts it for changed agent
+@@ -130,6 +134,14 @@ the cause first looked for in the body's `## 定義の差分`, and a fault in th
+ handed back to a person. A second red, or a project with no `engineer` definition, mentions
+ a person as for any other pull request. There is no setting for this.
+ 
++## Older update pull requests
++
++Opening (or rewriting) an update pull request closes the open ones for older releases, with a
++link to the newer one, and closes their follow-up issues. Their branches are kept. A closed one
++counts as declined, for its own release only. One that carries a commit whose author or
++committer is not `atomaton[bot]` (a person's, or `engineer`'s), or whose commits cannot be read,
++stays open: a comment there names the newer pull request, and you close it.
++
+ ## Appendix: by hand
+ 
+ For a machine without bun. The workflow overwrites the machinery with the release's own files and leaves your
 diff --git a/src/domain/machinery/final-verdict.test.ts b/src/domain/machinery/final-verdict.test.ts
 index 81d64f550c..3252675a10 100644
 --- a/src/domain/machinery/final-verdict.test.ts
@@ -16,10 +46,10 @@ index 81d64f550c..3252675a10 100644
      const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: doesNot });
      expect(decision.merge).toBe(false);
 diff --git a/src/domain/machinery/final-verdict.ts b/src/domain/machinery/final-verdict.ts
-index 01adaaa03d..97cfb40de6 100644
+index 01adaaa03d..bf342705c7 100644
 --- a/src/domain/machinery/final-verdict.ts
 +++ b/src/domain/machinery/final-verdict.ts
-@@ -212,6 +212,8 @@ export interface MergeDecision {
+@@ -212,12 +212,20 @@ export interface MergeDecision {
   * the final form.
   */
  export function updateMergeVerdict(input: {
@@ -28,6 +58,324 @@ index 01adaaa03d..97cfb40de6 100644
    /** `plan.localDifferences.length`: paths the overwrite replaced with the release's copy. */
    readonly localDifferences: number;
    /** The release changes text an agent is instructed by (`isAgentInstructionPath`). */
+   readonly instructionsChanged: boolean;
+   readonly checks: ChecksVerdict;
+ }): MergeDecision {
++  if (input.diffIncomplete) {
++    return {
++      merge: false,
++      why: "the definitions' diff is not all on the pull request, so nobody can have judged it from there",
++    };
++  }
+   if (input.localDifferences > 0) {
+     return {
+       merge: false,
+diff --git a/src/entrypoints/machinery/lib/definition-diff-comments.ts b/src/entrypoints/machinery/lib/definition-diff-comments.ts
+index 98ee667186..d119fe0d3c 100644
+--- a/src/entrypoints/machinery/lib/definition-diff-comments.ts
++++ b/src/entrypoints/machinery/lib/definition-diff-comments.ts
+@@ -4,7 +4,7 @@
+  */
+ import { commentOnDetailed, updateCommentDetailed } from "../../../adapters/github/comments.ts";
+ import { listComments, type Comment } from "../../../adapters/github/comment-list.ts";
+-import { DEFINITION_DIFF_PART_TAG } from "../../../adapters/github/tags.ts";
++import { DEFINITION_DIFF_PART_TAG, LLM_CONTEXT_TAG } from "../../../adapters/github/tags.ts";
+ import { actorOfUserType } from "../../../adapters/github/actor.ts";
+ import { fencedDiff } from "./definition-diff.ts";
+ 
+@@ -12,10 +12,16 @@ function commentFor(part: string, number: number, of: number): string {
+   return [DEFINITION_DIFF_PART_TAG.write(number), `定義の差分の続き ${number}/${of}`, "", fencedDiff(part)].join("\n");
+ }
+ 
++/** A part the diff no longer has: no agent reads it, and its number lets a later run reuse it. */
++function retired(number: number): string {
++  return [DEFINITION_DIFF_PART_TAG.write(number), LLM_CONTEXT_TAG.write("exclude"), "この続きは、今の定義の差分にはありません。"].join("\n");
++}
++
+ /**
+  * Put each of `parts` on pull request `pr`, once however often this runs: a comment already
+  * holding the same words is left alone, and one the machinery wrote for the same place with
+- * other words is rewritten. False when any part could not be confirmed there.
++ * other words is rewritten, and one numbered past the last part is retired. False when any
++ * of that could not be confirmed.
+  */
+ export function postDiffComments(
+   repo: string,
+@@ -31,6 +37,18 @@ export function postDiffComments(
+     log(`WARN could not read the comments on #${pr}: ${(error as Error).message}`);
+     return false;
+   }
++  let confirmed = true;
++  for (const comment of existing) {
++    const number = DEFINITION_DIFF_PART_TAG.readProse(comment.body ?? "");
++    if (number === undefined || number <= parts.length || actorOfUserType(comment.user?.type) === "person") continue;
++    const body = retired(number);
++    if (comment.body?.trimEnd() === body) continue;
++    const rewritten = updateCommentDetailed(repo, comment.id, body);
++    if (!rewritten.ok) {
++      log(`WARN could not retire part ${number} of the definitions' diff on #${pr}: ${rewritten.stderr.trim()}`);
++      confirmed = false;
++    }
++  }
+   for (const [index, part] of parts.entries()) {
+     const number = index + 1;
+     const body = commentFor(part, number, parts.length);
+@@ -46,5 +64,5 @@ export function postDiffComments(
+       return false;
+     }
+   }
+-  return true;
++  return confirmed;
+ }
+diff --git a/src/entrypoints/machinery/lib/superseded-updates.ts b/src/entrypoints/machinery/lib/superseded-updates.ts
+new file mode 100644
+index 0000000000..6c003f90da
+--- /dev/null
++++ b/src/entrypoints/machinery/lib/superseded-updates.ts
+@@ -0,0 +1,116 @@
++/**
++ * superseded-updates.ts — the older update pull requests, once a newer one is open.
++ *
++ * Each is closed (its branch kept), unless it carries a commit the update run did not
++ * write: that is somebody's work the newer pull request does not have, so it stays open
++ * and is only told of the newer one. A close reads as "this version is declined"
++ * (`prOnHead`), which is per branch and so per version.
++ */
++import { commentOnDetailed } from "../../../adapters/github/comments.ts";
++import { gh, ghRead, splitConcatenatedJson } from "../../../adapters/github/gh.ts";
++import { commentBodies } from "../../../adapters/github/thread.ts";
++import { withLLMContext } from "../../../adapters/github/tags.ts";
++import {
++  UPDATE_BRANCH_PREFIX,
++  followUpMarker,
++  followUpTitleQuery,
++  isUpdateBranch,
++} from "../../../domain/machinery/update-follow-up.ts";
++import { isNewerRelease } from "../verify-update-overwrite.ts";
++import { closeStandingFollowUp } from "./follow-up-issue.ts";
++
++interface Superseding {
++  readonly repo: string;
++  /** The newer pull request and the release it takes. */
++  readonly pr: number;
++  readonly tag: string;
++  /** The identity the update run commits as; any other author or committer is somebody else. */
++  readonly machineryEmail: string;
++  readonly log: (line: string) => void;
++}
++
++interface Listed {
++  number?: number;
++  headRefName?: string;
++  isCrossRepository?: boolean;
++}
++
++interface Commit {
++  commit?: { author?: { email?: string }; committer?: { email?: string } };
++}
++
++/** Close, or tell, every open update pull request for a release older than `tag`. */
++export function supersedeOlderUpdates(newer: Superseding): void {
++  const { repo, log } = newer;
++  const listed = ghRead(
++    "pr", "list", "--repo", repo, "--state", "open", "--limit", "200",
++    "--json", "number,headRefName,isCrossRepository",
++  );
++  let open: Listed[];
++  try {
++    if (listed.code !== 0) throw new Error(listed.stderr.trim() || `gh exited ${listed.code}`);
++    open = JSON.parse(listed.stdout || "[]") as Listed[];
++  } catch (error) {
++    log(`WARN could not look for older update pull requests: ${(error as Error).message}`);
++    return;
++  }
++  for (const { number, headRefName: branch, isCrossRepository } of open) {
++    // A fork's branch can carry any name, so only this repository's are the update's.
++    if (number === undefined || branch === undefined || isCrossRepository !== false || !isUpdateBranch(branch)) continue;
++    const tag = branch.slice(UPDATE_BRANCH_PREFIX.length);
++    if (isNewerRelease(newer.tag, tag) !== true) continue;
++    if (onlyMachineryCommits(newer, number)) close(newer, number, branch, tag);
++    else tellOfNewer(newer, number);
++  }
++}
++
++/** False when anybody else wrote or rewrote a commit, or when that cannot be read. */
++function onlyMachineryCommits({ repo, machineryEmail, log }: Superseding, number: number): boolean {
++  const read = ghRead("api", `repos/${repo}/pulls/${number}/commits`, "--paginate");
++  try {
++    if (read.code !== 0) throw new Error(read.stderr.trim() || `gh exited ${read.code}`);
++    const commits = splitConcatenatedJson(read.stdout).flat() as Commit[];
++    return (
++      commits.length > 0 &&
++      commits.every(({ commit }) => commit?.author?.email === machineryEmail && commit.committer?.email === machineryEmail)
++    );
++  } catch (error) {
++    log(`WARN could not read the commits of #${number}: ${(error as Error).message}`);
++    return false;
++  }
++}
++
++function close({ repo, pr, tag: newTag, log }: Superseding, number: number, branch: string, tag: string): void {
++  const closed = gh(
++    "pr", "close", String(number), "--repo", repo, "--comment",
++    withLLMContext("exclude", `Superseded by #${pr}, which takes ${newTag}. The branch \`${branch}\` is kept.`),
++  );
++  if (closed.code !== 0) {
++    log(`WARN could not close #${number}: ${closed.stderr.trim() || `gh exited ${closed.code}`}`);
++    return;
++  }
++  log(`closed #${number}: superseded by #${pr}`);
++  // Its follow-up asks for work on a branch nobody will merge; the newer pull request
++  // gets its own from its validation.
++  closeStandingFollowUp(
++    { repo, query: followUpTitleQuery(tag), marker: followUpMarker(branch, tag) },
++    withLLMContext("exclude", `#${number} was closed as superseded by #${pr} (${newTag}), so this is no longer asked for there.`),
++  );
++}
++
++/** Said once: the same newer pull request gives the same words. */
++function tellOfNewer({ repo, pr, tag, log }: Superseding, number: number): void {
++  const said = withLLMContext(
++    "exclude",
++    `#${pr} takes ${tag}, a newer release than this pull request's. This one carries commits the update did not ` +
++      `write (or its commits could not be read), so it is left open: bring anything still needed over to #${pr}, ` +
++      "then close this one.",
++  );
++  try {
++    if (commentBodies(repo, number).includes(said)) return;
++  } catch (error) {
++    log(`WARN could not read #${number} to check whether this was already said: ${(error as Error).message}`);
++  }
++  const told = commentOnDetailed(repo, number, said);
++  if (!told.ok) log(`WARN could not comment on #${number}: ${told.stderr.trim()}`);
++}
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index 79c1db5ba5..e230ebd1d1 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -139,6 +139,7 @@ import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+ import { updateBranchFor } from "./lib/update-branch.ts";
+ import { changesAgentInstructions, definitionDiff, fencedDiff, splitDefinitionDiff } from "./lib/definition-diff.ts";
+ import { postDiffComments } from "./lib/definition-diff-comments.ts";
++import { supersedeOlderUpdates } from "./lib/superseded-updates.ts";
+ import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
+ import { applyPlan, insideTree } from "./lib/update-apply.ts";
+ import {
+@@ -227,7 +228,7 @@ const MAX_LISTED = 15;
+  * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
+  * `domain/machinery/final-verdict.ts`.
+  */
+-export function updateBody(report: UpdateReport, diffCommentsConfirmed = false): string {
++export function updateBody(report: UpdateReport, diffComments: DiffComments = "unconfirmed"): string {
+   const { plan } = report;
+   const differences = plan.localDifferences.length;
+   const lines: string[] = [
+@@ -289,7 +290,7 @@ export function updateBody(report: UpdateReport, diffCommentsConfirmed = false):
+     );
+   }
+ 
+-  lines.push(...definitionsSection(plan, report.definitionsDiff, diffCommentsConfirmed));
++  lines.push(...definitionsSection(plan, report.definitionsDiff, diffComments));
+   lines.push(...configProblemsSection(plan, report.configProblems));
+ 
+   lines.push(
+@@ -324,17 +325,31 @@ export function updateBody(report: UpdateReport, diffCommentsConfirmed = false):
+  */
+ export const DEFINITIONS_HEADING = "## 定義の差分";
+ 
+-function definitionsSection(plan: UpdatePlan, diff: string, commentsConfirmed: boolean): string[] {
++/**
++ * What is known of the pull request's diff comments. `stale`: the body holds the whole diff,
++ * but comments from an earlier run could not be retired.
++ */
++type DiffComments = "unconfirmed" | "confirmed" | "stale";
++
++function definitionsSection(plan: UpdatePlan, diff: string, state: DiffComments): string[] {
+   const intro =
+     `\`.github/atomaton/\` is this repository's own and this pull request does not touch it. Below is what ` +
+     `${plan.target} changes there compared with ${plan.base}, computed from the two releases alone.`;
+-  if (diff.trim() === "") {
++  if (diff.trim() === "" && state !== "stale") {
+     return [DEFINITIONS_HEADING, "", intro, "", `${plan.target} does not change the definitions: no difference from ${plan.base}.`, ""];
+   }
+   const { body, comments } = splitDefinitionDiff(diff);
+   const lines = [DEFINITIONS_HEADING, "", intro, "", fencedDiff(body), ""];
++  if (state === "stale") {
++    lines.push(
++      DEFINITION_DIFF_TAG.write("incomplete"),
++      "**この PR のコメントに、前の実行の定義の差分が残っている可能性があります。** 差し替えを確認できていません。",
++      "",
++    );
++    return lines;
++  }
+   if (comments.length === 0) return lines;
+-  if (commentsConfirmed) {
++  if (state === "confirmed") {
+     lines.push(`長いため、この続きはこの PR のコメント ${comments.length} 件にあります。`, "");
+   } else {
+     lines.push(
+@@ -715,6 +730,8 @@ export interface OpenedUpdate {
+   readonly checks: ChecksVerdict;
+   readonly localDifferences: number;
+   readonly instructionsChanged: boolean;
++  /** The pull request could not be confirmed to carry the whole definitions' diff, and only it. */
++  readonly diffIncomplete: boolean;
+   /** Whether validation was already dispatched here, the pull request entry being absent. */
+   readonly validationStarted: boolean;
+   /** The open notice, or null/0 when there is none. */
+@@ -1065,17 +1082,30 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+   // leaves that said. Both the comments and the body that takes it back come before
+   // validation: whoever validation starts reads them.
+   const rest = splitDefinitionDiff(definitionsDiff).comments;
+-  if (rest.length > 0 && postDiffComments(repo, prNumber, rest, log)) {
+-    const confirmed = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, true));
+-    if (confirmed.code !== 0) log(`WARN could not mark #${prNumber}'s diff as complete: ${confirmed.stderr.trim()}`);
++  // A pull request that already stood may hold comments of a longer diff, so it is looked at
++  // even when this one needs none.
++  let diffIncomplete = false;
++  if (rest.length > 0 || existing > 0) {
++    const posted = postDiffComments(repo, prNumber, rest, log);
++    diffIncomplete = !posted;
++    // With no part to post, the body as written says complete; it changes only if that is wrong.
++    if (posted ? rest.length > 0 : rest.length === 0) {
++      const marked = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, posted ? "confirmed" : "stale"));
++      if (marked.code !== 0) {
++        log(`WARN could not rewrite #${prNumber}'s body about its diff: ${marked.stderr.trim()}`);
++        diffIncomplete ||= posted;
++      }
++    }
+   }
+ 
++  supersedeOlderUpdates({ repo, pr: prNumber, tag: targetTag, machineryEmail: COMMIT_EMAIL, log });
++
+   // The one window where no event can start this pull request's check: the release that
+   // adds `atomaton-pr-entry.yml`.
+   const validationStarted = startValidationIfNoEntryWould(repo, prNumber, branch);
+ 
+   const { instructionsChanged } = report;
+-  return { prNumber, branch, plan, checks, instructionsChanged, validationStarted, localDifferences: localDifferences.length, notice };
++  return { prNumber, branch, plan, checks, instructionsChanged, diffIncomplete, validationStarted, localDifferences: localDifferences.length, notice };
+ }
+ 
+ function main(): void {
+@@ -1110,7 +1140,7 @@ function main(): void {
+ 
+   const opened = openUpdatePullRequest({ repo, source, tag: values.tag ?? "", token, stopIfOpen: false });
+   if ("stopped" in opened) return;
+-  const { prNumber, branch, plan, checks, instructionsChanged, localDifferences, notice } = opened;
++  const { prNumber, branch, plan, checks, instructionsChanged, diffIncomplete, localDifferences, notice } = opened;
+ 
+   // The merge is the `auto-merge` job's, after a green verdict on this head. This run
+   // only vouches for the pull request: the provenance status says this workflow wrote
+@@ -1118,7 +1148,7 @@ function main(): void {
+   // nothing of this repository's was replaced, and the green covers the tree). A verdict
+   // that does not merge leaves no status, so validation does not take the pull request for
+   // the job's and a person merges.
+-  const decision = updateMergeVerdict({ localDifferences, instructionsChanged, checks });
++  const decision = updateMergeVerdict({ localDifferences, instructionsChanged, diffIncomplete, checks });
+   const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
+   const sha = head.known ? head.value.headRefOid ?? "" : "";
+   let merging = false;
 diff --git a/src/entrypoints/machinery/update-definition-diff.test.ts b/src/entrypoints/machinery/update-definition-diff.test.ts
 index 12cb3f6f4e..ee62dcb368 100644
 --- a/src/entrypoints/machinery/update-definition-diff.test.ts
@@ -116,10 +464,10 @@ index 12cb3f6f4e..ee62dcb368 100644
      const later = [0, 1, 2, 3, 4, 5].map((n) => `later comment ${n}`);
 diff --git a/src/entrypoints/machinery/update-superseded.test.ts b/src/entrypoints/machinery/update-superseded.test.ts
 new file mode 100644
-index 0000000000..2fcac4d2f0
+index 0000000000..f211a17d81
 --- /dev/null
 +++ b/src/entrypoints/machinery/update-superseded.test.ts
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,133 @@
 +import { afterAll, describe, expect, test } from "bun:test";
 +import { commentWrites, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 +import { BASE_FILES, cleanupTemps, fixtureRepo, rules } from "./testing/update-fixture.ts";
@@ -214,6 +562,7 @@ index 0000000000..2fcac4d2f0
 +    const r = update([
 +      open([OLD]),
 +      commits(5, [commit(MACHINERY)]),
++      { match: ["pr", "close", "5"], stdout: "" },
 +      {
 +        match: ["issue", "list", `"Restore the local changes v0.1.5 overwrote" in:title`],
 +        stdout: JSON.stringify([
@@ -224,6 +573,21 @@ index 0000000000..2fcac4d2f0
 +    const closed = r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close");
 +    expect(closed.map((call) => call[2])).toEqual(["31"]);
 +    expect(closed[0]?.join(" ")).toContain("#9");
++  }, WAIT);
++
++  test("the follow-up issue stands when the pull request could not be closed", () => {
++    const r = update([
++      open([OLD]),
++      commits(5, [commit(MACHINERY)]),
++      { match: ["pr", "close", "5"], code: 1, stdout: "HTTP 502" },
++      {
++        match: ["issue", "list", `"Restore the local changes v0.1.5 overwrote" in:title`],
++        stdout: JSON.stringify([
++          { number: 31, state: "OPEN", body: "<!-- atomaton:follow-up:atomaton/update-v0.1.5@v0.1.5 -->\n" },
++        ]),
++      },
++    ]);
++    expect(r.ghCalls.filter((call) => call[0] === "issue" && call[1] === "close")).toEqual([]);
 +  }, WAIT);
 +
 +  test("closing one declines that version only: a newer release is still taken", () => {
@@ -276,3 +640,70 @@ index 80a8a8d91d..5d41fc8e88 100644
      test("a thread that cannot be read counts as already asked", () => {
        const v = judged({
          extraRules: [{ match: ["repos/o/r/issues/7/comments", "--paginate"], code: 1, stdout: "HTTP 404: Not Found" }],
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 8ce870ce8c..78059d9024 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -175,7 +175,7 @@ import { readBranchRules, type BranchRules } from "../../adapters/github/branch-
+ import { classifyDispatchRejection } from "../../domain/work/closed-target.ts";
+ import { reportValidationFailure } from "./lib/validation-failure.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+-import { ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { DEFINITION_DIFF_TAG, ORIGIN_AGENT_TAG, REPORT_HEAD_TAG, TOOK_TAG, UPDATE_ADOPT_TAG, UPDATE_REPAIR_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { waitingForChecks, type Request } from "../../domain/work/request.ts";
+ import type { Comment } from "../../adapters/github/thread.ts";
+ import { latestRequestOn, listComments, type ThreadRequest } from "../../adapters/github/thread.ts";
+@@ -545,7 +545,7 @@ function postUpdateRequest(
+ function reportAdoptUnstarted(repo: string, number: string, why: string): void {
+   const said =
+     "Atomaton: this release changes what the agents are instructed by, and nobody was started to take the changes " +
+-    `into this repository's definitions: ${why}. The body's \`## 定義の差分\` shows them; a person takes them in and merges.`;
++    `into this repository's definitions: ${why}. A person takes them in and merges; the body's \`## 定義の差分\`, or the two releases, show them.`;
+   let mention = "";
+   try {
+     if (listComments(repo, number).some((comment) => (comment.body ?? "").includes(said))) return;
+@@ -1792,6 +1792,9 @@ function validate(values: Record<string, string | undefined>): void {
+     "author",
+   ]);
+   const prBody = bodyRead.known ? (bodyRead.value.body ?? "") : "";
++  // An agent must not work from part of a release's definitions diff, so a body that says so,
++  // or cannot be read, starts none.
++  const diffUnread = !bodyRead.known || DEFINITION_DIFF_TAG.readProse(prBody) === "incomplete";
+   // A tag naming an agent with no definition is the same answer as no tag: a person
+   // cannot ask for it, and the summary must not offer a name nothing can start.
+   const engineerAgent = addresseeOf(resolver(ORIGIN_AGENT_TAG.readProse(prBody) ?? ""));
+@@ -1821,7 +1824,7 @@ function validate(values: Record<string, string | undefined>): void {
+     // The one red an update pull request answers with an agent (#1749). The mark is read
+     // only where the verdict could use it.
+     updatePull: updateExempt !== "",
+-    repairAgent: addresseeOf(resolver("engineer")),
++    repairAgent: diffUnread ? undefined : addresseeOf(resolver("engineer")),
+     hold: latest?.hold ?? { kind: "unreadable" as const },
+     repairCalled: updateExempt !== "" && alreadyCalled(repo, values.number ?? "", UPDATE_REPAIR_TAG),
+     instructionsChanged,
+@@ -1839,7 +1842,11 @@ function validate(values: Record<string, string | undefined>): void {
+   // run, so one that nothing judged is taken out before the queue can read it.
+   if (approved && nothingJudged) leaveQueueUnfetched(repo, values.number ?? "");
+   let outcome = decideValidationOutcome(decisionInput);
+-  let adoptUnstartedWhy = outcome.adoptUnstarted ? "there is no `engineer` definition" : "";
++  let adoptUnstartedWhy = !outcome.adoptUnstarted
++    ? ""
++    : diffUnread
++      ? "the definitions' diff is not all on the pull request, or its body could not be read"
++      : "there is no `engineer` definition";
+   const starting = outcome.adopt ?? outcome.repair;
+   if (starting !== undefined && !queued) {
+     const asks = { adopt: outcome.adopt !== undefined, repair: outcome.repair !== undefined };
+diff --git a/tests/contract/pr-read-sites.test.ts b/tests/contract/pr-read-sites.test.ts
+index 2830be94f9..84be32f793 100644
+--- a/tests/contract/pr-read-sites.test.ts
++++ b/tests/contract/pr-read-sites.test.ts
+@@ -43,6 +43,8 @@ const THE_READER = "src/adapters/github/pull-request.ts";
+  * things.
+  */
+ const NOT_A_READ: Record<string, string> = {
++  "src/entrypoints/machinery/lib/superseded-updates.ts":
++    "reads the commit list (`pulls/<n>/commits`) — a paginated list of commit objects with their emails, not the pull request",
+   "src/adapters/github/merge-signals.ts":
+     "reads the changed-FILES list (`pulls/<n>/files`) — a paginated list, and it fails closed, neither of which a field of the pull request does",
+   "src/adapters/actions/workflow-change-notice.ts":
