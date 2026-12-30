@@ -90,13 +90,13 @@ function waitsOn(repo: string, nodes: readonly WorkNode[], node: WorkNode): Wait
 }
 
 /**
- * Put a node back into waiting on the work under it. No claim goes with the `waiting`
+ * Put a node back into waiting on the work under it. No claim goes with the
  * ending: the ending alone holds the node, and a claim beside it is not read.
  * False when the record did not land; the labels are then left as they are.
  */
 function park(repo: string, number: number, ask: number): boolean {
   const body = turnCommentBody({
-    ended: "waiting",
+    ended: "launched",
     audience: "person",
     agent: mostRecentAgentOn(repo, number),
     answers: ask,

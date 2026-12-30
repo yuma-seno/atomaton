@@ -510,7 +510,7 @@ function enterWait(waiting: number, on: number): { entered: boolean; error?: str
     number: String(waiting),
     repo: REPO,
     body: `${turnCommentBody({
-      ended: "waiting",
+      ended: "done",
       audience: "model",
       agent: runAgent(),
       // A pull request run holds no claim on the issue it delivers.

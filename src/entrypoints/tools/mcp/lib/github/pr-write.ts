@@ -422,7 +422,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
     const posted = postTurnCommentDetailed({
       number: String(node),
       repo: REPO,
-      body: turnCommentBody({ ended: "waiting", audience: "person", body: text, ...endingIdentity() }),
+      body: turnCommentBody({ ended: "launched", audience: "person", body: text, ...endingIdentity() }),
     });
     waitingCommentId = posted.commentId;
     if (!posted.ok) waitingCommentError = posted.error || "gh exited non-zero and said nothing";
@@ -471,7 +471,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
         : [
             ...(openerAgent === "" ? [] : [AGENT_TAG.write(openerAgent)]),
             NEXT_TAG.write(reviewer),
-            ENDED_TAG.write({ verb: "waiting", answers: 0, run: 0, to: "agent", checksSha: headSha }),
+            ENDED_TAG.write({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: headSha }),
           ];
     const holdBody = withLLMContext(
       "exclude",

@@ -24,7 +24,7 @@ const ending = (id: number, verb: string, answers = 0, run = 0, fields: Partial<
 const handedOver = (id: number, fields: Partial<NodeComment> = {}) => ending(id, "launched", 0, 0, { launched: true, ...fields });
 /** A pull request's wait for CI before `agent` is started (`create_pr`, a push). */
 const hold = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
-  c(id, { next: agent, ended: { verb: "waiting", answers: 0, to: "agent", checksSha: "abc1234" }, ...fields });
+  c(id, { next: agent, ended: { verb: "done", answers: 0, to: "agent", checksSha: "abc1234" }, ...fields });
 const marker = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
   c(id, { dispatches: true, dispatchedAgent: agent, ...fields });
 const agentRun = (fields: Partial<RunRecord> = {}): RunRecord => ({
@@ -184,6 +184,14 @@ const cases: [string, Facts, Turn, Due?][] = [
 
   // machine, on checks
   [
+    "an old thread's hold, written `waiting`, still waits for CI",
+    {
+      isPullRequest: true,
+      comments: [c(1, { next: "reviewer", ended: { verb: "waiting", answers: 0, to: "agent", checksSha: "abc1234" } })],
+    },
+    onChecks,
+  ],
+  [
     "a pull request's request waits for CI until the start mark (#2227)",
     { isPullRequest: true, comments: [hold(1, "reviewer")] },
     onChecks,
@@ -219,6 +227,22 @@ const cases: [string, Facts, Turn, Due?][] = [
     { comments: [ending(1, "waiting")], heldLaunch: { sha: "abc1234" } },
     onChecks,
   ],
+  [
+    "a launch held for CI, written `done` with the run's claim answered",
+    {
+      comments: [command(1, "atomaton"), claim(2, 1), ending(3, "done", 1, 9)],
+      heldLaunch: { sha: "abc1234" },
+    },
+    onChecks,
+  ],
+  [
+    "a wait for an environment issue, written `done` with `awaits=`",
+    {
+      comments: [command(1, "engineer"), claim(2, 1), ending(3, "done", 1, 9, { awaits: true })],
+      children: [{ number: 40, open: true }],
+    },
+    child(40),
+  ],
 
   // child
   [
@@ -227,11 +251,36 @@ const cases: [string, Facts, Turn, Due?][] = [
     child(5),
   ],
 
+
   [
-    "children all closed and nothing started since: the parent is resumed",
-    { comments: [handedOver(1, { at: ago(200) })], children: [{ number: 5, open: false, closedAt: ago(100) }] },
+    "an old park written `to=subtree` after the launch takes nothing back",
+    {
+      comments: [
+        handedOver(1, { at: ago(300) }),
+        ending(2, "waiting", 0, 0, { ended: { verb: "waiting", answers: 0, to: "subtree" as "agent" } }),
+        ending(3, "done", 1),
+      ],
+      children: [{ number: 5, open: true }],
+    },
+    child(5),
+  ],
+  [
+    "an old `waiting` followed by a later run's ending is not read as a wait",
+    { comments: [ending(1, "waiting"), claim(2, 1), ending(3, "done", 1, 9)], children: [{ number: 5, open: true }] },
     person,
-    { kind: "resume", agent: "engineer" },
+  ],
+  [
+    "a later run that ended with a child still open leaves the node waiting on it",
+    { comments: [handedOver(1, { at: ago(300) }), claim(2, 1), ending(3, "done", 1, 9)], children: [{ number: 5, open: true }] },
+    child(5),
+  ],
+  [
+    "a child that closed before the newest run claimed the node is not waited for again",
+    {
+      comments: [handedOver(1, { at: ago(300) }), { ...claim(2, 1), at: ago(50) }, ending(3, "done", 1, 9)],
+      children: [{ number: 5, open: false, closedAt: ago(100) }],
+    },
+    person,
   ],
 
   // a handover with no child (#1946)

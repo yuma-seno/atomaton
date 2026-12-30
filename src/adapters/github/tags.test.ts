@@ -258,12 +258,8 @@ describe("readProse and hasProse", () => {
     const body = ENDED_TAG.write(value);
     expect(body).toBe("<!-- atomaton:ended=handoff answers=7 run=8 to=agent when=checks@abc1234 -->");
     expect(ENDED_TAG.readProse(body)).toEqual(value);
-    expect(ENDED_TAG.read(ENDED_TAG.write({ verb: "waiting", answers: 7, run: 8, to: "subtree" }))).toEqual({
-      verb: "waiting",
-      answers: 7,
-      run: 8,
-      to: "subtree",
-    });
+    // Old threads: the wait parses, and `to=subtree` names nobody.
+    expect(ENDED_TAG.read("<!-- atomaton:ended=waiting answers=7 run=8 to=subtree -->")).toEqual({ verb: "waiting", answers: 7, run: 8 });
   });
 
   /**

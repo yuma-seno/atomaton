@@ -26,6 +26,8 @@ export interface NodeComment extends RequestEntry {
   readonly dispatchedAgent?: string;
   /** The machinery recorded that this node's children were started and its run ended. */
   readonly launched?: true;
+  /** The comment records an environment issue the node waits for. */
+  readonly awaits?: true;
   /** The machinery already told a person this node is stuck. */
   readonly escalated?: true;
 }
@@ -126,7 +128,10 @@ function judge(node: NodeSnapshot, nowMs: number): Judged {
   if (ask !== undefined) return judgeAsk(node, ask, nowMs);
   // Before the children: a launch that waits for CI has none yet.
   if (node.heldLaunch !== undefined || node.queued) return machine("checks");
-  if (request?.to === "subtree" && request.state === "waiting") return judgeHandover(node, comments, request, nowMs);
+  // A pull request has no children to wait for.
+  const handed = node.isPullRequest ? -1 : handedBelow(comments);
+  const handover = handed < 0 ? undefined : judgeHandover(node, comments, handed, nowMs);
+  if (handover !== undefined) return handover;
   // The open claim's run is over, or the request was closed by a record that answers for none.
   const last = comments.findLast((c) => c.tookAsk !== undefined && c.tookRun !== undefined);
   if (last !== undefined && claimed.includes(last.tookRun!) && (request === undefined || request.state === "handed-over")) {
@@ -156,7 +161,7 @@ function openClaimRuns(comments: readonly NodeComment[]): number[] {
           later.endedRun === claim.tookRun ||
           later.wrappedAsk === claim.tookAsk ||
           later.ended?.answers === claim.tookAsk ||
-          (later.ended?.verb === "waiting" && later.endedRun === undefined),
+          (later.ended !== undefined && recordsWorkBelow(later) && later.endedRun === undefined),
       );
     return closed ? [] : [claim.tookRun];
   });
@@ -165,13 +170,13 @@ function openClaimRuns(comments: readonly NodeComment[]): number[] {
 
 /**
  * The newest request, without the commands of people who may not write. Permission is asked
- * only of a command that would otherwise be the request.
+ * only of a command that would otherwise be the request and that no run was started for.
  */
 function newestRequest(node: NodeSnapshot): { comments: readonly NodeComment[]; request: Request | undefined } {
   let comments = node.comments;
   for (;;) {
     const request = requestOf(comments);
-    if (!request?.command) return { comments, request };
+    if (!request?.command || comments.some((c) => c.tookAsk === request.ask)) return { comments, request };
     const at = comments.findIndex((c) => c.id === request.ask);
     if (node.canWrite(comments[at]!.author)) return { comments, request };
     const { command: _refused, ...rest } = comments[at]!;
@@ -230,28 +235,64 @@ function judgeAsk(node: NodeSnapshot, ask: Ask, nowMs: number): Judged {
   return askExpired(ask.at, nowMs) ? stranded(ask.id) : waiting;
 }
 
-/** The node was handed to its children: theirs while one is open, then the parent resumes. */
-function judgeHandover(node: NodeSnapshot, comments: readonly NodeComment[], request: Request, nowMs: number): Judged {
+/** A tool recorded that it left work to wait for under the node. */
+const recordsWorkBelow = (comment: NodeComment): boolean => comment.launched === true || comment.awaits === true;
+
+/**
+ * An old `waiting` says only that a run ended, so its links are asked while it is the newest
+ * record on the thread. One with a later ask, claim or ending is superseded: every such node
+ * would cost a read of its links for as long as it stays open.
+ */
+function newestIsOldWaiting(comments: readonly NodeComment[]): number {
+  const index = comments.findLastIndex((c) => c.tookAsk !== undefined || c.ended !== undefined || c.command !== undefined || c.dispatches === true);
+  return comments[index]?.ended?.verb === "waiting" ? index : -1;
+}
+
+/** Whether this ending says the node went somewhere else than the work under it. */
+function takesBack({ ended }: NodeComment): boolean {
+  if (ended === undefined || ended.verb === "waiting") return false;
+  // `answers=0 done` is the machinery handing the node back with no run's claim to name.
+  return ended.to !== undefined || ["handoff", "stopped", "refused"].includes(ended.verb) || (ended.verb === "done" && ended.answers === 0);
+}
+
+/**
+ * The newest record of work under the node that still stands, or -1. A later run's claim does
+ * not remove it: that run may end with the work still open and write only `done`. So only the
+ * endings since the newest claim can take the node back.
+ */
+export function handedBelow(comments: readonly NodeComment[]): number {
+  const index = Math.max(comments.findLastIndex(recordsWorkBelow), newestIsOldWaiting(comments));
+  if (index < 0) return -1;
+  const since = Math.max(index, comments.findLastIndex((c) => c.tookAsk !== undefined));
+  // The record itself may be such an ending (`awaits` written with no claim), so only later ones count.
+  return comments.slice(since + 1).some((c) => !recordsWorkBelow(c) && takesBack(c)) ? -1 : index;
+}
+
+/**
+ * The node was handed to the work under it: the children's while one is open, then the parent
+ * resumes. Undefined when the links show nothing was handed over.
+ */
+function judgeHandover(node: NodeSnapshot, comments: readonly NodeComment[], index: number, nowMs: number): Judged | undefined {
   const children = node.children();
   const open = children.filter((child) => child.open).map((child) => child.number);
   if (open.length > 0) return { turn: { holder: "child", open }, due: NOTHING };
 
-  const index = comments.findIndex((c) => c.id === request.ask);
-  const handedAt = comments[index]!.at ?? "";
+  // A run that claimed the node since has seen what closed before it.
+  const claimed = comments.findLastIndex((c, i) => i > index && c.tookAsk !== undefined);
+  const handedAt = comments[claimed < 0 ? index : claimed]!.at ?? "";
   // A child whose close time was not read counts as closed after the handover.
   const closed = children.filter((child) => child.closedAt === undefined || child.closedAt >= handedAt);
   if (closed.length > 0) {
-    // `create_pr`'s waiting ending carries no agent tag; the last one that wrote is it.
-    const agent = request.sender ?? comments.findLast((c) => c.agent !== undefined)?.agent;
+    const agent = comments[index]!.agent ?? comments.findLast((c) => c.agent !== undefined)?.agent;
     if (agent === undefined) return PERSON;
     const last = closed.map((child) => child.closedAt ?? handedAt).sort().at(-1)!;
     const overdue = nowMs - Date.parse(last) >= PARK_COLLECTION_MINUTES * 60_000;
     return overdue ? { turn: PERSON.turn, due: { kind: "resume", agent } } : machine("start");
   }
 
-  // Only an issue has children to launch.
-  const launched = node.isPullRequest ? -1 : comments.findLastIndex((c, i) => i >= index && c.launched);
-  if (launched < 0 || comments.slice(launched + 1).some((c) => c.escalated)) return PERSON;
+  const launched = comments.findLastIndex((c, i) => i >= index && c.launched);
+  if (launched < 0 || launched < claimed) return undefined;
+  if (comments.slice(launched + 1).some((c) => c.escalated)) return PERSON;
   return { turn: PERSON.turn, due: { kind: "notify", comment: comments[launched]!.id } };
 }
 

@@ -115,7 +115,8 @@ function enqueue(num: number, refs: PullRequestRefs, report: string): { text: st
     body: queueRecordBody(
       { kind: "entered", head: refs.headRefOid, base, approvedAt: Math.floor(Date.now() / 1000) },
       turnCommentBody({
-        ended: "waiting",
+        ended: "done",
+        checksSha: refs.headRefOid,
         audience: "model",
         agent: runAgent(),
         body: report.trim() === "" ? note : `${report.trim()}\n\n${note}`,

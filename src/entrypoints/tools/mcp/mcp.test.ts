@@ -22,7 +22,7 @@ import { runComing, shapedThread } from "../../../domain/work/thread.ts";
 const eventsOf = (bodies: string[]) =>
   shapedThread(bodies.map((body) => ({ body, isHuman: body.startsWith("/") })), readers).events;
 import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
-import { DISPATCH_TAG, HOLD_TAG, TOOK_TAG, proseOnly } from "../../../adapters/github/tags.ts";
+import { DISPATCH_TAG, ENDED_TAG, HOLD_TAG, TOOK_TAG, proseOnly } from "../../../adapters/github/tags.ts";
 import { requestEntryOfBody } from "../../../adapters/github/request-thread.ts";
 import { requestOf, waitingForChecks } from "../../../domain/work/request.ts";
 
@@ -1215,6 +1215,7 @@ describe("mcp/github.ts", () => {
       const comment = { id: 9, body: posted[0]!.slice("body=".length) };
       const head = HOLD_TAG.readProse(comment.body)?.head;
       expect(head).toBeDefined();
+      expect(ENDED_TAG.readProse(comment.body)).toEqual({ verb: "done", answers: 0, run: 0, to: "agent", checksSha: head });
       expect(waitingForChecks(requestOf([requestEntryOfBody(comment.id, comment.body, false)]), head!)).toMatchObject({
         ask: comment.id,
         to: "agent",

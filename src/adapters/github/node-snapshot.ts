@@ -37,7 +37,7 @@ import {
   runHasJobs,
   VALIDATION_WORKFLOW,
 } from "./run-status.ts";
-import { DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
+import { AWAITS_TAG, DISPATCH_TAG, ENDED_TAG, isQuotation, LAUNCH_GATE_DONE_TAG, PATROL_ESCALATED, PATROL_TAG, TOOK_TAG } from "./tags.ts";
 import { RUNNER_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { readTargetState } from "./target-state.ts";
 
@@ -333,15 +333,17 @@ function nodeComment(comment: Comment): NodeComment {
   const agent = entry.dispatches ? DISPATCH_TAG.readProse(body) : undefined;
   const launched =
     LAUNCH_GATE_DONE_TAG.readProse(body)?.outcome === "launched" ||
-    // The line `launch_sub_agent` lists its children under. An `ended=waiting` without it
-    // (a question, a pull request waiting for CI) started none.
-    (ended?.verb === "waiting" && body.includes("Atomaton: Launched sub-agent(s):"));
+    ended?.verb === "launched" ||
+    // The line `launch_sub_agent` lists its children under: a partial launch keeps the session
+    // open and writes no ending, and an old `ended=waiting` with it started them.
+    ((ended === undefined || ended.verb === "waiting") && body.includes("Atomaton: Launched sub-agent(s):"));
   return {
     ...entry,
     ...(tookRun === undefined ? {} : { tookRun }),
     ...(ended === undefined || !ended.run ? {} : { endedRun: ended.run }),
     ...(agent === undefined ? {} : { dispatchedAgent: agent }),
     ...(launched ? { launched: true as const } : {}),
+    ...(AWAITS_TAG.readProse(body) === undefined ? {} : { awaits: true as const }),
     ...(PATROL_TAG.readProse(body) === PATROL_ESCALATED ? { escalated: true as const } : {}),
   };
 }

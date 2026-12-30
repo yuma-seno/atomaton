@@ -45,7 +45,7 @@ const AWAITING_CHECKS =
   "<!-- atomaton:llm-context=exclude -->\n" +
   "<!-- atomaton:agent=reviewer -->\n" +
   "<!-- atomaton:changed=no -->\n" +
-  "<!-- atomaton:ended=waiting answers=55 run=7 -->\n" +
+  "<!-- atomaton:ended=done answers=55 run=7 when=checks@abc1234 -->\n" +
   "Atomaton: waiting on the checks this merge needs.";
 
 /**
@@ -158,7 +158,7 @@ const noticeOf = (calls: string[][]): string => {
 
 describe("guard-comment-during-run.ts", () => {
   const LAUNCHED =
-    "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->\n" +
+    "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=launched answers=55 run=7 -->\n" +
     "Atomaton: Launched sub-agent(s):\n- #12 `engineer`";
 
   /** The history `issueLinks` replays for #9, with or without one open child. */
@@ -1135,7 +1135,7 @@ describe("guard-comment-during-run.ts", () => {
             ...threadAs([
               [OPEN_CLAIM, false],
               [
-                "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->",
+                "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=launched answers=55 run=7 -->",
                 false,
                 // Two hours old: past PARK_COLLECTION_MINUTES (thirty minutes).
                 new Date(Date.now() - 2 * 60 * 60_000).toISOString(),
@@ -1205,7 +1205,7 @@ describe("guard-comment-during-run.ts", () => {
       { id: "g1", sha: "a".repeat(40), by: "atomaton", reds: 0, tasks: [{ issue: 12, agent: "engineer" }] },
       "Launch held until CI is green.",
     );
-    const ending = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=waiting answers=55 run=7 -->";
+    const ending = "<!-- atomaton:llm-context=exclude -->\n<!-- atomaton:ended=launched answers=55 run=7 -->";
     try {
       const r = runWithFakeGh(
         scriptPath("guard-comment-during-run.ts"),
@@ -1319,7 +1319,7 @@ describe("guard-comment-during-run.ts", () => {
             ...threadAs([
               // The hand-off's result comment: the directive for the next agent, and the
               // ending of the run that wrote it. Seventy minutes old — past the grace.
-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 to=agent -->", false, new Date(Date.now() - 70 * 60_000).toISOString()],
               ["my careful note", true],
             ]),
             ...runList({ runner: listing({ id: 500, title: "#9", status: "in_progress" }) }),
@@ -1353,7 +1353,7 @@ describe("guard-comment-during-run.ts", () => {
           rules: [
             runsSince(queuedRun(1)),
             ...threadAs([
-              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
+              ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 to=agent -->", false, new Date(Date.now() - 30 * 60_000).toISOString()],
               ["my careful note", true],
             ]),
             ...runList({ entry: listing({ id: 501, title: "#9", status: "queued" }) }),
@@ -1388,7 +1388,7 @@ describe("guard-comment-during-run.ts", () => {
             rules: [
               runsSince(queuedRun(30)),
               ...threadAs([
-                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 -->", false, new Date(Date.now() - askedMinutesAgo * 60_000).toISOString()],
+                ["/engineer\n\n<!-- atomaton:ended=handoff answers=55 run=7 to=agent -->", false, new Date(Date.now() - askedMinutesAgo * 60_000).toISOString()],
                 ["/reviewer", true],
               ]),
               { match: ["api", "actions/runs/501/jobs"], stdout: JSON.stringify({ total_count: jobs, jobs: [] }) },

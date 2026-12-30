@@ -42,19 +42,17 @@ import type { TurnEnding } from "../../../../domain/work/turn.ts";
  * below is what fetches one.
  */
 /**
- * The request tags an ending carries: who it is for. A hand-off is for the agent it named;
- * a park or a checks wait is for the subtree
- * (the machinery collects it), except a run calling itself back once `headSha`'s checks
- * are in. Every other ending makes no request.
+ * The request tags an ending carries: who it asks for, and the commit whose checks it ended
+ * on. A hand-off asks for the agent it named; a checks wait asks only when the run calls
+ * itself back once they are in.
  */
-export function requestTags(ending: TurnEnding, headSha?: string): { to?: "agent" | "subtree"; checksSha?: string } {
+export function requestTags(ending: TurnEnding, headSha?: string): { to?: "agent"; checksSha?: string } {
   switch (ending.ended) {
     case "handed-off":
       return { to: "agent" };
     case "awaiting-checks":
-      return ending.next !== undefined && headSha !== undefined ? { to: "agent", checksSha: headSha } : { to: "subtree" };
-    case "parked":
-      return { to: "subtree" };
+      if (headSha === undefined) return {};
+      return { ...(ending.next === undefined ? {} : { to: "agent" as const }), checksSha: headSha };
     default:
       return {};
   }
@@ -72,19 +70,6 @@ export function endedTag(ending: TurnEnding): string {
     // arriving after the work came back, which the three older values could not answer.
     case "handed-off":
       return "handoff";
-    // A parked run's own ending was written by the tool that parked it — this
-    // switch answers for the shape only, and the shape a park leaves on the thread
-    // is `waiting` (#208).
-    case "parked":
-      return "waiting";
-    // The same word for a different hold (#937): the turn is not over and a run is
-    // coming — the validation the ending armed, and after it the same agent again. It
-    // is `waiting` rather than `handoff` because the thread's ball must read as the
-    // machinery's and not as an agent's: the `waiting` request is what lets a green
-    // verdict dispatch the agent this pull request names, and `chain` would refuse
-    // the very collection this ending exists to schedule.
-    case "awaiting-checks":
-      return "waiting";
     // The chain's own limit refused the hand-off, so the turn ends with nothing coming:
     // `refused` is the tag's word for exactly that (#194), and `done` said instead that
     // the node handed back cleanly while a successor the limit had just cancelled was
@@ -93,6 +78,10 @@ export function endedTag(ending: TurnEnding): string {
     // answer rather than spelling the verb a second time.
     case "chain-over":
       return "refused";
+    // A run parked on work below, or on a commit's checks, ran and ended: what it waits
+    // for is in the links and the `when=checks` condition, not in the verb.
+    case "parked":
+    case "awaiting-checks":
     case "failed":
     case "no-report":
     case "finished":

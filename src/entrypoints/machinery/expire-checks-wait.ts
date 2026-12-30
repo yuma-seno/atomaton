@@ -136,8 +136,8 @@
  *
  * ## The claim the park left open (#1265)
  *
- * A turn that ended `awaiting-checks` wrote `ended=waiting answers=<ask> run=<run>`, and
- * that ending does not close the claim it answers (#208): a park keeps it open, so the
+ * A turn that ended `awaiting-checks` wrote `ended=done answers=<ask> run=<run>
+ * when=checks@<head>`, and that ending does not close the claim it answers (#208): a park keeps it open, so the
  * thread reads the ball as an agent's until something answers that ask. An expiry that
  * wrote `done answers=0` answered nothing, and the two readers then disagreed — the
  * notice told a person the turn was theirs while the thread still said the machinery held

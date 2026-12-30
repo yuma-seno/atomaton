@@ -46,6 +46,7 @@ import {
   HOLD_TAG,
   isQuotation,
   isResultComment,
+  parksTurn,
   proseOnly,
   STOP_TAG,
   SUPERSEDE_TAG,
@@ -147,8 +148,8 @@ export const readers: TurnReaders = {
   ending: (body) => {
     const ended = ENDED_TAG.readProse(body)?.verb;
     if (ended === "handoff") return "handed-off";
-    if (ended === "waiting") return "waiting";
-    if (ended === "stopped" || ended === "limit" || ended === "done" || ended === "refused") return "returned";
+    if (parksTurn(body)) return "waiting";
+    if (ended === "stopped" || ended === "limit" || ended === "done" || ended === "refused" || ended === "waiting") return "returned";
     return "";
   },
   requestedAgent: (body) => parseCommentCommand(proseOnly(body)).agent,
@@ -498,15 +499,6 @@ function newestWith<T extends DatedEntry>(entries: readonly T[], which: (body: s
   return "";
 }
 
-/**
- * Whether a `waiting` ending waits for checks rather than for a subtree. Read from the
- * writer, not the word (#937, #965): `post-result-comment`'s hold is a result comment, and
- * `create_pr`'s request on a pull request is none but names its head (`when=checks@`).
- */
-function isCheckWait(body: string): boolean {
-  return isResultComment(body) || ENDED_TAG.readProse(body)?.checksSha !== undefined;
-}
-
 /** The newest `waiting` ending's time and the ask it holds open — a park's own record. */
 function newestWaiting<T extends DatedEntry>(
   entries: readonly T[],
@@ -514,8 +506,9 @@ function newestWaiting<T extends DatedEntry>(
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
     if (entry.quoted) continue;
-    const ended = ENDED_TAG.readProse(entry.body);
-    if (ended?.verb === "waiting") return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: isCheckWait(entry.body) };
+    if (!parksTurn(entry.body)) continue;
+    const ended = ENDED_TAG.readProse(entry.body)!;
+    return { at: entry.at ?? "", answers: ended.answers, awaitingChecks: ended.checksSha !== undefined };
   }
   return undefined;
 }
@@ -565,11 +558,11 @@ function parkReading<T extends DatedEntry>(shaped: ShapedThread<T>): ParkReading
   for (; ending >= 0; ending -= 1) {
     const entry = comments[ending]!;
     if (entry.quoted) continue;
-    if (ENDED_TAG.readProse(entry.body)?.verb === "waiting") break;
+    if (parksTurn(entry.body)) break;
   }
   const park = comments[ending];
   if (park === undefined) return neither;
-  const awaitingChecks = isCheckWait(park.body);
+  const awaitingChecks = ENDED_TAG.readProse(park.body)?.checksSha !== undefined;
   for (let index = ending + 1; index < comments.length; index += 1) {
     const entry = comments[index]!;
     if (entry.quoted) continue;

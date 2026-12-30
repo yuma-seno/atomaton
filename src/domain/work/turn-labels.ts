@@ -179,6 +179,9 @@ export function claimOpenLabels(standing: ThreadStanding): TurnLabelMove {
   // leaves the request reading as open, and the turn it gave away is a person's (#1872).
   const newest = standing.newestTurnEvent;
   const handedBackSince = newest?.event === "returned" && request !== undefined && newest.id > request.ask;
+  if (newest?.event === "waiting") {
+    return { write: true, phase: "running", why: "the newest ending waits on work the machinery will move" };
+  }
   if (request?.state === "waiting" && !handedBackSince) {
     return { write: true, phase: "running", why: `the open request is for ${request.to}, not a person` };
   }

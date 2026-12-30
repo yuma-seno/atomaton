@@ -650,11 +650,11 @@ describe("a waiting request that expired", () => {
     expect(returnedBodies(r.ghCalls)).toEqual([]);
   });
 
-  /** A park on children: the request `requestOf` returns as waiting on the subtree. */
-  function park(id: number, hours: number, record = "Atomaton: Launched sub-agent(s):\n- #7→engineer") {
+  /** A park on children, or the same ending as an old thread wrote it, with no launch recorded. */
+  function park(id: number, hours: number, verb: "launched" | "waiting" = "launched") {
     return {
       id,
-      body: `<!-- atomaton:ended=waiting answers=1 run=42 to=subtree -->\n\n${record}`,
+      body: `<!-- atomaton:ended=${verb} answers=1 run=42 -->\n\nAtomaton: waiting on the work under this node.`,
       user: { type: "Bot" },
       created_at: hoursAgo(hours),
     };
@@ -672,7 +672,7 @@ describe("a waiting request that expired", () => {
   });
 
   test("that records no launch of children has none to be missing, so nobody is told", () => {
-    const r = run(PASS, rules([markerVisible(), park(900, 3, "Atomaton: waiting on the work under this node.")]));
+    const r = run(PASS, rules([markerVisible(), park(900, 3, "waiting")]));
     expect(r.status).toBe(0);
     expect(posted(r.ghCalls).filter((body) => body.includes("atomaton:patrol="))).toEqual([]);
   });
@@ -1662,7 +1662,7 @@ describe("patrol-turns.ts", () => {
     function reviewerHandoff() {
       return {
         id: 920,
-        body: "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 -->",
+        body: "One thing to fix.\n\n/engineer\n<!-- atomaton:agent=reviewer -->\n<!-- atomaton:ended=handoff answers=1 run=11 to=agent -->",
         user: { type: "Bot" },
         created_at: hoursAgo(2),
       };
@@ -2434,7 +2434,7 @@ describe("a pull request queued to merge (#2190)", () => {
     id: 700,
     body: queueRecordBody(
       { kind: "entered", head: QUEUED_HEAD, base: "main", approvedAt: 2_000_000_000 },
-      turnCommentBody({ ended: "waiting", audience: "model", agent: "reviewer", body: "LGTM" }),
+      turnCommentBody({ ended: "launched", audience: "model", agent: "reviewer", body: "LGTM" }),
     ),
     user: { login: "github-actions[bot]", type: "Bot" },
     created_at: hoursAgo(3),
@@ -2657,7 +2657,7 @@ describe("a request the quota left with no dispatch mark (#2301)", () => {
   /** A run's closing comment as the hand-off writes it, with the call spelled `line`. */
   const handoff = (line: string) => ({
     id: 902,
-    body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=900 run=42 -->\n<!-- atomaton:next=reviewer -->\n\nDone.\n\n${line}`,
+    body: `<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=handoff answers=900 run=42 to=agent -->\n<!-- atomaton:next=reviewer -->\n\nDone.\n\n${line}`,
     user: { type: "Bot" },
     created_at: hoursAgo(2),
   });

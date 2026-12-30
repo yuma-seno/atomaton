@@ -12,7 +12,7 @@
  */
 
 /** Who the request is for. */
-export type RequestTarget = "agent" | "person" | "subtree";
+export type RequestTarget = "agent" | "person";
 
 /** When the request may be acted on: at once, or once the checks of one commit are in. */
 export type RequestCondition = { readonly kind: "none" } | { readonly kind: "checks"; readonly sha: string };
@@ -76,15 +76,11 @@ export function requestOf(entries: readonly RequestEntry[]): Request | undefined
   const entry = entries[index]!;
   const { command } = entry;
   const ended = entry.ended;
-  const to = command !== undefined ? "agent" : (ended!.to ?? legacyTarget(ended!.verb));
+  const to = command !== undefined ? "agent" : ended!.to!;
   const addressee = command ?? entry.next;
   let state: RequestState = "waiting";
   for (const later of entries.slice(index + 1)) {
-    // A wait on the subtree names no comment its dispatch could point back at (the
-    // aggregation's marker says `dispatches=self`), so any dispatch on the node ends it.
-    // Left waiting, the patrol reads an aggregation whose run never started as a wait on
-    // children that do not exist, and tells a person instead of restarting it (#2299).
-    const next = to === "subtree" && later.dispatches ? "handed-over" : stateAfter(later, entry.id, ended?.answers ?? 0);
+    const next = stateAfter(later, entry.id, ended?.answers ?? 0);
     if (next !== undefined) state = next;
   }
   return {
@@ -99,23 +95,7 @@ export function requestOf(entries: readonly RequestEntry[]): Request | undefined
 }
 
 function makesRequest(entry: RequestEntry): boolean {
-  if (entry.command !== undefined) return true;
-  const ended = entry.ended;
-  if (ended === undefined) return false;
-  return ended.to !== undefined || ended.verb === "handoff" || ended.verb === "waiting";
-}
-
-/**
- * What an ending without `to=` meant.
- *
- * Kept because threads written before `to=` existed still hold such endings: `handoff`
- * named an agent (`next=`) with no condition, and `waiting` — from `create_pr` and
- * `launch_sub_agent` alike — was the wait the aggregation advances, i.e. `subtree`.
- * Delete this, and `makesRequest`'s verb test, once no thread holds a `handoff` or
- * `waiting` ending without `to=`.
- */
-function legacyTarget(verb: string): RequestTarget {
-  return verb === "waiting" ? "subtree" : "agent";
+  return entry.command !== undefined || entry.ended?.to !== undefined;
 }
 
 /** The state a comment moves the request `ask` to, or undefined when it does not answer it. */
@@ -127,7 +107,8 @@ function stateAfter(entry: RequestEntry, ask: number, answered: number): Request
   // `answers=0` names no ask: the machinery hands the node back with no claim to point at,
   // and a request left waiting under that notice would be started again.
   const released = entry.ended?.answers;
-  if (entry.ended?.verb === "done" && (released === 0 || released === ask || (answered > 0 && released === answered))) {
+  // `launched` and an old `waiting` are a run that ended, like `done`.
+  if (["done", "launched", "waiting"].includes(entry.ended?.verb ?? "") && (released === 0 || released === ask || (answered > 0 && released === answered))) {
     return "returned";
   }
   if (entry.ended?.answers === ask) {
