@@ -1,0 +1,1372 @@
+diff --git a/docs/contributing/architecture.md b/docs/contributing/architecture.md
+index 8c3e1cc15f..48fc4d0a6a 100644
+--- a/docs/contributing/architecture.md
++++ b/docs/contributing/architecture.md
+@@ -55,6 +55,19 @@ in the environment, the ops log in temp), `mcp/` (defining a tool, reporting on
+ one), `atoma/` (the session file). Modules that mediate across those folders sit
+ at the layer's root, as `aggregation.ts` does.
+ 
++### Writes to GitHub go through components
++
++`adapters/github/ops/` holds one module per concept written to — a comment is
++`ops/comment.ts`. A component is a set of functions, not a class. In the end state
++only a component imports `gh.ts`'s writing calls (`gh`, `ghAs`, `ghGraphql`);
++until then `tests/contract/write-imports.test.ts` lists the files that still do,
++and the list only shrinks. Gathering the reads (`ghRead` and the others) is a
++separate question this rule does not cover.
++
++There is no port layer over GitHub as a whole. A mediation that needs testing takes
++only the functions it uses as an argument, and its test passes fakes —
++`QueuePorts` in `merge-queue.ts` is the shape.
++
+ `types/` at the repository root holds ambient `.d.ts` declarations. It is not a
+ layer, which is why it is not under `src/`.
+ 
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index d06db137f8..a0ed8ca30e 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -65,7 +65,7 @@ import {
+   RESUMED_BY_TAG,
+   withLLMContext,
+ } from "../../adapters/github/tags.ts";
+-import { commentOn, commentOnWithId } from "../../adapters/github/comments.ts";
++import { commentOn, commentOnWithId } from "../github/ops/comment.ts";
+ import { validationRefusalLines } from "../github/validation-refusal.ts";
+ import { getDeploySection, getWorkflowName } from "../../adapters/runner/config.ts";
+ import { dispatchRunner, type DispatchOutcome } from "./dispatch.ts";
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index a5db558d18..788177d05d 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -26,7 +26,8 @@
+  * the number it was dispatching onto, and a guard that each of them has to remember is
+  * one the fifth will not have. See #827.
+  */
+-import { dispatchWorkflowRetrying, gh } from "../../adapters/github/gh.ts";
++import { dispatchWorkflowRetrying } from "../../adapters/github/gh.ts";
++import { commentOnDetailed, commentOnWithIdDetailed, updateCommentDetailed, deleteComment } from "../github/ops/comment.ts";
+ import { dispatchableWorkflow, RUNNER_WORKFLOW, type DispatchableWorkflow } from "../../domain/delivery/shipped-workflows.ts";
+ import { logDispatch, logOp } from "../../adapters/runner/ops-log.ts";
+ import { nodeNumber } from "../runner/run-node.ts";
+@@ -599,9 +600,7 @@ function refuseClosedTarget(
+         notify: d.notify ?? "",
+       }),
+     ].join("\n");
+-    const { code, stdout, stderr } = gh(
+-      "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
+-    );
++    const { code, stdout, stderr } = commentOnDetailed(d.repo, d.number, body);
+     // A warning rather than a throw: the refusal stands either way, and the caller has
+     // its own way of reporting. What is lost is the person being told, which is worth a
+     // line in the log that says so rather than an exception that hides the refusal.
+@@ -634,8 +633,7 @@ function describeBlock(blocker: Extract<StartBlock, { kind: "blocked" }> | undef
+ function rewriteRefusedDirective(d: RunnerDispatch, markerId: string | number, directive: string, notice: string): void {
+   const log = d.log ?? ((message: string) => console.error(message));
+   const body = withLLMContext("include", `${notice}\n\n---\n\nThe request that was not run:\n\n${withoutTags(directive)}`);
+-  const path = `repos/${repoOf(d)}/issues/comments/${markerId}`;
+-  const patched = gh("api", path, "--method", "PATCH", "-f", `body=${body}`);
++  const patched = updateCommentDetailed(repoOf(d), markerId, body);
+   if (patched.code !== 0) log(`${d.context}: could not rewrite the request on #${d.number}: ${patched.stderr || patched.stdout}`);
+ }
+ 
+@@ -667,7 +665,7 @@ function refuseBusyTarget(
+     rewriteRefusedDirective(d, d.markerCommentId, d.directive, notice);
+   } else if (commandedByPerson || d.refusalEnding !== undefined) {
+     const body = [...refusalEndingLines(d), notice].join("\n");
+-    const posted = gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
++    const posted = commentOnDetailed(d.repo, d.number, body);
+     if (posted.code !== 0) log(`${d.context}: could not post the notice on #${d.number}: ${posted.stderr || posted.stdout}`);
+   }
+   const askId = askIdOf(d) ?? d.fulfils;
+@@ -817,16 +815,7 @@ function postDispatchMarker(d: RunnerDispatch): string | undefined {
+           `so the patrol started it (attempt ${d.restart.attempt} of ${d.restart.limit}).`,
+     ].join("\n"),
+   );
+-  const { code, stdout, stderr } = gh(
+-    "api",
+-    `repos/${repoOf(d)}/issues/${d.number}/comments`,
+-    "--method",
+-    "POST",
+-    "-f",
+-    `body=${body}`,
+-    "--jq",
+-    ".id",
+-  );
++  const { code, stdout, stderr } = commentOnWithIdDetailed(repoOf(d), d.number, body);
+   if (code !== 0) {
+     log(`${d.context}: could not post the dispatch marker on #${d.number}: ${stderr || stdout}`);
+     return undefined;
+@@ -949,7 +938,7 @@ function refuseOutstandingRequest(
+   const repoPath = repoOf(d);
+   const removeMarker = (): void => {
+     if (markerId === undefined) return;
+-    gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${markerId}`);
++    deleteComment(repoPath, markerId);
+   };
+ 
+   // No marker means the ordering check has nothing to be ordered against, so it cannot
+@@ -1006,7 +995,7 @@ function refuseOutstandingRequest(
+         } catch (e) {
+           log(`${d.context}: could not read the thread on #${d.number} after reposting the marker: ${e}`);
+         }
+-        gh("api", "--method", "DELETE", `repos/${repoPath}/issues/comments/${reposted}`);
++        deleteComment(repoPath, reposted);
+       }
+     }
+     // The marker this dispatch posted is taken back even though it never showed: a
+@@ -1119,9 +1108,7 @@ function refuseUnconfirmed(d: RunnerDispatch, why: string): "unconfirmed" {
+       ...(d.fulfils === undefined ? { nothingToRestart: { notify: d.notify ?? "" } } : {}),
+     }),
+   ].join("\n");
+-  const { code, stdout, stderr } = gh(
+-    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
+-  );
++  const { code, stdout, stderr } = commentOnDetailed(d.repo, d.number, body);
+   if (code !== 0) {
+     log(`${d.context}: could not post the unconfirmed notice on #${d.number}: ${stderr || stdout}`);
+   }
+@@ -1346,9 +1333,7 @@ function refuseUnidentified(d: RunnerDispatch, why: string): "unidentified" {
+       why,
+     }),
+   ].join("\n");
+-  const { code, stderr, stdout } = gh(
+-    "issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body,
+-  );
++  const { code, stderr, stdout } = commentOnDetailed(d.repo, d.number, body);
+   if (code !== 0) {
+     log(`${d.context}: could not post the unidentified-request notice on #${d.number}: ${stderr || stdout}`);
+   }
+@@ -1523,7 +1508,7 @@ function refuseRejectedDispatch(
+     return "failed";
+   }
+   if (markerId !== undefined) {
+-    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
++    deleteComment(repoOf(d), markerId);
+   }
+ 
+   const settlement = settleHandover(d, ending);
+@@ -1555,7 +1540,7 @@ function refuseRejectedDispatch(
+   // The record's writer is also the audience tag's, so the notice does not write a second
+   // one over it: a comment carrying both would say whose words those are twice.
+   const body = settlement?.write === true ? handoverRecordBody(settlement.record, notice) : withLLMContext("exclude", notice);
+-  gh("issue", "comment", String(d.number), ...(d.repo ? ["--repo", d.repo] : []), "--body", body);
++  commentOnDetailed(d.repo, d.number, body);
+   return "failed";
+ }
+ 
+@@ -1602,7 +1587,7 @@ function refuseWhileChildrenWork(
+       `so ${d.agent} was not started on #${target}`,
+   );
+   if (d.markerCommentId !== undefined && String(d.markerCommentId).trim() !== "") {
+-    gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${d.markerCommentId}`);
++    deleteComment(repoOf(d), d.markerCommentId);
+   }
+   return "refused-working-children";
+ }
+@@ -1707,7 +1692,7 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+     // may have started: it claims the marker, and only the marker says the restarted ask was
+     // served. A refused delete leaves it counted.
+     if (d.restart !== undefined && markerId !== undefined && !start.maybeStarted) {
+-      gh("api", "--method", "DELETE", `repos/${repoOf(d)}/issues/comments/${markerId}`);
++      deleteComment(repoOf(d), markerId);
+     }
+     return deferDispatch(d, start.cause);
+   }
+diff --git a/src/adapters/actions/workflow-change-notice.ts b/src/adapters/actions/workflow-change-notice.ts
+index b36b62fdcb..342bd3dd25 100644
+--- a/src/adapters/actions/workflow-change-notice.ts
++++ b/src/adapters/actions/workflow-change-notice.ts
+@@ -35,7 +35,7 @@
+  * nothing than by posting a claim the file list never supported.
+  */
+ import { ghRead } from "../github/gh.ts";
+-import { commentOnDetailed } from "../github/comments.ts";
++import { commentOnDetailed } from "../github/ops/comment.ts";
+ import { listComments, shapeComment } from "../github/thread.ts";
+ import { withLLMContext, WORKFLOW_NOTICE_TAG } from "../github/tags.ts";
+ 
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index aaa626612f..56d317d050 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -35,7 +35,7 @@
+  * reaches the first path. The `atomaton:aggregated` marker check below makes
+  * whichever caller gets here first win and the other a no-op.
+  */
+-import { gh } from "./github/gh.ts";
++import { commentOn, commentOnWithId, updateCommentDetailed, deleteComment } from "./github/ops/comment.ts";
+ import { allStillOpen, openSiblings, type OpenSiblings } from "./github/sibling-check.ts";
+ import { heldFromAutoWake } from "./github/awaited-issues.ts";
+ import { dispatchRunner } from "./actions/dispatch.ts";
+@@ -47,7 +47,6 @@ import { lastReopenedAt } from "./github/reopened.ts";
+ import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
+ import { listComments } from "./github/comment-list.ts";
+ import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
+-import { commentOn, commentOnWithId } from "./github/comments.ts";
+ import { mergeProgressIntoReport, subIssueProgressLine } from "./github/sub-issue-report.ts";
+ import { readThreadStanding } from "../domain/work/thread-standing.ts";
+ import type { IdentifiedComment } from "../domain/work/thread.ts";
+@@ -571,7 +570,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+   // it — see the outcomes below. `refused-closed` keeps it too, and edits it rather than
+   // deleting: `takeBackDispatchTag`.
+   const takeBackMarker = (why: string): boolean => {
+-    const removed = gh("api", "--method", "DELETE", `repos/${opts.repo}/issues/comments/${markerId}`);
++    const removed = deleteComment(opts.repo, markerId);
+     if (removed.code === 0) {
+       console.error(`${why}; the aggregation marker was removed so this can be retried`);
+       return true;
+@@ -592,14 +591,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+    * line in the log and no more.
+    */
+   const takeBackDispatchTag = (): void => {
+-    const { code, stdout, stderr } = gh(
+-      "api",
+-      `repos/${opts.repo}/issues/comments/${markerId}`,
+-      "--method",
+-      "PATCH",
+-      "-f",
+-      `body=${markerLines.join("\n")}`,
+-    );
++    const { code, stdout, stderr } = updateCommentDetailed(opts.repo, markerId, markerLines.join("\n"));
+     if (code !== 0) {
+       console.error(
+         `#${opts.parent} is closed, and the dispatch tag could not be taken off its marker ` +
+diff --git a/src/adapters/github/ending-comment.ts b/src/adapters/github/ending-comment.ts
+index 67b2128179..94ad51f1ca 100644
+--- a/src/adapters/github/ending-comment.ts
++++ b/src/adapters/github/ending-comment.ts
+@@ -35,7 +35,7 @@
+  * holds it.
+  */
+ import { existsSync, readFileSync, writeFileSync } from "node:fs";
+-import { gh } from "./gh.ts";
++import { commentOnDetailed } from "./ops/comment.ts";
+ 
+ export interface EndingComment {
+   /** The comment's id, as `gh issue comment` printed it. */
+@@ -142,7 +142,7 @@ export interface TurnCommentPost {
+  * done by the time it can fail, and a throw would make the caller retry work
+  * that did succeed. A caller whose comment is the ask a dispatch names cannot be
+  * told only an id — `postTurnCommentDetailed` is that answer, and the same shape
+- * `adapters/github/comments.ts` uses.
++ * `adapters/github/ops/comment.ts` uses.
+  */
+ export function postTurnComment(args: TurnCommentArgs): string | undefined {
+   return postTurnCommentDetailed(args).commentId;
+@@ -157,10 +157,7 @@ export function postTurnComment(args: TurnCommentArgs): string | undefined {
+  * into a refusal.
+  */
+ export function postTurnCommentDetailed(args: TurnCommentArgs): TurnCommentPost {
+-  const cmd = ["issue", "comment", args.number];
+-  if (args.repo) cmd.push("--repo", args.repo);
+-  cmd.push("--body", args.body);
+-  const { code, stdout, stderr } = gh(...cmd);
++  const { code, stdout, stderr } = commentOnDetailed(args.repo, args.number, args.body);
+   if (code !== 0) {
+     const error = (stderr || stdout).trim();
+     console.error(`could not comment on issue ${args.number}: ${error}`);
+diff --git a/src/adapters/github/link-cleanup.ts b/src/adapters/github/link-cleanup.ts
+index aca8fc3df1..cda38034f4 100644
+--- a/src/adapters/github/link-cleanup.ts
++++ b/src/adapters/github/link-cleanup.ts
+@@ -15,7 +15,7 @@
+  * Runs where a run of the machinery starts on a node (`fetch-events.ts`): `sub_issues` is not an
+  * Actions trigger, so nothing can run the moment a person edits a link.
+  */
+-import { commentOnDetailed } from "./comments.ts";
++import { commentOnDetailed } from "./ops/comment.ts";
+ import { ghGraphql, ghGraphqlRead } from "./gh.ts";
+ import { linkDrift } from "./issue-links.ts";
+ import type { GraphqlRead } from "./link-history.ts";
+diff --git a/src/adapters/github/comments.ts b/src/adapters/github/ops/comment.ts
+similarity index 78%
+rename from src/adapters/github/comments.ts
+rename to src/adapters/github/ops/comment.ts
+index 8a1dc39f4b..d47996ffc1 100644
+--- a/src/adapters/github/comments.ts
++++ b/src/adapters/github/ops/comment.ts
+@@ -1,40 +1,25 @@
+ /**
+- * comments.ts — the one place a comment is posted onto an issue or a pull request.
++ * comment.ts — the comment component: the one place a comment on an issue or a pull
++ * request is posted, edited or deleted. `tests/contract/comment-write-sites.test.ts`
++ * holds that.
+  *
+- * Every script and MCP server in this repository posts through here. The argv is a fact
+- * about how this repository talks to GitHub, and a dozen hand-written spellings of it is
+- * how one of them came to carry `--jq` — see `commentOnWithId`, which is the one that has
+- * to go through `gh api` rather than `gh issue comment` and says why.
+- *
+- * ## Four answers, one call
++ * ## Which post to call
+  *
+  * `commentOn` answers "did it land", which is enough for an action the thread can see
+  * either way. `commentOnDetailed` is the same call keeping what GitHub said, for a caller
+  * whose comment IS the action and has to describe a failure. `commentOnVerified` is the
+- * same call again with the body read back, for a caller whose comment gates another write.
+- * `commentOnWithId` is for a comment the caller may have to take back.
+- * `updateCommentDetailed` is the same answer for a comment the caller is EDITING rather
+- * than posting. A caller picks the answer it needs; none of them picks the argv.
+- *
+- * ## What it does not cover
+- *
+- * A caller that posts with no `--repo`, resolving the repository from the environment
+- * instead, stays hand-written in its own file: one site in `request-stop.ts` deliberately
+- * posts without naming one, and says so where it stands. An optional `repo` here would put
+- * an argument every other caller must supply behind one every caller would have to check.
+- * `notify-limit-reached.ts` and `report-cancelled-run.ts` used to be the other two: they
+- * read the repository from `GITHUB_REPOSITORY` and pass it, because a writer that reads its
+- * own write back needs a path to read (`machinery/lib/posted-comment.ts`).
+- *
+- * It lives outside `work-tree.ts`, where the three were first written, because the tree
+- * walk brings `thread.ts`, `issue-links.ts` and the domain with it — and the scripts that
+- * only want to post a comment were pulling that whole graph into their bundle.
++ * post with the body read back, for a caller whose comment gates another write.
++ * `commentOnWithId` is for a comment the caller may have to take back. A caller picks the
++ * answer it needs; none of them picks the argv.
++ *
++ * `repo` may be `undefined` but not omitted: `gh` then resolves it from the environment,
++ * which a caller has to mean.
+  */
+-import { gh, ghRead, type RunResult } from "./gh.ts";
++import { gh, ghRead, type RunResult } from "../gh.ts";
+ 
+ /** Post one comment, and say whether it landed. Used by every subtree-wide action. */
+-export function commentOn(repo: string, number: number | string, body: string): boolean {
+-  return gh("issue", "comment", String(number), "--repo", repo, "--body", body).code === 0;
++export function commentOn(repo: string | undefined, number: number | string, body: string): boolean {
++  return commentOnDetailed(repo, number, body).ok;
+ }
+ 
+ /**
+@@ -58,8 +43,8 @@ export interface CommentPost extends RunResult {
+  * for and nothing else delivers — needs the failure's text, or its error message names a
+  * failure it cannot describe.
+  */
+-export function commentOnDetailed(repo: string, number: number | string, body: string): CommentPost {
+-  const result = gh("issue", "comment", String(number), "--repo", repo, "--body", body);
++export function commentOnDetailed(repo: string | undefined, number: number | string, body: string): CommentPost {
++  const result = gh("issue", "comment", String(number), ...(repo ? ["--repo", repo] : []), "--body", body);
+   return { ...result, ok: result.code === 0 };
+ }
+ 
+@@ -81,11 +66,6 @@ export function commentOnDetailed(repo: string, number: number | string, body: s
+  * Measured on the sub-issue close that filed this (#143): the comment was never written,
+  * so the aggregation marker gating every later caller was missing from a parent whose
+  * work was already done.
+- *
+- * The call is spelled the same way as `adapters/actions/dispatch.ts`'s
+- * `postDispatchMarker`, which has returned an id this way since it was written — the two
+- * write the same kind of marker for the same reason, and the aggregation one was the only
+- * place that tried to get an id out of `gh issue comment`.
+  */
+ export function commentOnWithId(repo: string, number: number | string, body: string): string | null {
+   return commentOnWithIdDetailed(repo, number, body).id;
+@@ -138,6 +118,20 @@ export function updateCommentDetailed(repo: string, commentId: number | string,
+   return { ...result, ok: result.code === 0 };
+ }
+ 
++/** Delete one comment. No `repo` leaves `gh` to fill the path from the environment. */
++export function deleteComment(repo: string | undefined, commentId: number | string): CommentPost {
++  const result = gh("api", "--method", "DELETE", `repos/${repo || "{owner}/{repo}"}/issues/comments/${commentId}`);
++  return { ...result, ok: result.code === 0 };
++}
++
++/**
++ * One field of one comment, read once. Not `ghRead`: its callers decide for themselves
++ * what a failed read means and have never retried it.
++ */
++export function readCommentOnce(repo: string, commentId: number | string, jq: string): RunResult {
++  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--jq", jq);
++}
++
+ /**
+  * How long to wait between read-back attempts, and the reason they are not immediate.
+  *
+diff --git a/src/adapters/github/removed-comment.ts b/src/adapters/github/removed-comment.ts
+index 974743facf..47e0a50a33 100644
+--- a/src/adapters/github/removed-comment.ts
++++ b/src/adapters/github/removed-comment.ts
+@@ -54,9 +54,9 @@
+  * message that claims to fix it. Nothing is quoted when nothing was removed: a notice
+  * quoting a comment still on the page would show it twice.
+  */
+-import { gh, ghRead } from "./gh.ts";
++import { ghRead } from "./gh.ts";
++import { commentOn, deleteComment } from "./ops/comment.ts";
+ import { resolveRepoSlug } from "./repo-slug.ts";
+-import { commentOn } from "./comments.ts";
+ import { actorOfUserType } from "./actor.ts";
+ import { ENDED_TAG, HOLD_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly, STOP_TAG, SUPERSEDE_TAG } from "./tags.ts";
+ import { listComments, readers, readAskState, type Comment } from "./thread.ts";
+@@ -316,7 +316,7 @@ export function closeAsk(opts: {
+       "",
+       "Comment again if you still want that run.",
+     ].join("\n");
+-    const posted = repo !== "" ? commentOn(repo, opts.number, record) : gh("issue", "comment", String(opts.number), "--body", record).code === 0;
++    const posted = commentOn(repo, opts.number, record);
+     if (!posted) log(`could not record comment #${opts.askId} on #${opts.number} as answered; it still reads as a request`);
+     return posted ? "left" : "failed";
+   }
+@@ -336,7 +336,7 @@ export function closeAsk(opts: {
+ 
+   const removed =
+     opts.closing.kind === "never-run" &&
+-    gh("api", "--method", "DELETE", `${apiPath}/issues/comments/${opts.askId}`).code === 0;
++    deleteComment(repo, opts.askId).ok;
+   const disposition = opts.closing.kind === "replaced" ? "left" : removed ? "removed" : "failed";
+   const notice = takenDownNotice({
+     mention: mentionPrefix(comment.login),
+@@ -347,11 +347,7 @@ export function closeAsk(opts: {
+     commentId: opts.askId,
+     ...(opts.closing.kind === "replaced" ? { supersededBy: opts.closing.by ?? {} } : {}),
+   });
+-  if (repo !== "") {
+-    if (!commentOn(repo, opts.number, notice)) log(`could not post the take-down notice on #${opts.number}`);
+-  } else if (gh("issue", "comment", String(opts.number), "--body", notice).code !== 0) {
+-    log(`could not post the take-down notice on #${opts.number}`);
+-  }
++  if (!commentOn(repo, opts.number, notice)) log(`could not post the take-down notice on #${opts.number}`);
+   const what =
+     disposition === "removed" ? "was removed" : disposition === "left" ? "was left on the thread" : "could not be removed";
+   log(
+diff --git a/src/adapters/github/sub-issue-report.ts b/src/adapters/github/sub-issue-report.ts
+index ff53747a41..f59ba3c67a 100644
+--- a/src/adapters/github/sub-issue-report.ts
++++ b/src/adapters/github/sub-issue-report.ts
+@@ -46,7 +46,7 @@
+  * and take its marker back.
+  */
+ import type { IssueLinks } from "../../domain/work/issue-links.ts";
+-import { gh } from "./gh.ts";
++import { commentOnDetailed, updateCommentDetailed } from "./ops/comment.ts";
+ import { issueLinks } from "./issue-links.ts";
+ import { listComments } from "./thread.ts";
+ import { LLM_CONTEXT_TAG, withoutTags } from "./tags.ts";
+@@ -243,14 +243,7 @@ export function mergeProgressIntoReport(repo: string, parent: number, child: num
+   // Already carrying this exact line (the second run over the same completion).
+   if (body === found.body) return true;
+ 
+-  const { code, stdout, stderr } = gh(
+-    "api",
+-    `repos/${repo}/issues/comments/${found.id}`,
+-    "--method",
+-    "PATCH",
+-    "-f",
+-    `body=${body}`,
+-  );
++  const { code, stdout, stderr } = updateCommentDetailed(repo, found.id, body);
+   if (code !== 0) {
+     console.error(
+       `[atomaton-report] WARN could not add the progress line to #${child}'s report on #${parent}: ${stderr || stdout}`,
+@@ -286,7 +279,7 @@ export function reportSubIssueToParent(
+   if (parent === 0) return false;
+ 
+   const body = subIssueReportBody({ child, report, pullRequests: links.pullRequests });
+-  const { code, stdout, stderr } = gh("issue", "comment", String(parent), "--repo", repo, "--body", body);
++  const { code, stdout, stderr } = commentOnDetailed(repo, parent, body);
+   if (code !== 0) {
+     console.error(`[atomaton-report] WARN could not post #${child}'s report on #${parent}: ${stderr || stdout}`);
+     return false;
+diff --git a/src/adapters/github/thread.ts b/src/adapters/github/thread.ts
+index 663673ce07..7e217b8874 100644
+--- a/src/adapters/github/thread.ts
++++ b/src/adapters/github/thread.ts
+@@ -34,7 +34,7 @@
+  * reader belongs beside the other modules that read a thread, not in either caller.
+  */
+ import { requestFieldsOf } from "./request-fields.ts";
+-import { gh, ghRead, mustSucceed } from "./gh.ts";
++import { ghRead, mustSucceed } from "./gh.ts";
+ import { listComments, type Comment } from "./comment-list.ts";
+ import {
+   AGENT_TAG,
+diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
+index 6b471b34fd..4b6e2b8d0b 100644
+--- a/src/adapters/github/work-tree.ts
++++ b/src/adapters/github/work-tree.ts
+@@ -38,7 +38,7 @@
+  * leaves work running with nobody told.
+  */
+ import { gh, ghRead } from "./gh.ts";
+-import { commentOn, commentOnVerified } from "./comments.ts";
++import { commentOn, commentOnVerified } from "./ops/comment.ts";
+ import { issueLinks } from "./issue-links.ts";
+ import { startedAtOf } from "./link-history.ts";
+ import { listComments, runInFlight, shapeComment } from "./thread.ts";
+diff --git a/src/adapters/post-merge.ts b/src/adapters/post-merge.ts
+index 563a31df3a..0164e82885 100644
+--- a/src/adapters/post-merge.ts
++++ b/src/adapters/post-merge.ts
+@@ -14,7 +14,7 @@
+ import { dispatchPostMergeAgent } from "./actions/dispatch-targets.ts";
+ import { describeGateResult, dispatchOrchestratorIfSubIssueReady, needsAttention } from "./aggregation.ts";
+ import { actorOfIsBot } from "./github/actor.ts";
+-import { commentOnDetailed } from "./github/comments.ts";
++import { commentOnDetailed } from "./github/ops/comment.ts";
+ import { gh } from "./github/gh.ts";
+ import { handoffBodies, mergedNodeOn, mergedNodeWord } from "./github/merged-node.ts";
+ import type { Comment } from "./github/comment-list.ts";
+diff --git a/src/entrypoints/machinery/auto-merge.ts b/src/entrypoints/machinery/auto-merge.ts
+index c2f3e80f4e..f84dbb95c4 100644
+--- a/src/entrypoints/machinery/auto-merge.ts
++++ b/src/entrypoints/machinery/auto-merge.ts
+@@ -26,7 +26,7 @@
+  */
+ import { parseArgs } from "node:util";
+ import { dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentOn } from "../../adapters/github/ops/comment.ts";
+ import { executeMerge } from "../../adapters/github/merge-execution.ts";
+ import { holdForQueue, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 9145e55e49..1c56e1e979 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -118,7 +118,8 @@
+  * Writes `claimed=true|false` and `ask=<id>` to $GITHUB_OUTPUT.
+  */
+ import { parseArgs } from "node:util";
+-import { gh, mustSucceed } from "../../adapters/github/gh.ts";
++import { mustSucceed } from "../../adapters/github/gh.ts";
++import { commentOnWithIdDetailed, updateCommentDetailed, deleteComment, readCommentOnce } from "../../adapters/github/ops/comment.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { DISPATCHES_TAG, DISPATCH_TAG, ENDED_TAG, TOOK_TAG, proseOnly, withLLMContext } from "../../adapters/github/tags.ts";
+ import { listComments, readers } from "../../adapters/github/thread.ts";
+@@ -175,7 +176,7 @@ function runFinishedOn(repo: string, run: number): boolean {
+  * which holds nothing against the run, since no stop is newer than now.
+  */
+ function askTime(repo: string, ask: number): number {
+-  const { code, stdout } = gh("api", `repos/${repo}/issues/comments/${ask}`, "--jq", ".created_at");
++  const { code, stdout } = readCommentOnce(repo, ask, ".created_at");
+   const at = code === 0 ? Date.parse(stdout.trim()) : Number.NaN;
+   return Number.isNaN(at) ? Date.now() : at;
+ }
+@@ -322,7 +323,7 @@ function headOf(repo: string, number: number, type: string): string | undefined
+ 
+ /** Write a comment's body in place, as the footer append does. */
+ function patchCommentBody(repo: string, commentId: number, body: string): { code: number; stdout: string; stderr: string } {
+-  return gh("api", `repos/${repo}/issues/comments/${commentId}`, "--method", "PATCH", "-f", `body=${body}`);
++  return updateCommentDetailed(repo, commentId, body);
+ }
+ 
+ /**
+@@ -359,10 +360,7 @@ async function mintMarker(repo: string, number: number, agent: string, type: str
+     // refuses an empty agent.
+     throw new Error("--agent is required when --ask is absent: an ask-less run mints its ask from a marker that names the agent");
+   }
+-  const posted = gh(
+-    "api", `repos/${repo}/issues/${number}/comments`, "--method", "POST",
+-    "-f", `body=${markerBody(agent, type)}`, "--jq", ".id",
+-  );
++  const posted = commentOnWithIdDetailed(repo, number, markerBody(agent, type));
+   mustSucceed(posted, `mint the dispatch marker on #${number}`);
+   const markerId = Number(posted.stdout.trim());
+   if (!Number.isInteger(markerId) || markerId <= 0) throw new Error(`the minted marker's id came back unreadable: ${posted.stdout.trim()}`);
+@@ -477,7 +475,7 @@ async function main(): Promise<void> {
+         notify: "",
+       });
+       mustSucceed(
+-        gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${withLLMContext("exclude", notice)}`),
++        commentOnWithIdDetailed(repo, number, withLLMContext("exclude", notice)),
+         `post the refusal on #${number}`,
+       );
+       closeAsk({
+@@ -639,7 +637,7 @@ async function main(): Promise<void> {
+     return;
+   }
+ 
+-  const posted = gh("api", `repos/${repo}/issues/${number}/comments`, "--method", "POST", "-f", `body=${claimCommentBody({ ask, run: runId, head })}`, "--jq", ".id");
++  const posted = commentOnWithIdDetailed(repo, number, claimCommentBody({ ask, run: runId, head }));
+   mustSucceed(posted, `post the claim on #${number}`);
+   const claimId = Number(posted.stdout.trim());
+   if (!Number.isInteger(claimId) || claimId <= 0) throw new Error(`the claim's id came back unreadable: ${posted.stdout.trim()}`);
+@@ -663,12 +661,12 @@ async function main(): Promise<void> {
+   const thread = readComments(repo, number);
+   const outcome = raceOutcome(thread, { id: claimId, ask }, (run) => runFinishedOn(repo, run));
+   if (outcome === "held") {
+-    claimHeld(thread, () => mustSucceed(gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE"), `release the claim on #${number}`));
++    claimHeld(thread, () => mustSucceed(deleteComment(repo, claimId), `release the claim on #${number}`));
+     return;
+   }
+ 
+   // Another run's claim is older: it holds the turn. Take this one back.
+-  const removed = gh("api", `repos/${repo}/issues/comments/${claimId}`, "--method", "DELETE");
++  const removed = deleteComment(repo, claimId);
+   // The claim staying up would name a run that never worked the ask — the
+   // open-claim state the watch reads as an unanswered request. A failed delete
+   // is the one back-off that cannot stay quiet: red, so it is re-run, and the
+diff --git a/src/entrypoints/machinery/close-with-remove-branch.ts b/src/entrypoints/machinery/close-with-remove-branch.ts
+index a3e7f26d12..4bde7441e1 100644
+--- a/src/entrypoints/machinery/close-with-remove-branch.ts
++++ b/src/entrypoints/machinery/close-with-remove-branch.ts
+@@ -34,7 +34,7 @@
+  */
+ import { parseArgs } from "node:util";
+ import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentOn } from "../../adapters/github/ops/comment.ts";
+ import { gh } from "../../adapters/github/gh.ts";
+ import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
+ import { closedNodeRun } from "../../adapters/github/node-lock.ts";
+diff --git a/src/entrypoints/machinery/dispatch-pr-validation.ts b/src/entrypoints/machinery/dispatch-pr-validation.ts
+index 4d79394e00..b81f9e58b8 100644
+--- a/src/entrypoints/machinery/dispatch-pr-validation.ts
++++ b/src/entrypoints/machinery/dispatch-pr-validation.ts
+@@ -40,7 +40,7 @@
+  */
+ import { parseArgs } from "node:util";
+ import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { describePrHeadRefusal, validationNotDispatchedNotice } from "../../domain/work/pr-head-branch.ts";
+ import { isTrue } from "./lib/flags.ts";
+diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
+index a2ecf096de..7b0ef934ad 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.ts
+@@ -165,7 +165,7 @@
+  *     [--ask COMMENT_ID]
+  */
+ import { parseArgs } from "node:util";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
+diff --git a/src/entrypoints/machinery/guard-command-on-closed.ts b/src/entrypoints/machinery/guard-command-on-closed.ts
+index 3b35c24b9e..c798a1a902 100644
+--- a/src/entrypoints/machinery/guard-command-on-closed.ts
++++ b/src/entrypoints/machinery/guard-command-on-closed.ts
+@@ -26,7 +26,7 @@
+  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
+  */
+ import { parseArgs } from "node:util";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { readTargetState } from "../../adapters/github/target-state.ts";
+ import { commandOnClosedNotice, mayStartWorkOn } from "../../domain/work/closed-target.ts";
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.ts b/src/entrypoints/machinery/guard-comment-during-run.ts
+index 69bcbdaf4d..12b318201c 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.ts
+@@ -81,8 +81,8 @@
+  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
+  */
+ import { parseArgs } from "node:util";
+-import { gh, ghRead } from "../../adapters/github/gh.ts";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { ghRead } from "../../adapters/github/gh.ts";
++import { commentOnDetailed, deleteComment } from "../../adapters/github/ops/comment.ts";
+ import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
+ import { commentWouldBeRemoved, type ThreadLock } from "../../adapters/github/thread.ts";
+ import type { ThreadHolder } from "../../domain/work/handover.ts";
+@@ -459,9 +459,7 @@ function main(): void {
+   const original = couldNotRead ? "" : readBack.stdout ?? "";
+   const commands = commandsIn(proseOnly(original)).map(commandLabel);
+ 
+-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+-  );
++  const { code: delCode, stdout: delOut, stderr: delErr } = deleteComment(repo, values["comment-id"]);
+   const deleted = delCode === 0;
+   if (!deleted) {
+     console.error(`Warning: could not delete comment #${values["comment-id"]} on #${values.number} (${delErr || delOut || "no output"}). The comment stays and its notifications continue.`);
+diff --git a/src/entrypoints/machinery/launch-gate.ts b/src/entrypoints/machinery/launch-gate.ts
+index 6d6857d4e7..c102304df7 100644
+--- a/src/entrypoints/machinery/launch-gate.ts
++++ b/src/entrypoints/machinery/launch-gate.ts
+@@ -30,7 +30,7 @@
+ import { parseArgs } from "node:util";
+ import { ghRead } from "../../adapters/github/gh.ts";
+ import { doneBody, gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../adapters/github/launch-gate-thread.ts";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentOn } from "../../adapters/github/ops/comment.ts";
+ import { listComments, type Comment } from "../../adapters/github/thread.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { DISPATCH_TAG, LAUNCH_GATE_DONE_TAG, LAUNCH_GATE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+diff --git a/src/entrypoints/machinery/lib/declined-update.ts b/src/entrypoints/machinery/lib/declined-update.ts
+index 3ca753f844..84a60b59b5 100644
+--- a/src/entrypoints/machinery/lib/declined-update.ts
++++ b/src/entrypoints/machinery/lib/declined-update.ts
+@@ -30,7 +30,7 @@
+  * declined. The marker in the body is what the next run finds and stands down on: it
+  * names the release, so a later release's decline is its own news on the same thread.
+  */
+-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
+ import { listComments, shapeComment } from "../../../adapters/github/thread.ts";
+ import { DECLINED_UPDATE_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+ import { findOpenNotice } from "./notice-issue.ts";
+diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+index 0d787fb424..cb292d2264 100644
+--- a/src/entrypoints/machinery/lib/merge-queue-ports.ts
++++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+@@ -1,6 +1,6 @@
+ /** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
+ import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
+-import { commentOn } from "../../../adapters/github/comments.ts";
++import { commentOn } from "../../../adapters/github/ops/comment.ts";
+ import { gh, ghRead } from "../../../adapters/github/gh.ts";
+ import { openPullsOf, queueRecordBody, readQueueThread } from "../../../adapters/github/merge-queue-thread.ts";
+ import { executeMerge, readProvenance, writeProvenance } from "../../../adapters/github/merge-execution.ts";
+diff --git a/src/entrypoints/machinery/lib/post-result/footer.ts b/src/entrypoints/machinery/lib/post-result/footer.ts
+index 07aa79a147..91d7f1017e 100644
+--- a/src/entrypoints/machinery/lib/post-result/footer.ts
++++ b/src/entrypoints/machinery/lib/post-result/footer.ts
+@@ -4,7 +4,7 @@
+  * One block, assembled in one place, because two kinds of comment carry it: the result
+  * comment this file posts, and the comment a session-ending tool posted instead.
+  */
+-import { gh } from "../../../../adapters/github/gh.ts";
++import { updateCommentDetailed, readCommentOnce } from "../../../../adapters/github/ops/comment.ts";
+ import { isMerged, type TargetState } from "../../../../domain/work/closed-target.ts";
+ import { howItWasCutShort, reachedLimit } from "./ending.ts";
+ 
+@@ -120,12 +120,7 @@ export function appendFooter(args: {
+   toolTrouble?: string;
+   rescueNote?: string;
+ }): void {
+-  const current = gh(
+-    "api",
+-    `repos/${args.repo}/issues/comments/${args.commentId}`,
+-    "--jq",
+-    ".body",
+-  );
++  const current = readCommentOnce(args.repo, args.commentId, ".body");
+   if (current.code !== 0 || !current.stdout.trim()) {
+     console.error(
+       `could not read the ending comment ${args.commentId}: ` +
+@@ -141,14 +136,7 @@ export function appendFooter(args: {
+     toolTrouble: args.toolTrouble,
+     rescueNote: args.rescueNote,
+   })}`;
+-  const updated = gh(
+-    "api",
+-    `repos/${args.repo}/issues/comments/${args.commentId}`,
+-    "--method",
+-    "PATCH",
+-    "-f",
+-    `body=${body}`,
+-  );
++  const updated = updateCommentDetailed(args.repo, args.commentId, body);
+   if (updated.code !== 0) {
+     console.error(`could not append the footer: ${updated.stderr || updated.stdout}`);
+     return;
+diff --git a/src/entrypoints/machinery/lib/posted-comment.ts b/src/entrypoints/machinery/lib/posted-comment.ts
+index e46103019e..cadc4cad67 100644
+--- a/src/entrypoints/machinery/lib/posted-comment.ts
++++ b/src/entrypoints/machinery/lib/posted-comment.ts
+@@ -13,7 +13,7 @@
+  *
+  * ## What is here, and what is not
+  *
+- * The post and its read back live in `adapters/github/comments.ts`
++ * The post and its read back live in `adapters/github/ops/comment.ts`
+  * (`commentOnVerified`), where the `gh` calls live, together with the retry window
+  * GitHub needs before it shows a comment it has just accepted. That helper answers a
+  * report — `ok`, the id, the body it read — because a caller like `request-stop.ts` has
+@@ -35,7 +35,7 @@
+  * comment throws, and the step goes red: the thread is then empty where the machinery
+  * promised something, and red is the only signal left that says so.
+  */
+-import { commentOnVerified } from "../../../adapters/github/comments.ts";
++import { commentOnVerified } from "../../../adapters/github/ops/comment.ts";
+ 
+ export interface PostedComment {
+   /** The new comment's id, as GitHub handed it back. */
+diff --git a/src/entrypoints/machinery/lib/validation-failure.ts b/src/entrypoints/machinery/lib/validation-failure.ts
+index 3d5ef4f444..b9638d9b0c 100644
+--- a/src/entrypoints/machinery/lib/validation-failure.ts
++++ b/src/entrypoints/machinery/lib/validation-failure.ts
+@@ -4,7 +4,7 @@
+  * person's command stays the machinery's with nothing running, and the guard takes down the
+  * comment that would start it again.
+  */
+-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
+ import { resolveNotify } from "../../../adapters/github/notify.ts";
+ import { readPullRequest } from "../../../adapters/github/pull-request.ts";
+ import { VALIDATION_REFUSED_TAG, withLLMContext } from "../../../adapters/github/tags.ts";
+diff --git a/src/entrypoints/machinery/notify-pr-rejected.ts b/src/entrypoints/machinery/notify-pr-rejected.ts
+index 6aabcb751c..32af66b3be 100644
+--- a/src/entrypoints/machinery/notify-pr-rejected.ts
++++ b/src/entrypoints/machinery/notify-pr-rejected.ts
+@@ -77,7 +77,7 @@
+  * Env: PR_BODY, PR_NUMBER, ISSUE_NUMBER, OWNER, REPO, CLOSER
+  */
+ 
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { ORIGIN_AGENT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { claimLivenessOn } from "../../adapters/github/run-status.ts";
+diff --git a/src/entrypoints/machinery/patrol-turns.test.ts b/src/entrypoints/machinery/patrol-turns.test.ts
+index 6375b30c8b..65e47e59c3 100644
+--- a/src/entrypoints/machinery/patrol-turns.test.ts
++++ b/src/entrypoints/machinery/patrol-turns.test.ts
+@@ -324,7 +324,7 @@ function rules(comments: unknown[], extra: FakeGhRule[] = []): FakeGhRule[] {
+     // before that rule keeps the answer it was written against: a node with no children
+     // is re-dispatched exactly as it was.
+     { match: ["api", "graphql"], stdout: linksAnswer() },
+-    // The writes that are not reads of the thread: `comments.ts` posts with
++    // The writes that are not reads of the thread: `ops/comment.ts` posts with
+     // `gh issue comment`, and the label writes are `gh label create` and the REST
+     // labels endpoints (`lib/turn-labels.ts`, #1154).
+     { match: ["issue", "comment"], stdout: "" },
+@@ -390,7 +390,7 @@ function dispatches(calls: readonly (readonly string[])[]): string[] {
+   return calls.filter((call) => call[0] === "workflow").map((call) => call.join(" "));
+ }
+ 
+-/** The comments the pass posted, as bodies — `--body` is the one spelling `comments.ts` writes. */
++/** The comments the pass posted, as bodies — `--body` is the one spelling `ops/comment.ts` writes. */
+ function posted(calls: readonly (readonly string[])[]): string[] {
+   return calls.flatMap((call) => {
+     const at = call.indexOf("--body");
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 070cd40eed..72faa944d9 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -161,7 +161,7 @@ import { liveRunForNode, runLivenessOn, standingAskVerdict } from "../../adapter
+ import { listLiveRuns, readRunState, runOutcomeFor, validationStranded, type LiveRunListing } from "../../adapters/github/run-status.ts";
+ import { patrolLaunchGate } from "./launch-gate.ts";
+ import { gatherMergeSignals, newestValidationHoldAt } from "../../adapters/github/merge-signals.ts";
+-import { commentOn, commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOn, commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import type { Request } from "../../domain/work/request.ts";
+ import { readRequest } from "../../adapters/github/request-thread.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index f2f5c5cdec..b6cb807121 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -160,7 +160,7 @@
+  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
+  */
+ import { parseArgs } from "node:util";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+ import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+diff --git a/src/entrypoints/machinery/reopen-if-branch-remains.ts b/src/entrypoints/machinery/reopen-if-branch-remains.ts
+index c43123891a..448ca008a0 100644
+--- a/src/entrypoints/machinery/reopen-if-branch-remains.ts
++++ b/src/entrypoints/machinery/reopen-if-branch-remains.ts
+@@ -17,7 +17,7 @@
+  * had to reopen and could not, so no job that needs this one runs over a close nobody
+  * checked.
+  */
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentOn } from "../../adapters/github/ops/comment.ts";
+ import { gh } from "../../adapters/github/gh.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { remainingIssueBranches } from "../../adapters/github/remaining-branches.ts";
+diff --git a/src/entrypoints/machinery/report-pre-claim-failure.ts b/src/entrypoints/machinery/report-pre-claim-failure.ts
+index 736a652596..96c54dfbf4 100644
+--- a/src/entrypoints/machinery/report-pre-claim-failure.ts
++++ b/src/entrypoints/machinery/report-pre-claim-failure.ts
+@@ -85,7 +85,7 @@
+  * Requires GITHUB_REPOSITORY (owner/repo) in the environment.
+  */
+ import { parseArgs } from "node:util";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { parkedParentOf } from "../../adapters/github/parked-parent.ts";
+diff --git a/src/entrypoints/machinery/request-stop.ts b/src/entrypoints/machinery/request-stop.ts
+index 65599b09c7..1b26790198 100644
+--- a/src/entrypoints/machinery/request-stop.ts
++++ b/src/entrypoints/machinery/request-stop.ts
+@@ -103,6 +103,7 @@
+  */
+ import { parseArgs } from "node:util";
+ import { gh } from "../../adapters/github/gh.ts";
++import { commentOn, commentOnDetailed, deleteComment } from "../../adapters/github/ops/comment.ts";
+ import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
+ import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
+ import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
+@@ -115,7 +116,6 @@ import { handbackStands } from "../../domain/work/handback.ts";
+ import { handoverRecordBody } from "../../adapters/github/handover-record.ts";
+ import type { StandingAsk } from "../../domain/work/stale-lock.ts";
+ import type { WrappedUpHandover } from "../../domain/work/handover.ts";
+-import { commentOn } from "../../adapters/github/comments.ts";
+ import { requestStopAcross } from "../../adapters/github/work-tree.ts";
+ import type { RunHolding } from "../../domain/work/work-tree.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+@@ -575,11 +575,9 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
+     // call site is where the exception is pinned, and the test that fixes it is the
+     // one with a newer dispatch marker on the thread.
+     //
+-    // No `--repo`, and not through `commentOn`: the repository here comes from the
+-    // environment `gh` resolves it from, which is the argv this call has always run with.
+-    // See `adapters/github/comments.ts` for why that is left alone rather than given an
+-    // optional repo.
+-    const ending = gh("issue", "comment", String(number), "--body", parkEndedNotice(park, parkedAgent));
++    // `repo` is `undefined`, so no `--repo` is passed: `gh` resolves the repository from
++    // the environment here, which is the argv this call has always run with.
++    const ending = commentOnDetailed(undefined, number, parkEndedNotice(park, parkedAgent));
+     if (ending.code !== 0) {
+       // The ending IS the park's exit: without it the thread still reads parked, and the
+       // labels are left where they are because moving them would say the turn is the
+@@ -618,7 +616,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
+       anchor: { newest: stranded.ask, ask: stranded.ask, run: 0 },
+     });
+     if (verdict.stands) {
+-      const record = gh("issue", "comment", String(number), "--body", strandedAskNotice(stranded));
++      const record = commentOnDetailed(undefined, number, strandedAskNotice(stranded));
+       if (record.code !== 0) {
+         // Same rule as the park's ending: the record is the write that hands the node
+         // back, and labels moved over a record that never landed would leave the guard
+@@ -646,7 +644,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
+   // The request, withdrawn last: the park's ending and the stranded record above are judged
+   // against the newest comment of the thread, and this one is newer than both.
+   if (waiting !== undefined) {
+-    const withdrawn = gh("issue", "comment", String(number), "--body", withdrawalNotice(waiting.ask));
++    const withdrawn = commentOnDetailed(undefined, number, withdrawalNotice(waiting.ask));
+     if (withdrawn.code !== 0) {
+       console.error(
+         `::error::could not withdraw the request on #${number}, so it still reads as waiting: ${withdrawn.stderr || withdrawn.stdout}`,
+@@ -774,9 +772,7 @@ function main(): void {
+ 
+   // The removal, now that the receipt that preserves the comment's text has been read
+   // back. This used to run first, so a failed post took the person's words with it.
+-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+-  );
++  const { code: delCode, stdout: delOut, stderr: delErr } = deleteComment(repo, values["comment-id"]);
+   if (delCode !== 0) {
+     // The receipt said the removal follows it, and it did not happen. The correction is
+     // its own comment because the receipt is already posted and could not know.
+diff --git a/src/entrypoints/machinery/resolve-resume-agent.ts b/src/entrypoints/machinery/resolve-resume-agent.ts
+index b6ba9ff02e..974a5a922f 100644
+--- a/src/entrypoints/machinery/resolve-resume-agent.ts
++++ b/src/entrypoints/machinery/resolve-resume-agent.ts
+@@ -20,7 +20,7 @@
+  *   resolve-resume-agent.ts --number N
+  */
+ import { parseArgs } from "node:util";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentOn } from "../../adapters/github/ops/comment.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { authorCanWrite } from "../../adapters/github/author-can-write.ts";
+ import { mostRecentAgent, mostRecentAgentOn } from "../../adapters/github/agent-on-issue.ts";
+diff --git a/src/entrypoints/machinery/resume-subtree.ts b/src/entrypoints/machinery/resume-subtree.ts
+index 67f33f7a4c..e36d5a9fff 100644
+--- a/src/entrypoints/machinery/resume-subtree.ts
++++ b/src/entrypoints/machinery/resume-subtree.ts
+@@ -53,7 +53,7 @@
+ import { parseArgs } from "node:util";
+ import { descendants, listNodes, nodesToResume, resumeCandidates, subtree, type WorkNode } from "../../domain/work/work-tree.ts";
+ import { dispatchRunner } from "../../adapters/actions/dispatch.ts";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentOn } from "../../adapters/github/ops/comment.ts";
+ import { countOpenSiblings } from "../../adapters/github/sibling-check.ts";
+ import { standingStopAt } from "../../adapters/github/start-chain.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
+index 7228a48262..606fa56c8a 100644
+--- a/src/entrypoints/machinery/resume-waiting-issue.ts
++++ b/src/entrypoints/machinery/resume-waiting-issue.ts
+@@ -29,7 +29,7 @@
+ import { parseArgs } from "node:util";
+ import { dispatchAgentOnResumedIssue } from "../../adapters/actions/dispatch-targets.ts";
+ import { heldFromAutoWake, parkedAwaiting } from "../../adapters/github/awaited-issues.ts";
+-import { commentOn } from "../../adapters/github/comments.ts";
++import { commentOn } from "../../adapters/github/ops/comment.ts";
+ import { actorOfUserType } from "../../adapters/github/actor.ts";
+ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { ghRead } from "../../adapters/github/gh.ts";
+diff --git a/src/entrypoints/machinery/save-agent-session.ts b/src/entrypoints/machinery/save-agent-session.ts
+index c94eee46e7..85c6fc0b4b 100644
+--- a/src/entrypoints/machinery/save-agent-session.ts
++++ b/src/entrypoints/machinery/save-agent-session.ts
+@@ -33,7 +33,7 @@
+  */
+ import { existsSync, readFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+-import { commentOnWithId } from "../../adapters/github/comments.ts";
++import { commentOnWithId } from "../../adapters/github/ops/comment.ts";
+ import { ghRead } from "../../adapters/github/gh.ts";
+ import { SESSION_UNSAVED_TAG } from "../../adapters/github/tags.ts";
+ import { saveSession, sessionTargetPath } from "./lib/atomaton-data.ts";
+diff --git a/src/entrypoints/machinery/stop-on-pr-close.ts b/src/entrypoints/machinery/stop-on-pr-close.ts
+index 2dfb2acc76..34a928b292 100644
+--- a/src/entrypoints/machinery/stop-on-pr-close.ts
++++ b/src/entrypoints/machinery/stop-on-pr-close.ts
+@@ -65,7 +65,7 @@
+ import { parseArgs } from "node:util";
+ import { STOP_TAG, stopRequestTagsOnly, withLLMContext } from "../../adapters/github/tags.ts";
+ import { openClaimStopState } from "../../adapters/github/thread.ts";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { looksTransient } from "../../adapters/github/gh.ts";
+ import { requesterLookup } from "../../adapters/github/notify.ts";
+ import { stopOnPullRequestCloseNotice } from "../../domain/work/closed-target.ts";
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index f6fe96a76f..f10e3a00ae 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -110,7 +110,7 @@ import { gh, ghRead } from "../../adapters/github/gh.ts";
+ import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+ import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
+-import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../adapters/github/ops/comment.ts";
+ import { commentBodies } from "../../adapters/github/thread.ts";
+ import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { machineryPath } from "../../adapters/runner/machinery.ts";
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 0db3ec8dcc..a97563017a 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -140,7 +140,7 @@
+  */
+ import { existsSync, readFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+-import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/comments.ts";
++import { commentOnDetailed, updateCommentDetailed } from "../../adapters/github/ops/comment.ts";
+ import { addresseeName, addresseeOf, type AddresseeResolver } from "../../domain/work/addressee.ts";
+ import {
+   contextsPassed,
+@@ -183,7 +183,7 @@ import { readRequest } from "../../adapters/github/request-thread.ts";
+ import { claimLivenessOn } from "../../adapters/github/node-lock.ts";
+ import { actorOfIsBot, actorOfUserType } from "../../adapters/github/actor.ts";
+ import { closeAsk } from "../../adapters/github/removed-comment.ts";
+-import { commentOnWithIdDetailed } from "../../adapters/github/comments.ts";
++import { commentOnWithIdDetailed } from "../../adapters/github/ops/comment.ts";
+ import { turnCommentBody, turnHeader } from "../../adapters/github/turn-comment.ts";
+ import type { ThreadStanding } from "../../domain/work/thread-standing.ts";
+ import { claimAftermath, endingAnchor } from "./lib/park-handback.ts";
+diff --git a/src/entrypoints/tools/lib/conclude-issue.ts b/src/entrypoints/tools/lib/conclude-issue.ts
+index 6b51eb0186..0569d2fdd4 100644
+--- a/src/entrypoints/tools/lib/conclude-issue.ts
++++ b/src/entrypoints/tools/lib/conclude-issue.ts
+@@ -1,5 +1,5 @@
+ import { gh, mustSucceed } from "../../../adapters/github/gh.ts";
+-import { commentOnDetailed } from "../../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../../adapters/github/ops/comment.ts";
+ import { resolveNotify } from "../../../adapters/github/notify.ts";
+ import {
+   describeGateResult,
+diff --git a/src/entrypoints/tools/mcp/atomaton.ts b/src/entrypoints/tools/mcp/atomaton.ts
+index f1c1654306..b979e76a8b 100644
+--- a/src/entrypoints/tools/mcp/atomaton.ts
++++ b/src/entrypoints/tools/mcp/atomaton.ts
+@@ -18,10 +18,9 @@
+  * in-process (dispatchSubAgent and whatever it imports);
+  * always `console.error()` (stderr) for logging.
+  */
+-import { gh } from "../../../adapters/github/gh.ts";
++import { commentOn, deleteComment } from "../../../adapters/github/ops/comment.ts";
+ import { dispatchSubAgent } from "../lib/dispatch-sub-agent.ts";
+ import { acceptedAddressee, addresseeName } from "../../../domain/work/addressee.ts";
+-import { commentOn } from "../../../adapters/github/comments.ts";
+ import { listComments } from "../../../adapters/github/thread.ts";
+ import { gateEntries, newGateId, parentBranch, readBranchHead, recordBody } from "../../../adapters/github/launch-gate-thread.ts";
+ import { listCiRuns } from "../../../adapters/actions/ci-run.ts";
+@@ -433,7 +432,7 @@ const RELOAD_ENVIRONMENT_SCHEMA = z.object({
+ function takeBackReloadHandOff(commentId: string | undefined, number: number | string): void {
+   // No id: the post itself failed, so there is nothing on the thread to take back.
+   if (!commentId) return;
+-  const removed = gh("api", "--method", "DELETE", `repos/{owner}/{repo}/issues/comments/${commentId}`);
++  const removed = deleteComment(undefined, commentId);
+   if (removed.code !== 0) {
+     log(
+       `could not take the reload hand-off #${commentId} back from #${number}, so a comment there claims a restart ` +
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index 2f956ad040..1293c28de5 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -13,6 +13,7 @@
+ import { readFileSync } from "node:fs";
+ import { join } from "node:path";
+ import { gh, gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
++import { commentOnWithIdDetailed, updateCommentDetailed } from "../../../../../adapters/github/ops/comment.ts";
+ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { report } from "../../../../../adapters/mcp/mcp-report.ts";
+ import { HOLD_TAG, withLLMContext } from "../../../../../adapters/github/tags.ts";
+@@ -306,11 +307,7 @@ function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}):
+           "exclude",
+           `${pushHold}\nAtomaton: pushed ${head.slice(0, 7)} to this pull request. Running CI; the result routes what happens next.`,
+         );
+-        const posted = gh(
+-          "api", `repos/${REPO}/issues/${pr.number}/comments`, "--method", "POST",
+-          "-f", `body=${pushBody}`,
+-          "--jq", ".id",
+-        );
++        const posted = commentOnWithIdDetailed(REPO, pr.number, pushBody);
+         if (posted.code === 0) pushAsk = posted.stdout.trim() || undefined;
+         // gh's own words are the only way to tell a rate limit from a permission gap from
+         // a 404 — they fail identically from here — so the warning carries them, the way
+@@ -364,10 +361,8 @@ function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}):
+           // nobody started. The comment itself stays, unmarked: the warning below names
+           // it, because while its marker stands readiness reads a validation as on its way.
+           // No comment, no hold standing — the POST failed — so nothing to clear.
+-          const cleared = pushAsk === undefined || pushHold === undefined || gh(
+-            "api", `repos/${REPO}/issues/comments/${pushAsk}`, "--method", "PATCH",
+-            "-f", `body=${pushBody.replace(`${pushHold}\n`, "")}`,
+-          ).code === 0;
++          const cleared = pushAsk === undefined || pushHold === undefined ||
++            updateCommentDetailed(REPO, pushAsk, pushBody.replace(`${pushHold}\n`, "")).ok;
+           report(
+             "warning",
+             `CI validation for PR #${pr.number} was NOT dispatched after this push: the push is out on ${branch}, ` +
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index e5e9ffcc41..663e199c61 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -22,7 +22,7 @@ import { wasLaunchedOn } from "../../../../../adapters/github/thread.ts";
+ import { commentCount, readComments } from "../../../../../adapters/github/issue-comments.ts";
+ import type { LinkedChild, LinkedIssue } from "../../../../../domain/work/issue-links.ts";
+ import { readCommentBody } from "../../../../../domain/work/comment-body.ts";
+-import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
++import { commentOnDetailed } from "../../../../../adapters/github/ops/comment.ts";
+ import { findOpenIssueWithDefect, findOpenIssueWithTitle } from "../../../../../adapters/github/duplicate-issue.ts";
+ import { getAgentIssueLauncher } from "../../../../../adapters/runner/config.ts";
+ import { dispatchAgentOnFiledIssue, filedIssueStartNote } from "../../../../../adapters/actions/dispatch-targets.ts";
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index f316473001..35cd2d4d23 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -6,6 +6,7 @@
+  */
+ 
+ import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
++import { commentOnWithId, commentOnVerified, deleteComment } from "../../../../../adapters/github/ops/comment.ts";
+ import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
+ import { resolveNotify } from "../../../../../adapters/github/notify.ts";
+ import { logDispatch, logOp } from "../../../../../adapters/runner/ops-log.ts";
+@@ -28,7 +29,6 @@ import { acceptedAddressee, writtenName } from "../../../../../domain/work/addre
+ import { dispatchPrValidation } from "../../../../../adapters/actions/dispatch-targets.ts";
+ import { amendBranchName, amendPathProblem, baseEditPrBody, editedText } from "../../../../../domain/machinery/base-edit.ts";
+ import { buildCommitOnBase, fetchBaseTip, pushCommit, readBaseFile, type StagedFile } from "../../../../../adapters/github/base-edit.ts";
+-import { commentOnVerified, commentOnWithId } from "../../../../../adapters/github/comments.ts";
+ import { log, REPO, mcpFail, CREATE_PR_SCHEMA, OPEN_BASE_EDIT_PR_SCHEMA, UPDATE_PR_SCHEMA } from "./plumbing.ts";
+ import { notifyTagPrefix, refuseClosingKeywords, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
+ 
+@@ -524,7 +524,7 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+       // it is waiting — and say what actually happened, with no ending, the way the
+       // pre-#285 failure path wrote it.
+       if (waitingCommentId !== undefined) {
+-        gh("api", `repos/${REPO}/issues/comments/${waitingCommentId}`, "--method", "DELETE");
++        deleteComment(REPO, waitingCommentId);
+       }
+       const text =
+         `Atomaton: PR #${num} created (${stdout.trim()}). ` +
+diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
+index 3f6cd8a7ec..74b0fba0d5 100644
+--- a/tests/contract/comment-read-sites.test.ts
++++ b/tests/contract/comment-read-sites.test.ts
+@@ -40,20 +40,15 @@ const THE_READER = "src/adapters/github/comment-list.ts";
+  * The other places the per-node comments endpoint appears, and why each one is not a
+  * second read.
+  *
+- * Most of these are WRITES: posting a comment is not reading the thread, and each needs
+- * the new comment's id (`--jq .id`), which is why they cannot go through the reader. The
+- * last two are not reads either — one polls a `?since=` delta, and the test harness
+- * recognises a post's URL in a recorded argv so its own assertions can name the node. The
+- * list is by file rather than a pattern because a rule clever enough to tell a POST from a
+- * GET by looking at a template literal is a rule whose next fix is to stop explaining
+- * things.
++ * The first is a write, not a read of the thread. The other two are not reads of it
++ * either — one polls a `?since=` delta, and the test harness recognises a post's URL in a
++ * recorded argv so its own assertions can name the node. The list is by file rather than
++ * a pattern because a rule clever enough to tell a POST from a GET by looking at a
++ * template literal is a rule whose next fix is to stop explaining things.
+  */
+ const NOT_A_READ: Record<string, string> = {
+-  "src/adapters/actions/dispatch.ts": "postDispatchMarker writes the dispatch marker",
+-  "src/adapters/github/comments.ts":
+-    "commentOnWithId writes a comment and returns its id, and commentOnVerified reads that one comment back -- neither lists a node's comments",
+-  "src/entrypoints/machinery/claim-turn.ts": "posts the turn claim",
+-  "src/entrypoints/tools/mcp/lib/github/git.ts": "posts the push comment before dispatching validation",
++  "src/adapters/github/ops/comment.ts":
++    "posts a comment and returns its id, and commentOnVerified reads that one comment back -- neither lists a node's comments",
+   "src/entrypoints/machinery/watch-for-stop.ts":
+     "polls `?since=`: its question is `any NEW comment since this run started`, asked every 30s, paginated -- the delta is smaller than the thread, and re-reading a long thread on every poll is a cost with no answer in it",
+   "src/entrypoints/machinery/testing/harness.ts":
+diff --git a/tests/contract/comment-write-sites.test.ts b/tests/contract/comment-write-sites.test.ts
+new file mode 100644
+index 0000000000..4646adeddb
+--- /dev/null
++++ b/tests/contract/comment-write-sites.test.ts
+@@ -0,0 +1,61 @@
++/**
++ * comment-write-sites.test.ts — nothing may post, edit or delete a comment behind
++ * `adapters/github/ops/comment.ts`.
++ *
++ * Two spellings reach a comment: the `gh issue comment` / `gh pr comment` argv, and the
++ * comments endpoint through `gh api`. The first is refused outright. The second is also how
++ * a comment is read, so the files that read are listed, and none of them may carry a write.
++ */
++import { describe, expect, test } from "bun:test";
++import { codeOf, productionSources } from "./source-files.ts";
++
++const COMPONENT = "src/adapters/github/ops/comment.ts";
++
++/** The argv of a post, as an array or as `gh(...)`'s arguments. */
++const POST_ARGV = /["'`](issue|pr)["'`]\s*,\s*["'`]comment["'`]/;
++
++/** Workflow steps that post from their own shell script, which cannot import a component. */
++const SHELL_STEPS = ["src/workflows/atomaton-manual-comment.wac.ts", "src/workflows/atomaton-pr-closed.wac.ts"];
++
++/** The comments endpoint, of one node, of one comment or of the repository. */
++const ENDPOINT = /issues\/[^\s`"']*comments/;
++
++/** The files outside the component that name the endpoint, each to read. */
++const READERS: Record<string, string> = {
++  "src/adapters/github/comment-list.ts": "lists a node's comments",
++  "src/adapters/github/issue-index.ts": "sweeps the repository's comments for the search index",
++  "src/adapters/github/node-body.ts": "reads one comment's body",
++  "src/adapters/github/removed-comment.ts": "reads the removed comment's own body and author",
++  "src/adapters/github/repo-comments.ts": "sweeps the repository's comments",
++  "src/entrypoints/machinery/guard-comment-during-run.ts": "reads the comment back before deleting it",
++  "src/entrypoints/machinery/save-agent-session.ts": "reads its own comment back",
++  "src/entrypoints/machinery/watch-for-stop.ts": "polls for new comments",
++};
++
++/** A line that names the endpoint and a writing method, or hands it to a writing call. */
++const WRITE_OF_ENDPOINT = /^(?=.*issues\/[^\s`"']*comments)(?=.*(\bgh(As)?\(|["'](POST|PATCH|DELETE)["'])).*$/m;
++
++const outside = productionSources().filter((path) => path !== COMPONENT);
++
++describe("comment writes", () => {
++  test("post through the component, not through their own argv", () => {
++    const offenders = outside.filter((path) => !SHELL_STEPS.includes(path) && POST_ARGV.test(codeOf(path)));
++    expect(offenders, `call ops/comment.ts instead: ${offenders.join(", ")}`).toEqual([]);
++  });
++
++  test("reach the comments endpoint only from the component and the listed readers", () => {
++    const named = outside.filter((path) => ENDPOINT.test(codeOf(path)));
++    expect(named.sort(), "a write belongs in ops/comment.ts; a new read is added to READERS").toEqual(
++      Object.keys(READERS).sort(),
++    );
++  });
++
++  test("are not made by a listed reader", () => {
++    const offenders = Object.keys(READERS).filter((path) => WRITE_OF_ENDPOINT.test(codeOf(path)));
++    expect(offenders, `call ops/comment.ts instead: ${offenders.join(", ")}`).toEqual([]);
++  });
++
++  test("still have the shell steps the exemption names", () => {
++    expect(SHELL_STEPS.filter((path) => !POST_ARGV.test(codeOf(path)))).toEqual([]);
++  });
++});
+diff --git a/tests/contract/source-files.ts b/tests/contract/source-files.ts
+new file mode 100644
+index 0000000000..8f986827d7
+--- /dev/null
++++ b/tests/contract/source-files.ts
+@@ -0,0 +1,15 @@
++import { readFileSync, readdirSync } from "node:fs";
++import { join } from "node:path";
++
++/** Every `.ts` under `src/` that is not a test or a test's support. */
++export function productionSources(): string[] {
++  return readdirSync("src", { recursive: true })
++    .map(String)
++    .map((name) => join("src", name).replaceAll("\\", "/"))
++    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.includes("/testing/"));
++}
++
++/** A file's text without its comments, so prose that names a command is not a use of it. */
++export function codeOf(path: string): string {
++  return readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
++}
+diff --git a/tests/contract/write-imports.test.ts b/tests/contract/write-imports.test.ts
+new file mode 100644
+index 0000000000..c2142c6889
+--- /dev/null
++++ b/tests/contract/write-imports.test.ts
+@@ -0,0 +1,85 @@
++/**
++ * write-imports.test.ts — who may import `gh.ts`'s writing calls.
++ *
++ * A write to GitHub belongs to a component under `adapters/github/ops/`, one per concept
++ * (`docs/contributing/architecture.md`). Holding the import rather than the argv means a
++ * write spelled a new way is caught like any other.
++ *
++ * The files that still import one are listed below, and the list only shrinks: a new
++ * importer fails, and so does an entry that no longer imports.
++ */
++import { describe, expect, test } from "bun:test";
++import { dirname, join } from "node:path";
++import { codeOf, productionSources } from "./source-files.ts";
++
++const GH = "src/adapters/github/gh.ts";
++const COMPONENTS = "src/adapters/github/ops/";
++const WRITERS = ["gh", "ghAs", "ghGraphql"];
++
++const NOT_YET_MOVED = [
++  "src/adapters/github/branch-placement.ts",
++  "src/adapters/github/git-tags.ts",
++  "src/adapters/github/issue-branches.ts",
++  "src/adapters/github/link-cleanup.ts",
++  "src/adapters/github/merge-execution.ts",
++  "src/adapters/github/notify.ts",
++  "src/adapters/github/participants.ts",
++  "src/adapters/github/work-tree.ts",
++  "src/adapters/post-merge.ts",
++  "src/entrypoints/local/update.ts",
++  "src/entrypoints/machinery/close-with-remove-branch.ts",
++  "src/entrypoints/machinery/lib/follow-up-issue.ts",
++  "src/entrypoints/machinery/lib/merge-queue-ports.ts",
++  "src/entrypoints/machinery/lib/turn-labels.ts",
++  "src/entrypoints/machinery/notify-new-release.ts",
++  "src/entrypoints/machinery/patrol-runner-health.ts",
++  "src/entrypoints/machinery/patrol-turns.ts",
++  "src/entrypoints/machinery/prune-rescue-branches.ts",
++  "src/entrypoints/machinery/reopen-if-branch-remains.ts",
++  "src/entrypoints/machinery/report-config-findings.ts",
++  "src/entrypoints/machinery/request-stop.ts",
++  "src/entrypoints/machinery/update-atomaton.ts",
++  "src/entrypoints/machinery/validate-pull-request.ts",
++  "src/entrypoints/machinery/watch-for-stop.ts",
++  "src/entrypoints/tools/lib/conclude-issue.ts",
++  "src/entrypoints/tools/lib/dispatch-sub-agent.ts",
++  "src/entrypoints/tools/mcp/lib/github-public/read.ts",
++  "src/entrypoints/tools/mcp/lib/github/git.ts",
++  "src/entrypoints/tools/mcp/lib/github/issues.ts",
++  "src/entrypoints/tools/mcp/lib/github/plumbing.ts",
++  "src/entrypoints/tools/mcp/lib/github/pr-read.ts",
++  "src/entrypoints/tools/mcp/lib/github/pr-write.ts",
++];
++
++/** Whether `source` can reach a writing call: named, the whole namespace, or a re-export. */
++function takesAWriter(path: string): boolean {
++  const code = codeOf(path);
++  const toGh = (specifier: string): boolean => join(dirname(path), specifier).replaceAll("\\", "/") === GH;
++
++  // `import(...)` hands over every export, whatever is read off it.
++  if ([...code.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)\s*(?!\.[A-Z])/g)].some((m) => toGh(m[1]!))) return true;
++
++  const statements = code.matchAll(/^(?:import|export)\s+(type\s+)?([\w*\s{},]*?)\s*from\s*["']([^"']+)["']/gm);
++  return [...statements].some(([, typeOnly, clause, specifier]) => {
++    if (typeOnly !== undefined || !toGh(specifier!)) return false;
++    if (clause!.includes("*")) return true;
++    const names = clause!.replace(/[{}]/g, "").split(",");
++    return names.some((name) => WRITERS.includes(name.trim().split(/\s+as\s+/)[0]!));
++  });
++}
++
++describe("gh.ts's writing calls", () => {
++  const importers = productionSources()
++    .filter((path) => !path.startsWith(COMPONENTS) && path !== GH)
++    .filter(takesAWriter);
++
++  test("gain no new importer outside the components", () => {
++    const added = importers.filter((path) => !NOT_YET_MOVED.includes(path));
++    expect(added, `write through a component in ${COMPONENTS} instead: ${added.join(", ")}`).toEqual([]);
++  });
++
++  test("have no leftover entry in the list", () => {
++    const stale = NOT_YET_MOVED.filter((path) => !importers.includes(path));
++    expect(stale, `drop these from NOT_YET_MOVED: ${stale.join(", ")}`).toEqual([]);
++  });
++});
