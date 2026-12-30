@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T17:48:34.522Z",
+  "generatedAt": "2026-12-30T17:52:43.589Z",
   "fullReadAt": "2026-12-30T17:10:50.986Z",
-  "runNumber": "4852",
+  "runNumber": "4849",
   "truncated": [],
   "issues": [
     {
@@ -763,7 +763,7 @@
         "login": "yuma-seno",
         "at": "2026-12-30T08:26:11Z"
       },
-      "agent": "atomaton",
+      "agent": "engineer",
       "parent": null,
       "children": [
         {
@@ -1059,8 +1059,29 @@
         "done": 6,
         "total": 6
       },
-      "updatedAt": "2026-12-30T17:26:04Z",
-      "prs": []
+      "updatedAt": "2026-12-30T17:52:12Z",
+      "prs": [
+        {
+          "number": 2481,
+          "title": "GitHub の書き込みを概念ごとの部品にまとめ、部品の外からの書き込みを契約テストで止める (#2217)",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2481",
+          "state": "OPEN",
+          "turnState": "open",
+          "draft": false,
+          "checks": "NONE",
+          "labels": [],
+          "updatedAt": "2026-12-30T17:52:08Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "issues": [
+            2217
+          ]
+        }
+      ]
     },
     {
       "number": 1974,
