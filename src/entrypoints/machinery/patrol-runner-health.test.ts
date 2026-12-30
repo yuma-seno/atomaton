@@ -1,5 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as issues from "../../adapters/github/ops/issue.ts";
 import { JOBLESS_RUN_MARKER, JOBLESS_RUN_TITLE, RUNNER_STALL_MARKER, RUNNER_STALL_TITLE } from "../../domain/delivery/runner-health.ts";
+import * as notices from "./lib/notice-issue.ts";
+import { syncWaitingNotice } from "./patrol-runner-health.ts";
 import { postedBody, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
 
 const SCRIPT = scriptPath("patrol-runner-health.ts");
@@ -148,5 +151,34 @@ describe("patrol-runner-health.ts", () => {
       expect(postedBody(writes[0])).toContain("atomaton:jobless-run-ids  -->");
       expect(postedBody(writes[0])).not.toContain("(run ID");
     });
+  });
+});
+
+/** The waiting notice, over fakes of the lookup and the components: what was written. */
+function written(standing: number) {
+  const find = spyOn(notices, "findOpenNotice").mockReturnValue(standing);
+  const write = spyOn(notices, "writeNotice").mockReturnValue({ code: 0, stdout: "", stderr: "" });
+  const close = spyOn(issues, "closeIssue").mockReturnValue({ code: 0, stdout: "", stderr: "" });
+  const said = spyOn(console, "log").mockImplementation(() => {});
+  try {
+    syncWaitingNotice("o/r", [{ id: 1, name: "w1", url: "https://github.com/o/r/actions/runs/1", minutesQueued: 60 }]);
+    return { writes: write.mock.calls.map((call) => ({ number: call[1], body: call[2].body })), closes: close.mock.calls.length };
+  } finally {
+    for (const spy of [find, write, close, said]) spy.mockRestore();
+  }
+}
+
+describe("syncWaitingNotice", () => {
+  test("mentions the owner when it opens the notice", () => {
+    const { writes, closes } = written(0);
+    expect(writes.map((w) => w.number)).toEqual([0]);
+    expect(writes[0]?.body).toContain("@o");
+    expect(closes).toBe(0);
+  });
+
+  test("does not mention the owner again when it rewrites a standing notice", () => {
+    const { writes } = written(10);
+    expect(writes.map((w) => w.number)).toEqual([10]);
+    expect(writes[0]?.body).not.toContain("@o");
   });
 });

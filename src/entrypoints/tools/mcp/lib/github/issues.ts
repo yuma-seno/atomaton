@@ -3,7 +3,7 @@
  * on (or as a root), reading an issue, its children and its comments, and closing one.
  */
 
-import { gh, ghGraphql } from "../../../../../adapters/github/gh.ts";
+import { ghGraphql } from "../../../../../adapters/github/gh.ts";
 import { getLabel, loadConfig } from "../../../../../adapters/runner/config.ts";
 import { logOp } from "../../../../../adapters/runner/ops-log.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
@@ -37,7 +37,7 @@ import { toolDefaults } from "../../../../../domain/machinery/shipped-servers.ts
 import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../../../domain/machinery/machinery-layout.ts";
 import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
 import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
-import { closeIssue } from "../../../../../adapters/github/ops/issue.ts";
+import { closeIssue, createIssue, editIssue } from "../../../../../adapters/github/ops/issue.ts";
 import { ensureLabel } from "../../../../../adapters/github/ops/label.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
@@ -174,10 +174,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   if (ensured.code) mcpFail(`Failed to ensure sub-issue label '${subIssueLabel}': ${ensured.stderr || ensured.stdout}`);
   if (!labels.includes(subIssueLabel)) labels = [...labels, subIssueLabel];
 
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", body];
-  for (const l of labels) cmd.push("--label", l);
-
-  const { code, stdout, stderr } = gh(...cmd);
+  const { code, stdout, stderr } = createIssue(REPO, { title, body, labels });
   if (code) mcpFail(stderr || stdout);
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
@@ -331,7 +328,7 @@ export async function editSubIssueBody(a: z.infer<typeof SUB_ISSUE_EDIT_SCHEMA>)
     "Use `launch_sub_agent` to start an agent on a sub-issue.",
     "A sub-issue's body is the work order the agent started on it is given.",
   );
-  const { code, stdout, stderr } = gh("issue", "edit", String(a.issue), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = editIssue(REPO, a.issue, { body });
   if (code) mcpFail(stderr || stdout);
   logOp("edit_sub_issue_body", { number: a.issue });
   return JSON.stringify({ number: a.issue, edited: true });
@@ -439,10 +436,7 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
   // argument files a body byte-identical to before.
   const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
   const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
-  const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
-  for (const l of labels) cmd.push("--label", l);
-
-  const { code, stdout, stderr } = gh(...cmd);
+  const { code, stdout, stderr } = createIssue(REPO, { title, body: filedBody, labels });
   if (code) mcpFail(stderr || stdout);
   const num = Number(stdout.trim().split("/").pop());
   if (!Number.isFinite(num)) mcpFail(`gh issue create: unexpected output: ${stdout.slice(0, 300)}`);
