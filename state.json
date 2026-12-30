@@ -18486,7 +18486,7 @@
         }
       ],
       "agent": "atomaton",
-      "readAt": "2026-12-30T08:14:33.426Z",
+      "readAt": "2026-12-30T09:01:39.554Z",
       "parentReadAt": "2026-12-30T08:14:33.426Z"
     },
     {
@@ -22022,8 +22022,8 @@
       },
       "commenters": [],
       "readAt": "2026-12-30T09:01:41.976Z",
-      "parentNumber": 1974,
-      "parentReadAt": "2026-12-30T08:14:33.426Z"
+      "parentReadAt": "2026-12-30T09:01:39.554Z",
+      "parentNumber": 1974
     },
     {
       "lastHumanComment": {
