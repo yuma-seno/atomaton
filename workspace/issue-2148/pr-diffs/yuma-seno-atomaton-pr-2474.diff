@@ -1,0 +1,610 @@
+diff --git a/src/adapters/github/tags.ts b/src/adapters/github/tags.ts
+index 1e0d2a6849..9ddcc8df25 100644
+--- a/src/adapters/github/tags.ts
++++ b/src/adapters/github/tags.ts
+@@ -184,6 +184,23 @@ export const STOP_FROM_TAG = numericTag("stop-from");
+ export const FREEZE_TAG = stringTag("freeze", "requested");
+ export const UNFREEZE_TAG = stringTag("unfreeze", "requested");
+ 
++/**
++ * A run on this node was stopped, or had its start taken back, by the freeze whose comment
++ * id this carries; `agent` is who `!unfreeze` starts again. Not a `STOP_TAG`: a stop would
++ * end the freeze and outlive it.
++ */
++export const FREEZE_STOP_TAG = makeCompoundTag<{ freeze: number; agent: string }>(
++  "freeze-stop",
++  String.raw`(\d+) agent=([A-Za-z0-9_-]+)`,
++  (match) => {
++    const freeze = match[1];
++    const agent = match[2];
++    return freeze === undefined || agent === undefined ? undefined : { freeze: Number(freeze), agent };
++  },
++  ({ freeze, agent }) => `${freeze} agent=${agent}`,
++  () => "atomaton:freeze-stop",
++);
++
+ /**
+  * The kind of merge the machinery's own job declares on the pull request it opens. A claim,
+  * not proof: whether it is merged is `autoMergeEligibility`'s. A tag so that it is read
+diff --git a/src/domain/work/closed-target.test.ts b/src/domain/work/closed-target.test.ts
+index 35179ffe68..324add8c69 100644
+--- a/src/domain/work/closed-target.test.ts
++++ b/src/domain/work/closed-target.test.ts
+@@ -269,6 +269,19 @@ describe("dispatchRefusedNotice", () => {
+     expect(notice).toContain("/atomaton");
+   });
+ 
++  test("a launch refused on a frozen node says it is frozen, not closed", () => {
++    const frozen = dispatchRefusedNotice({
++      agent: "engineer",
++      number: 803,
++      context: "x",
++      state: CLOSED,
++      blocker: { node: 803, reason: "frozen" },
++      notify: "",
++    });
++    expect(frozen).toContain("#803 is frozen");
++    expect(frozen).not.toContain("closed");
++  });
++
+   test("an unreadable state does not claim the target is closed", () => {
+     const unknown = dispatchRefusedNotice({
+       agent: "atomaton",
+diff --git a/src/domain/work/comment-command.test.ts b/src/domain/work/comment-command.test.ts
+index 570b813587..0474055044 100644
+--- a/src/domain/work/comment-command.test.ts
++++ b/src/domain/work/comment-command.test.ts
+@@ -123,6 +123,12 @@ describe("parseCommentCommand", () => {
+   });
+ });
+ 
++describe("the freeze commands", () => {
++  test("!freeze and !unfreeze are control commands", () => {
++    expect([parseCommentCommand("!freeze").control, parseCommentCommand("!unfreeze").control] as string[]).toEqual(["freeze", "unfreeze"]);
++  });
++});
++
+ /**
+  * The spellings a model's markdown gives a bare command. The reader of an agent's
+  * output tolerates them, so the refusal has to see the same lines.
+diff --git a/src/domain/work/unfreeze.test.ts b/src/domain/work/unfreeze.test.ts
+new file mode 100644
+index 0000000000..ad2b359a20
+--- /dev/null
++++ b/src/domain/work/unfreeze.test.ts
+@@ -0,0 +1,53 @@
++import { describe, expect, test } from "bun:test";
++import { agentAfterUnfreeze, type ThawEntry } from "./unfreeze.ts";
++
++const marker: ThawEntry = { id: 1, dispatches: true };
++const claim: ThawEntry = { id: 2, tookAsk: 1 };
++const frozen: ThawEntry = { id: 10, freezeStop: { freeze: 9, agent: "engineer" } };
++const ended = (verb: string, id = 11): ThawEntry => ({ id, ended: { verb, answers: 1 } });
++const handoff: ThawEntry = { id: 11, agent: "engineer", next: "reviewer", ended: { verb: "handoff", answers: 1, to: "agent" } };
++
++const after = (threads: Record<string, ThawEntry[]>) =>
++  Object.fromEntries(Object.entries(threads).map(([name, entries]) => [name, agentAfterUnfreeze(entries, 9) ?? "nobody"]));
++
++describe("agentAfterUnfreeze", () => {
++  test("starts again only the run this freeze stopped, and only once", () => {
++    expect(
++      after({
++        stoppedByTheFreeze: [marker, claim, frozen, ended("stopped")],
++        stoppedBeforeItsRunBegan: [marker, frozen],
++        finishedAsItFroze: [marker, claim, frozen, ended("done")],
++        stoppedByAnInnerFreeze: [marker, claim, { id: 10, freezeStop: { freeze: 7, agent: "engineer" } }, ended("stopped")],
++        alreadyStartedAgain: [marker, claim, frozen, ended("stopped"), { id: 12, dispatches: true }],
++        stoppedEarlier: [marker, claim, ended("stopped")],
++      }),
++    ).toEqual({
++      stoppedByTheFreeze: "engineer",
++      stoppedBeforeItsRunBegan: "engineer",
++      finishedAsItFroze: "nobody",
++      stoppedByAnInnerFreeze: "nobody",
++      alreadyStartedAgain: "nobody",
++      stoppedEarlier: "nobody",
++    });
++  });
++
++  test("starts the successor of a run that finished just before the freeze", () => {
++    expect(
++      after({
++        handoffNeverStarted: [marker, claim, handoff],
++        handedOffWithoutNoticingTheStop: [marker, claim, frozen, handoff],
++        handoffAlreadyTaken: [marker, claim, handoff, { id: 12, tookAsk: 11 }],
++        waitingForChildren: [marker, claim, { id: 11, ended: { verb: "waiting", answers: 1, to: "subtree" } }],
++        backWithAPerson: [marker, claim, { id: 11, ended: { verb: "done", answers: 1, to: "person" } }],
++        commandNeverRun: [{ id: 11, command: "engineer" }],
++      }),
++    ).toEqual({
++      handoffNeverStarted: "reviewer",
++      handedOffWithoutNoticingTheStop: "reviewer",
++      handoffAlreadyTaken: "nobody",
++      waitingForChildren: "nobody",
++      backWithAPerson: "nobody",
++      commandNeverRun: "nobody",
++    });
++  });
++});
+diff --git a/src/domain/work/unfreeze.ts b/src/domain/work/unfreeze.ts
+new file mode 100644
+index 0000000000..7a3af4948b
+--- /dev/null
++++ b/src/domain/work/unfreeze.ts
+@@ -0,0 +1,19 @@
++/**
++ * unfreeze.ts — which node gets an agent again once a freeze is lifted, read from its thread.
++ *
++ * Pure.
++ */
++import type { RequestEntry } from "./request.ts";
++
++export interface ThawEntry extends RequestEntry {
++  /** The freeze told a run here to stop (`FREEZE_STOP_TAG`). */
++  readonly freezeStop?: { readonly freeze: number; readonly agent: string };
++}
++
++/**
++ * The agent to start on a node after the freeze `freeze` is lifted: the one that freeze
++ * stopped, or the one a hand-off refused during it names. `entries` are oldest first.
++ */
++export function agentAfterUnfreeze(_entries: readonly ThawEntry[], _freeze: number): string | undefined {
++  return undefined;
++}
+diff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts
+index d94af81bfb..e5ecb75c86 100644
+--- a/src/entrypoints/machinery/claim-turn.test.ts
++++ b/src/entrypoints/machinery/claim-turn.test.ts
+@@ -5,8 +5,8 @@ import { join } from "node:path";
+ import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.ts";
+ import { patrolRecords } from "./patrol-turns.ts";
+ import { readers } from "../../adapters/github/thread.ts";
+-import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+-import { githubWrites, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { FREEZE_STOP_TAG, DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
++import { commentWrites, githubWrites, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ /**
+  * The claim's race check (#285): two runs reaching for one ask are separated by
+@@ -911,7 +911,7 @@ describe("claim-turn.ts on a frozen tree", () => {
+     "Atomaton: `engineer` starting on this issue.",
+   ].join("\n");
+ 
+-  test("a claim on a node under a frozen ancestor posts no claim and writes nothing", () => {
++  test("a claim under a frozen ancestor posts no claim, only the record `!unfreeze` starts it from", () => {
+     const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-frozen-"));
+     const outputFile = join(dir, "github_output");
+     const threadOf = (n: number) =>
+@@ -919,7 +919,7 @@ describe("claim-turn.ts on a frozen tree", () => {
+         n === 4 ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : n === 5 ? [{ id: 55, body: MARKER, user: { type: "Bot" } }] : [],
+       );
+     try {
+-      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7"], {
++      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7", "--agent", "engineer"], {
+         rules: [
+           { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
+           { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
+@@ -932,7 +932,10 @@ describe("claim-turn.ts on a frozen tree", () => {
+         ],
+         env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
+       });
+-      expect(githubWrites(r.ghCalls)).toEqual([]);
++      expect(commentWrites(r.ghCalls).map((write) => [write.number, FREEZE_STOP_TAG.readProse(write.body)])).toEqual([
++        ["5", { freeze: 1, agent: "engineer" }],
++      ]);
++      expect(githubWrites(r.ghCalls)).toHaveLength(1);
+       expect(r.status).toBe(0);
+     } finally {
+       rmSync(dir, { recursive: true, force: true });
+diff --git a/src/entrypoints/machinery/freeze-guard.test.ts b/src/entrypoints/machinery/freeze-guard.test.ts
+index aee8d1f3d6..9d34521901 100644
+--- a/src/entrypoints/machinery/freeze-guard.test.ts
++++ b/src/entrypoints/machinery/freeze-guard.test.ts
+@@ -5,7 +5,7 @@ import { join } from "node:path";
+ import { parentChain, runWithFakeGh, scriptPath } from "./testing/harness.ts";
+ 
+ /** #2 is under #1; the freeze mark is on whichever `frozen` names. */
+-function guard(number: number, frozen: number | "unreadable", control?: string): string | undefined {
++function guard(number: number, frozen: number | number[] | "unreadable", control?: string): string | undefined {
+   const dir = mkdtempSync(join(tmpdir(), "freeze-guard-"));
+   const output = join(dir, "output");
+   writeFileSync(output, "");
+@@ -13,7 +13,7 @@ function guard(number: number, frozen: number | "unreadable", control?: string):
+     {
+       match: ["api", `repos/o/r/issues/${n}/comments`],
+       stdout: JSON.stringify(
+-        frozen === n ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : [],
++        [frozen].flat().includes(n) ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : [],
+       ),
+     },
+     { match: ["api", `repos/o/r/issues/${n}`], notMatch: ["comments"], stdout: '{"state":"open"}' },
+@@ -52,6 +52,10 @@ describe("freeze-guard.ts", () => {
+     expect(guard(1, 1, "resume")).toBe("true");
+   });
+ 
++  test("an inner freeze cannot be lifted while an outer one holds", () => {
++    expect(guard(2, [1, 2], "unfreeze")).toBe("true");
++  });
++
+   test("a chain that cannot be read is not called frozen", () => {
+     expect(guard(2, "unreadable")).toBe("false");
+   });
+diff --git a/src/entrypoints/machinery/freeze-tree.test.ts b/src/entrypoints/machinery/freeze-tree.test.ts
+new file mode 100644
+index 0000000000..1c4015103b
+--- /dev/null
++++ b/src/entrypoints/machinery/freeze-tree.test.ts
+@@ -0,0 +1,42 @@
++/**
++ * freeze-tree.test.ts — `!freeze` writes its mark first, then tells what is running under
++ * the node to stop, leaving a record `!unfreeze` can start it again from.
++ */
++import { describe, expect, test } from "bun:test";
++import { rmSync } from "node:fs";
++import { FREEZE_STOP_TAG, FREEZE_TAG, STOP_TAG } from "../../adapters/github/tags.ts";
++import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { bot, treeRules, type FakeTree } from "./testing/work-tree-rules.ts";
++
++const running = [
++  bot(555, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->"),
++  bot(556, "<!-- atomaton:took=555 run=1 -->"),
++];
++const finished = [...running, bot(557, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=done answers=555 run=1 -->")];
++
++function freeze(tree: FakeTree) {
++  const dir = makeConfigDir({});
++  try {
++    const r = runWithFakeGh(scriptPath("freeze-tree.ts"), ["--number", "900", "--comment-id", "7000"], {
++      cwd: dir,
++      env: { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "42" },
++      rules: treeRules(tree),
++    });
++    return { ...r, written: commentWrites(r.ghCalls) };
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++describe("freeze-tree.ts", () => {
++  test("marks the node, then tells only the runs under it to stop", () => {
++    const r = freeze({ threads: { 900: finished, 901: running, 902: finished }, children: { 900: [901, 902] } });
++
++    expect(r.written.map((write) => [Number(write.number), FREEZE_TAG.hasProse(write.body), FREEZE_STOP_TAG.readProse(write.body)])).toEqual([
++      [900, true, undefined],
++      [901, false, { freeze: 555, agent: "engineer" }],
++    ]);
++    // A stop mark would end the freeze it came from.
++    expect(r.written.some((write) => STOP_TAG.hasProse(write.body))).toBe(false);
++  });
++});
+diff --git a/src/entrypoints/machinery/freeze-tree.ts b/src/entrypoints/machinery/freeze-tree.ts
+new file mode 100644
+index 0000000000..c67a50a2aa
+--- /dev/null
++++ b/src/entrypoints/machinery/freeze-tree.ts
+@@ -0,0 +1,20 @@
++#!/usr/bin/env bun
++/**
++ * freeze-tree.ts — apply `!freeze`: write the mark, then stop every run under the node.
++ *
++ * Usage:
++ *   freeze-tree.ts --number N --comment-id ID
++ */
++import { defineScript } from "./lib/script-ref.ts";
++
++export interface FreezeTreeArgs {
++  number: string | number;
++  /** The command comment. */
++  "comment-id": string | number;
++}
++
++export const ref = defineScript<FreezeTreeArgs>(import.meta.url);
++
++function main(): void {}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/testing/bin/gh b/src/entrypoints/machinery/testing/bin/gh
+index b12ad00aed..beaff1882a 100755
+--- a/src/entrypoints/machinery/testing/bin/gh
++++ b/src/entrypoints/machinery/testing/bin/gh
+@@ -43,6 +43,7 @@
+  * process and the log is the only state they share.
+  */
+ import { labelWrites, type LabelWrite } from "../label-writes.ts";
++import { commentWrites } from "../harness.ts";
+ 
+ const args = process.argv.slice(2);
+ 
+@@ -69,6 +70,7 @@ interface Rule {
+   static?: boolean;
+   writes?: { name: string; from: string }[];
+   echoLastBody?: boolean;
++  appendPosted?: number;
+ }
+ 
+ /** The body of the most recent write in the log — what a read-back rule answers with. */
+@@ -230,6 +232,19 @@ function withLabelEdits(argv: string[], history: string[][], body: string): stri
+   return JSON.stringify(parsed);
+ }
+ 
++/** A thread's listing with what the run has posted on `number` so far after it. */
++function withPosted(number: number, listing: string): string {
++  const posted = commentWrites(history.slice(0, -1))
++    .filter((write) => Number(write.number) === number)
++    .map((write, i) => ({
++      id: 555 + i,
++      body: write.body,
++      created_at: new Date().toISOString(),
++      user: { type: "Bot", login: "github-actions[bot]" },
++    }));
++  return JSON.stringify([...(JSON.parse(listing) as unknown[]), ...posted]);
++}
++
+ const found = rules.find(matches);
+ if (found) {
+   if (found.writes?.length) {
+@@ -240,7 +255,8 @@ if (found) {
+     mkdirSync(into, { recursive: true });
+     for (const file of found.writes) copyFileSync(file.from, join(into, file.name));
+   }
+-  const body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
++  let body = found.echoLastBody ? lastBody() : (found.stdout ?? "");
++  if (found.appendPosted !== undefined) body = withPosted(found.appendPosted, body);
+   // A read-back is a `--jq` read, which `withLabelEdits` leaves alone; the two answers
+   // compose rather than competing.
+   const adjusted = found.static ? undefined : withLabelEdits(args, history.slice(0, -1), body);
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index 06bf3fa131..f36ecaf0c0 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -61,6 +61,12 @@ export interface FakeGhRule {
+    */
+   echoLastBody?: boolean;
+ 
++  /**
++   * `stdout` is the comment listing of this issue: what the run has posted on it is
++   * answered after it, for a script that reads its own write back.
++   */
++  appendPosted?: number;
++
+   /**
+    * Files this rule puts on disk, for a subcommand that downloads rather than answers.
+    *
+diff --git a/src/entrypoints/machinery/testing/work-tree-rules.ts b/src/entrypoints/machinery/testing/work-tree-rules.ts
+new file mode 100644
+index 0000000000..f758559358
+--- /dev/null
++++ b/src/entrypoints/machinery/testing/work-tree-rules.ts
+@@ -0,0 +1,74 @@
++/** A tree of issues under the fake `gh`, for scripts that walk one. */
++import { linkHistoryRule, type FakeGhRule } from "./harness.ts";
++
++export interface FakeTree {
++  readonly threads: Record<number, unknown[]>;
++  readonly children: Record<number, number[]>;
++}
++
++export const bot = (id: number, body: string, createdAt = "2026-01-01T00:00:00Z") => ({
++  id,
++  body,
++  created_at: createdAt,
++  user: { type: "Bot", login: "github-actions[bot]" },
++});
++
++export const person = (id: number, body: string, createdAt = "2026-01-01T00:00:00Z") => ({
++  id,
++  body,
++  created_at: createdAt,
++  user: { type: "User", login: "someone" },
++});
++
++export function treeRules({ threads, children }: FakeTree): FakeGhRule[] {
++  const numbers = Object.keys(threads).map(Number);
++  const parentOf = (n: number) => numbers.find((p) => children[p]?.includes(n)) ?? null;
++  const history = numbers.map((n) => linkHistoryRule(n, parentOf(n)));
++  // The reader batches issues into one query, answered whole by the first rule naming them.
++  const together = numbers.flatMap((a) =>
++    numbers
++      .filter((b) => b !== a)
++      .map((b) => ({
++        match: ["graphql", `n${a}: issueOrPullRequest`, `n${b}: issueOrPullRequest`],
++        stdout: JSON.stringify({
++          data: {
++            repository: Object.assign(
++              {},
++              ...history.map((rule) => (JSON.parse(rule.stdout ?? "{}") as { data: { repository: object } }).data.repository),
++            ),
++          },
++        }),
++      })),
++  );
++  return [
++    ...together,
++    ...history,
++    ...numbers.map((n) => ({
++      match: ["graphql", `number=${n}`],
++      stdout: JSON.stringify({
++        data: {
++          repository: {
++            issueOrPullRequest: {
++              __typename: "Issue",
++              parent: parentOf(n) === null ? null : { number: parentOf(n) },
++              subIssues: {
++                nodes: (children[n] ?? []).map((number) => ({ number, title: `#${number}`, state: "OPEN", labels: { nodes: [] } })),
++              },
++              closedByPullRequestsReferences: { nodes: [] },
++              timelineItems: { nodes: [] },
++            },
++          },
++        },
++      }),
++    })),
++    ...numbers.flatMap((n) => [
++      { match: ["api", `issues/${n}/comments`, "POST"], stdout: "555" },
++      { match: ["api", `issues/${n}/comments`], stdout: JSON.stringify(threads[n]), appendPosted: n },
++      { match: ["api", `repos/o/r/issues/${n}`], stdout: '{"state":"open","body":"","labels":[]}' },
++    ]),
++    { match: ["pr", "list"], stdout: "[]" },
++    { match: ["run", "list"], stdout: "[]" },
++    { match: ["issue", "comment"], stdout: "" },
++    { match: ["workflow", "run"], stdout: "" },
++  ];
++}
+diff --git a/src/entrypoints/machinery/unfreeze-tree.test.ts b/src/entrypoints/machinery/unfreeze-tree.test.ts
+new file mode 100644
+index 0000000000..c2669d4ffc
+--- /dev/null
++++ b/src/entrypoints/machinery/unfreeze-tree.test.ts
+@@ -0,0 +1,89 @@
++/**
++ * unfreeze-tree.test.ts — `!unfreeze` records the commands typed during the freeze as not
++ * accepted, writes its mark, and only then starts again what the freeze stopped.
++ */
++import { describe, expect, test } from "bun:test";
++import { rmSync } from "node:fs";
++import { ENDED_TAG, UNFREEZE_TAG } from "../../adapters/github/tags.ts";
++import { commentWrites, makeConfigDir, runWithFakeGh, scriptPath } from "./testing/harness.ts";
++import { bot, person, treeRules, type FakeTree } from "./testing/work-tree-rules.ts";
++
++const freezeMark = bot(7000, "<!-- atomaton:freeze=requested -->", "2026-01-02T00:00:00Z");
++const running = [
++  bot(555, "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->"),
++  bot(556, "<!-- atomaton:took=555 run=1 -->"),
++];
++const stoppedByFreeze = [
++  ...running,
++  bot(7001, "<!-- atomaton:freeze-stop=7000 agent=engineer -->", "2026-01-02T00:00:01Z"),
++  bot(7002, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=stopped answers=555 run=1 -->", "2026-01-02T00:00:02Z"),
++];
++const waiting = [
++  ...running,
++  bot(557, "<!-- atomaton:agent=engineer -->\n<!-- atomaton:ended=waiting answers=555 run=1 to=subtree -->"),
++];
++
++function unfreeze(tree: FakeTree) {
++  const dir = makeConfigDir({});
++  try {
++    const r = runWithFakeGh(scriptPath("unfreeze-tree.ts"), ["--number", "900", "--comment-id", "8000"], {
++      cwd: dir,
++      env: { GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "42" },
++      rules: treeRules(tree),
++    });
++    const dispatched = r.ghCalls
++      .filter((call) => call[0] === "workflow" && call[1] === "run")
++      .map((call) => Number(call.find((arg) => arg.startsWith("number="))?.slice("number=".length)));
++    return { ...r, written: commentWrites(r.ghCalls), dispatched };
++  } finally {
++    rmSync(dir, { recursive: true, force: true });
++  }
++}
++
++describe("unfreeze-tree.ts", () => {
++  test("starts only the leaf the freeze stopped", () => {
++    const r = unfreeze({ threads: { 900: [...waiting, freezeMark], 901: stoppedByFreeze }, children: { 900: [901] } });
++
++    expect(r.dispatched).toEqual([901]);
++    expect(r.written.some((write) => Number(write.number) === 900 && UNFREEZE_TAG.hasProse(write.body))).toBe(true);
++  });
++
++  test("records a person's command typed during the freeze before lifting it", () => {
++    const command = person(7500, "/engineer", "2026-01-02T01:00:00Z");
++    const r = unfreeze({ threads: { 900: [freezeMark, command] }, children: {} });
++
++    const order = r.written.map((write) =>
++      UNFREEZE_TAG.hasProse(write.body) ? "unfreeze" : ENDED_TAG.readProse(write.body)?.answers === 7500 ? "not accepted" : "other",
++    );
++    expect(order.slice(0, 2)).toEqual(["not accepted", "unfreeze"]);
++    expect(r.dispatched).toEqual([]);
++  });
++
++  test("typed again after failing partway, starts what is left and nothing twice", () => {
++    const lifted = [...waiting, freezeMark, bot(7600, "<!-- atomaton:unfreeze=requested -->", "2026-01-02T02:00:00Z")];
++    const startedAgain = [...stoppedByFreeze, bot(7700, "<!-- atomaton:dispatch=engineer -->", "2026-01-02T03:00:00Z")];
++    const r = unfreeze({ threads: { 900: lifted, 901: startedAgain, 902: stoppedByFreeze }, children: { 900: [901, 902] } });
++
++    expect(r.dispatched).toEqual([902]);
++  });
++
++  test("a node stopped with `!stop` before the freeze stays stopped", () => {
++    const stop = bot(600, "<!-- atomaton:stop=requested -->", "2026-01-01T12:00:00Z");
++    const r = unfreeze({ threads: { 900: [stop, freezeMark], 901: stoppedByFreeze }, children: { 900: [901] } });
++
++    // The mark is written; nothing under a stopped node starts.
++    expect(r.written.some((write) => UNFREEZE_TAG.hasProse(write.body))).toBe(true);
++    expect(r.dispatched).toEqual([]);
++  });
++
++  test("an inner freeze stays when the outer one is lifted", () => {
++    const inner = bot(6000, "<!-- atomaton:freeze=requested -->", "2026-01-01T12:00:00Z");
++    const stoppedByInner = [...running, bot(6001, "<!-- atomaton:freeze-stop=6000 agent=engineer -->")];
++    const r = unfreeze({
++      threads: { 900: [freezeMark], 901: [inner, ...stoppedByInner], 902: stoppedByFreeze },
++      children: { 900: [901, 902] },
++    });
++
++    expect(r.dispatched).toEqual([902]);
++  });
++});
+diff --git a/src/entrypoints/machinery/unfreeze-tree.ts b/src/entrypoints/machinery/unfreeze-tree.ts
+new file mode 100644
+index 0000000000..c1edc1bb52
+--- /dev/null
++++ b/src/entrypoints/machinery/unfreeze-tree.ts
+@@ -0,0 +1,20 @@
++#!/usr/bin/env bun
++/**
++ * unfreeze-tree.ts — apply `!unfreeze`: lift the freeze and start again what it stopped.
++ *
++ * Usage:
++ *   unfreeze-tree.ts --number N --comment-id ID
++ */
++import { defineScript } from "./lib/script-ref.ts";
++
++export interface UnfreezeTreeArgs {
++  number: string | number;
++  /** The command comment. */
++  "comment-id": string | number;
++}
++
++export const ref = defineScript<UnfreezeTreeArgs>(import.meta.url);
++
++function main(): void {}
++
++if (import.meta.main) main();
+diff --git a/src/entrypoints/machinery/watch-for-stop.test.ts b/src/entrypoints/machinery/watch-for-stop.test.ts
+index 71bd3db4e4..90b55fb3fd 100644
+--- a/src/entrypoints/machinery/watch-for-stop.test.ts
++++ b/src/entrypoints/machinery/watch-for-stop.test.ts
+@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { pollUntilStopped, stopRequested, type StopComment, type StopReading } from "./watch-for-stop.ts";
+-import { STOP_TAG, LLM_CONTEXT_TAG, QUOTES_TAG } from "../../adapters/github/tags.ts";
++import { FREEZE_STOP_TAG, STOP_TAG, LLM_CONTEXT_TAG, QUOTES_TAG } from "../../adapters/github/tags.ts";
+ import { hermeticEnv } from "./testing/harness.ts";
+ import { FAKE_GH_IMPL } from "./testing/fake-gh-env.ts";
+ 
+@@ -17,6 +17,11 @@ describe("watch-for-stop.ts", () => {
+     expect(stopRequested(comments, since)).toBe(true);
+   });
+ 
++  test("finds a freeze that stops the run", () => {
++    const body = FREEZE_STOP_TAG.write({ freeze: 9, agent: "engineer" });
++    expect(stopRequested([{ body, created_at: "2026-09-06T12:00:30Z" }], since)).toBe(true);
++  });
++
+   // Without the cutoff an issue that was ever stopped could never be worked on
+   // again: every later run would find the old request on its first poll.
+   test("ignores a stop request from an earlier run", () => {
+diff --git a/tests/contract/comment-read-sites.test.ts b/tests/contract/comment-read-sites.test.ts
+index 3f6cd8a7ec..be1757c75c 100644
+--- a/tests/contract/comment-read-sites.test.ts
++++ b/tests/contract/comment-read-sites.test.ts
+@@ -58,6 +58,7 @@ const NOT_A_READ: Record<string, string> = {
+     "polls `?since=`: its question is `any NEW comment since this run started`, asked every 30s, paginated -- the delta is smaller than the thread, and re-reading a long thread on every poll is a cost with no answer in it",
+   "src/entrypoints/machinery/testing/harness.ts":
+     "commentWrites names the node a recorded comment WRITE landed on, for a test's own assertions",
++  "src/entrypoints/machinery/testing/work-tree-rules.ts": "states what the fake `gh` answers for a tree's threads; it reads none",
+ };
+ 
+ /** Every `.ts` under `src/`, excluding tests. */
