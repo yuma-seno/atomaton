@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T23:27:21.891Z",
+  "generatedAt": "2026-12-30T23:30:12.916Z",
   "fullReadAt": "2026-12-30T23:11:42.195Z",
-  "runNumber": "4876",
+  "runNumber": "4871",
   "truncated": [],
   "issues": [
     {
@@ -1127,14 +1127,36 @@
           },
           "commenters": [],
           "lastHumanComment": null,
+          "agent": "engineer",
           "parent": 2148,
           "children": [],
           "progress": {
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T22:10:30Z",
-          "prs": []
+          "updatedAt": "2026-12-30T23:29:46Z",
+          "prs": [
+            {
+              "number": 2484,
+              "title": "!stop で配下の Issue と PR を閉じ、親の集約と !resume を合わせる (#2441)",
+              "url": "https://github.com/yuma-seno/atomaton/pull/2484",
+              "state": "OPEN",
+              "turnState": "open",
+              "draft": false,
+              "checks": "NONE",
+              "labels": [],
+              "updatedAt": "2026-12-30T23:29:42Z",
+              "author": {
+                "login": "github-actions",
+                "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+              },
+              "commenters": [],
+              "lastHumanComment": null,
+              "issues": [
+                2441
+              ]
+            }
+          ]
         },
         {
           "number": 2440,
