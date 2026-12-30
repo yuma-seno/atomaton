@@ -1,0 +1,586 @@
+diff --git a/docs/contributing/architecture.md b/docs/contributing/architecture.md
+index 5cc5f0b09..6124f9457 100644
+--- a/docs/contributing/architecture.md
++++ b/docs/contributing/architecture.md
+@@ -58,7 +58,8 @@ at the layer's root, as `aggregation.ts` does.
+ ### Writes to GitHub go through components
+ 
+ `adapters/github/ops/` holds one module per concept written to — a comment is
+-`ops/comment.ts`, an issue `ops/issue.ts`, a label `ops/label.ts`. A component is a set of functions, not a class. In the end state
++`ops/comment.ts`, an issue `ops/issue.ts`, a label `ops/label.ts`, a pull request
++`ops/pull-request.ts`, which also holds the searches for one. A component is a set of functions, not a class. In the end state
+ only a component imports `gh.ts`'s writing calls (`gh`, `ghAs`, `ghGraphql`);
+ until then `tests/contract/write-imports.test.ts` lists the files that still do,
+ and the list only shrinks. Gathering the reads (`ghRead` and the others) is a
+diff --git a/src/adapters/github/issue-branches.ts b/src/adapters/github/issue-branches.ts
+index 254c289f7..d84fc7287 100644
+--- a/src/adapters/github/issue-branches.ts
++++ b/src/adapters/github/issue-branches.ts
+@@ -9,6 +9,7 @@
+  * import another script's entry point.
+  */
+ import { gh } from "./gh.ts";
++import { listPullRequestsFromBranchOnce } from "./ops/pull-request.ts";
+ import { matchingRefsPath, ordinalOfBranch } from "./branch-names.ts";
+ import { ordinalToResume, type OwnedBranch } from "../../domain/work/issue-branch.ts";
+ 
+@@ -278,8 +279,7 @@ export type BranchPullRequestsRead =
+  * reason a deleted branch can be followed to its destination at all.
+  */
+ export function pullRequestsFrom(repo: string, branch: string): BranchPullRequestsRead {
+-  const owner = repo.split("/", 1)[0] ?? "";
+-  const prs = gh("api", `repos/${repo}/pulls?state=all&per_page=100&head=${owner}:${branch}`);
++  const prs = listPullRequestsFromBranchOnce(repo, branch);
+   if (prs.code) {
+     const why = `could not read pull requests for ${branch}: ${(prs.stderr || prs.stdout).trim()}`;
+     log(`WARN ${why}`);
+diff --git a/src/adapters/github/merge-queue-thread.ts b/src/adapters/github/merge-queue-thread.ts
+index 96f5afdb1..aecafcf5d 100644
+--- a/src/adapters/github/merge-queue-thread.ts
++++ b/src/adapters/github/merge-queue-thread.ts
+@@ -6,7 +6,8 @@
+ import { PROVENANCE_CREATOR } from "../../domain/delivery/auto-merge.ts";
+ import { approvalOn, mergeQueue, mergeRoute, type Approval, type QueueEntry, type QueueRecord } from "../../domain/delivery/merge-queue.ts";
+ import type { MergeRequest } from "./merge-execution.ts";
+-import { ghRead, splitConcatenatedJson } from "./gh.ts";
++import { splitConcatenatedJson } from "./gh.ts";
++import { listOpenPullRequestsIntoBase } from "./ops/pull-request.ts";
+ import { QUEUE_TAG, TOOK_TAG } from "./tags.ts";
+ import { listComments, shapeComment, type Comment } from "./thread.ts";
+ 
+@@ -70,7 +71,7 @@ interface WirePull {
+ 
+ /** The open pull requests aimed at `base`, or undefined when they could not be listed. */
+ export function openPullsOf(repo: string, base: string): OpenPull[] | undefined {
+-  const read = ghRead("api", `repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`, "--paginate");
++  const read = listOpenPullRequestsIntoBase(repo, base);
+   if (read.code) return undefined;
+   try {
+     const pages = splitConcatenatedJson(read.stdout);
+diff --git a/src/adapters/github/ops/pull-request.ts b/src/adapters/github/ops/pull-request.ts
+new file mode 100644
+index 000000000..3adb5ed6d
+--- /dev/null
++++ b/src/adapters/github/ops/pull-request.ts
+@@ -0,0 +1,81 @@
++/**
++ * ops/pull-request.ts — the pull request component: the one place a pull request is
++ * opened, or looked for by a condition.
++ * `tests/contract/pr-find-create-sites.test.ts` holds that. Reading one pull request by
++ * its number is `../pull-request.ts`, held by `tests/contract/pr-read-sites.test.ts`.
++ *
++ * ## Why there are several searches
++ *
++ * They differ in condition (state, head, base, body text), in retry and in identity, and
++ * each caller depends on its own. A caller picks the question; none of them picks the
++ * argv.
++ */
++import { gh, ghJson, ghRead, ghReadAs, type RunResult } from "../gh.ts";
++import type { UpdateToken } from "../update-token.ts";
++
++/** Open one pull request. An empty `base` leaves the choice to `gh`: the default branch. */
++export function createPullRequest(
++  repo: string,
++  pr: { title: string; head: string; base?: string; body?: string },
++): RunResult {
++  const { title, head, base, body } = pr;
++  return gh(
++    "pr", "create", "--repo", repo, "--title", title, "--head", head,
++    ...(body ? ["--body", body] : []),
++    ...(base ? ["--base", base] : []),
++  );
++}
++
++/** Pull requests of every base and head, in one state. One attempt. */
++export function listPullRequestsOnce(repo: string, state: string, limit: number): RunResult {
++  return gh(
++    "pr", "list", "--repo", repo, "--state", state, "--limit", String(limit),
++    "--json", "number,title,state,headRefName,baseRefName",
++  );
++}
++
++/**
++ * OPEN pull requests whose head branch is named `branch`, a fork's included: the caller
++ * tells them apart by `isCrossRepository`. One attempt.
++ */
++export function listOpenPullRequestsOnHeadOnce(repo: string, branch: string): RunResult {
++  return gh("pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
++}
++
++/** The same head in EVERY state, with retries, asked as the update token. */
++export function listPullRequestsOnHeadAs(token: UpdateToken, repo: string, branch: string): RunResult {
++  return ghReadAs(
++    token,
++    "pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--json", "number,isCrossRepository,state",
++  );
++}
++
++/**
++ * Every state, over REST, from this repository's own `branch`: a fork's same-named branch
++ * is not asked for. The answer carries `merged_at` and the merge commit. One attempt, and
++ * one page of 100.
++ */
++export function listPullRequestsFromBranchOnce(repo: string, branch: string): RunResult {
++  const owner = repo.split("/", 1)[0] ?? "";
++  return gh("api", `repos/${repo}/pulls?state=all&per_page=100&head=${owner}:${branch}`);
++}
++
++/** OPEN pull requests aimed at `base`, every page, over REST, with retries. */
++export function listOpenPullRequestsIntoBase(repo: string, base: string): RunResult {
++  return ghRead("api", `repos/${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`, "--paginate");
++}
++
++/**
++ * Candidates whose text matches `search`, in every state, with retries. GitHub tokenizes a
++ * query, so the caller confirms each row on its body.
++ */
++export function searchPullRequests(repo: string, search: string, limit: number, json: string): RunResult {
++  return ghRead("pr", "list", "--repo", repo, "--state", "all", "--limit", String(limit), "--search", search, "--json", json);
++}
++
++/** The same search in one attempt, parsed. Throws when `gh` refuses it. */
++export function searchPullRequestsOnce<T>(repo: string, search: string, limit: number, json: string): T[] {
++  return ghJson<T[]>(
++    "pr", "list", "--repo", repo, "--state", "all", "--search", search, "--limit", String(limit), "--json", json,
++  ) ?? [];
++}
+diff --git a/src/adapters/github/pull-request.ts b/src/adapters/github/pull-request.ts
+index d506a5232..707de2aef 100644
+--- a/src/adapters/github/pull-request.ts
++++ b/src/adapters/github/pull-request.ts
+@@ -1,5 +1,6 @@
+ /**
+- * pull-request.ts — read a pull request by number, once.
++ * pull-request.ts — read a pull request by number, once. Opening one, and looking for one
++ * by a condition, are `ops/pull-request.ts`.
+  *
+  * ## The failure this exists for
+  *
+diff --git a/src/adapters/github/work-tree.ts b/src/adapters/github/work-tree.ts
+index a3e602e48..2c991ec5c 100644
+--- a/src/adapters/github/work-tree.ts
++++ b/src/adapters/github/work-tree.ts
+@@ -38,6 +38,7 @@
+  * leaves work running with nobody told.
+  */
+ import { gh, ghRead } from "./gh.ts";
++import { searchPullRequests } from "./ops/pull-request.ts";
+ import { commentOn, commentOnVerified } from "./ops/comment.ts";
+ import { closeIssue } from "./ops/issue.ts";
+ import { issueLinks } from "./issue-links.ts";
+@@ -187,11 +188,7 @@ function readChildren(repo: string, parent: number): { nodes: WorkNode[]; proble
+   const nodes: WorkNode[] = [];
+   const problems: string[] = [];
+ 
+-  const prs = ghRead(
+-    "pr", "list", "--repo", repo, "--state", "all", "--limit", "200",
+-    "--search", `${PARENT_ISSUE_TAG.search(parent)} in:body`,
+-    "--json", "number,body,state,labels",
+-  );
++  const prs = searchPullRequests(repo, `${PARENT_ISSUE_TAG.search(parent)} in:body`, 200, "number,body,state,labels");
+   if (prs.code !== 0) problems.push(`could not list the pull requests for #${parent}`);
+   const listedPrs = parseListed(prs.stdout);
+   if (listedPrs === null) problems.push(`the pull request listing for #${parent} was not readable`);
+diff --git a/src/entrypoints/machinery/fetch-events.ts b/src/entrypoints/machinery/fetch-events.ts
+index c7b3e212f..8d3029db1 100644
+--- a/src/entrypoints/machinery/fetch-events.ts
++++ b/src/entrypoints/machinery/fetch-events.ts
+@@ -34,7 +34,8 @@
+ import { writeFileSync } from "node:fs";
+ import { parseArgs } from "node:util";
+ import { parentIssueOf } from "../../adapters/github/parent-issue.ts";
+-import { ghJson, ghPaginated, ghRead } from "../../adapters/github/gh.ts";
++import { ghPaginated, ghRead } from "../../adapters/github/gh.ts";
++import { searchPullRequestsOnce } from "../../adapters/github/ops/pull-request.ts";
+ import { tidyLinks } from "../../adapters/github/link-cleanup.ts";
+ import { readPullRequestDiff, readPullRequestObject } from "../../adapters/github/pull-request.ts";
+ import { AGENT_TAG, LLM_CONTEXT_TAG, PARENT_ISSUE_TAG, withoutTags } from "../../adapters/github/tags.ts";
+@@ -407,11 +408,9 @@ function fetchPrEvents(
+  * enumeration by search, confirmation by the tag on the body.
+  */
+ function linkedPrNumbers(owner: string, repo: string, issueNumber: number): number[] {
+-  const prs = ghJson<{ number: number; body: string | null }[]>(
+-    "pr", "list", "--repo", `${owner}/${repo}`, "--state", "all",
+-    "--search", `"${PARENT_ISSUE_TAG.search(issueNumber)}" in:body`,
+-    "--limit", "1000", "--json", "number,body",
+-  ) ?? [];
++  const prs = searchPullRequestsOnce<{ number: number; body: string | null }>(
++    `${owner}/${repo}`, `"${PARENT_ISSUE_TAG.search(issueNumber)}" in:body`, 1000, "number,body",
++  );
+   if (prs.length === 1000) {
+     console.error(`::warning::Linked PR search for Issue #${issueNumber} reached GitHub's 1000-result search limit.`);
+   }
+diff --git a/src/entrypoints/machinery/lib/open-pull-request.test.ts b/src/entrypoints/machinery/lib/open-pull-request.test.ts
+index da7b42163..6f893c16b 100644
+--- a/src/entrypoints/machinery/lib/open-pull-request.test.ts
++++ b/src/entrypoints/machinery/lib/open-pull-request.test.ts
+@@ -17,15 +17,16 @@
+  * the one to edit; one a person closed without merging is the decision to leave the
+  * version alone; and a merged one is neither, because a merge is the release applied.
+  *
+- * The seam is the fake `gh`'s own environment, one function deep (`ghReadAs` builds the
+- * child's env). Nothing above it can see which token a read carried, or what GitHub
+- * answered.
++ * Which answer a listing amounts to is asked with a fake of the component's listing. Which
++ * token and which question it was are only visible at the fake `gh`, one process down
++ * (`ghReadAs` builds the child's env).
+  */
+-import { describe, expect, test } from "bun:test";
++import { describe, expect, spyOn, test } from "bun:test";
+ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { hermeticEnv } from "../testing/harness.ts";
++import { updateTokenFromEnv } from "../../../adapters/github/update-token.ts";
+ import { prOnHead, type PrOnHead } from "./open-pull-request.ts";
+ 
+ const LIB = join(import.meta.dir, "open-pull-request.ts");
+@@ -42,15 +43,11 @@ interface Ran {
+ }
+ 
+ /**
+- * Ask the real module, with a fake `gh` that records what it was given.
+- *
+- * `answer` is the JSON `gh pr list --json number,isCrossRepository,state` prints, so a
+- * test says whose branch each pull request's head is and what became of it. `refuse`
+- * makes the fake exit non-zero with a permission message, which is what a private
+- * repository answers a job without `pull-requests`. The token is minted the way a caller
+- * has to: through the boundary, inside the child, from the secret.
++ * Ask the real module, with a fake `gh` that records what it was given and answers `OURS`.
++ * The token is minted the way a caller has to: through the boundary, inside the child,
++ * from the secret.
+  */
+-function search(token: string, options: { answer?: unknown[]; refuse?: boolean } = {}): Ran {
++function search(token: string): Ran {
+   const dir = mkdtempSync(join(tmpdir(), "open-pr-"));
+   const impl = join(dir, "fake-gh.ts");
+   const seen = join(dir, "seen.json");
+@@ -58,9 +55,7 @@ function search(token: string, options: { answer?: unknown[]; refuse?: boolean }
+     impl,
+     'import { writeFileSync } from "node:fs";\n' +
+       `writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ token: process.env.GH_TOKEN ?? "", argv: process.argv.slice(2) }));\n` +
+-      (options.refuse
+-        ? 'console.error("HTTP 403: Resource not accessible by integration");\nprocess.exit(1);\n'
+-        : `process.stdout.write(${JSON.stringify(JSON.stringify(options.answer ?? OURS))});\n`),
++      `process.stdout.write(${JSON.stringify(JSON.stringify(OURS))});\n`,
+   );
+   try {
+     const script = `
+@@ -86,6 +81,23 @@ function search(token: string, options: { answer?: unknown[]; refuse?: boolean }
+   }
+ }
+ 
++/** The classification, over a fake of the component: what the listing answered. */
++function answerTo(result: { code?: number; rows?: unknown[]; stderr?: string }): { answer: PrOnHead; stderr: string } {
++  const token = updateTokenFromEnv({ ATOMATON_UPDATE_TOKEN: "the-pat" })!;
++  const said: string[] = [];
++  const spy = spyOn(console, "error").mockImplementation((line: string) => void said.push(line));
++  try {
++    const answer = prOnHead("o/r", "atomaton/update-v0.2.0", token, () => ({
++      code: result.code ?? 0,
++      stdout: JSON.stringify(result.rows ?? []),
++      stderr: result.stderr ?? "",
++    }));
++    return { answer, stderr: said.join("\n") };
++  } finally {
++    spy.mockRestore();
++  }
++}
++
+ describe("prOnHead", () => {
+   /**
+    * The notice's case. Its workflow declares `contents: read` and `issues: write`
+@@ -116,7 +128,7 @@ describe("prOnHead", () => {
+ 
+   /** The update's case, and the one this read exists to get right. */
+   test("a fork's pull request on the same branch name is not this repository's", () => {
+-    const r = search("the-pat", { answer: [{ number: 12, state: "OPEN", isCrossRepository: true }] });
++    const r = answerTo({ rows: [{ number: 12, state: "OPEN", isCrossRepository: true }] });
+     expect(r.answer).toEqual({ kind: "none" });
+     // And it says which pull request it passed over, so a run that opens its own
+     // over that branch can be read afterwards for the reason.
+@@ -127,8 +139,8 @@ describe("prOnHead", () => {
+ 
+   /** Ordered lists put somebody else's first: the fork's is not the answer they shadow. */
+   test("this repository's own pull request is answered beside a fork's", () => {
+-    const r = search("the-pat", {
+-      answer: [
++    const r = answerTo({
++      rows: [
+         { number: 12, state: "OPEN", isCrossRepository: true },
+         { number: 9, state: "OPEN", isCrossRepository: false },
+       ],
+@@ -141,7 +153,7 @@ describe("prOnHead", () => {
+    * version was declined", which is why the branch's later runs open nothing.
+    */
+   test("a pull request closed without being merged is answered as closed", () => {
+-    const r = search("the-pat", { answer: [{ number: 4, state: "CLOSED", isCrossRepository: false }] });
++    const r = answerTo({ rows: [{ number: 4, state: "CLOSED", isCrossRepository: false }] });
+     expect(r.answer).toEqual({ kind: "closed", number: 4 });
+   });
+ 
+@@ -152,7 +164,7 @@ describe("prOnHead", () => {
+    * the one nothing else catches.
+    */
+   test("a merged pull request is not a decline", () => {
+-    const r = search("the-pat", { answer: [{ number: 4, state: "MERGED", isCrossRepository: false }] });
++    const r = answerTo({ rows: [{ number: 4, state: "MERGED", isCrossRepository: false }] });
+     expect(r.answer).toEqual({ kind: "none" });
+   });
+ 
+@@ -162,8 +174,8 @@ describe("prOnHead", () => {
+    * GitHub still lists beside it.
+    */
+   test("an open pull request outranks the closed one on the same branch", () => {
+-    const r = search("the-pat", {
+-      answer: [
++    const r = answerTo({
++      rows: [
+         { number: 4, state: "CLOSED", isCrossRepository: false },
+         { number: 4, state: "OPEN", isCrossRepository: false },
+       ],
+@@ -177,7 +189,7 @@ describe("prOnHead", () => {
+    * that acted on it can be read afterwards.
+    */
+   test("a refused read is none and says why, rather than looking like a clean answer", () => {
+-    const r = search("the-pat", { refuse: true });
++    const r = answerTo({ code: 1, stderr: "HTTP 403: Resource not accessible by integration" });
+     expect(r.answer).toEqual({ kind: "none" });
+     expect(r.stderr).toContain("WARN");
+     expect(r.stderr).toContain("403");
+diff --git a/src/entrypoints/machinery/lib/open-pull-request.ts b/src/entrypoints/machinery/lib/open-pull-request.ts
+index a9734449c..3d32c5362 100644
+--- a/src/entrypoints/machinery/lib/open-pull-request.ts
++++ b/src/entrypoints/machinery/lib/open-pull-request.ts
+@@ -57,7 +57,7 @@
+  * checkout on -- and only that one counts. A fork's pull request is answered as "none",
+  * so the caller opens its own rather than editing that one.
+  */
+-import { ghReadAs } from "../../../adapters/github/gh.ts";
++import { listPullRequestsOnHeadAs } from "../../../adapters/github/ops/pull-request.ts";
+ import type { UpdateToken } from "../../../adapters/github/update-token.ts";
+ 
+ /** One entry of `gh pr list --json number,isCrossRepository,state`, as GitHub sent it. */
+@@ -76,14 +76,15 @@ export type PrOnHead =
+ /** The answer for a branch with neither: also the answer to a read that failed. */
+ const NONE: PrOnHead = { kind: "none" };
+ 
+-export function prOnHead(repo: string, branch: string, token: UpdateToken): PrOnHead {
+-  const argv = [
+-    // `all`, not `open`: a closed pull request is the answer that stops a declined
+-    // version from being opened again, and an open-only read cannot see it (#1227).
+-    "pr", "list", "--repo", repo, "--head", branch, "--state", "all",
+-    "--json", "number,isCrossRepository,state",
+-  ];
+-  const result = ghReadAs(token, ...argv);
++export function prOnHead(
++  repo: string,
++  branch: string,
++  token: UpdateToken,
++  list: typeof listPullRequestsOnHeadAs = listPullRequestsOnHeadAs,
++): PrOnHead {
++  // Every state, not `open`: a closed pull request is the answer that stops a declined
++  // version from being opened again, and an open-only read cannot see it (#1227).
++  const result = list(token, repo, branch);
+   if (result.code !== 0) {
+     // Named rather than swallowed: "none" is the answer that dispatches an update (or
+     // opens a pull request), so the reason it was given belongs in the log of the run
+diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
+index 306ba4d5f..747459e82 100644
+--- a/src/entrypoints/machinery/update-atomaton.ts
++++ b/src/entrypoints/machinery/update-atomaton.ts
+@@ -107,6 +107,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
+ import { dirname, join } from "node:path";
+ import { writeProvenance } from "../../adapters/github/merge-execution.ts";
+ import { gh, ghRead } from "../../adapters/github/gh.ts";
++import { createPullRequest } from "../../adapters/github/ops/pull-request.ts";
+ import { closeIssue } from "../../adapters/github/ops/issue.ts";
+ import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
+ import { readPullRequest } from "../../adapters/github/pull-request.ts";
+@@ -1014,10 +1015,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
+     // Opened with the workflow's own token, so the author is a bot: the auto-merge job
+     // merges only a bot-authored pull request (`autoMergeEligibility`). That token's
+     // events start nothing, which is why `main` dispatches the validation itself.
+-    const created = gh(
+-      "pr", "create", "--repo", repo, "--base", base, "--head", branch,
+-      "--title", updateTitle(targetTag), "--body", updateBody(report),
+-    );
++    const created = createPullRequest(repo, { title: updateTitle(targetTag), head: branch, base, body: updateBody(report) });
+     if (created.code !== 0) {
+       console.error(`::error::could not open the pull request: ${created.stderr.trim() || `gh exited ${created.code}`}`);
+       process.exit(1);
+diff --git a/src/entrypoints/tools/mcp/lib/github/git.ts b/src/entrypoints/tools/mcp/lib/github/git.ts
+index 1293c28de..9388d947d 100644
+--- a/src/entrypoints/tools/mcp/lib/github/git.ts
++++ b/src/entrypoints/tools/mcp/lib/github/git.ts
+@@ -12,7 +12,8 @@
+ 
+ import { readFileSync } from "node:fs";
+ import { join } from "node:path";
+-import { gh, gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
++import { gitRun, nothingToCommit } from "../../../../../adapters/github/gh.ts";
++import { listOpenPullRequestsOnHeadOnce } from "../../../../../adapters/github/ops/pull-request.ts";
+ import { commentOnWithIdDetailed, updateCommentDetailed } from "../../../../../adapters/github/ops/comment.ts";
+ import { logOp } from "../../../../../adapters/runner/ops-log.ts";
+ import { report } from "../../../../../adapters/mcp/mcp-report.ts";
+@@ -252,7 +253,7 @@ function pushBranch(branch: string, undo?: CommitUndo): boolean {
+  */
+ function dispatchAfterPush(branch: string, options: { retried?: boolean } = {}): void {
+   const retried = options.retried === true;
+-  const open = gh("pr", "list", "--repo", REPO, "--head", branch, "--state", "open", "--json", "number,isCrossRepository");
++  const open = listOpenPullRequestsOnHeadOnce(REPO, branch);
+   if (!open.code) {
+     try {
+       // A branch name is not unique across a repository and its forks, and `--head` takes
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-read.ts b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+index 8122ad698..15fb87afb 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-read.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-read.ts
+@@ -5,6 +5,7 @@
+  */
+ 
+ import { gh, splitConcatenatedJson } from "../../../../../adapters/github/gh.ts";
++import { listPullRequestsOnce } from "../../../../../adapters/github/ops/pull-request.ts";
+ import { z } from "../../../../../adapters/mcp/mcp-tool.ts";
+ import { capText, fitItems } from "../../../../../shared/tool-output.ts";
+ import { readPullRequestDiff, readPullRequestOrThrow } from "../../../../../adapters/github/pull-request.ts";
+@@ -66,7 +67,9 @@ const PR_STATES: Record<string, string[]> = {
+ export function listPrs(a: z.infer<typeof LIST_PRS_SCHEMA>): string {
+   const state = a.state ?? "open";
+   const limit = a.limit ?? 30;
+-  const pullRequests = ghJsonOrThrow<unknown[]>("pr", "list", "--repo", REPO, "--state", state, "--limit", String(limit), "--json", "number,title,state,headRefName,baseRefName") ?? [];
++  const listed = listPullRequestsOnce(REPO, state, limit);
++  if (listed.code) mcpFail(listed.stderr || listed.stdout);
++  const pullRequests = listed.stdout ? (JSON.parse(listed.stdout) as unknown[]) : [];
+   const counts = pullRequests.length < limit ? { total: pullRequests.length } : filterCount("pullRequests", PR_STATES[state]!, []);
+   return JSON.stringify({ state, limit, returned: pullRequests.length, ...counts, pull_requests: pullRequests });
+ }
+diff --git a/src/entrypoints/tools/mcp/lib/github/pr-write.ts b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+index 35cd2d4d2..fcfa81c53 100644
+--- a/src/entrypoints/tools/mcp/lib/github/pr-write.ts
++++ b/src/entrypoints/tools/mcp/lib/github/pr-write.ts
+@@ -6,6 +6,7 @@
+  */
+ 
+ import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
++import { createPullRequest } from "../../../../../adapters/github/ops/pull-request.ts";
+ import { commentOnWithId, commentOnVerified, deleteComment } from "../../../../../adapters/github/ops/comment.ts";
+ import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
+ import { resolveNotify } from "../../../../../adapters/github/notify.ts";
+@@ -338,11 +339,8 @@ export function createPr(a: z.infer<typeof CREATE_PR_SCHEMA>): McpToolResult {
+   // Asked after every refusal above, because it can create the parent's branch.
+   const base = createPrBase(REPO) ?? getBaseBranch();
+   log(`createPr: base=${JSON.stringify(base)}`);
+-  const cmd = ["pr", "create", "--repo", REPO, "--title", title, "--head", branch];
+-  if (body) cmd.push("--body", body);
+-  if (base) cmd.push("--base", base);
+-  log(`createPr: running gh ${cmd.join(" ")}`);
+-  const { code, stdout, stderr } = gh(...cmd);
++  log(`createPr: opening head=${JSON.stringify(branch)} title=${JSON.stringify(title)} body=${body?.length ?? 0} chars`);
++  const { code, stdout, stderr } = createPullRequest(REPO, { title, head: branch, base, body });
+   log(`createPr: gh pr create rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
+   if (code) mcpFail(`gh pr create failed (rc=${code}): ${stderr || stdout}`);
+ 
+@@ -800,7 +798,7 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
+   const originAgent = (process.env.AGENT ?? "").trim();
+   const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
+ 
+-  const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
++  const created = createPullRequest(REPO, { title: a.title, head: branch, base: tip.base, body: fullBody });
+   if (created.code) {
+     throw new Error(
+       `The commit ${commit} is pushed to \`${branch}\`, but the pull request could not be opened: ` +
+diff --git a/tests/contract/pr-find-create-sites.test.ts b/tests/contract/pr-find-create-sites.test.ts
+new file mode 100644
+index 000000000..bd7fcc8f8
+--- /dev/null
++++ b/tests/contract/pr-find-create-sites.test.ts
+@@ -0,0 +1,32 @@
++/**
++ * pr-find-create-sites.test.ts — nothing may open a pull request, or look for one by a
++ * condition, behind `adapters/github/ops/pull-request.ts`.
++ *
++ * Reading one by its number is the other half, held by `pr-read-sites.test.ts`. The
++ * dashboard's GraphQL walk over every pull request filters on no branch and is not a
++ * search for one.
++ */
++import { describe, expect, test } from "bun:test";
++import { codeOf, productionSources } from "./source-files.ts";
++
++const COMPONENT = "src/adapters/github/ops/pull-request.ts";
++
++const SPELLINGS: Record<string, RegExp> = {
++  "a create or list command's argv": /["'`]pr["'`]\s*,\s*["'`](create|list)["'`]/,
++  "a search command's argv": /["'`]search["'`]\s*,\s*["'`]prs["'`]/,
++  // An argument has to follow, so an error message naming the command is not one.
++  "a shell command": /\bgh (pr (create|list)|search prs)\s+["'$-]/,
++  "the REST collection": /\/pulls(?=[?"'`])/,
++  "a GraphQL query or mutation": /\bassociatedPullRequests\b|\bpullRequests\([^)]*(head|base)RefName|\bcreatePullRequest\s*\(\s*input\b/,
++};
++
++describe("finding and opening pull requests", () => {
++  const outside = productionSources().filter((path) => path !== COMPONENT);
++
++  for (const [name, spelling] of Object.entries(SPELLINGS)) {
++    test(`is not spelled as ${name} outside the component`, () => {
++      const offenders = outside.filter((path) => spelling.test(codeOf(path)));
++      expect(offenders, `call ops/pull-request.ts instead: ${offenders.join(", ")}`).toEqual([]);
++    });
++  }
++});
+diff --git a/tests/contract/pr-read-sites.test.ts b/tests/contract/pr-read-sites.test.ts
+index 2830be94f..d03038cac 100644
+--- a/tests/contract/pr-read-sites.test.ts
++++ b/tests/contract/pr-read-sites.test.ts
+@@ -21,10 +21,13 @@
+  * The failure POLICY is not unified and must not be (a merge refuses, a checkout gets a
+  * refusal it can post, a workspace falls back to private, a tool errors). This test is
+  * about the I/O: one endpoint, one retry, one place.
++ *
++ * Opening a pull request, and looking for one by a condition, are not reads by number:
++ * `pr-find-create-sites.test.ts` holds those to `ops/pull-request.ts`.
+  */
+ import { describe, expect, test } from "bun:test";
+-import { readFileSync, readdirSync } from "node:fs";
+-import { join } from "node:path";
++import { readFileSync } from "node:fs";
++import { productionSources } from "./source-files.ts";
+ 
+ /**
+  * The one module allowed to read a pull request by number — every caller now goes
+@@ -55,14 +58,6 @@ const NOT_A_READ: Record<string, string> = {
+     "reads the reviews (`pulls/<n>/reviews`) of somebody else's pull request — a list of review objects, the same sub-resource `fetch-events.ts` reads, and not the pull request",
+ };
+ 
+-/** Every `.ts` under `src/`, excluding tests and the fakes (`testing/`) they share. */
+-function sourceFiles(): string[] {
+-  return readdirSync("src", { recursive: true })
+-    .map(String)
+-    .map((name) => join("src", name).replaceAll("\\", "/"))
+-    .filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts") && !path.includes("/testing/"));
+-}
+-
+ /**
+  * The pull request's own endpoint, in any of the spellings the thirteen used: the CLI view
+  * (`gh pr view <n>`) and the REST path (`repos/<repo>/pulls/<n>`).
+@@ -75,7 +70,7 @@ const ENDPOINT = /"pr",\s*"view"|pulls\/\$\{[^}]+\}/;
+ 
+ describe("the places that read a pull request by number", () => {
+   test("only pull-request.ts reads one", () => {
+-    const offenders = sourceFiles()
++    const offenders = productionSources()
+       .filter((path) => path !== THE_READER && !(path in NOT_A_READ))
+       .filter((path) => ENDPOINT.test(readFileSync(path, "utf8")));
+ 
+diff --git a/tests/contract/write-imports.test.ts b/tests/contract/write-imports.test.ts
+index 46bd1d804..dc9a960ff 100644
+--- a/tests/contract/write-imports.test.ts
++++ b/tests/contract/write-imports.test.ts
+@@ -40,7 +40,6 @@ const NOT_YET_MOVED = [
+   "src/entrypoints/machinery/validate-pull-request.ts",
+   "src/entrypoints/machinery/watch-for-stop.ts",
+   "src/entrypoints/tools/mcp/lib/github-public/read.ts",
+-  "src/entrypoints/tools/mcp/lib/github/git.ts",
+   "src/entrypoints/tools/mcp/lib/github/issues.ts",
+   "src/entrypoints/tools/mcp/lib/github/plumbing.ts",
+   "src/entrypoints/tools/mcp/lib/github/pr-read.ts",
