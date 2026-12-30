@@ -76,10 +76,17 @@ index 25f12fac1e..b2468a2f6d 100644
      const r = run([branches(`atomaton/issue-${ISSUE}`), { match: ["PATCH"], code: 1, stderr: "HTTP 500" }]);
      expect(r.status).toBe(1);
 diff --git a/src/entrypoints/machinery/resume-waiting-issue.test.ts b/src/entrypoints/machinery/resume-waiting-issue.test.ts
-index 9504c0c72f..264dd821bf 100644
+index 9504c0c72f..dacb50e0f4 100644
 --- a/src/entrypoints/machinery/resume-waiting-issue.test.ts
 +++ b/src/entrypoints/machinery/resume-waiting-issue.test.ts
-@@ -90,6 +90,17 @@ describe("resume-waiting-issue.ts", () => {
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from "bun:test";
+-import { linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { commentWrites, linkHistoryRule, makeConfigDir, removeTemp, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ const issue = (body: string, reason: string | null): FakeGhRule => ({
+   match: ["api", "issues/40"],
+@@ -90,6 +90,19 @@ describe("resume-waiting-issue.ts", () => {
      expect(r.dispatched).toBe(true);
    });
  
@@ -90,7 +97,9 @@ index 9504c0c72f..264dd821bf 100644
 +    };
 +    const r = run([unfinished, issue(WAITING, "not_planned"), ...waiter([PARKED])]);
 +    expect(r.status).toBe(0);
-+    expect(r.posts).toEqual([]);
++    // A handover is a `gh issue comment` and a label, neither of which `posts` counts.
++    expect(commentWrites(r.ghCalls)).toEqual([]);
++    expect(r.calls).not.toContain("atomaton/waiting-for-person");
 +    expect(r.dispatched).toBe(false);
 +  });
 +
