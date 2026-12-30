@@ -73,6 +73,7 @@ import {
   searchCode,
 } from "./lib/github/pr-read.ts";
 import { mergePr } from "./lib/github/merge.ts";
+import { RETURN_TO_PARENT_SCHEMA, returnToParentTool } from "./lib/github/return.ts";
 
 const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
   defineMcpTool({
@@ -86,6 +87,12 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
     description: "Replace the body of a sub-issue of the issue THIS RUN is working on, before any agent has been started on it, so that the agent that is started later is given the new body. The title is not changed; a change big enough to need a new title is `close_sub_issue` and a new `create_sub_issue`. Refused, and nothing changed, when the issue is not a child of this run's issue (and on a pull request run), is already closed, or already launched -- launched is read from the issue's thread (a dispatch record), so a child a person started with `/engineer` counts, and a thread that cannot be read counts too. If the plan changed for a launched child, write it on that child's thread. The check and the edit are two calls: a person who launches the child between them has the new body written under a running agent. This mutates GitHub and records the operation in Atomaton's audit log.",
     schema: SUB_ISSUE_EDIT_SCHEMA,
     handler: editSubIssueBody,
+  }),
+  defineMcpTool({
+    name: "return_to_parent",
+    description: "Not implemented yet.",
+    schema: RETURN_TO_PARENT_SCHEMA,
+    handler: returnToParentTool,
   }),
   defineMcpTool({
     name: "close_sub_issue",
