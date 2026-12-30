@@ -44,6 +44,7 @@ import { AGGREGATED_TAG, DISPATCHES_TAG, DISPATCH_TAG, STOP_TAG, SUB_RESULT_TAG,
 import { parentIssueOf, type ParentIssue } from "./github/parent-issue.ts";
 import type { IssueLinks } from "../domain/work/issue-links.ts";
 import { lastReopenedAt } from "./github/reopened.ts";
+import { describeUnfinished, standingUnfinishedMarker, unfinishedAmong, type UnfinishedChild } from "./github/unfinished.ts";
 import { mostRecentAgentOn } from "./github/agent-on-issue.ts";
 import { listComments } from "./github/comment-list.ts";
 import { readers, threadOrUnreadable, wasLaunchedByAgentOn } from "./github/thread.ts";
@@ -332,6 +333,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // policy, it is one of them having remembered. Caught here so the gate has one
   // way of saying "could not tell".
   let remaining: number;
+  let abandoned: number[];
   try {
     let counted: OpenSiblings = siblings();
     remaining = counted.remaining;
@@ -345,6 +347,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
         remaining = counted.remaining;
       }
     }
+    abandoned = counted.abandoned;
   } catch (error) {
     const why = `could not count #${opts.parent}'s open sub-issues: ${(error as Error).message}`;
     console.error(why);
@@ -353,7 +356,15 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
 
   if (remaining > 0) {
     if (opts.progress) {
-      const line = subIssueProgressLine(opts.closedNum, remaining);
+      let needs: number | undefined;
+      try {
+        needs = abandoned.includes(opts.closedNum) ? standingUnfinishedMarker(opts.repo, opts.closedNum) : undefined;
+      } catch (error) {
+        const why = `could not read whether #${opts.closedNum} is unfinished: ${(error as Error).message}`;
+        console.error(why);
+        return withNotice(opts, { kind: "undetermined", why });
+      }
+      const line = subIssueProgressLine(opts.closedNum, remaining, needs);
       // The report the child's closing run posted on this thread is where this belongs:
       // one completion is one comment, and an edit notifies nobody while a second
       // comment notifies everyone watching. The POST below is the fallback, unchanged
@@ -499,9 +510,22 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // The two lines without the tag are kept apart because one outcome has to write the
   // marker WITHOUT it — see `takeBackDispatchTag` and the `parent-closed` branch below.
   const agent = parentAgent(opts.repo, opts.parent, parentComments);
+  // Named on the wake-up itself, so the parent learns of them even where a child's own
+  // report did not post.
+  let unfinished: UnfinishedChild[];
+  try {
+    unfinished = unfinishedAmong(opts.repo, abandoned);
+  } catch (error) {
+    const why = `could not read which sub-issues of #${opts.parent} are unfinished: ${(error as Error).message}`;
+    console.error(why);
+    return withNotice(opts, { kind: "undetermined", why });
+  }
   const markerLines = [
     AGGREGATED_TAG.write(opts.closedNum),
-    `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`,
+    unfinished.length === 0
+      ? `Atomaton: All sub-tasks completed (last: #${opts.closedNum}). Re-invoking the parent's agent for aggregation.`
+      : `Atomaton: All sub-tasks have ended (last: #${opts.closedNum}), and these are unfinished: ` +
+        `${describeUnfinished(unfinished)}. Re-invoking the parent's agent.`,
   ];
   // The dispatch tag and the request it serves (#1299). `self`, because this comment is
   // both: the aggregation is not made for an older request on the parent — the child's
@@ -525,7 +549,8 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
   // What that buys is one comment per completion instead of two, and a dispatch whose
   // refusal removes the very comment the run would have claimed — so a refused
   // aggregation leaves nothing claiming it was aggregated.
-  const context = `all sub-issues of #${opts.parent} are complete, so the agent that was on it was to be re-invoked`;
+  const ended = unfinished.length === 0 ? "are complete" : "have ended";
+  const context = `all sub-issues of #${opts.parent} ${ended}, so the agent that was on it was to be re-invoked`;
   const notify = resolveNotify(opts.repo, opts.parent);
   // GitHub's side of a failure, handed over rather than returned because `dispatchRunner`
   // answers only the outcome. Undefined is the one `failed` that never made a call — an

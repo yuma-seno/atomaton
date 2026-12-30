@@ -51,9 +51,11 @@ import {
   type GateStanding,
   type LaunchGateDoneFields,
   type LaunchGateRecordFields,
+  type LaunchTask,
 } from "../../domain/work/launch-gate.ts";
 import { dispatchSubAgent } from "../tools/lib/dispatch-sub-agent.ts";
 import { launchRefusal } from "../tools/lib/launch-readiness.ts";
+import { judgeReopen } from "../tools/lib/reopen-unfinished.ts";
 import { defineScript } from "./lib/script-ref.ts";
 
 export interface LaunchGateArgs {
@@ -79,11 +81,11 @@ export interface GateDeps {
   /** Why the parent may not launch at all (`launchRefusal`), if so. */
   readonly parentRefusal: () => string | undefined;
   /** Why this child may not be launched under the parent, if so. */
-  readonly childProblem: (issue: number) => string | undefined;
+  readonly childProblem: (task: LaunchTask) => string | undefined;
   /** Whether a machinery dispatch marker newer than `since` is on the child. */
   readonly dispatchedSince: (issue: number, since: string | undefined) => boolean;
   /** Starts one child, unless a launch's run is already on it. Throws with the reason when it cannot. */
-  readonly launch: (task: { issue: number; agent: string }, by: string) => "already-started" | void;
+  readonly launch: (task: LaunchTask, by: string) => "already-started" | void;
   readonly post: (body: string) => void;
   /** Starts the agent that asked, with `text` as the reason. Returns whether it started. */
   readonly startAgent: (agent: string, text: string) => boolean;
@@ -167,7 +169,7 @@ export function settleLaunchGate(run: GateRun, deps: GateDeps): SettleOutcome {
   const problems = [
     deps.parentRefusal(),
     ...record.tasks.map((task) => {
-      const why = deps.childProblem(task.issue);
+      const why = deps.childProblem(task);
       return why === undefined ? undefined : `#${task.issue}: ${why}`;
     }),
   ].filter((why): why is string => why !== undefined);
@@ -235,9 +237,16 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps 
     comments: () => listComments(repo, parent),
     branchHead: () => readBranchHead(repo, parentBranch(parent)),
     parentRefusal: () => launchRefusal(repo, parent),
-    childProblem: (issue) => {
+    childProblem: ({ issue, reopenNote }) => {
       const checked = childCheck(repo, issue, parent);
       if (!checked.child) return checked.unreadable ? `could not read its parent (${checked.what})` : `not a child of #${parent} (${checked.what})`;
+      // An unfinished child is closed until `launch` opens it.
+      try {
+        const judged = judgeReopen(repo, issue, reopenNote);
+        if (judged.kind !== "plain") return judged.kind === "refused" ? judged.why : undefined;
+      } catch (error) {
+        return (error as Error).message;
+      }
       const state = ghRead("api", `repos/${repo}/issues/${issue}`, "--jq", ".state");
       if (state.code !== 0) return "its state could not be read";
       return state.stdout.trim() === "open" ? undefined : "it is not open";
@@ -258,7 +267,7 @@ export function liveDeps(repo: string, parent: number, runId: string): GateDeps 
       if (refusal) throw new Error(refusal);
       const addressee = acceptedAddressee(resolution);
       if (addressee === undefined) throw new Error(`agent must be a valid lowercase agent name, got: ${task.agent}`);
-      if (dispatchSubAgent(task.issue, addressee, notify(), by).alreadyStarted) return "already-started";
+      if (dispatchSubAgent(task.issue, addressee, notify(), by, task.reopenNote).alreadyStarted) return "already-started";
     },
     post: (body) => {
       if (!commentOn(repo, parent, body)) throw new Error(`could not write the settled record on #${parent}`);

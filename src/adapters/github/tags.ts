@@ -462,6 +462,10 @@ export const PARENT_ISSUE_TAG = numericTag("parent-issue");
 export const WAITING_ISSUE_TAG = numericTag("waiting-issue");
 /** On a waiting issue's thread: the environment issue its turn is parked on (`awaited-issues.ts`). */
 export const AWAITS_TAG = numericTag("awaits");
+/** On a sub-issue's thread: it was returned to its parent unfinished, needing that issue (`unfinished.ts`). */
+export const UNFINISHED_TAG = numericTag("unfinished");
+/** After `UNFINISHED_TAG` on the same thread: that return no longer stands. */
+export const UNFINISHED_LIFTED_TAG = stringTag("unfinished-lifted", "reopened|withdrawn");
 /**
  * On the first line of a defect report's body: its key, `<source>/<kind>`
  * (`domain/work/filed-issue.ts`). A later report with the same key is added to this issue.
@@ -744,18 +748,25 @@ export const HOLD_TAG = makeCompoundTag<MachineryHold>(
  */
 export const LAUNCH_GATE_TAG = makeCompoundTag<LaunchGateRecordFields>(
   "launch-gate",
-  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?:,\d+:[a-z0-9_-]+)*)`,
+  String.raw`([A-Za-z0-9]+) sha=([0-9a-f]{7,64}) by=([a-z0-9_-]+) reds=(\d+) tasks=(\d+:[a-z0-9_-]+(?::[A-Za-z0-9_-]+)?(?:,\d+:[a-z0-9_-]+(?::[A-Za-z0-9_-]+)?)*)`,
   (m) => ({
     id: m[1]!,
     sha: m[2]!,
     by: m[3]!,
     reds: Number(m[4]),
     tasks: m[5]!.split(",").map((pair) => {
-      const [issue, agent] = pair.split(":");
-      return { issue: Number(issue), agent: agent! };
+      const [issue, agent, note] = pair.split(":");
+      return {
+        issue: Number(issue),
+        agent: agent!,
+        ...(note !== undefined ? { reopenNote: Buffer.from(note, "base64url").toString("utf8") } : {}),
+      };
     }),
   }),
-  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks.map((t) => `${t.issue}:${t.agent}`).join(",")}`,
+  (r) => `${r.id} sha=${r.sha} by=${r.by} reds=${r.reds} tasks=${r.tasks
+    // The note is free text, so it is encoded to stay inside the tag.
+    .map((t) => `${t.issue}:${t.agent}${t.reopenNote === undefined ? "" : `:${Buffer.from(t.reopenNote, "utf8").toString("base64url")}`}`)
+    .join(",")}`,
   () => "atomaton:launch-gate=",
 );
 

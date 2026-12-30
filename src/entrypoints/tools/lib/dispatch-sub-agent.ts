@@ -4,6 +4,7 @@ import { isAgentName } from "../../../domain/work/agent-name.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
 import { dispatchRunner } from "../../../adapters/actions/dispatch.ts";
 import { readChildRun } from "./child-run.ts";
+import { judgeReopen, startReopened } from "./reopen-unfinished.ts";
 
 export interface DispatchSubAgentResult {
   issue: number;
@@ -46,6 +47,7 @@ export function dispatchSubAgent(
   agent: Addressee,
   notify = "",
   dispatchedBy = (process.env.AGENT ?? "").trim(),
+  reopenNote?: string,
 ): DispatchSubAgentResult {
   if (!Number.isInteger(issue) || issue <= 0) {
     throw new Error(`issue must be a positive integer, got: ${issue}`);
@@ -61,6 +63,20 @@ export function dispatchSubAgent(
   }
 
   const repo = process.env.GITHUB_REPOSITORY ?? "";
+  const start = (): void => startRun(issue, name, notify, dispatchedBy);
+  if (reopenNote !== undefined) {
+    // Judged again here: a launch held for CI reaches this long after it was asked for.
+    // No look for a running run first: on a closed issue it can only be the tail of the
+    // run that returned it, which the runner's concurrency group queues behind.
+    const judged = judgeReopen(repo, issue, reopenNote);
+    if (judged.kind !== "reopen") {
+      throw new Error(judged.kind === "refused" ? judged.why : `#${issue} is not unfinished`);
+    }
+    startReopened(repo, issue, judged.needs, reopenNote, start);
+    markLaunched(issue);
+    return { issue, agent: name, alreadyStarted: false };
+  }
+
   const before = readChildRun(repo, issue);
   if (!before.read) {
     // A dispatch cannot be taken back, so an unanswered question starts nothing.
@@ -77,6 +93,13 @@ export function dispatchSubAgent(
     );
   }
 
+  start();
+  markLaunched(issue);
+  return { issue, agent: name, alreadyStarted: false };
+}
+
+/** Starts the runner on the sub-issue; throws on every outcome where nothing runs. */
+function startRun(issue: number, name: string, notify: string, dispatchedBy: string): void {
   // Throws rather than returning quietly: `launch_sub_agent` reports each task's
   // outcome to the atomaton individually, and a swallowed failure would leave a
   // sub-issue that says an agent is working on it while nothing is.
@@ -128,16 +151,16 @@ export function dispatchSubAgent(
   if (outcome !== "dispatched") {
     throw new Error(`could not dispatch ${name} on sub-issue #${issue}; see the workflow log for the gh error`);
   }
+}
 
-  // Only now, with the run actually started. Create the label first, as the
-  // in-progress and sub-issue labels already do: adding a label that does not exist
-  // fails, and the failure below is only a warning.
+/** Only after the run actually started. */
+function markLaunched(issue: number): void {
+  // Create the label first, as the in-progress and sub-issue labels already do:
+  // adding a label that does not exist fails, and the failure below is only a warning.
   const launchedLabel = getLabel("launched");
   gh("label", "create", launchedLabel, "--force", "-c", "1f883d", "-d", "Atomaton has dispatched an agent for this sub-task");
   const { code: labelCode } = gh("issue", "edit", String(issue), "--add-label", launchedLabel);
   if (labelCode !== 0) {
     console.error(`Warning: failed to add '${launchedLabel}' label to #${issue}`);
   }
-
-  return { issue, agent: name, alreadyStarted: false };
 }
