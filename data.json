@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T13:01:15.957Z",
+  "generatedAt": "2026-12-30T13:11:14.484Z",
   "fullReadAt": "2026-12-30T12:16:27.981Z",
-  "runNumber": "4792",
+  "runNumber": "4793",
   "truncated": [],
   "issues": [
     {
@@ -526,7 +526,7 @@
                   "state": "OPEN",
                   "turnState": "needs",
                   "draft": false,
-                  "checks": "PENDING",
+                  "checks": "SUCCESS",
                   "labels": [
                     "atomaton/waiting-for-person"
                   ],
@@ -1220,7 +1220,7 @@
               "state": "OPEN",
               "turnState": "running",
               "draft": false,
-              "checks": "NONE",
+              "checks": "PENDING",
               "labels": [
                 "atomaton/in-progress"
               ],
@@ -1423,11 +1423,13 @@
               "title": "GitHub 部品化 4/6：PR の検索と作成を部品に寄せる",
               "url": "https://github.com/yuma-seno/atomaton/pull/2465",
               "state": "OPEN",
-              "turnState": "open",
+              "turnState": "running",
               "draft": false,
-              "checks": "PENDING",
-              "labels": [],
-              "updatedAt": "2026-12-30T12:47:25Z",
+              "checks": "SUCCESS",
+              "labels": [
+                "atomaton/in-progress"
+              ],
+              "updatedAt": "2026-12-30T13:10:54Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
