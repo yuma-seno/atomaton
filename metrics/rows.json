@@ -147333,8 +147333,8 @@
     {
       "path": "sessions/issue-2448/reviewer.json",
       "agent": "reviewer",
-      "messages": 85,
-      "calls": 38,
+      "messages": 95,
+      "calls": 42,
       "failed": 2,
       "refused": 0,
       "skills": [
@@ -147352,9 +147352,11 @@
         "get_pr_reviews": 1,
         "get_issue_comments": 2,
         "get_issue": 2,
-        "check_merge_readiness": 3,
-        "get_pr_diff": 1,
-        "get_pr": 1
+        "check_merge_readiness": 4,
+        "get_pr_diff": 2,
+        "get_pr": 1,
+        "list_workflow_runs": 1,
+        "merge_pr": 1
       },
       "acts": {},
       "runs": [
@@ -147397,6 +147399,24 @@
               "check_merge_readiness": 2,
               "get_pr": 1,
               "get_pr_diff": 1
+            }
+          },
+          "loop_recoveries": 0
+        },
+        {
+          "started": "2026-12-30T15:00:20Z",
+          "ended": "2026-12-30T15:00:54Z",
+          "seconds": 34,
+          "ended_because": "completed",
+          "messages": 95,
+          "compactions": 0,
+          "iterations": 3,
+          "server_calls": {
+            "github": {
+              "check_merge_readiness": 1,
+              "get_pr_diff": 1,
+              "list_workflow_runs": 1,
+              "merge_pr": 1
             }
           },
           "loop_recoveries": 0
@@ -237739,6 +237759,19 @@
     },
     {
       "path": "sessions/pr-2471/archive/reviewer-3.json",
+      "agent": "reviewer",
+      "messages": 21,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/pr-2471/archive/reviewer-4.json",
       "agent": "reviewer",
       "messages": 21,
       "calls": 0,
