@@ -131,6 +131,14 @@ function postedBy(calls: string[][], hours: number) {
 
 const done: Child = { number: 6, closed: 3 };
 
+describe("a parent whose run ended with its children launched", () => {
+  const launched = [parked()[0]!, bot(2, "<!-- atomaton:ended=launched answers=1 run=100 -->\nAtomaton: Launched sub-agent(s):\n- #6→engineer", 4)];
+
+  test("the patrol starts the aggregation once every child has closed", () => {
+    expect(patrol({ thread: launched, children: [done] }).dispatches).toBe(1);
+  });
+});
+
 describe("path 1: the aggregation marker could not be posted", () => {
   const world: World = { thread: parked(), children: [done] };
 

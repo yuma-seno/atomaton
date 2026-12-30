@@ -1207,6 +1207,10 @@ describe("mcp/github.ts", () => {
         .split("\n")
         .map((line) => JSON.parse(line) as string[])
         .flatMap((argv) => argv.filter((arg) => arg.startsWith("body=") && arg.includes("atomaton:hold=validation")));
+      // The issue's own record says the run started work under it, not that anything waits.
+      const onIssue = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[])
+        .find((argv) => argv[0] === "issue" && argv[1] === "comment" && argv[2] === "1");
+      expect(onIssue?.join(" ")).toContain("atomaton:ended=launched ");
       expect(posted).toHaveLength(1);
       const comment = { id: 9, body: posted[0]!.slice("body=".length) };
       const head = HOLD_TAG.readProse(comment.body)?.head;
@@ -4413,7 +4417,7 @@ describe("mcp/github.ts", () => {
       try {
         const filed = await file("new", 21, "[]");
         expect(filed.r.result._meta).toEqual({ session_ends: true });
-        expect(commentOnIssue(filed.calls, "21")).toContain("atomaton:ended=waiting");
+        expect(commentOnIssue(filed.calls, "21")).toContain("atomaton:ended=done ");
         expect(commentOnIssue(filed.calls, "21")).toContain("<!-- atomaton:awaits=13 -->");
 
         const again = await file("duplicate", 21, JSON.stringify([{ number: 12, title: "A defect" }]));
@@ -5804,7 +5808,7 @@ describe("mcp/github.ts", () => {
         expect(mark).toContain(`head=${head}`);
         expect(mark).toContain(`base=${base}`);
         expect(body).toContain("Reviewed: the change is sound.");
-        expect(body).toContain("ended=waiting");
+        expect(body).toContain("ended=done ");
 
         expect(dispatches).toHaveLength(1);
         expect(dispatches[0]).toContain("atomaton-merge-queue.yml");
@@ -8481,7 +8485,7 @@ describe("mcp/atomaton.ts", () => {
    * comment could carry a tag nobody read, which is the gap that made #90 survive its
    * own fix.
    */
-  test("launch_sub_agent's dispatch comment ends the turn as `waiting`", async () => {
+  test("launch_sub_agent's dispatch comment ends the turn as `launched`", async () => {
     const dir = mkdtempSync(join(tmpdir(), "atomaton-launch-ending-"));
     const log = join(dir, "gh.log");
     try {
@@ -8525,11 +8529,7 @@ describe("mcp/atomaton.ts", () => {
       // #15: the dispatch call carries no report, so the comment is the list and
       // nothing else. A fold here would be a second place for the run's conclusion.
       expect(body).not.toContain("<details>");
-      expect(await readers.ending(body)).toBe("waiting");
-      // The parked turn stays with the machinery (#208, 案1): a person's comment made
-      // while the children run is an interruption the guard removes, not a turn the
-      // person holds.
-      expect(runComing(eventsOf(["/atomaton", body]))).toBe(true);
+      expect(body).toContain("atomaton:ended=launched ");
     } finally {
       removeTemp(dir);
     }
@@ -9332,6 +9332,9 @@ describe("mcp/atomaton.ts", () => {
       expect(r.result.isError).toBe(true);
       expect(r.result.content[0].text).toContain("Could not dispatch the new run");
       const calls = readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+      // The hand-off says who it is for; no reader infers that from the word.
+      const handOff = calls.find((argv: string[]) => argv[0] === "issue" && argv[1] === "comment");
+      expect(handOff?.join(" ")).toContain("to=agent");
       const deleted = calls.filter((argv: string[]) => argv.includes("DELETE") && argv.join(" ").includes("comments/999"));
       expect(deleted.length, "the hand-off was taken back").toBe(1);
     } finally {

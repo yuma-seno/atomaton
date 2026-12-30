@@ -249,6 +249,10 @@ describe("readProse and hasProse", () => {
     expect(ENDED_TAG.readProse(body)).toEqual({ verb: "refused", answers: 900, run: 42 });
   });
 
+  test("an ending can say its run started work under the node", () => {
+    expect(ENDED_TAG.readProse("<!-- atomaton:ended=launched answers=7 run=8 -->")).toEqual({ verb: "launched", answers: 7, run: 8 });
+  });
+
   test("the ending carries an optional to= and when=checks@<sha>", () => {
     const value = { verb: "handoff", answers: 7, run: 8, to: "agent" as const, checksSha: "abc1234" };
     const body = ENDED_TAG.write(value);

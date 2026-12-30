@@ -21,7 +21,7 @@ const claim = (id: number, ask: number, run = 9) => c(id, { tookAsk: ask, tookRu
 const ending = (id: number, verb: string, answers = 0, run = 0, fields: Partial<NodeComment> = {}) =>
   c(id, { agent: "engineer", ended: { verb, answers }, ...(run === 0 ? {} : { endedRun: run }), ...fields });
 /** The record `launch_sub_agent` hands a node to its children with. */
-const handedOver = (id: number, fields: Partial<NodeComment> = {}) => ending(id, "waiting", 0, 0, { launched: true, ...fields });
+const handedOver = (id: number, fields: Partial<NodeComment> = {}) => ending(id, "launched", 0, 0, { launched: true, ...fields });
 /** A pull request's wait for CI before `agent` is started (`create_pr`, a push). */
 const hold = (id: number, agent: string, fields: Partial<NodeComment> = {}) =>
   c(id, { next: agent, ended: { verb: "waiting", answers: 0, to: "agent", checksSha: "abc1234" }, ...fields });
@@ -225,6 +225,13 @@ const cases: [string, Facts, Turn, Due?][] = [
     "open children hold the node, however old they are",
     { comments: [handedOver(1, { at: ago(10_000) })], children: [{ number: 5, open: true }] },
     child(5),
+  ],
+
+  [
+    "children all closed and nothing started since: the parent is resumed",
+    { comments: [handedOver(1, { at: ago(200) })], children: [{ number: 5, open: false, closedAt: ago(100) }] },
+    person,
+    { kind: "resume", agent: "engineer" },
   ],
 
   // a handover with no child (#1946)
