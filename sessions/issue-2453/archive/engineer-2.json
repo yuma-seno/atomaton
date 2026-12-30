@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2453: 段 2 子 6: ラベルは番を写すだけにし、使われなくなった古い判定を消す\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2350\n\n## 目的\nラベルとダッシュボードが `standNode` の番を写すだけになり、置き換え済みの古い判定がコードに残らないようにする。\n\n## 先に読むもの\n- architect の決定: https://github.com/yuma-seno/atomaton/issues/2350#issuecomment-8087261721 （決定 1〜3 と「子 6」）\n- 子 3〜5 の引き継ぎ: #2396 の最後の報告、PR #2407 の本文、https://github.com/yuma-seno/atomaton/issues/2397#issuecomment-8215595699\n\n子 1〜5 はすべて `atomaton/issue-2350` にマージ済み。\n\n## 範囲\n- `manage-turn-labels.ts` は、番の結果をラベルに写すだけにする。\n- ダッシュボードの入力をラベルから番に替える。先に回数を増やさず読めるかを確かめる。読めなければダッシュボードは今のまま残し、理由と回数を報告して、ほかの項目は進める。\n- 残っている `threadStandingOn`、`standingBeside`、`node-lock.ts` の判定（`lockAbandoned`、`standingAskOn`）、`commentWouldBeRemoved` を調べ、呼び出し回数を増やさず `standNode` に移せるものは移し、呼び手がなくなった関数は消す。`patrol-turns.ts` の `standingBeside` の 2 か所も対象。\n\n## 移さなくてよいもの（#2350 の受け入れ条件 1 の例外）\nオーナーは 2026-12-26 に「API の回数の条件は緩めない」と決めています。そのため、移すと回数が増える判定は残してください。これは atomaton の判断で、例外を認めるかは #2350 の PR を出すときにオーナーが決めます。\n\n- すでに分かっているもの: `sibling-check.ts` の読み、`notify-pr-rejected.ts` の claim の生死の読み。\n- `expire-checks-wait.ts` の `runLiveness.node`: そのまま移すと並んでいる run を見落とすおそれがある（#1316。コードを読んだ判断で、試していない）。\n- `handbackStands`: 段 3 に持ち越す。これが使うスレッドの読み取りは消さない。\n- `report-pre-claim-failure.ts` の `restartFactsForAsk`: 番の判定ではないので対象外。\n\n残した判定は、すべて PR 本文に場所と理由の表で書いてください。\n\n## 受け入れ条件\n1. ラベルは `standNode` の結果を写すだけで、どの処理もラベルを番の判断の入力にしない（ダッシュボードを残す場合は、その旨を報告する）。\n2. 呼び手のない古い判定が残っていない。残した判定は PR 本文の表にすべて載っている。\n3. API 呼び出し回数がどの場面でも増えない。#1960 の数え方で、同じ計測による前後を場面ごとに PR 本文に書く。\n4. lint と試験が通る。段 3 の作業（`Fresh` の要求、終わりの印の書き手の変更、起動の場所の一本化、`legacyTarget` の削除）はしない。\n\n## 閉じる条件\nPR が `atomaton/issue-2350` にマージされ、その head で 1〜4 が満たされ CI が緑であること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2453",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T09:03:15Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "d314d7ace564bb5f45c213d6f79149faa8dc5f9e7442eb61a5b6db8628463bf9",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
