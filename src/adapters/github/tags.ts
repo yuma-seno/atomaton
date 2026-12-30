@@ -487,6 +487,12 @@ export const ORIGIN_AGENT_TAG = stringTag("origin-agent", AGENT_NAME_PATTERN);
  * what keeps the automatic repair to one per pull request.
  */
 export const UPDATE_REPAIR_TAG = stringTag("update-repair", "requested");
+/**
+ * On the comment that starts the engineer to take a release's changes to the agent
+ * instructions in. Apart from the repair's mark, so that asking for this leaves a later
+ * red its one repair.
+ */
+export const UPDATE_ADOPT_TAG = stringTag("update-adopt", "requested");
 /** Slash-command-equivalent dispatch marker on a bot-authored comment. */
 export const DISPATCH_TAG = stringTag("dispatch", AGENT_NAME_PATTERN);
 
@@ -815,6 +821,19 @@ export const VALIDATION_REFUSED_TAG = stringTag("validation-refused", "[0-9a-f]{
  * `llm-context=exclude`.
  */
 export const DECLINED_UPDATE_TAG = stringTag("update-declined", "[A-Za-z0-9][A-Za-z0-9._+-]*");
+
+/**
+ * A pull request comment that carries one continuation of the definitions' diff; the value
+ * is its place among them, from 1. The update reads it back so a second run posts no part
+ * twice, and the context rebuild never drops a comment that has it.
+ */
+export const DEFINITION_DIFF_PART_TAG = numericTag("definition-diff-part");
+
+/**
+ * On an update pull request's BODY: the definitions' diff is not all on the pull request,
+ * or nothing has confirmed that it is. A reader hands such a pull request to a person.
+ */
+export const DEFINITION_DIFF_TAG = stringTag("definition-diff", "incomplete");
 
 /**
  * The notice saying a run's session could not be saved — so the store still holds

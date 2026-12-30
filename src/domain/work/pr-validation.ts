@@ -122,6 +122,13 @@ export interface ValidationOutcome {
    */
   repair?: Addressee;
   /**
+   * The agent to start so that this tree's definitions take the release's changes in.
+   * Posted by the caller like `repair`, and as one comment with it when both are set.
+   */
+  adopt?: Addressee;
+  /** `adopt` is owed and there is no agent to start: a person has to be told. */
+  adoptUnstarted?: boolean;
+  /**
    * Who runs next, when anybody does, and the request that asks for it. Absent hands
    * back to a person.
    *
@@ -250,7 +257,11 @@ export interface ValidationInput {
   repairAgent?: Addressee;
   /** Whether this pull request has already been handed to the repair agent once. */
   repairCalled?: boolean;
-  /** Whose turn the pull request is in (`verdictHold`). Read for the repair only; absent starts none. */
+  /** The release this update takes changes text an agent is instructed by. */
+  instructionsChanged?: boolean;
+  /** Whether that agent has already been asked to take those changes in. */
+  adoptCalled?: boolean;
+  /** Whose turn the pull request is in (`verdictHold`). Read for `repair` and `adopt` only; absent starts neither. */
   hold?: ThreadHold;
 }
 
@@ -441,7 +452,23 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   const turnIsOpen = input.hold?.kind === "free" || input.hold?.kind === "parked";
   const repair =
     turnIsOpen && !handedOn && input.updatePull === true && !input.repairCalled ? input.repairAgent : undefined;
-  const repairNote = repair === undefined ? "" : `${addresseeName(repair)} was started to repair this update pull request.`;
+  const adoptOwed =
+    turnIsOpen && !handedOn && input.updatePull === true && input.instructionsChanged === true && !input.adoptCalled;
+  const adopt = adoptOwed ? input.repairAgent : undefined;
+  const unstarted = adoptOwed && adopt === undefined ? { adoptUnstarted: true } : {};
+  const adoptNote =
+    adopt === undefined
+      ? ""
+      : `${addresseeName(adopt)} was started to take the release's changes to the agent instructions in.`;
+  const repairNote =
+    repair === undefined
+      ? ""
+      : adopt === undefined
+        ? `${addresseeName(repair)} was started to repair this update pull request.`
+        : `${addresseeName(repair)} was started to repair this update pull request and to take the release's changes to the agent instructions in.`;
+  // What a verdict on the tree itself starts unasked; a verdict that judged nothing spreads none of it.
+  const starts = { ...(repair === undefined ? {} : { repair }), ...(adopt === undefined ? {} : { adopt }) };
+  const startNote = repair === undefined ? adoptNote : repairNote;
 
   // First of all, because it is the one answer that was never about the work: the rules the
   // tree would be judged by could not be established, so there is no problem list and no
@@ -509,12 +536,13 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
   if (deliverableProblems.length > 0) {
     const count = `${deliverableProblems.length} problem${deliverableProblems.length === 1 ? "" : "s"}`;
     const headline = `.github/atomaton/ is not internally consistent (${count}), so CI was not run.`;
-    if (repair !== undefined) {
-      return { verdict: "deliverable-invalid", repair, summary: `${headline} ${repairNote}` };
+    if (startNote !== "") {
+      return { verdict: "deliverable-invalid", ...starts, summary: `${headline} ${startNote}` };
     }
     return {
       verdict: "deliverable-invalid",
       ...next,
+      ...unstarted,
       summary: handedOn ? headline : `${headline}${askFor(engineerAgent)}`,
     };
   }
@@ -533,8 +561,12 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     if (handedOn) {
       return { verdict: "passed", ...next, summary: `CI concluded ${normalised}.${exemptClause}` };
     }
+    if (adopt !== undefined) {
+      return { verdict: "passed", adopt, summary: `CI concluded ${normalised}. ${adoptNote}${exemptClause}` };
+    }
     return {
       verdict: "passed",
+      ...unstarted,
       summary: `CI concluded ${normalised}, and nothing was dispatched: ${notStartedBecause(request)}.${exemptClause}`,
     };
   }
@@ -559,13 +591,14 @@ export function decideValidationOutcome(input: ValidationInput): ValidationOutco
     return { verdict: "failed", ...next, summary: `CI concluded ${normalised}.` };
   }
   const lead = `CI concluded ${normalised}.`;
-  if (repair !== undefined) {
-    return { verdict: "failed", repair, summary: `${lead} ${repairNote}` };
+  if (startNote !== "") {
+    return { verdict: "failed", ...starts, summary: `${lead} ${startNote}` };
   }
   const why = `Nobody was dispatched to fix it. Why: ${notStartedBecause(request)}.`;
   const clause = `${why}${askFor(engineerAgent)}`;
   return {
     verdict: "failed",
+    ...unstarted,
     handOver: { lead, clause },
     summary: `${lead} ${clause}`,
   };

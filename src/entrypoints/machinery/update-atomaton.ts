@@ -112,7 +112,7 @@ import { readPullRequest } from "../../adapters/github/pull-request.ts";
 import { PROVENANCE_CONTEXT } from "../../domain/delivery/auto-merge.ts";
 import { commentOnDetailed } from "../../adapters/github/comments.ts";
 import { commentBodies } from "../../adapters/github/thread.ts";
-import { AUTO_MERGE_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+import { AUTO_MERGE_TAG, DEFINITION_DIFF_TAG, LLM_CONTEXT_TAG, withLLMContext } from "../../adapters/github/tags.ts";
 import { machineryPath } from "../../adapters/runner/machinery.ts";
 import { readConfigText } from "../../adapters/runner/config.ts";
 import { refusedAbandonedPaths } from "../../domain/machinery/refused-paths.ts";
@@ -137,7 +137,9 @@ import { reportDeclinedUpdate } from "./lib/declined-update.ts";
 import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
 import { PR_ENTRY_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
 import { updateBranchFor } from "./lib/update-branch.ts";
-import { definitionDiff } from "./lib/definition-diff.ts";
+import { changesAgentInstructions, definitionDiff, fencedDiff, splitDefinitionDiff } from "./lib/definition-diff.ts";
+import { postDiffComments } from "./lib/definition-diff-comments.ts";
+import { supersedeOlderUpdates } from "./lib/superseded-updates.ts";
 import { findOpenNotice, NOTICE_MARKER } from "./lib/notice-issue.ts";
 import { applyPlan, insideTree } from "./lib/update-apply.ts";
 import {
@@ -201,6 +203,8 @@ export interface UpdateReport {
   readonly checks: ChecksVerdict;
   /** The definitions' change from the old release to the new one, as a diff; "" when there is none. */
   readonly definitionsDiff: string;
+  /** Whether the release changes text an agent is instructed by. */
+  readonly instructionsChanged: boolean;
   /** What the target release's rules find wrong in this tree's `config.yaml`; empty when nothing. */
   readonly configProblems: readonly string[];
 }
@@ -224,7 +228,7 @@ const MAX_LISTED = 15;
  * branch's `checks`, so the list that ran is the one the tree is leaving behind. See
  * `domain/machinery/final-verdict.ts`.
  */
-export function updateBody(report: UpdateReport): string {
+export function updateBody(report: UpdateReport, diffComments: DiffComments = "unconfirmed"): string {
   const { plan } = report;
   const differences = plan.localDifferences.length;
   const lines: string[] = [
@@ -286,7 +290,7 @@ export function updateBody(report: UpdateReport): string {
     );
   }
 
-  lines.push(...definitionsSection(plan, report.definitionsDiff));
+  lines.push(...definitionsSection(plan, report.definitionsDiff, diffComments));
   lines.push(...configProblemsSection(plan, report.configProblems));
 
   lines.push(
@@ -295,8 +299,11 @@ export function updateBody(report: UpdateReport): string {
     differences > 0
       ? "The repository's checks run on this pull request. When the first-stage check passes, the machinery " +
           "opens the follow-up issue that names the paths above; the restoring commits land here, and the " +
-          "merge is left to the ordinary review that follows them."
-      : report.checks.headDecides
+          "merge is left to the ordinary review that follows them." +
+          (report.instructionsChanged ? `\n\n${ADOPT_NOTE}` : "")
+      : report.instructionsChanged
+        ? `The repository's checks run on this pull request. ${ADOPT_NOTE}`
+        : report.checks.headDecides
         ? "The repository's checks run on this pull request; when they pass, the update merges it and closes " +
           "the notice."
         : "The repository's checks run on this pull request, and the machinery does not merge it on their " +
@@ -318,17 +325,40 @@ export function updateBody(report: UpdateReport): string {
  */
 export const DEFINITIONS_HEADING = "## 定義の差分";
 
-function definitionsSection(plan: UpdatePlan, diff: string): string[] {
+/**
+ * What is known of the pull request's diff comments. `stale`: the body holds the whole diff,
+ * but comments from an earlier run could not be retired.
+ */
+type DiffComments = "unconfirmed" | "confirmed" | "stale";
+
+function definitionsSection(plan: UpdatePlan, diff: string, state: DiffComments): string[] {
   const intro =
     `\`.github/atomaton/\` is this repository's own and this pull request does not touch it. Below is what ` +
     `${plan.target} changes there compared with ${plan.base}, computed from the two releases alone.`;
-  if (diff.trim() === "") {
+  if (diff.trim() === "" && state !== "stale") {
     return [DEFINITIONS_HEADING, "", intro, "", `${plan.target} does not change the definitions: no difference from ${plan.base}.`, ""];
   }
-  // A fence longer than any run of backticks inside the diff, so the diff cannot close it.
-  const longest = Math.max(2, ...[...diff.matchAll(/`+/g)].map((run) => run[0].length));
-  const fence = "`".repeat(longest + 1);
-  return [DEFINITIONS_HEADING, "", intro, "", `${fence}diff`, diff.trimEnd(), fence, ""];
+  const { body, comments } = splitDefinitionDiff(diff);
+  const lines = [DEFINITIONS_HEADING, "", intro, "", fencedDiff(body), ""];
+  if (state === "stale") {
+    lines.push(
+      DEFINITION_DIFF_TAG.write("incomplete"),
+      "**この PR のコメントに、前の実行の定義の差分が残っている可能性があります。** 差し替えを確認できていません。",
+      "",
+    );
+    return lines;
+  }
+  if (comments.length === 0) return lines;
+  if (state === "confirmed") {
+    lines.push(`長いため、この続きはこの PR のコメント ${comments.length} 件にあります。`, "");
+  } else {
+    lines.push(
+      DEFINITION_DIFF_TAG.write("incomplete"),
+      `**定義の差分はここで全部ではありません。** 続きのコメント ${comments.length} 件がそろっていることを確認できていません。`,
+      "",
+    );
+  }
+  return lines;
 }
 
 export const CONFIG_PROBLEMS_HEADING = "## config.yaml の警告";
@@ -386,6 +416,11 @@ function configProblemsOf(targetTag: string, target: ReleaseFiles): string[] {
   });
 }
 
+/** What happens to a release that changes the agent instructions, said the same way wherever it is said. */
+const ADOPT_NOTE =
+  "This release changes what the agents are instructed by. `engineer` is started on it to take the changes into " +
+  "this repository's definitions (a project with no `engineer` definition is told instead), and a person merges it.";
+
 /**
  * The comment a settled update leaves, when it was asked for from a thread.
  *
@@ -405,6 +440,7 @@ export function doneComment(
   prNumber: number,
   merging: boolean,
   checks: ChecksVerdict,
+  instructionsChanged: boolean,
 ): string {
   const replaced = plan.localDifferences.length;
   return withLLMContext(
@@ -416,9 +452,12 @@ export function doneComment(
         : replaced > 0
           ? `It replaced ${replaced} path(s) this repository had written, so it does not merge itself yet: one ` +
             `follow-up issue names each of them with where its old content still is, the commits that restore ` +
-            `them go on #${prNumber}, and the merge follows those commits.`
-          : checks.headDecides
-            ? "The repository's checks run on it; once they pass, it can merge."
+            `them go on #${prNumber}, and the merge follows those commits.` +
+            (instructionsChanged ? ` ${ADOPT_NOTE}` : "")
+          : instructionsChanged
+            ? ADOPT_NOTE
+            : checks.headDecides
+              ? "The repository's checks run on it; once they pass, it can merge."
             : "The repository's checks run on it, and the machinery does not merge it on what they say — a " +
               "person reads this one and merges it.",
       "",
@@ -690,6 +729,11 @@ export interface OpenedUpdate {
   readonly plan: UpdatePlan;
   readonly checks: ChecksVerdict;
   readonly localDifferences: number;
+  readonly instructionsChanged: boolean;
+  /** The pull request could not be confirmed to carry the whole definitions' diff, and only it. */
+  readonly diffIncomplete: boolean;
+  /** Whether validation was already dispatched here, the pull request entry being absent. */
+  readonly validationStarted: boolean;
   /** The open notice, or null/0 when there is none. */
   readonly notice: number | null;
 }
@@ -980,6 +1024,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     modified: modified.filter((path) => !removed.includes(path)),
     checks,
     definitionsDiff,
+    instructionsChanged: changesAgentInstructions(baseRelease.files.files, targetRelease.files.files),
     configProblems: configProblemList,
   };
   // Asked AGAIN here, and not carried down from the top: that answer was from before the
@@ -1033,11 +1078,34 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     log(`opened pull request #${prNumber}`);
   }
 
+  // The body written above says the diff is not all here, so a run that dies from here on
+  // leaves that said. Both the comments and the body that takes it back come before
+  // validation: whoever validation starts reads them.
+  const rest = splitDefinitionDiff(definitionsDiff).comments;
+  // A pull request that already stood may hold comments of a longer diff, so it is looked at
+  // even when this one needs none.
+  let diffIncomplete = false;
+  if (rest.length > 0 || existing > 0) {
+    const posted = postDiffComments(repo, prNumber, rest, log);
+    diffIncomplete = !posted;
+    // With no part to post, the body as written says complete; it changes only if that is wrong.
+    if (posted ? rest.length > 0 : rest.length === 0) {
+      const marked = gh("pr", "edit", String(prNumber), "--repo", repo, "--body", updateBody(report, posted ? "confirmed" : "stale"));
+      if (marked.code !== 0) {
+        log(`WARN could not rewrite #${prNumber}'s body about its diff: ${marked.stderr.trim()}`);
+        diffIncomplete ||= posted;
+      }
+    }
+  }
+
+  supersedeOlderUpdates({ repo, pr: prNumber, tag: targetTag, machineryEmail: COMMIT_EMAIL, log });
+
   // The one window where no event can start this pull request's check: the release that
   // adds `atomaton-pr-entry.yml`.
-  startValidationIfNoEntryWould(repo, prNumber, branch);
+  const validationStarted = startValidationIfNoEntryWould(repo, prNumber, branch);
 
-  return { prNumber, branch, plan, checks, localDifferences: localDifferences.length, notice };
+  const { instructionsChanged } = report;
+  return { prNumber, branch, plan, checks, instructionsChanged, diffIncomplete, validationStarted, localDifferences: localDifferences.length, notice };
 }
 
 function main(): void {
@@ -1072,7 +1140,7 @@ function main(): void {
 
   const opened = openUpdatePullRequest({ repo, source, tag: values.tag ?? "", token, stopIfOpen: false });
   if ("stopped" in opened) return;
-  const { prNumber, branch, plan, checks, localDifferences, notice } = opened;
+  const { prNumber, branch, plan, checks, instructionsChanged, diffIncomplete, localDifferences, notice } = opened;
 
   // The merge is the `auto-merge` job's, after a green verdict on this head. This run
   // only vouches for the pull request: the provenance status says this workflow wrote
@@ -1080,26 +1148,28 @@ function main(): void {
   // nothing of this repository's was replaced, and the green covers the tree). A verdict
   // that does not merge leaves no status, so validation does not take the pull request for
   // the job's and a person merges.
-  const decision = updateMergeVerdict({ localDifferences, checks });
+  const decision = updateMergeVerdict({ localDifferences, instructionsChanged, diffIncomplete, checks });
+  const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
+  const sha = head.known ? head.value.headRefOid ?? "" : "";
   let merging = false;
   if (!decision.merge) {
     log(`#${prNumber} stands unmerged: ${decision.why}`);
+  } else if (sha !== "" && writeProvenance(repo, sha, "Opened by the update workflow")) {
+    merging = true;
   } else {
-    const head = readPullRequest<{ headRefOid?: string }>(repo, prNumber, "headRefOid");
-    const sha = head.known ? head.value.headRefOid ?? "" : "";
-    const wrote = sha !== "" && writeProvenance(repo, sha, "Opened by the update workflow");
-    if (!wrote) {
-      log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
-    } else {
-      merging = true;
-      if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha })) {
-        log(`WARN could not dispatch validation for #${prNumber} — its merge waits for a validation to run.`);
-      }
+    log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
+  }
+  // Dispatched on an unmerged verdict too: no event of this token's starts validation, and it
+  // is what runs CI and starts whoever the update is owed to. A merge needs one after its
+  // provenance status.
+  if (merging || !opened.validationStarted) {
+    if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha || undefined })) {
+      log(`WARN could not dispatch validation for #${prNumber} — it waits for a validation to run.`);
     }
   }
   // The notice closes only on a pull request the auto-merge job is to merge, and the
   // thread that asked hears where things stand.
-  const said = doneComment(plan, prNumber, merging, checks);
+  const said = doneComment(plan, prNumber, merging, checks, instructionsChanged);
   if (merging && notice !== null && notice !== 0) {
     const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
       `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
@@ -1111,7 +1181,7 @@ function main(): void {
   // (`!upgrade` on it) the thread below is the same one and would have been skipped.
   // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
   // commits move the PR's head and change the count, so a second report is a real one.
-  if (!merging && plan.localDifferences.length > 0 && notice !== null && notice !== 0) {
+  if (!merging && (plan.localDifferences.length > 0 || instructionsChanged) && notice !== null && notice !== 0) {
     reportOnce(repo, notice, said);
   }
   if (source > 0 && source !== notice) {
@@ -1165,14 +1235,15 @@ function defaultBranchHasPullRequestEntry(repo: string): boolean {
  * on a pull request already goes through.
 
  */
-function startValidationIfNoEntryWould(repo: string, prNumber: number, branch: string): void {
-  if (defaultBranchHasPullRequestEntry(repo)) return;
+function startValidationIfNoEntryWould(repo: string, prNumber: number, branch: string): boolean {
+  if (defaultBranchHasPullRequestEntry(repo)) return false;
   const started = dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false });
   log(
     started
       ? `dispatched validation for #${prNumber}: the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over`
       : `WARN could not dispatch validation for #${prNumber}, and the default branch carries no ${PR_ENTRY_WORKFLOW} to hand it over — its required check will not register by itself`,
   );
+  return started;
 }
 
 if (import.meta.main) main();

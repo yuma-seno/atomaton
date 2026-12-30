@@ -57,11 +57,18 @@ export function fakeGhEnv(
   rules: unknown,
   logPath: string,
 ): Record<string, string> {
+  // Linux caps one environment variable at 131072 bytes, so rules near that go by file.
+  let responses = JSON.stringify(rules ?? []);
+  if (Buffer.byteLength(responses) > 100_000) {
+    const file = join(binDir, "fake-gh-rules.json");
+    writeFileSync(file, responses);
+    responses = `@${file}`;
+  }
   return {
     // Named, not resolved. See `ghCommand` in `adapters/github/gh.ts`: PATH cannot carry this on
     // Windows, and the way it failed was to fall through to the real CLI.
     ATOMATON_FAKE_GH: FAKE_GH_IMPL,
-    FAKE_GH_RESPONSES: JSON.stringify(rules ?? []),
+    FAKE_GH_RESPONSES: responses,
     FAKE_GH_LOG: logPath,
     // The guard, and the reason it is not redundant. If a future change reaches the
     // real `gh` anyway, it finds no usable token and none of the developer's config,
