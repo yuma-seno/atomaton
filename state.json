@@ -20544,7 +20544,10 @@
       "parentReadAt": "2026-12-30T06:17:40.661Z"
     },
     {
-      "lastHumanComment": null,
+      "lastHumanComment": {
+        "login": "yuma-seno",
+        "at": "2026-12-30T07:09:12Z"
+      },
       "number": 2148,
       "title": "木の止め方を 2 つにする：!stop は配下を閉じてボールを戻す、凍結は配下を止めたまま解凍で戻す",
       "labels": [],
