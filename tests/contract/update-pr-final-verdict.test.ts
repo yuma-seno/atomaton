@@ -57,6 +57,7 @@ function reportFor(checks: ReturnType<typeof checksVerdict>): UpdateReport {
     modified: [],
     checks,
     definitionsDiff: "",
+    instructionsChanged: false,
     configProblems: [],
   };
 }
@@ -97,14 +98,14 @@ describe("an overwrite that empties `checks` is not judged by its own green", ()
     const verdict = checksVerdict(ships(config), emptied);
     expect(verdict.headDecides).toBe(false);
     expect(verdict.lost.length).toBeGreaterThan(0);
-    expect(updateMergeVerdict({ localDifferences: 0, checks: verdict }).merge).toBe(false);
+    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: verdict }).merge).toBe(false);
   });
 
   test("a release that keeps the same list is merged on its green", () => {
     const config = Bun.YAML.parse(readFileSync(".github/atomaton/config.yaml", "utf8")) as unknown;
     const verdict = checksVerdict(ships(config), ships(config));
     expect(verdict.headDecides).toBe(true);
-    expect(updateMergeVerdict({ localDifferences: 0, checks: verdict }).merge).toBe(true);
+    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: verdict }).merge).toBe(true);
   });
 });
 
@@ -157,7 +158,20 @@ describe("the verdict says which CI it rests on, where a reader looks", () => {
   test("the comment that ends the run names it too, whichever state the run ends in", () => {
     const plan = reportFor(stopped).plan;
     for (const merging of [true, false]) {
-      expect(doneComment(plan, 7, merging, stopped)).toContain("default branch");
+      expect(doneComment(plan, 7, merging, stopped, false)).toContain("default branch");
     }
+  });
+});
+
+describe("an update whose release changes the agent instructions", () => {
+  const decides = checksVerdict(
+    ships({ checks: { jobs: [{ name: "verify" }] } }),
+    ships({ checks: { jobs: [{ name: "verify" }] } }),
+  );
+
+  test("says in the pull request and in the run's comment that the engineer takes them in and a person merges", () => {
+    const report = { ...reportFor(decides), instructionsChanged: true };
+    expect(updateBody(report)).toContain("`engineer` is started");
+    expect(doneComment(report.plan, 7, false, decides, true)).toContain("`engineer` is started");
   });
 });

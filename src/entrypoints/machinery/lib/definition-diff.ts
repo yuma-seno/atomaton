@@ -9,7 +9,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { isDefinitionPath } from "../../../domain/machinery/machinery-code.ts";
+import { isAgentInstructionPath, isDefinitionPath } from "../../../domain/machinery/machinery-code.ts";
 
 /** A size in both the units that limit a body: GitHub counts characters, the command line bytes. */
 interface Size {
@@ -41,6 +41,11 @@ export function changedDefinitionPaths(
 ): string[] {
   const paths = new Set([...from.keys(), ...to.keys()]);
   return [...paths].filter((path) => isDefinitionPath(path) && from.get(path) !== to.get(path)).sort();
+}
+
+/** Whether the two releases disagree about anything an agent is instructed by. */
+export function changesAgentInstructions(from: ReadonlyMap<string, string>, to: ReadonlyMap<string, string>): boolean {
+  return changedDefinitionPaths(from, to).some(isAgentInstructionPath);
 }
 
 /** A diff as the pull request carries it: what its body holds, then one string per comment. */

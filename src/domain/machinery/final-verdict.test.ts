@@ -114,24 +114,30 @@ describe("whether the machinery merges the update pull request", () => {
   const doesNot = checksVerdict(configWith(["verify"]), configWith([]));
 
   test("nothing replaced and a green that covers this tree: merge", () => {
-    expect(updateMergeVerdict({ localDifferences: 0, checks: decides })).toEqual({ merge: true, why: "" });
+    expect(updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: decides })).toEqual({ merge: true, why: "" });
   });
 
   test("a replaced path holds the merge back, and says which work it waits for", () => {
-    const decision = updateMergeVerdict({ localDifferences: 2, checks: decides });
+    const decision = updateMergeVerdict({ localDifferences: 2, instructionsChanged: false, checks: decides });
     expect(decision.merge).toBe(false);
     expect(decision.why).toContain("2 path(s)");
     expect(decision.why).toContain("follow-up");
   });
 
   test("a green planned from a list the release drops holds it back too", () => {
-    const decision = updateMergeVerdict({ localDifferences: 0, checks: doesNot });
+    const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: false, checks: doesNot });
     expect(decision.merge).toBe(false);
     expect(decision.why).toBe(doesNot.why);
   });
 
+  test("a release that changes what the agents are instructed by is a person's to merge", () => {
+    const decision = updateMergeVerdict({ localDifferences: 0, instructionsChanged: true, checks: decides });
+    expect(decision.merge).toBe(false);
+    expect(decision.why).toContain("a person merges");
+  });
+
   test("both at once: the replaced path is what the run says first", () => {
-    const decision = updateMergeVerdict({ localDifferences: 1, checks: doesNot });
+    const decision = updateMergeVerdict({ localDifferences: 1, instructionsChanged: false, checks: doesNot });
     expect(decision.merge).toBe(false);
     expect(decision.why).toContain("follow-up");
   });

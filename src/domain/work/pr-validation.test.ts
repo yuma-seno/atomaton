@@ -687,3 +687,49 @@ describe("requestToStart", () => {
     }
   });
 });
+
+describe("an update pull request whose release changed the agent instructions", () => {
+  const update = {
+    updatePull: true,
+    instructionsChanged: true,
+    repairAgent: addressed("engineer"),
+    engineerAgent: undefined,
+    hold: { kind: "free" as const },
+  };
+  const judged = (conclusion: string, extra: object = {}) => decideValidationOutcome({ conclusion, ...update, ...extra });
+  const started = (outcome: ReturnType<typeof judged>) => [
+    outcome.adopt && addresseeName(outcome.adopt),
+    outcome.repair && addresseeName(outcome.repair),
+  ];
+
+  test("starts the engineer on green, and on red together with the repair", () => {
+    expect(started(judged("success"))).toEqual(["engineer", undefined]);
+    expect(started(judged("failure"))).toEqual(["engineer", "engineer"]);
+    expect(started(judged("failure", { deliverableProblems: ["x"] }))).toEqual(["engineer", "engineer"]);
+    expect(judged("failure").handOver).toBeUndefined();
+  });
+
+  test("once: a later red is still owed the one repair", () => {
+    expect(started(judged("success"))).toEqual(["engineer", undefined]);
+    expect(started(judged("success", { adoptCalled: true }))).toEqual([undefined, undefined]);
+    expect(started(judged("failure", { adoptCalled: true }))).toEqual([undefined, "engineer"]);
+  });
+
+  test("starts nobody where the thread is not waiting for the work", () => {
+    expect(started(judged("success", { hold: { kind: "parked" } }))[0]).toBe("engineer");
+    for (const kind of ["in-flight", "with-person", "unreadable"] as const) {
+      expect(judged("success", { hold: { kind } }).adopt, kind).toBeUndefined();
+    }
+  });
+
+  test("says so where there is no engineer to start", () => {
+    expect(judged("success", { repairAgent: undefined }).adoptUnstarted).toBe(true);
+    expect(judged("failure", { repairAgent: undefined }).adoptUnstarted).toBe(true);
+  });
+
+  test("starts nobody without a change, or for a pull request that is not an update", () => {
+    expect(judged("success").adopt).toBeDefined();
+    expect(judged("success", { instructionsChanged: false }).adopt).toBeUndefined();
+    expect(judged("success", { updatePull: false }).adopt).toBeUndefined();
+  });
+});
