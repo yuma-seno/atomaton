@@ -1,0 +1,329 @@
+diff --git a/src/entrypoints/machinery/resume-waiting-issue.test.ts b/src/entrypoints/machinery/resume-waiting-issue.test.ts
+index dacb50e0f..889be15de 100644
+--- a/src/entrypoints/machinery/resume-waiting-issue.test.ts
++++ b/src/entrypoints/machinery/resume-waiting-issue.test.ts
+@@ -43,8 +43,16 @@ describe("resume-waiting-issue.ts", () => {
+     expect(r.dispatched).toBe(true);
+   });
+ 
++  test("a waiter that waits again on a reopened issue is resumed again", () => {
++    const resumed = { id: 5, body: "<!-- atomaton:resumed-by=40 -->", user: { type: "Bot" } };
++    const parkedAgain = { id: 6, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } };
++    const r = run([issue(WAITING, "completed"), ...waiter([resumed, parkedAgain])]);
++    expect(r.dispatched).toBe(true);
++  });
++
+   test("a waiter already resumed for this issue is not resumed again", () => {
+-    const r = run([issue(WAITING, "completed"), ...waiter([{ id: 5, body: "<!-- atomaton:resumed-by=40 -->" }])]);
++    const parked = { id: 4, body: "<!-- atomaton:ended=waiting answers=0 run=0 -->\n<!-- atomaton:awaits=40 -->", user: { type: "Bot" } };
++    const r = run([issue(WAITING, "completed"), ...waiter([parked, { id: 5, body: "<!-- atomaton:resumed-by=40 -->" }])]);
+     expect(r.status).toBe(0);
+     expect(r.posts).toHaveLength(0);
+     expect(r.dispatched).toBe(false);
+diff --git a/src/entrypoints/machinery/resume-waiting-issue.ts b/src/entrypoints/machinery/resume-waiting-issue.ts
+index 5a67ddeaf..24af80402 100644
+--- a/src/entrypoints/machinery/resume-waiting-issue.ts
++++ b/src/entrypoints/machinery/resume-waiting-issue.ts
+@@ -5,12 +5,13 @@
+  *
+  * `create_root_issue` takes `waiting_issue` and writes `WAITING_ISSUE_TAG` into the new
+  * issue's body — or, when the report was added to an issue that already existed, onto the
+- * first line of that comment, so one issue can have several waiters. When that issue
++ * first line of that comment, so one issue can have several waiters. `wait_for_issue` writes
++ * the same comment for an issue already filed. When that issue
+  * closes, this reads the tags back. Nothing else records the edge: it is not a parent
+  * link, so no aggregation sees it.
+  *
+- * Closed as `completed`, each open waiter is resumed once (`RESUMED_BY_TAG`; a reopen and
+- * a second close would otherwise resume it twice).
++ * Closed as `completed`, each open waiter is resumed once per wait (`RESUMED_BY_TAG`; a
++ * reopen and a second close would otherwise resume it twice).
+  *
+  * Closed any other way, the environment was NOT fixed, and resuming would send the waiter
+  * into the same wall: a waiter still parked on it is handed to a person, whatever else it
+@@ -35,7 +36,7 @@ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { ghRead } from "../../adapters/github/gh.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { workingChildren } from "../../adapters/github/sibling-check.ts";
+-import { RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
++import { AWAITS_TAG, RESUMED_BY_TAG, UNFIXED_TAG, WAITING_ISSUE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { listComments, openClaimOn } from "../../adapters/github/thread.ts";
+ import { readTargetState } from "../../adapters/github/target-state.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+@@ -107,7 +108,12 @@ export function settleWaiter(
+     return "nothing";
+   }
+ 
+-  if (listComments(repo, waiting).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
++  // Only since the latest park on it: a reopened issue can be waited for, and closed, again.
++  const thread = listComments(repo, waiting);
++  const parked = thread.findLastIndex(
++    (c) => actorOfUserType(c.user?.type) !== "person" && AWAITS_TAG.readProse(c.body ?? "") === closed,
++  );
++  if (thread.slice(parked + 1).some((c) => RESUMED_BY_TAG.read(c.body ?? "") === closed)) {
+     console.error(`#${waiting} was already resumed for #${closed}. Nothing to do.`);
+     return "nothing";
+   }
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 11ccb62a2..5cf894fc9 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -74,6 +74,7 @@ import {
+ } from "./lib/github/pr-read.ts";
+ import { mergePr } from "./lib/github/merge.ts";
+ import { RETURN_TO_PARENT_SCHEMA, returnToParentTool } from "./lib/github/return.ts";
++import { WAIT_FOR_ISSUE_SCHEMA, waitForIssueTool } from "./lib/github/wait.ts";
+ 
+ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   defineMcpTool({
+@@ -141,6 +142,19 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+     schema: RETURN_TO_PARENT_SCHEMA,
+     handler: returnToParentTool,
+   }),
++  defineMcpTool({
++    name: "wait_for_issue",
++    description:
++      "Park YOUR CURRENT issue until another issue that already exists (`issue`) is closed, and end " +
++      "your session. Closed as completed, an agent is started on your issue again; closed any other " +
++      "way, it is handed to a person. Use it instead of create_root_issue when the issue to wait for " +
++      "is already filed. Push anything worth keeping with commit_and_push first. Refused, with " +
++      "nothing written: when `issue` is your own, is a pull request, or is already closed -- if it " +
++      "was completed, take the change in with merge_base_into_branch and carry on. Works from a pull " +
++      "request run too, on the issue the pull request delivers.",
++    schema: WAIT_FOR_ISSUE_SCHEMA,
++    handler: waitForIssueTool,
++  }),
+   defineMcpTool({
+     name: "create_root_issue",
+     description: "Create a GitHub issue that is nobody's child: no parent is linked, no sub-issue label is applied, and no aggregation will ever pick it up. NOT for a defect in the code of the work tree this run is in (a run on a `atomaton/issue-*` branch or on an issue that has a parent): report that on your own issue or pull request and leave the turn with a person. Pass `path` (the file the defect is in, or `null`): outside yuma-seno/atomaton, a file a release delivered is refused, and the tool posts the text for yuma-seno/atomaton on this run's issue or pull request, marks it waiting for a person, and returns an error. Use this to report a defect in the tools or the environment, and to raise a decision that has to be made before there is any work to decompose. Unlike create_sub_issue it may be called on a pull request run, which is where such a report most often originates. Two things happen around the filing. For a defect report pass `defect: {source, kind}`, and pass `defect: null` for anything else. An open issue filed with the same `defect` key, however differently it is worded, or one that already carries the same title, is not filed again: the report goes onto that issue as a comment and the result says `created: false, duplicate_of: <n>`, so do not file it again yourself — and `linked` says whether that comment landed: when it is false the report reached nobody, `note` carries the reason GitHub gave, and calling the tool again retries the comment without filing a second issue. And unless the repository sets `agents.on_agent_issue: off`, an agent is started on the issue right away (not on one matched by its `defect` key, which has had its own) — the machinery's own filing produces no event any workflow would react to. When this run's own issue cannot go on until the new one is fixed, pass `waiting_issue` (that issue's number; no other is accepted). THAT CALL ENDS THE SESSION: the issue starts waiting as it would for a child, so `commit_and_push` anything worth keeping first and do not plan further work after it. Closed as completed, the machinery comments on the waiting issue and starts an agent on it again; closed any other way, it is handed to a person. No agent is started on an issue while its sub-issues are still working, here or for a duplicate filed onto it. The result says which agent and what happened in `auto_start`. The two turn labels (`atomaton/in-progress`, `atomaton/waiting-for-person`) are moved by the machinery alone and a newly created issue carries neither, so never pass one in `labels`. A call with no body -- omitted, empty, or whitespace only -- creates nothing and is refused: the body is what the person triaging it reads and what an agent started on it is given. Returns {number, url, parent: null, root: true} when it filed one and {number, url, created: false, duplicate_of} when it did not, and mutates GitHub either way: a new issue, or a comment on the one that already carried the key or the title.",
+diff --git a/src/entrypoints/tools/mcp/lib/github/issues.ts b/src/entrypoints/tools/mcp/lib/github/issues.ts
+index c31db803b..fa5356fdb 100644
+--- a/src/entrypoints/tools/mcp/lib/github/issues.ts
++++ b/src/entrypoints/tools/mcp/lib/github/issues.ts
+@@ -532,10 +532,11 @@ function refuseForeignWaiter(waiting: number): void {
+  * Park `waiting` on `on`, the way `create_pr` parks a node on its pull request: a
+  * `waiting` ending on the thread, the in-progress label kept, and the run over.
+  */
+-function enterWait(waiting: number, on: number): { entered: boolean; error?: string } {
++export function enterWait(waiting: number, on: number, report?: string): { entered: boolean; error?: string } {
+   const text =
+     `Atomaton: waiting for #${on}. This issue is resumed when that one is closed as completed, ` +
+-    "and handed to a person when it is closed any other way.";
++    "and handed to a person when it is closed any other way." +
++    (report === undefined ? "" : `\n\n${report}`);
+   const pr = isPrRun() ? nodeNumber() : undefined;
+   const posted = postTurnCommentDetailed({
+     number: String(waiting),
+diff --git a/src/entrypoints/tools/mcp/lib/github/wait.ts b/src/entrypoints/tools/mcp/lib/github/wait.ts
+new file mode 100644
+index 000000000..4ba7c8186
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/github/wait.ts
+@@ -0,0 +1,65 @@
++/** wait.ts — `wait_for_issue`: parking the run's issue on an issue that already exists. */
++import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
++import { WAITING_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
++import { readTargetState } from "../../../../../adapters/github/target-state.ts";
++import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
++import { logOp } from "../../../../../adapters/runner/ops-log.ts";
++import { nodeNumber } from "../../../../../adapters/runner/run-node.ts";
++import { resumeWaiters } from "../../../../machinery/resume-waiting-issue.ts";
++import { enterWait, runIssue } from "./issues.ts";
++import { REPO, mcpFail } from "./plumbing.ts";
++
++export const WAIT_FOR_ISSUE_SCHEMA = z.object({
++  issue: positiveInt("The number of the existing issue this one waits for."),
++  summary: z
++    .string()
++    .min(1)
++    .describe("What was done, what is left, and why it needs that issue. Posted as this run's report."),
++});
++
++/** Why `own` cannot start waiting for `awaited`, or `undefined`. */
++function refusal(own: number, awaited: number): string | undefined {
++  if (awaited === own) return `#${own} cannot wait for itself.`;
++  const state = readTargetState(awaited, REPO);
++  if (!state.known) return `Could not read #${awaited}: ${state.why}.`;
++  if (state.kind === "pr") return `#${awaited} is a pull request. \`issue\` is the issue to wait for.`;
++  if (state.state === "done") {
++    return (
++      `#${awaited} is already completed, so there is nothing to wait for. ` +
++      "Take its change in with merge_base_into_branch and carry on."
++    );
++  }
++  if (state.state === "abandoned") return `#${awaited} was closed without being completed, so nothing will deliver it.`;
++  return undefined;
++}
++
++export async function waitForIssueTool(args: z.infer<typeof WAIT_FOR_ISSUE_SCHEMA>): Promise<McpToolResult> {
++  const node = nodeNumber();
++  const own = node === undefined ? undefined : runIssue(node);
++  if (own === undefined) mcpFail("wait_for_issue could not find the issue this run works on, so it did nothing.");
++  const summary = args.summary.trim();
++  if (!summary) mcpFail("summary must be a non-empty string");
++  const awaited = args.issue;
++  const refused = refusal(own, awaited);
++  if (refused !== undefined) mcpFail(`${refused} Nothing was written.`);
++
++  // Parked only once the waiter is on record, or nothing would ever resume it. The tag is
++  // on the first line, the one place `resume-waiting-issue.ts` reads it from a comment.
++  const recorded = commentOnDetailed(REPO, awaited, `${WAITING_ISSUE_TAG.write(own)}\n#${own} is waiting for this issue.`);
++  if (!recorded.ok) mcpFail(`Could not comment on #${awaited}, so #${own} is not waiting: ${recorded.stderr || recorded.stdout}`);
++  const wait = enterWait(own, awaited, summary);
++  if (!wait.entered) mcpFail(`#${own} is NOT waiting: the comment that parks it could not be posted (${wait.error}). Call this again.`);
++  logOp("wait_for_issue", { number: own, awaited });
++
++  // A close that landed before the park found nobody waiting. Only a known close: settling
++  // an issue that is still open would hand the waiter to a person.
++  const now = readTargetState(awaited, REPO);
++  const stranded = now.known && now.state !== "open" && !resumeWaiters(REPO, awaited);
++
++  return {
++    text:
++      `#${own} now waits for #${awaited}: this session ends here.` +
++      (stranded ? ` #${awaited} has already closed, and resuming #${own} failed.` : ""),
++    meta: { session_ends: true },
++  };
++}
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 32c04a83f..ba2a4d457 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
+ import { pathToFileURL } from "node:url";
+ // The servers are spawned with the ambient environment, and inside an Atomaton run that
+ // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
+-import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
++import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain, removeTemp, runWithFakeGh, scriptPath } from "../../../entrypoints/machinery/testing/harness.ts";
+ import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
+ import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
+ import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
+@@ -14,7 +14,6 @@ import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
+ const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
+ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+ import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+-import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
+ import { readers } from "../../../adapters/github/thread.ts";
+ import { turnEvents, runComing } from "../../../domain/work/thread.ts";
+ import { parseCommentCommand } from "../../../domain/work/comment-command.ts";
+@@ -12321,3 +12320,120 @@ describe("return_to_parent", () => {
+     expect(r.writes.map((w) => w.number)).toEqual(["3"]);
+   });
+ });
++
++describe("wait_for_issue", () => {
++  const OPEN = { state: "open" };
++  const COMPLETED = { state: "closed", state_reason: "completed" };
++  const bot = (body: string, id: number) => ({ id, body, user: { type: "Bot" } });
++  const issueState = (number: number, state: Record<string, unknown>, extra: Partial<FakeGhRule> = {}): FakeGhRule => ({
++    match: ["api", `repos/owner/repo/issues/${number}`],
++    notMatch: ["comments"],
++    stdout: JSON.stringify({ body: "", ...state }),
++    ...extra,
++  });
++  const thread = (number: number, comments: unknown[]): FakeGhRule => ({
++    match: ["api", `issues/${number}/comments`],
++    stdout: JSON.stringify(comments),
++  });
++  /** What `resume-waiting-issue.ts` needs to start an agent on #5 once #20 has closed. */
++  const resumeOf5: FakeGhRule[] = [
++    { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "900" },
++    { match: ["workflow", "run"] },
++    ...issueLinksGraphql(5),
++    { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
++  ];
++  const ON_20 = "<!-- atomaton:waiting-issue=5 -->";
++  const PARK = "<!-- atomaton:ended=waiting answers=0 run=0 -->\nWaiting.\n<!-- atomaton:awaits=20 -->";
++
++  async function wait(issue: number, rules: FakeGhRule[]) {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-wait-"));
++    const log = join(dir, "gh.log");
++    const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
++    try {
++      const r = await sendRequest(
++        "github.ts",
++        { jsonrpc: "2.0", id: 91, method: "tools/call", params: { name: "wait_for_issue", arguments: { issue, summary: "The rest needs the fix." } } },
++        {
++          TYPE: "issue",
++          NUMBER: "5",
++          ...fakeGhSeam(),
++          ATOMATON_RUN_DIR: dir,
++          ATOMATON_MACHINERY_ROOT: configDir,
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify(rules),
++        },
++      );
++      const calls = existsSync(log)
++        ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[])
++        : [];
++      return {
++        result: r.result,
++        text: r.result.content[0].text as string,
++        writes: commentWrites(calls),
++        dispatched: calls.some((c) => c[0] === "workflow" && c[1] === "run"),
++      };
++    } finally {
++      removeTemp(dir);
++      removeTemp(configDir);
++    }
++  }
++
++  test("parks the run's issue on an open one, and completing that one resumes it", async () => {
++    const r = await wait(20, [issueState(20, OPEN), ...resumeOf5]);
++    expect(r.result._meta, r.text).toEqual({ session_ends: true });
++    const on20 = r.writes.find((w) => w.number === "20")?.body ?? "";
++    const on5 = r.writes.find((w) => w.number === "5")?.body ?? "";
++    expect(on20.split("\n")[0]).toBe(ON_20);
++    expect(on5).toContain("<!-- atomaton:awaits=20 -->");
++    expect(on5).toContain("The rest needs the fix.");
++    expect(r.dispatched).toBe(false);
++
++    // What was written is what the close reads back.
++    const configDir = makeConfigDir({ agents: { on_agent_issue: "atomaton" } });
++    try {
++      const closed = runWithFakeGh(scriptPath("resume-waiting-issue.ts"), ["--number", "20"], {
++        cwd: configDir,
++        env: { GITHUB_REPOSITORY: "owner/repo" },
++        rules: [
++          issueState(20, COMPLETED),
++          thread(20, [bot(on20, 1)]),
++          issueState(5, OPEN),
++          ...resumeOf5.slice(0, 1),
++          thread(5, [bot(on5, 2), bot("<!-- atomaton:dispatch=atomaton -->", 900)]),
++          ...resumeOf5.slice(1),
++        ],
++      });
++      expect(closed.ghCalls.some((c) => c[0] === "workflow" && c.includes("number=5"))).toBe(true);
++    } finally {
++      removeTemp(configDir);
++    }
++  }, 30_000);
++
++  test("an issue that closes while the wait is being entered still resumes it", async () => {
++    const r = await wait(20, [
++      issueState(20, OPEN, { attempt: 1 }),
++      issueState(20, COMPLETED),
++      thread(20, [bot(ON_20, 1)]),
++      issueState(5, OPEN),
++      resumeOf5[0]!,
++      thread(5, [bot(PARK, 2), bot("<!-- atomaton:dispatch=atomaton -->", 900)]),
++      ...resumeOf5.slice(1),
++    ]);
++    expect(r.result._meta, r.text).toEqual({ session_ends: true });
++    expect(r.dispatched).toBe(true);
++  }, 30_000);
++
++  for (const [what, issue, state, says] of [
++    ["a completed issue", 20, COMPLETED, "merge_base_into_branch"],
++    ["an issue closed without being completed", 20, { state: "closed", state_reason: "not_planned" }, "without being completed"],
++    ["a pull request", 20, { state: "open", pull_request: {} }, "is a pull request"],
++    ["the run's own issue", 5, OPEN, "itself"],
++  ] as const) {
++    test(`refuses ${what}, writing nothing`, async () => {
++      const r = await wait(issue, [issueState(issue, state)]);
++      expect(r.result.isError, r.text).toBe(true);
++      expect(r.text).toContain(says);
++      expect(r.writes).toEqual([]);
++    });
++  }
++});
