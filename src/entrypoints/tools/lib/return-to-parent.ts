@@ -101,12 +101,13 @@ export async function returnToParent(request: ReturnRequest): Promise<ReturnResu
     agent: runAgent(),
     // A pull request run holds no claim on the issue it delivers.
     ...(pr === undefined ? endingIdentity() : {}),
+    mark: UNFINISHED_TAG.write(needs),
     body: `${said}\n\n${summary}`,
   });
   const posted = postTurnCommentDetailed({
     number: String(issue),
     repo,
-    body: `${ending}\n${UNFINISHED_TAG.write(needs)}`,
+    body: ending,
     sessionEnds: pr === undefined,
   });
   if (!posted.ok) throw new Error(`could not comment on #${issue}: ${posted.error}`);

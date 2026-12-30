@@ -357,7 +357,7 @@ function checkCloseReason(issue: number, reason: string): void {
 /** Stop counting an unfinished child against its parent. It is already closed; only the record changes. */
 function withdrawUnfinished(issue: number, reason: string): string {
   checkCloseReason(issue, reason);
-  const body = `${withoutTags(withCheckedMentions(reason))}\n\n${UNFINISHED_LIFTED_TAG.write("withdrawn")}`;
+  const body = `${UNFINISHED_LIFTED_TAG.write("withdrawn")}\n\n${withoutTags(withCheckedMentions(reason))}`;
   const { code, stdout, stderr } = gh("issue", "comment", String(issue), "--repo", REPO, "--body", body);
   if (code) mcpFail(stderr || stdout);
   logOp("close_sub_issue", { number: issue, withdrawn: true });
@@ -473,9 +473,13 @@ export async function createRootIssue(a: z.infer<typeof ROOT_ISSUE_ARGS_SCHEMA>)
 
   // The tag is how the close of this issue finds the one waiting for it
   // (`resume-waiting-issue.ts`). Written only when asked for, so a call without the
-  // argument files a body byte-identical to before.
-  const keyedBody = defectKey === undefined ? body : `${DEFECT_TAG.write(defectKey)}\n${body}`;
-  const filedBody = waiting === undefined ? keyedBody : `${keyedBody}\n\n${WAITING_ISSUE_TAG.write(waiting)}`;
+  // argument files a body byte-identical to before. Both tags go ahead of the body, which
+  // may leave a code block open.
+  const filedBody = [
+    ...(defectKey === undefined ? [] : [DEFECT_TAG.write(defectKey)]),
+    ...(waiting === undefined ? [] : [WAITING_ISSUE_TAG.write(waiting)]),
+    body,
+  ].join("\n");
   const cmd = ["issue", "create", "--repo", REPO, "--title", title, "--body", filedBody];
   for (const l of labels) cmd.push("--label", l);
 
@@ -541,14 +545,15 @@ export function enterWait(waiting: number, on: number, report?: string): { enter
   const posted = postTurnCommentDetailed({
     number: String(waiting),
     repo: REPO,
-    body: `${turnCommentBody({
+    body: turnCommentBody({
       ended: "waiting",
       audience: "model",
       agent: runAgent(),
       // A pull request run holds no claim on the issue it delivers.
       ...(pr === undefined ? endingIdentity() : {}),
+      mark: AWAITS_TAG.write(on),
       body: text,
-    })}\n${AWAITS_TAG.write(on)}`,
+    }),
     sessionEnds: pr === undefined,
   });
   if (!posted.ok) return { entered: false, error: posted.error };

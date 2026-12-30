@@ -778,11 +778,13 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
 
   const staged: StagedFile[] = [...rewritten];
 
+  const originAgent = (process.env.AGENT ?? "").trim();
   const body = baseEditPrBody({
     observing: nodeNumber() === undefined ? "" : `#${nodeNumber()}`,
     base: tip.base,
     reviewer,
     files: staged.map((file) => file.path),
+    ...(originAgent ? { mark: ORIGIN_AGENT_TAG.write(originAgent) } : {}),
     // The caller's own words, with the same mention check every other body an agent
     // writes gets: an `@login` this run cannot confirm as a participant is escaped, so a
     // pull request does not notify a stranger.
@@ -800,12 +802,11 @@ export async function openBaseEditPr(a: z.infer<typeof OPEN_BASE_EDIT_PR_SCHEMA>
   const commit = buildCommitOnBase(tip.sha, staged, a.message);
   const branch = amendBranchName(Date.now());
   pushCommit(commit, branch);
-  // Who opened it, in both spellings `create_pr` writes: the hidden tag is the name a red
-  // CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
+  // Who opened it, in both spellings `create_pr` writes: the hidden tag above is the name a
+  // red CI verdict offers a person (`Comment /<agent> on this pull request`), and the visible
   // line is the same fact where a person reads the body. Neither is a link to the issue:
   // the parent-issue tag is what this pull request deliberately does not carry.
-  const originAgent = (process.env.AGENT ?? "").trim();
-  const fullBody = originAgent ? `${body}${ORIGIN_AGENT_TAG.write(originAgent)}\n${footnote(openedBy())}` : body;
+  const fullBody = originAgent ? `${body}${footnote(openedBy())}` : body;
 
   const created = gh("pr", "create", "--repo", REPO, "--title", a.title, "--head", branch, "--base", tip.base, "--body", fullBody);
   if (created.code) {
