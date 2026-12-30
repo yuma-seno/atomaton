@@ -94001,6 +94001,50 @@
       ]
     },
     {
+      "path": "sessions/issue-1974/engineer.json",
+      "agent": "engineer",
+      "messages": 71,
+      "calls": 34,
+      "failed": 3,
+      "refused": 0,
+      "skills": [
+        "japanese"
+      ],
+      "reported": true,
+      "tools": {
+        "bash": 32,
+        "commit_and_push": 1,
+        "load_skill": 1
+      },
+      "acts": {
+        "open": 2,
+        "other": 18,
+        "search": 2,
+        "edit": 10
+      },
+      "runs": [
+        {
+          "started": "2026-12-30T16:20:16Z",
+          "ended": "2026-12-30T16:52:53Z",
+          "seconds": 1957,
+          "ended_because": "completed",
+          "messages": 71,
+          "compactions": 1,
+          "iterations": 47,
+          "server_calls": {
+            "github": {
+              "commit_and_push": 1,
+              "merge_base_into_branch": 1
+            },
+            "shell": {
+              "bash": 50
+            }
+          },
+          "loop_recoveries": 0
+        }
+      ]
+    },
+    {
       "path": "sessions/issue-1978/atomaton.json",
       "agent": "atomaton",
       "messages": 107,
@@ -147434,6 +147478,71 @@
             }
           },
           "started": "2026-10-20T10:23:46Z"
+        }
+      ]
+    },
+    {
+      "path": "sessions/issue-2440/archive/engineer-1.json",
+      "agent": "engineer",
+      "messages": 3,
+      "calls": 0,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {},
+      "acts": {},
+      "runs": []
+    },
+    {
+      "path": "sessions/issue-2440/engineer.json",
+      "agent": "engineer",
+      "messages": 60,
+      "calls": 29,
+      "failed": 0,
+      "refused": 0,
+      "skills": [],
+      "reported": false,
+      "tools": {
+        "read": 8,
+        "bash": 18,
+        "delegate_large": 1,
+        "commit_and_push": 1,
+        "create_pr": 1
+      },
+      "acts": {
+        "search": 3,
+        "open": 9,
+        "other": 3,
+        "verify": 1,
+        "edit": 2
+      },
+      "runs": [
+        {
+          "started": "2026-12-30T16:45:25Z",
+          "ended": "2026-12-30T16:52:58Z",
+          "seconds": 453,
+          "ended_because": "completed",
+          "messages": 60,
+          "compactions": 1,
+          "iterations": 31,
+          "server_calls": {
+            "delegate": {
+              "delegate_large": 1
+            },
+            "files": {
+              "read": 15
+            },
+            "github": {
+              "commit_and_push": 1,
+              "create_pr": 1,
+              "get_issue_comments": 5
+            },
+            "shell": {
+              "bash": 30
+            }
+          },
+          "loop_recoveries": 0
         }
       ]
     },
