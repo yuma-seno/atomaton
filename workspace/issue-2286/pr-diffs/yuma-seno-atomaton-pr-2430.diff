@@ -412,10 +412,10 @@ index ce374b4f99..034063cd39 100644
 +  return { ...filed, ...changed };
  }
 diff --git a/src/entrypoints/machinery/update-atomaton.test.ts b/src/entrypoints/machinery/update-atomaton.test.ts
-index 6eca54474f..d5e9b0ca16 100644
+index 6eca54474f..a929f0a106 100644
 --- a/src/entrypoints/machinery/update-atomaton.test.ts
 +++ b/src/entrypoints/machinery/update-atomaton.test.ts
-@@ -176,6 +176,20 @@ describe("a clean update", () => {
+@@ -176,6 +176,45 @@ describe("a clean update", () => {
      expect(r.ghCalls.filter((call) => call[0] === "pr" && (call[1] === "checks" || call[1] === "merge"))).toEqual([]);
    });
  
@@ -433,11 +433,36 @@ index 6eca54474f..d5e9b0ca16 100644
 +    expect(sentFor(".github/atomaton/agent-definitions/engineer.md")).toEqual({ marked: false, validated: true });
 +  });
 +
++  test("an update that does not merge itself is still validated", () => {
++    const CONFIG = ".github/atomaton/config.yaml";
++    const checks = "checks:\n  jobs:\n    - name: verify\n";
++    const sentFor = (tree: Tree, releases: { base: Tree; target: Tree }) => {
++      const { dir } = fixtureRepo(tree, "v0.1.0");
++      const r = run(dir, [], { ATOMATON_UPDATE_TOKEN: "tok" }, releases);
++      expect(r.status).toBe(0);
++      return {
++        marked: r.ghCalls.some((call) => call.join(" ").includes("context=atomaton/auto-merge")),
++        validated: r.ghCalls.some((call) => call[0] === "workflow" && call.includes("atomaton-validate-pr.yml")),
++      };
++    };
++    // A path this repository had written is replaced.
++    expect(sentFor({ ...BASE_FILES, [CHECK]: "check: mine\n" }, { base: BASE_FILES, target: TARGET_FILES })).toEqual({
++      marked: false,
++      validated: true,
++    });
++    // The release drops a `checks` entry.
++    const base = { ...BASE_FILES, [CONFIG]: checks };
++    expect(sentFor(base, { base, target: { ...TARGET_FILES, [CONFIG]: "checks:\n  jobs: []\n" } })).toEqual({
++      marked: false,
++      validated: true,
++    });
++  });
++
    /**
     * A fork holds branches of its own, and `atomaton/update-<tag>` in somebody's fork is
     * the same name as this repository's. The read that looks for an existing pull request
 diff --git a/src/entrypoints/machinery/update-atomaton.ts b/src/entrypoints/machinery/update-atomaton.ts
-index a59ef84050..808dcfb91b 100644
+index a59ef84050..79c1db5ba5 100644
 --- a/src/entrypoints/machinery/update-atomaton.ts
 +++ b/src/entrypoints/machinery/update-atomaton.ts
 @@ -137,7 +137,7 @@ import { reportDeclinedUpdate } from "./lib/declined-update.ts";
@@ -548,7 +573,7 @@ index a59ef84050..808dcfb91b 100644
  
    // The merge is the `auto-merge` job's, after a green verdict on this head. This run
    // only vouches for the pull request: the provenance status says this workflow wrote
-@@ -1099,26 +1118,27 @@ function main(): void {
+@@ -1099,26 +1118,28 @@ function main(): void {
    // nothing of this repository's was replaced, and the green covers the tree). A verdict
    // that does not merge leaves no status, so validation does not take the pull request for
    // the job's and a person merges.
@@ -574,9 +599,10 @@ index a59ef84050..808dcfb91b 100644
 -      }
 +    log(`WARN could not write the ${PROVENANCE_CONTEXT} status on #${prNumber} — the pull request stands for a person to merge.`);
 +  }
-+  // Validation is also what starts the engineer on changed agent instructions, so that one
-+  // is dispatched without a merge to follow. A merge needs one after its provenance status.
-+  if (merging || (instructionsChanged && !opened.validationStarted)) {
++  // Dispatched on an unmerged verdict too: no event of this token's starts validation, and it
++  // is what runs CI and starts whoever the update is owed to. A merge needs one after its
++  // provenance status.
++  if (merging || !opened.validationStarted) {
 +    if (!dispatchPrValidation(repo, prNumber, branch, { askedByPerson: false, head: sha || undefined })) {
 +      log(`WARN could not dispatch validation for #${prNumber} — it waits for a validation to run.`);
      }
@@ -588,7 +614,7 @@ index a59ef84050..808dcfb91b 100644
    if (merging && notice !== null && notice !== 0) {
      const closed = gh("issue", "close", String(notice), "--repo", repo, "--comment",
        `${NOTICE_MARKER}\n${LLM_CONTEXT_TAG.write("exclude")}\n${said}`);
-@@ -1130,7 +1150,7 @@ function main(): void {
+@@ -1130,7 +1151,7 @@ function main(): void {
    // (`!upgrade` on it) the thread below is the same one and would have been skipped.
    // Posted once per tree, because the hourly re-dispatch is the same news; the restoring
    // commits move the PR's head and change the count, so a second report is a real one.
@@ -597,7 +623,7 @@ index a59ef84050..808dcfb91b 100644
      reportOnce(repo, notice, said);
    }
    if (source > 0 && source !== notice) {
-@@ -1184,14 +1204,15 @@ function defaultBranchHasPullRequestEntry(repo: string): boolean {
+@@ -1184,14 +1205,15 @@ function defaultBranchHasPullRequestEntry(repo: string): boolean {
   * on a pull request already goes through.
  
   */
