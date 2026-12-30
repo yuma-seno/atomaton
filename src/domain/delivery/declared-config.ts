@@ -12,6 +12,7 @@
  * list is what a reader checks a value against; a type written on its own has no such
  * counterpart, and the two drift with nothing to notice.
  */
+import { DEFAULT_LABELS } from "../work/label-names.ts";
 
 /**
  * The two modes `update.on_new_release` accepts.
@@ -114,21 +115,14 @@ export const PATROL_OFF: PatrolMode = "off";
 /** What `api_quota.defer_below` means when unset: the quota left below which deferrable work waits. */
 export const DEFAULT_DEFER_BELOW = 200;
 
-/**
- * The four `chain.labels` entries the machinery reads by name.
- *
- * One list, read by the interface, by `CONFIG_SCHEMA` in
- * `domain/delivery/deliverable-integrity.ts`, and by `DEFAULT_LABELS` in
- * `adapters/runner/config.ts`, whose keys are [`ChainLabelName`] and so cannot be a
- * different set. `labels` also carries an index signature — a project may name labels
- * of its own — and an index signature makes `keyof` `string`, so no mapped type can
- * enumerate these four. All three read this list instead, which is the only way they
- * can be spelled the same.
- */
-export const CHAIN_LABELS = ["in_progress", "waiting_for_person", "waiting_for_retry", "sub_issue", "launched"] as const;
+/** A `chain.labels` entry the machinery reads by name. */
+export type ChainLabelName = keyof typeof DEFAULT_LABELS;
 
-/** One of [`CHAIN_LABELS`]. */
-export type ChainLabelName = (typeof CHAIN_LABELS)[number];
+/**
+ * Every one of them, for `CONFIG_SCHEMA` to walk: `labels` also carries an index signature,
+ * since a project may name labels of its own, so no type enumerates these.
+ */
+export const CHAIN_LABELS = Object.keys(DEFAULT_LABELS) as ChainLabelName[];
 
 /**
  * `.github/atomaton/config.yaml`, as the readers in `adapters/runner/config.ts` see it.

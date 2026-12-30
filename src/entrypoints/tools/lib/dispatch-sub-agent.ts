@@ -1,4 +1,4 @@
-import { gh } from "../../../adapters/github/gh.ts";
+import { addIssueLabelByEdit, ensureLabel } from "../../../adapters/github/ops/label.ts";
 import { addresseeName, type Addressee } from "../../../domain/work/addressee.ts";
 import { isAgentName } from "../../../domain/work/agent-name.ts";
 import { getLabel } from "../../../adapters/runner/config.ts";
@@ -133,8 +133,8 @@ export function dispatchSubAgent(
   // in-progress and sub-issue labels already do: adding a label that does not exist
   // fails, and the failure below is only a warning.
   const launchedLabel = getLabel("launched");
-  gh("label", "create", launchedLabel, "--force", "-c", "1f883d", "-d", "Atomaton has dispatched an agent for this sub-task");
-  const { code: labelCode } = gh("issue", "edit", String(issue), "--add-label", launchedLabel);
+  ensureLabel(undefined, launchedLabel, "1f883d", "Atomaton has dispatched an agent for this sub-task");
+  const { code: labelCode } = addIssueLabelByEdit(issue, launchedLabel);
   if (labelCode !== 0) {
     console.error(`Warning: failed to add '${launchedLabel}' label to #${issue}`);
   }

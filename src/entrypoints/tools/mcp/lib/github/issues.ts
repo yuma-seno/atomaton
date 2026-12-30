@@ -38,6 +38,7 @@ import { DEFAULTS_FILE, MACHINERY_ROOT_VAR, RELEASE_MANIFEST } from "../../../..
 import { machineryPath, machineryRoot } from "../../../../../adapters/runner/machinery.ts";
 import { log, REPO, mcpFail, ghJsonOrThrow, filterCount, resolveIssueId, ISSUE_CONTEXT_NUMBER_ARG_SCHEMA, ISSUE_COMMENTS_SCHEMA, issueContextNumber, ISSUE_ARGS_SCHEMA, ROOT_ISSUE_ARGS_SCHEMA, LIST_ISSUES_SCHEMA } from "./plumbing.ts";
 import { closeIssue } from "../../../../../adapters/github/ops/issue.ts";
+import { ensureLabel } from "../../../../../adapters/github/ops/label.ts";
 import { notifyTagPrefix, refuseCommandLines, withCheckedMentions } from "./bodies.ts";
 
 /**
@@ -169,13 +170,7 @@ export async function createSubIssue(a: z.infer<typeof ISSUE_ARGS_SCHEMA>): Prom
   }
 
   const subIssueLabel = getLabel("sub_issue");
-  const ensured = gh(
-    "label", "create", subIssueLabel,
-    "--repo", REPO,
-    "--force",
-    "--color", "8250df",
-    "--description", "Child delivery task managed by Atomaton",
-  );
+  const ensured = ensureLabel(REPO, subIssueLabel, "8250df", "Child delivery task managed by Atomaton");
   if (ensured.code) mcpFail(`Failed to ensure sub-issue label '${subIssueLabel}': ${ensured.stderr || ensured.stdout}`);
   if (!labels.includes(subIssueLabel)) labels = [...labels, subIssueLabel];
 
