@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "Issue #2435: launch_sub_agent の reopen_note で、未完了の子を同じ枝のまま開き直す（#2146 の 2/4）\n**Labels:** atomaton/sub-issue, atomaton/launched\n**Sub-issue of:** #2146\n\n親 #2146 の 2/4 です。設計は #2146 の architect の決定で確定しています。1番目の #2434 がマージされてから始まります。変える必要が出たら、理由を自分の Issue に書いて親へ返してください。\n\n## 目的\n\n#X の直しが入ったら、親が未完了の子を開き直し、前の枝のまま続きから動かせるようにします。\n\n## 兄弟との分担\n\n- #2434（先行）：未完了の記録、`return_to_parent`、判定の関数、親の関門。判定と印はそれを使い、作り直しません\n- 3番目（`wait_for_issue`）はこの Issue と並行します。道具の登録まわりが衝突したら、両方を残してください\n- 4番目が、エージェントへの指示と文書を書きます。この Issue では道具の説明文だけを直します\n\n## 作るもの\n\n`launch_sub_agent` のタスクに `reopen_note`（何が変わり、何から続けるか）を足します。未完了の子には必須で、それ以外の子に付けたら断ります。別の道具にはしません（開いたのに起動していない子が残らないように）。\n\n次の場合は断ります。\n- #X がまだ開いている\n- #X は完了したが、その PR のマージコミットが、子の取り込み元の枝に入っていない。親に `merge_base_into_branch` を先に使うよう案内する。#X にマージ済みの PR が無ければ、この確認は省く\n\n#X が完了以外で閉じた場合は、別の進め方を `reopen_note` に書けば起こせます。\n\n- 実際に開くのは、`dispatchSubAgent` が起動する直前です。CI 待ちの間は閉じたままにします。\n- `launch-gate.ts:243` は閉じた子を断るので、未完了の子は通すようにします。閉じた Issue を断る箇所はほかに `dispatch.ts:1635-1647` と `start-blocker.ts:53-60` があります。\n- 開き直した直後は GitHub が古い状態を返すかもしれません（未確認）。起動前に、開いたことを読み直して確かめてください。\n- 起動に失敗したら、未完了の印を書き直して閉じ直します。閉じ直しも失敗したら、開いたままだとエラーに書きます。\n\n## テスト\n- 親が起こすと、子は前の枝のまま続きから動く\n- 開き直した子が動いている間、親は起きない\n- 開き直した子が完了して閉じると、親がもう一度起きる\n- #X が親の枝に入っていなければ、開き直しを断る\n- 起動に失敗した子は、未完了に戻る\n\n## 閉じる条件\nこの Issue の PR が `atomaton/issue-2146` にマージされ、その head で上のテストと CI が通っていること。",
+      "atoma_metadata": {
+        "source": "github",
+        "layer": "github-context",
+        "event_type": "issue_opened",
+        "id": "issue-2435",
+        "author": "github-actions[bot]",
+        "created_at": "2026-12-30T07:34:48Z"
+      }
+    },
+    {
+      "role": "user",
+      "content": "The people you may call in your closing message: @yuma-seno. @yuma-seno is the one this work belongs to.\n\nA closing message calls at most one thing: one agent, as a line holding nothing but `/name`; or one of those people, as a single `@login`; or nobody, and the machinery tells the person this work belongs to. A mention of one of them is a call — write one only when you are handing the work to them. Two calls, an agent and a person or two of either, are refused: the message is posted with its mentions left as text, nothing in it is started, and the machinery makes the call itself."
+    },
+    {
+      "role": "user",
+      "content": "This run was started by the `atomaton` agent, which is waiting on your result. When you finish, report back to it: end your response with a line holding nothing but `/atomaton`, followed by what you concluded and what it should do next. Do not end with a plain comment and no such line -- the agent that started you would never be told the work is done."
+    }
+  ],
+  "metadata": {
+    "github_context": {
+      "version": 1,
+      "snapshot_hash": "fda6c5e5440511f46fcf006dc6973f628b01924ff32cc34d3d60cc65cef12f81",
+      "event_count": 1,
+      "agent": "engineer"
+    }
+  }
+}
