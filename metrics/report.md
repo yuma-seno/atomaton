@@ -11,9 +11,9 @@ A session appears in a dated window only if it recorded when its runs ended. Ses
 | window | runs | gave up | median seconds | longest | median round trips | median seconds each |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Last 7 days | 2,054 | 6.2% | 128 | 8,304 | 14 | 9.0 |
-| Last 30 days | 6,497 | 3.9% | 106 | 8,304 | 10 | 9.7 |
-| Last year | 7,723 | 4.7% | 121 | 10,246 | 11 | 10.7 |
-| All time | 7,723 | 4.7% | 121 | 10,246 | 11 | 10.7 |
+| Last 30 days | 6,498 | 3.9% | 106 | 8,304 | 10 | 9.7 |
+| Last year | 7,724 | 4.7% | 121 | 10,246 | 11 | 10.7 |
+| All time | 7,724 | 4.7% | 121 | 10,246 | 11 | 10.7 |
 
 **Gave up** is every ending that is not `completed` — a ceiling reached, a person asking, a provider hanging up, a loop cut short. Each one is a mechanism deciding the run should not continue, which is worth watching whether or not it was right.
 
@@ -21,7 +21,7 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 | ended because | runs |
 | --- | ---: |
-| `completed` | 7,360 |
+| `completed` | 7,361 |
 | `failed` | 213 |
 | `context_limit` | 105 |
 | `stopped` | 45 |
@@ -32,14 +32,14 @@ What is left over is not the same as work delivered. `completed` is the core say
 
 **Ran to an end without a report:** 161 of 596 sessions whose last run the core recorded as `completed` — 27%. These are not runs that gave up: nothing stopped them, they simply ended without writing a closing line, so the work is in a saved session and nowhere a person or the next agent reads.
 
-**673,702,815 tokens** over 613 runs that reported them, **99.1% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
+**672,868,062 tokens** over 612 runs that reported them, **99.1% of it prompt** — what the agents were made to read, not what they wrote. Anything spent on making runs cheaper belongs on that side. No money here, deliberately: of the four providers only one reports a cost, and a price table goes quietly stale and then prints confident wrong numbers.
 
-**87.2% of that prompt was served from cache**, over the 612 of 613 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
+**87.2% of that prompt was served from cache**, over the 611 of 612 runs whose provider reported it. A cached prompt token costs a fraction of a fresh one, so this is most of what separates the counts above from the bill — and it is the figure that moves when what gets resent changes.
 
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| tokens per run | 666,269 | 2,031,499 | 9,984,109 | 14,418,214 | 673,702,815 |
-| messages per session | 94 | 130 | 268 | 592 | 59,039 |
+| tokens per run | 666,269 | 2,031,499 | 9,984,109 | 14,418,214 | 672,868,062 |
+| messages per session | 94 | 130 | 268 | 592 | 59,051 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -58,13 +58,13 @@ What is left over is not the same as work delivered. `completed` is the core say
 | `load_skill` | 1,115 | 2 | 1 | 0.2% |
 | `get_job_log` | 987 | 9 | 0 | 0.9% |
 | `check_merge_readiness` | 804 | 9 | 1 | 1.1% |
-| `get_issue_comments` | 686 | 8 | 1 | 1.2% |
+| `get_issue_comments` | 687 | 8 | 1 | 1.2% |
 | `get_pr` | 463 | 1 | 0 | 0.2% |
 | `commit_and_push` | 443 | 18 | 3 | 4.1% |
-| `get_issue` | 406 | 3 | 0 | 0.7% |
+| `get_issue` | 408 | 3 | 0 | 0.7% |
 | `get_pr_diff` | 309 | 0 | 0 | 0% |
 | `edit` | 288 | 2 | 0 | 0.7% |
-| `merge_base_into_branch` | 281 | 11 | 0 | 3.9% |
+| `merge_base_into_branch` | 282 | 11 | 0 | 3.9% |
 | `list_workflow_runs` | 266 | 6 | 1 | 2.3% |
 | `get_workflow_run` | 252 | 3 | 0 | 1.2% |
 | `create_pr` | 219 | 12 | 0 | 5.5% |
@@ -137,7 +137,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 578,954 | 2,743,386 | 9,909,951 | 35,882,108 | 3,356,273,335 |
-| messages per session | 86 | 208 | 337 | 598 | 232,996 |
+| messages per session | 86 | 208 | 337 | 598 | 233,008 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -157,10 +157,10 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `edit` | 5,209 | 119 | 1 | 2.3% |
 | `load_skill` | 2,566 | 16 | 4 | 0.6% |
 | `check_merge_readiness` | 2,216 | 52 | 2 | 2.3% |
-| `get_issue_comments` | 1,936 | 21 | 4 | 1.1% |
+| `get_issue_comments` | 1,937 | 21 | 4 | 1.1% |
 | `commit_and_push` | 1,578 | 113 | 5 | 7.2% |
 | `get_pr` | 1,551 | 14 | 4 | 0.9% |
-| `get_issue` | 1,356 | 6 | 2 | 0.4% |
+| `get_issue` | 1,358 | 6 | 2 | 0.4% |
 | `fetch` | 1,354 | 101 | 1 | 7.5% |
 | `get_check_runs` | 1,207 | 50 | 0 | 4.1% |
 | `get_job_log` | 1,204 | 17 | 1 | 1.4% |
@@ -169,7 +169,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `write` | 782 | 12 | 0 | 1.5% |
 | `get_branch` | 749 | 9 | 1 | 1.2% |
 | `request_close_issue` | 656 | 9 | 0 | 1.4% |
-| `merge_base_into_branch` | 636 | 79 | 9 | 12.4% |
+| `merge_base_into_branch` | 637 | 79 | 9 | 12.4% |
 | `search_issues` | 615 | 1 | 0 | 0.2% |
 | `glob` | 565 | 3 | 1 | 0.5% |
 | `merge_pr` | 559 | 6 | 0 | 1.1% |
@@ -246,7 +246,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 645,349 | 3,138,778 | 11,486,057 | 73,718,100 | 4,735,315,343 |
-| messages per session | 90 | 224 | 394 | 731 | 305,790 |
+| messages per session | 90 | 224 | 394 | 731 | 305,802 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -267,10 +267,10 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `load_skill` | 2,895 | 25 | 4 | 0.9% |
 | `fetch` | 2,646 | 207 | 1 | 7.8% |
 | `check_merge_readiness` | 2,549 | 52 | 2 | 2% |
-| `get_issue_comments` | 2,449 | 21 | 14 | 0.9% |
+| `get_issue_comments` | 2,450 | 21 | 14 | 0.9% |
 | `get_pr` | 2,080 | 24 | 4 | 1.2% |
 | `commit_and_push` | 1,899 | 132 | 5 | 7% |
-| `get_issue` | 1,871 | 21 | 7 | 1.1% |
+| `get_issue` | 1,873 | 21 | 7 | 1.1% |
 | `get_check_runs` | 1,733 | 70 | 0 | 4% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
 | `create_pr` | 1,370 | 258 | 3 | 18.8% |
@@ -284,7 +284,7 @@ What the agents do when they reach for a shell. `search` without a matching `ope
 | `search_issues` | 782 | 1 | 3 | 0.1% |
 | `get_pr_reviews` | 697 | 1 | 0 | 0.1% |
 | `merge_pr` | 688 | 6 | 0 | 0.9% |
-| `merge_base_into_branch` | 648 | 81 | 9 | 12.5% |
+| `merge_base_into_branch` | 649 | 81 | 9 | 12.5% |
 | `list_workflow_runs` | 533 | 21 | 1 | 3.9% |
 | `update_pr` | 533 | 28 | 0 | 5.3% |
 | `search_code` | 516 | 0 | 2 | 0% |
@@ -401,7 +401,7 @@ Neither figure covers 225 sessions with no run record at all — without one, ne
 | | p50 | p90 | p99 | max | total |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | tokens per run | 645,349 | 3,138,778 | 11,486,057 | 73,718,100 | 4,735,315,343 |
-| messages per session | 84 | 218 | 384 | 731 | 306,942 |
+| messages per session | 84 | 218 | 384 | 731 | 306,954 |
 
 | agent | sessions | share |
 | --- | ---: | ---: |
@@ -423,10 +423,10 @@ Neither figure covers 225 sessions with no run record at all — without one, ne
 | `load_skill` | 2,895 | 25 | 4 | 0.9% |
 | `fetch` | 2,646 | 207 | 1 | 7.8% |
 | `check_merge_readiness` | 2,549 | 52 | 2 | 2% |
-| `get_issue_comments` | 2,449 | 21 | 14 | 0.9% |
+| `get_issue_comments` | 2,450 | 21 | 14 | 0.9% |
 | `get_pr` | 2,080 | 24 | 4 | 1.2% |
 | `commit_and_push` | 1,899 | 132 | 5 | 7% |
-| `get_issue` | 1,871 | 21 | 7 | 1.1% |
+| `get_issue` | 1,873 | 21 | 7 | 1.1% |
 | `get_check_runs` | 1,733 | 70 | 0 | 4% |
 | `shell__shell_execute` | 1,548 | 19 | 20 | 1.2% |
 | `create_pr` | 1,370 | 258 | 3 | 18.8% |
@@ -440,7 +440,7 @@ Neither figure covers 225 sessions with no run record at all — without one, ne
 | `search_issues` | 782 | 1 | 3 | 0.1% |
 | `get_pr_reviews` | 697 | 1 | 0 | 0.1% |
 | `merge_pr` | 688 | 6 | 0 | 0.9% |
-| `merge_base_into_branch` | 648 | 81 | 9 | 12.5% |
+| `merge_base_into_branch` | 649 | 81 | 9 | 12.5% |
 | `list_workflow_runs` | 533 | 21 | 1 | 3.9% |
 | `update_pr` | 533 | 28 | 0 | 5.3% |
 | `search_code` | 516 | 0 | 2 | 0% |
@@ -548,13 +548,13 @@ A tool can answer and report that it answered badly — a search that came back 
 
 | last seen | server | reports | sessions | problem |
 | --- | --- | ---: | ---: | --- |
-| 2026-12-30 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
-| 2026-12-30 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
-| 2026-12-30 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
-| 2026-12-30 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
-| 2026-12-30 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
-| 2026-12-30 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
-| 2026-12-30 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 11 | 4 | CI validation for PR #N was NOT dispatched after this push: the push is out on atomaton/issue-N, but nothing validates i |
+| 2026-12-23 | `search` | 1 | 1 | could not save the search index; every search from here rebuilds it (could not push daaNdb0f to refs/heads/atomaton-inde |
+| 2026-12-23 | `search` | 1 | 1 | failed to push some refs to 'https://github.com/yuma-seno/atomaton') |
+| 2026-12-23 | `github` | 4 | 2 | could not post the push comment (gh: API rate limit exceeded for installation. If you reach out to GitHub Support for he |
+| 2026-12-10 | `github` | 2 | 2 | could not post the push comment, so the dispatched run would have no ask to claim; validation was NOT dispatched |
+| 2026-12-03 | `search` | 12 | 9 | could not save the search index; every search from here rebuilds it |
+| 2026-12-03 | `search` | 3 | 3 | could not preload the reranker (EACCES), results are first-stage ordered |
 
 ## Never used
 
@@ -721,7 +721,6 @@ Total: 941 calls.
 
 | hour (UTC) | runs | calls | 304 | by workflow |
 | --- | --- | --- | --- | --- |
-| 2026-12-30 15:00 | 42 | 4062 | 999 | Atomaton Validate PR: 332, Atomaton Patrol: 1080, Atomaton Runner: 2519, Atomaton Check: 75, Atomaton New Release: 2, Atomaton Merge Queue: 54 |
 | 2026-12-30 16:00 | 25 | 2765 | 549 | Atomaton Runner: 1874, Atomaton Patrol: 732, Atomaton Validate PR: 91, Atomaton Check: 47, Atomaton New Release: 2, Atomaton Merge Queue: 19 |
 | 2026-12-30 17:00 | 35 | 2946 | 651 | Atomaton Validate PR: 249, Atomaton Merge Queue: 49, Atomaton Patrol: 799, Atomaton Deploy: 10, Atomaton Check: 62, Atomaton Runner: 1775, Atomaton New Release: 2 |
 | 2026-12-30 18:00 | 32 | 2177 | 592 | Atomaton Check: 33, Atomaton Runner: 853, Atomaton Validate PR: 209, Atomaton Patrol: 975, Atomaton Merge Queue: 77, Atomaton Update: 16, Atomaton Deploy Entry: 0, Atomaton New Release: 4, Atomaton Manual Comment: 3, Atomaton Deploy: 3, Atomaton PR Entry: 4 |
@@ -734,7 +733,6 @@ Lowest `remaining` / `limit` GitHub returned in the hour. Jobs read it now and t
 
 | hour (UTC) | github.token core | github.token graphql | github.token search | github.token code_search | ATOMATON_UPDATE_TOKEN core | ATOMATON_UPDATE_TOKEN graphql |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-30 15:00 | 4384 / 5000 | 4491 / 5000 | 30 / 30 | 10 / 10 | unknown | unknown |
 | 2026-12-30 16:00 | 4619 / 5000 | 4613 / 5000 | 30 / 30 | 10 / 10 | unknown | unknown |
 | 2026-12-30 17:00 | 4521 / 5000 | 4654 / 5000 | 30 / 30 | 10 / 10 | unknown | unknown |
 | 2026-12-30 18:00 | 4606 / 5000 | 4760 / 5000 | 29 / 30 | 10 / 10 | 4992 / 5000 | 4967 / 5000 |
