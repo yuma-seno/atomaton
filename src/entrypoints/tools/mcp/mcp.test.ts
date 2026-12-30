@@ -8028,8 +8028,8 @@ describe("mcp/atomaton.ts", () => {
       closeFails?: boolean;
       /** The needed issue was completed with no pull request. */
       noPr?: boolean;
-      /** The child's state still reads closed on this read, though it was reopened. */
-      staleRead?: number;
+      /** The child's state still reads closed on the first read after the reopen. */
+      staleRead?: boolean;
       /** Launch from the record held for CI, once CI is green, instead of from the tool call. */
       afterCi?: boolean;
     }) {
@@ -8046,7 +8046,7 @@ describe("mcp/atomaton.ts", () => {
         ...launchableParent(3),
         ...parentChain(7, 3),
         // Unless it is open to begin with, the child reads closed until it is reopened.
-        ...(opts.staleRead ? [{ ...stateOf(7, "closed", "not_planned"), attempt: opts.staleRead }] : []),
+        ...(opts.staleRead ? [{ ...stateOf(7, "closed", "not_planned"), after: ["issue", "reopen"], attempt: 1 }] : []),
         ...(opts.open ? [stateOf(7, "open")] : [{ ...stateOf(7, "open"), after: ["issue", "reopen"] }, stateOf(7, "closed", "not_planned")]),
         stateOf(20, needs.state, needs.reason),
         { match: ["api", "pulls/30"], stdout: JSON.stringify({ merge_commit_sha: "abc123" }) },
@@ -8170,11 +8170,9 @@ describe("mcp/atomaton.ts", () => {
     }, 30_000);
 
     test("a read that still says closed right after the reopen is read again before the start", async () => {
-      // The third read of its state is the first one after the reopen.
-      const r = await launch({ note: "go on", staleRead: 3 });
+      const r = await launch({ note: "go on", staleRead: true });
       expect(r.failed, r.text).toBe(false);
       expect(r.started).toBeGreaterThan(r.reopened);
-      expect(r.calls.slice(0, r.reopened).filter((c) => c[1] === "repos/owner/repo/issues/7")).toHaveLength(2);
     }, 30_000);
 
     test.each([

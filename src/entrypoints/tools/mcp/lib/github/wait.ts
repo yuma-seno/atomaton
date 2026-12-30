@@ -1,5 +1,6 @@
 /** wait.ts — `wait_for_issue`: parking the run's issue on an issue that already exists. */
 import { commentOnDetailed } from "../../../../../adapters/github/comments.ts";
+import { parentChain, parentIssueOf } from "../../../../../adapters/github/parent-issue.ts";
 import { WAITING_ISSUE_TAG } from "../../../../../adapters/github/tags.ts";
 import { readTargetState } from "../../../../../adapters/github/target-state.ts";
 import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
@@ -30,6 +31,17 @@ function refusal(own: number, awaited: number): string | undefined {
     );
   }
   if (state.state === "abandoned") return `#${awaited} was closed without being completed, so nothing will deliver it.`;
+  return refusalForAncestor(own, awaited);
+}
+
+/** An ancestor waits for its children to close, so neither side would ever go on. */
+function refusalForAncestor(own: number, awaited: number): string | undefined {
+  for (const { parent } of parentChain(own, (n) => ({ data: null, parent: parentIssueOf(REPO, n) }))) {
+    if (!parent.known) return `${parent.why}.`;
+    if (parent.parent === awaited) {
+      return `#${awaited} is above #${own} in its tree and waits for #${own} to close, so this wait would never end.`;
+    }
+  }
   return undefined;
 }
 

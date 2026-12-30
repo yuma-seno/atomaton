@@ -177,6 +177,8 @@ export interface BaseEditPrBody {
   readonly reviewer: string;
   /** Every path the commit holds. */
   readonly files: readonly string[];
+  /** A hidden marker, ahead of `note`: a note can leave a code block open over what follows it. */
+  readonly mark?: string;
   /** The caller's own words, appended below the machinery's part. */
   readonly note?: string;
 }
@@ -208,6 +210,7 @@ export function baseEditPrBody(body: BaseEditPrBody): string {
   const where = body.observing === "" ? "the run that made this change" : `the run working on ${body.observing}`;
   const lines = [
     ...(body.reviewer === "" ? [] : [`/${body.reviewer}`, ""]),
+    ...(body.mark === undefined ? [] : [body.mark]),
     `Atomaton: ${where} amended this project's own machinery on \`${body.base}\`. That run's checkout is untouched, ` +
       "and its work continues — this pull request is separate from it on purpose, so review it as a change to how " +
       "agents behave rather than as part of a feature.",

@@ -43,7 +43,8 @@
  * process and the log is the only state they share.
  *
  * A rule may also carry `after: string[]`, meaning it applies only once an earlier call has
- * matched those substrings: what a read answers once a write has been made.
+ * matched those substrings: what a read answers once a write has been made. With `attempt`, only
+ * the calls after that first match are counted.
  */
 import { labelWrites, type LabelWrite } from "../label-writes.ts";
 
@@ -98,9 +99,14 @@ function argvMatches(rule: Rule, argv: string[]): boolean {
 function matches(rule: Rule): boolean {
   if (!argvMatches(rule, args)) return false;
   const { after } = rule;
-  if (after && !history.slice(0, -1).some((argv) => argvMatches({ match: after }, argv))) return false;
+  let counted = history;
+  if (after) {
+    const at = history.slice(0, -1).findIndex((argv) => argvMatches({ match: after }, argv));
+    if (at === -1) return false;
+    counted = history.slice(at + 1);
+  }
   if (rule.attempt === undefined) return true;
-  return rule.attempt === history.filter((argv) => argvMatches(rule, argv)).length;
+  return rule.attempt === counted.filter((argv) => argvMatches(rule, argv)).length;
 }
 
 /**

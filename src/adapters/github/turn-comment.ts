@@ -124,7 +124,10 @@ export function turnHeader(h: TurnCommentHeader): string[] {
  * marker on the thread in prose, where the guard reads it as a claim and the node reads
  * as an agent's forever. A fenced sample survives, so a report that shows the format in
  * a fence still shows it.
+ *
+ * A marker goes in `mark`, ahead of that text: one appended after it is not read when the
+ * text leaves a code block open.
  */
-export function turnCommentBody(h: TurnCommentHeader & { body: string }): string {
-  return [...turnHeader(h), withoutTags(h.body)].join("\n");
+export function turnCommentBody(h: TurnCommentHeader & { body: string; mark?: string }): string {
+  return [...turnHeader(h), ...(h.mark === undefined ? [] : [h.mark]), withoutTags(h.body)].join("\n");
 }

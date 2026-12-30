@@ -54,6 +54,7 @@ export interface FakeGhRule {
   /**
    * Match only once an earlier call has matched these substrings — how a read answers
    * differently after a write. Needs `FAKE_GH_LOG`, as `attempt` does.
+   * With `attempt`, only the calls after that first match are counted.
    */
   after?: string[];
   /**
