@@ -1,9 +1,8 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T09:44:48.181Z",
+  "generatedAt": "2026-12-30T09:45:48.232Z",
   "fullReadAt": "2026-12-30T09:14:31.197Z",
-  "runNumber": "2311",
   "truncated": [],
   "issues": [
     {
@@ -226,7 +225,8 @@
           "state": "open",
           "subtreeState": "open",
           "labels": [
-            "atomaton/sub-issue"
+            "atomaton/sub-issue",
+            "atomaton/launched"
           ],
           "author": {
             "login": "github-actions",
@@ -240,7 +240,7 @@
             "done": 0,
             "total": 0
           },
-          "updatedAt": "2026-12-30T09:30:31Z",
+          "updatedAt": "2026-12-30T09:44:55Z",
           "prs": []
         },
         {
@@ -392,7 +392,7 @@
         "done": 1,
         "total": 6
       },
-      "updatedAt": "2026-12-30T09:30:44Z",
+      "updatedAt": "2026-12-30T09:44:56Z",
       "prs": []
     },
     {
@@ -1693,14 +1693,13 @@
               "draft": false,
               "checks": "SUCCESS",
               "labels": [],
-              "updatedAt": "2026-12-26T16:39:53Z",
+              "updatedAt": "2026-12-30T09:45:34Z",
               "author": {
                 "login": "github-actions",
                 "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
               },
               "commenters": [],
               "lastHumanComment": null,
-              "agent": "reviewer",
               "issues": [
                 2384
               ]
@@ -1763,6 +1762,29 @@
       "updatedAt": "2026-12-30T09:44:45Z",
       "prs": [
         {
+          "number": 2427,
+          "title": "配布先のエージェントの run でも shot.mjs が起動するようにする",
+          "url": "https://github.com/yuma-seno/atomaton/pull/2427",
+          "state": "MERGED",
+          "turnState": "done",
+          "draft": false,
+          "checks": "SUCCESS",
+          "labels": [],
+          "updatedAt": "2026-12-30T09:45:33Z",
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": {
+            "login": "yuma-seno",
+            "at": "2026-12-26T21:20:42Z"
+          },
+          "issues": [
+            2381
+          ]
+        },
+        {
           "number": 2452,
           "title": "このリポジトリの config から fonts-noto-cjk の導入を外す",
           "url": "https://github.com/yuma-seno/atomaton/pull/2452",
@@ -1778,30 +1800,6 @@
           },
           "commenters": [],
           "lastHumanComment": null,
-          "agent": "reviewer",
-          "issues": [
-            2381
-          ]
-        },
-        {
-          "number": 2427,
-          "title": "配布先のエージェントの run でも shot.mjs が起動するようにする",
-          "url": "https://github.com/yuma-seno/atomaton/pull/2427",
-          "state": "MERGED",
-          "turnState": "done",
-          "draft": false,
-          "checks": "SUCCESS",
-          "labels": [],
-          "updatedAt": "2026-12-26T23:09:54Z",
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": {
-            "login": "yuma-seno",
-            "at": "2026-12-26T21:20:42Z"
-          },
           "agent": "reviewer",
           "issues": [
             2381
