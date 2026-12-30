@@ -115,11 +115,23 @@ describe("settleLaunchGate", () => {
   });
 
   test("a task that fails the pre-check launches none of them, and the parent is told why", () => {
-    const w = world([held()], { childProblem: (issue) => (issue === 12 ? "it is not open" : undefined) });
+    const w = world([held()], { childProblem: ({ issue }) => (issue === 12 ? "it is not open" : undefined) });
     const outcome = settleLaunchGate(RUN("success"), w.deps);
     expect(outcome.kind).toBe("refused");
     expect(w.launched).toEqual([]);
     expect(w.started[0]!.text).toContain("#12: it is not open");
+  });
+
+  test("a held reopen note reaches the pre-check and the launch once CI is green", () => {
+    const note = "#20 landed; go on from the parser. <!-- not a tag --> 続き";
+    const tasks: unknown[] = [];
+    const w = world([held(record({ tasks: [{ issue: 11, agent: "engineer", reopenNote: note }] }))], {
+      childProblem: (task) => void tasks.push(task),
+      launch: (task) => void tasks.push(task),
+    });
+    settleLaunchGate(RUN("success"), w.deps);
+    const expected = { issue: 11, agent: "engineer", reopenNote: note };
+    expect(tasks).toEqual([expected, expected]);
   });
 
   test("a parent that has finished launches nothing", () => {

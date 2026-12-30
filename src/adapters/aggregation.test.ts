@@ -1,3 +1,4 @@
+import { subIssueReportBody } from "./github/sub-issue-report.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -974,6 +975,17 @@ describe("the aggregation scenes of #1196", () => {
     expect(text, "the way back is the command that takes the turn back").toContain("!resume");
     expect(text, "and it is not a turn: a reader must not take it for a request").toContain("llm-context=exclude");
   });
+
+  test("a reopened child that is running again keeps its parent asleep, despite its old unfinished report", () => {
+    const report = subIssueReportBody({ child: 11, report: "Half done.", needs: 20, pullRequests: [] });
+    const { kind, ghCalls } = runGate([
+      thread(["<!-- atomaton:dispatch=atomaton -->", PARKED, report]),
+      ...subIssues(11),
+      PARENT_IS_OPEN,
+    ]);
+    expect(kind).toBe("waiting");
+    expect(dispatched(ghCalls)).toBe(false);
+  }, 15_000);
 
   test("a child reopened after it was aggregated is aggregated again", () => {
     const { kind, ghCalls } = runGate([

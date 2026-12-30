@@ -77,6 +77,7 @@ const LAUNCH_SUB_AGENT_SCHEMA = z.object({
             "The agent to dispatch (e.g., 'engineer'). A name with no agent definition is refused, and the " +
               "error lists the agents that have one.",
           ),
+        reopen_note: z.string().min(1).optional(),
       }),
     )
     .min(1, "tasks must be a non-empty list of {issue, agent} objects")
