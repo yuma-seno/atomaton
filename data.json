@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
   "repo": "yuma-seno/atomaton",
-  "generatedAt": "2026-12-30T13:35:33.144Z",
+  "generatedAt": "2026-12-30T13:38:44.091Z",
   "fullReadAt": "2026-12-30T13:12:20.702Z",
-  "runNumber": "4796",
+  "runNumber": "4797",
   "truncated": [],
   "issues": [
     {
@@ -1369,7 +1369,7 @@
         "done": 3,
         "total": 4
       },
-      "updatedAt": "2026-12-30T13:34:41Z",
+      "updatedAt": "2026-12-30T13:38:10Z",
       "prs": []
     },
     {
@@ -1399,6 +1399,31 @@
       "parent": null,
       "children": [
         {
+          "number": 2448,
+          "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
+          "url": "https://github.com/yuma-seno/atomaton/issues/2448",
+          "state": "open",
+          "subtreeState": "open",
+          "labels": [
+            "atomaton/sub-issue",
+            "atomaton/launched"
+          ],
+          "author": {
+            "login": "github-actions",
+            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
+          },
+          "commenters": [],
+          "lastHumanComment": null,
+          "parent": 2217,
+          "children": [],
+          "progress": {
+            "done": 0,
+            "total": 0
+          },
+          "updatedAt": "2026-12-30T13:36:37Z",
+          "prs": []
+        },
+        {
           "number": 2449,
           "title": "GitHub 部品化 6/6：残りの書き込みを部品に寄せ、書き込み関数の import を部品だけにする",
           "url": "https://github.com/yuma-seno/atomaton/issues/2449",
@@ -1420,30 +1445,6 @@
             "total": 0
           },
           "updatedAt": "2026-12-30T08:32:22Z",
-          "prs": []
-        },
-        {
-          "number": 2448,
-          "title": "GitHub 部品化 5/6：通知 Issue の作成・更新を 1 つの部品にそろえる",
-          "url": "https://github.com/yuma-seno/atomaton/issues/2448",
-          "state": "open",
-          "subtreeState": "open",
-          "labels": [
-            "atomaton/sub-issue"
-          ],
-          "author": {
-            "login": "github-actions",
-            "avatarUrl": "https://avatars.githubusercontent.com/in/15368?v=4"
-          },
-          "commenters": [],
-          "lastHumanComment": null,
-          "parent": 2217,
-          "children": [],
-          "progress": {
-            "done": 0,
-            "total": 0
-          },
-          "updatedAt": "2026-12-30T08:32:18Z",
           "prs": []
         },
         {
@@ -1643,7 +1644,7 @@
         "done": 4,
         "total": 6
       },
-      "updatedAt": "2026-12-30T13:23:14Z",
+      "updatedAt": "2026-12-30T13:36:38Z",
       "prs": []
     },
     {
