@@ -8,3 +8,5 @@ Plan:
 - node-standing: judgeHandover from links, gated by a launch record (launched verb / "Launched sub-agent(s)" / "PR #N created" text / awaits=) so idle nodes cost no extra call.
 - lost-wake.ts:105: same facts instead of park.event==="waiting"; add old-thread test (passes today, so not in tests commit).
 - thread.ts walk, isResultComment, isCheckWait, liftChecksPark, awaited-issues.ts, node-snapshot launched, expire-checks-wait, verdictHold "parked".
+
+Round 2 (review fixes) committed, pushed, PR body updated (6476 pass).
