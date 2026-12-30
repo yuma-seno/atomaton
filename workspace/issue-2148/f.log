@@ -1,0 +1,535 @@
+(pass) executeMerge > the machinery refuses a pull request with no marker, and merges nothing [123.46ms]
+(pass) executeMerge > the machinery refuses a release merged with the update's token [124.98ms]
+(pass) executeMerge > the machinery refuses when the statuses cannot be read [126.47ms]
+(pass) executeMerge > the machinery reads every page of the statuses [132.11ms]
+(pass) executeMerge > a status with no creator is refused as unread, not as somebody else's [256.54ms]
+(pass) executeMerge > statuses that are not a list are unread [129.51ms]
+(pass) executeMerge > a status only an older head carries does not vouch for this one [130.21ms]
+(pass) executeMerge > the machinery refuses a head no check has passed, and merges nothing [119.56ms]
+(pass) executeMerge > the machinery merges a definitions pull request once its head has passed, and the head it reads is the one it judges [256.73ms]
+
+src/entrypoints/machinery/auto-merge.test.ts:
+(pass) auto-merge > a marked release pull request the machinery opened and vouched for is merged, whatever files it changes [145.45ms]
+84 |   });
+85 | 
+86 |   test("a marked pull request a person opened is labelled waiting-for-person with the condition, and not merged", () => {
+87 |     const calls = runScript({ ...VIEW, author: { is_bot: false, login: "someone" } }, ["package.json"]);
+88 |     expect(merged(calls)).toBe(false);
+89 |     expect(labelled(calls)).toBe(true);
+                                 ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/auto-merge.test.ts:89:29)
+(fail) auto-merge > a marked pull request a person opened is labelled waiting-for-person with the condition, and not merged [169.86ms]
+--
+(pass) reconcile-run-ending.ts > a run that posted its ending leaves the thread alone [135.55ms]
+(pass) reconcile-run-ending.ts > a run that claimed and left no ending gets the notice — and the notice IS the ending [165.26ms]
+(pass) reconcile-run-ending.ts > the missing-ending notice names a parent that is parked on the node [251.02ms]
+(pass) reconcile-run-ending.ts > a parent that is not parked is not named — the notice keeps its silence [248.27ms]
+(pass) reconcile-run-ending.ts > a parent that closed is not named either [241.72ms]
+(pass) reconcile-run-ending.ts > a parent whose park was taken again is not named [247.39ms]
+(pass) reconcile-run-ending.ts > a run that claimed and ended green without its ending is settled from the thread [159.75ms]
+(pass) reconcile-run-ending.ts > a closed node gets no settlement, and its labels still come off [135.56ms]
+(pass) reconcile-run-ending.ts > the healed thread stays silent: a second watch for the same run posts nothing [129.62ms]
+(pass) reconcile-run-ending.ts > a newer run's claim stands the notice down [145.40ms]
+(pass) reconcile-run-ending.ts > a newer dispatch marker stands the notice down [171.53ms]
+(pass) reconcile-run-ending.ts > a newer run's takeover of the claimed ask stands the notice down [150.55ms]
+371 |     expect(r.status).toBe(0);
+372 |     // Read → judge → write (#1066): ONE canonical read, and the notice after it (#1067 —
+373 |     // the gates and the judgment answer from the same reading, so no word can land between
+374 |     // them). A second read would be the path's own snapshot back by another door.
+375 |     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+376 |     expect(threadReads).toHaveLength(1);
+                              ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 2
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/reconcile-run-ending.test.ts:376:25)
+(fail) reconcile-run-ending.ts > no conflict posts the notice over a thread whose ask is on it [166.34ms]
+392 |     ];
+393 |     const r = run(argv(), rulesFor({ comments }));
+394 |     expect(r.status).toBe(0);
+395 |     expect(postedNotice(r)).toBeDefined();
+396 |     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+397 |     expect(threadReads).toHaveLength(1);
+                              ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 2
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/reconcile-run-ending.test.ts:397:25)
+(fail) reconcile-run-ending.ts > the gates and the judgment are one reading, so no word can land between them [160.83ms]
+--
+(pass) reconcile-run-ending.ts > a handover run that skipped before it took the turn leaves no in-progress label [172.40ms]
+(pass) reconcile-run-ending.ts > a node that carried no label still gets the waiting-for-person one [161.29ms]
+(pass) reconcile-run-ending.ts > a parent waiting on its subtree > the notice a dead run's watch posts is the caller's hand-back, so the person's label goes on [158.45ms]
+(pass) reconcile-run-ending.ts > a parent waiting on its subtree > a run that ended on its own is reconciled to the guard, not to waiting-for-person [181.66ms]
+(pass) reconcile-run-ending.ts > a node that closed takes both labels off and waits for nobody [140.12ms]
+(pass) reconcile-run-ending.ts > a removal is attempted only for a label the read says is on [153.11ms]
+(pass) reconcile-run-ending.ts > a thread past one page still names its ending [132.30ms]
+(pass) reconcile-run-ending.ts > a title that names no node does nothing at all, not even the read [104.36ms]
+(pass) reconcile-run-ending.ts > a run id that cannot be read stays silent — the comparison has nothing to compare [33.82ms]
+(pass) reconcile-run-ending.ts > an entry run that claimed nothing and did not die stays silent [202.83ms]
+(pass) reconcile-run-ending.ts > a run that died before it claimed settles the handover it never took [835.67ms]
+(pass) reconcile-run-ending.ts > a manual-comment run that claimed nothing owes no settlement, whatever became of it [450.06ms]
+651 |       joined(r).filter((call) => call.includes("--method POST") || call.includes("--method DELETE") || call.startsWith("label "));
+652 | 
+653 |     test("a node nothing ever started on: one thread read, no listing, no link reads, no write", () => {
+654 |       const r = run(argv(COMMENT_RUN), rulesFor({ comments: [command("a remark, not a command", 60)], wearing: [] }));
+655 |       expect(r.status).toBe(0);
+656 |       expect(threadReads(r)).toHaveLength(1);
+                                   ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 2
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/reconcile-run-ending.test.ts:656:30)
+(fail) reconcile-run-ending.ts > the reads a comment run's watch makes > a node nothing ever started on: one thread read, no listing, no link reads, no write [86.84ms]
+663 | 
+664 |     test("a node handed back to a person: the children are read for the hand-back, the runs are not", () => {
+665 |       const comments = [apiComment(claim()), apiComment(ending("done", ASK, RUN_ID, AGENT)), command("thanks", 70)];
+666 |       const r = run(argv(COMMENT_RUN), rulesFor({ comments, wearing: ["atomaton/waiting-for-person"] }));
+667 |       expect(r.status).toBe(0);
+668 |       expect(threadReads(r)).toHaveLength(1);
+                                   ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 1
+Received length: 2
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/reconcile-run-ending.test.ts:668:30)
+(fail) reconcile-run-ending.ts > the reads a comment run's watch makes > a node handed back to a person: the children are read for the hand-back, the runs are not [103.63ms]
+--
+(pass) raceOutcome > an ending for another ask, or from another run, leaves the dead claim dead [0.12ms]
+(pass) raceOutcome > an ending quoted in a fenced sample has answered nothing [0.14ms]
+(pass) claimCommentBody > the claim is machinery bookkeeping: excluded from the model's context [0.04ms]
+(pass) claimCommentBody > the claim also carries a line a person can read, under the tags (#349) [0.03ms]
+(pass) claimCommentBody > the visible line is prose only: it claims the turn and moves nothing else [0.30ms]
+(pass) claimOnMarkerBody > appends the claim under the marker instead of writing a second comment [0.06ms]
+(pass) claimOnMarkerBody > the marker's llm-context stays exactly as its writer set it [0.08ms]
+(pass) claimOnMarkerBody > a claim on one marker does not read as a claim on another ask [0.02ms]
+(pass) claimOnMarkerBody on a patrol restart's marker > keeps the request line and the patrol's record, so one claim leaves one counted attempt [0.11ms]
+(pass) claim-turn.ts on a dispatch marker > appends the claim to the marker and posts no second comment [71.10ms]
+(pass) claim-turn.ts on a dispatch marker > on a pull request the claim records the head it started on > a head that could be read is written on the claim [77.94ms]
+(pass) claim-turn.ts on a dispatch marker > on a pull request the claim records the head it started on > a head that could not be read still leaves the claim, without a head [76.69ms]
+333 |     ]);
+334 |     expect(r.status).toBe(0);
+335 |     expect(r.output).toContain("claimed=false");
+336 |     // The claim comes back off the marker, and no comment of any kind is written.
+337 |     const patches = r.ghCalls.filter((c) => c.includes("PATCH"));
+338 |     expect(patches).toHaveLength(2);
+                          ^
+error: expect(received).toHaveLength(expected)
+
+Expected length: 2
+Received length: 0
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:338:21)
+(fail) claim-turn.ts on a dispatch marker > a pull request merged before the claim: the claim is released, no agent turn, nothing is posted [65.25ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself closed: the claim is released and nothing is posted [124.55ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself stopped after the ask: the claim is released and nothing is posted [124.33ms]
+395 |         noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T10:05:00Z" } }));
+396 |       });
+397 |       test(`${name} stopped before a person's ask: the run goes on`, () => {
+398 |         const asked = `${MARKER}\n${PERSON_ASKED_TAG.write(Date.parse("2026-12-18T10:00:00Z"))}`;
+399 |         const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }, asked);
+400 |         expect(r.output).toContain("claimed=true");
+                               ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=true"
+Received: "claimed=false\nask=55\n"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:400:26)
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself stopped before a person's ask: the run goes on [122.76ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself stopped before the machinery's own ask: the claim is released and nothing is posted [127.61ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent closed: the claim is released and nothing is posted [123.90ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent stopped after the ask: the claim is released and nothing is posted [124.76ms]
+395 |         noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T10:05:00Z" } }));
+396 |       });
+397 |       test(`${name} stopped before a person's ask: the run goes on`, () => {
+398 |         const asked = `${MARKER}\n${PERSON_ASKED_TAG.write(Date.parse("2026-12-18T10:00:00Z"))}`;
+399 |         const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }, asked);
+400 |         expect(r.output).toContain("claimed=true");
+                               ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=true"
+Received: "claimed=false\nask=55\n"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:400:26)
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent stopped before a person's ask: the run goes on [123.88ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent stopped before the machinery's own ask: the claim is released and nothing is posted [124.92ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent closed: the claim is released and nothing is posted [123.24ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent stopped after the ask: the claim is released and nothing is posted [121.46ms]
+395 |         noAgentNoComment(chainRun({ stop: { node, at: "2026-12-18T10:05:00Z" } }));
+396 |       });
+397 |       test(`${name} stopped before a person's ask: the run goes on`, () => {
+398 |         const asked = `${MARKER}\n${PERSON_ASKED_TAG.write(Date.parse("2026-12-18T10:00:00Z"))}`;
+399 |         const r = chainRun({ stop: { node, at: "2026-12-18T09:00:00Z" } }, asked);
+400 |         expect(r.output).toContain("claimed=true");
+                               ^
+error: expect(received).toContain(expected)
+
+Expected to contain: "claimed=true"
+Received: "claimed=false\nask=55\n"
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:400:26)
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent stopped before a person's ask: the run goes on [122.72ms]
+(pass) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent stopped before the machinery's own ask: the claim is released and nothing is posted [122.59ms]
+(pass) claim-turn.ts on a dispatch marker > backs off without touching a marker another run already claimed [49.19ms]
+(pass) claim-turn.ts on a dispatch marker > leaves an earlier attempt's claim in place when the same run is re-run [49.02ms]
+(pass) claim-turn.ts on a dispatch marker > does not take over a marker whose finished holder answered the ask [44.17ms]
+(pass) claim-turn.ts on a dispatch marker > a re-run whose earlier attempt answered the ask backs off instead of repeating it [43.25ms]
+(pass) claim-turn.ts on a dispatch marker > takes the line over when the holder finished without answering [77.87ms]
+(pass) claim-turn.ts on a dispatch marker > backs off when another run's claim overwrote this one between the edit and the read [55.46ms]
+(pass) claim-turn.ts on a dispatch marker > a person's comment is never edited: the claim is still posted as its own comment [69.89ms]
+(pass) claim-turn.ts on a dispatch marker > a claim on a person's ask records when they made it [69.86ms]
+567 |       } finally {
+568 |         rmSync(dir, { recursive: true, force: true });
+569 |       }
+570 |     };
+571 |     const failsRed = (r: { status: number | null; output: string }) => {
+572 |       expect(r.status).not.toBe(0);
+                                 ^
+error: expect(received).not.toBe(expected)
+
+Expected: not 0
+
+      at failsRed (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:572:28)
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/claim-turn.test.ts:580:7)
+(fail) claim-turn.ts on a dispatch marker > a take-back of this run's own claim that fails ends the step red, never claimed=false > a claim released because the node closed, whose release fails [64.77ms]
+--
+(pass) notifyCiWaiting, through the whole script > a green marked pull request starts nobody, writes no label, and is the auto-merge job's [202.57ms]
+(pass) notifyCiWaiting, through the whole script > a green pull request is not the auto-merge job's when the marker is only inside a fence (a quoted release script) [174.89ms]
+(pass) notifyCiWaiting, through the whole script > a green pull request is not the auto-merge job's when a person opened it [181.31ms]
+(pass) notifyCiWaiting, through the whole script > a green pull request is not the auto-merge job's when the head has no provenance status [182.33ms]
+(pass) notifyCiWaiting, through the whole script > a red marked pull request is not the auto-merge job's [164.21ms]
+(pass) notifyCiWaiting, through the whole script > a green verdict on an approved head starts no agent and starts the queue [197.36ms]
+(pass) notifyCiWaiting, through the whole script > a red verdict on an approved head starts no agent and starts the queue [221.20ms]
+(pass) notifyCiWaiting, through the whole script > a queued head whose CI stopped at a fetch leaves the queue for a person [254.69ms]
+(pass) notifyCiWaiting, through the whole script > a queued head that nothing judged, for a fetch, leaves the queue for a person [217.78ms]
+(pass) notifyCiWaiting, through the whole script > a queued head's validation hold is not given back to a person [163.47ms]
+(pass) notifyCiWaiting, through the whole script > a queued head that is marked for auto-merge is the queue's, not the auto-merge job's [200.20ms]
+(pass) notifyCiWaiting, through the whole script > a person's command on an approved head is still answered by the agent [189.31ms]
+966 |       expect(handedOver[0]).toContain("atomaton:ended=done");
+967 |       expect(handedOver[0]).toMatch(/@[\w-]+ Atomaton:/);
+968 |       expect(v.ghCalls.some((c) => c.join(" ").includes("atomaton-validate-pr.yml") && c[0] === "workflow")).toBe(false);
+969 |       // The script moved the labels itself; the workflow step, which runs the hand-off check, must not.
+970 |       expect(v.out.hand_to_person).toBe("false");
+971 |       expect(v.ghCalls.some((c) => c.includes("labels[]=atomaton/waiting-for-person"))).toBe(true);
+                                                                                              ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/validate-pull-request.test.ts:971:89)
+(fail) notifyCiWaiting, through the whole script > a queue that cannot be started on a green approved head is handed to a person by name, once [249.99ms]
+966 |       expect(handedOver[0]).toContain("atomaton:ended=done");
+967 |       expect(handedOver[0]).toMatch(/@[\w-]+ Atomaton:/);
+968 |       expect(v.ghCalls.some((c) => c.join(" ").includes("atomaton-validate-pr.yml") && c[0] === "workflow")).toBe(false);
+969 |       // The script moved the labels itself; the workflow step, which runs the hand-off check, must not.
+970 |       expect(v.out.hand_to_person).toBe("false");
+971 |       expect(v.ghCalls.some((c) => c.includes("labels[]=atomaton/waiting-for-person"))).toBe(true);
+                                                                                              ^
+error: expect(received).toBe(expected)
+
+Expected: true
+Received: false
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/validate-pull-request.test.ts:971:89)
+(fail) notifyCiWaiting, through the whole script > a queue that cannot be started on a red approved head is handed to a person by name, once [265.27ms]
+--
+115 | 
+116 | describe("request_close_issue's GitHub calls", () => {
+117 |   test("the parent's last sub-issue: closed, reported and the parent dispatched", () => {
+118 |     expect(conclude(world({ authorIsBot: true }))).toMatchObject({
+                                                         ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "graphql": 14,
+-   "rest": 17,
++   "graphql": 15,
++   "rest": 19,
+    "result": {
+      "aggregation": {
+        "kind": "dispatched",
+      },
++     "commentId": "4242",
+      "outcome": "closed",
+    },
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/lib/conclude-issue.calls.test.ts:118:52)
+(fail) request_close_issue's GitHub calls > the parent's last sub-issue: closed, reported and the parent dispatched [294.26ms]
+--
+124 | 
+125 |   test("a sibling still open: waiting for a lagging close asks only for its state", () => {
+126 |     expect(conclude(world({ authorIsBot: true, openSibling: true }))).toMatchObject({
+                                                                            ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "graphql": 9,
+-   "rest": 10,
++   "graphql": 10,
++   "rest": 12,
+    "result": {
+      "aggregation": {
+        "kind": "waiting",
+        "remaining": 1,
+      },
++     "commentId": "4242",
+      "outcome": "closed",
+    },
+  }
+
+- Expected  - 2
++ Received  + 3
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/lib/conclude-issue.calls.test.ts:126:71)
+(fail) request_close_issue's GitHub calls > a sibling still open: waiting for a lagging close asks only for its state [12212.26ms]
+--
+132 | 
+133 |   test("a sibling that reads closed during the wait is counted again in full", () => {
+134 |     expect(conclude(world({ authorIsBot: true, openSibling: true, siblingStateNow: "CLOSED" }))).toMatchObject({
+                                                                                                       ^
+error: expect(received).toMatchObject(expected)
+
+  {
+-   "graphql": 18,
+-   "rest": 16,
++   "graphql": 19,
++   "rest": 18,
++   "result": {
++     "aggregation": {
++       "kind": "waiting",
++       "remaining": 1,
++     },
++     "commentId": "4242",
++     "outcome": "closed",
++   },
+  }
+
+- Expected  - 2
++ Received  + 10
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/lib/conclude-issue.calls.test.ts:134:98)
+(fail) request_close_issue's GitHub calls > a sibling that reads closed during the wait is counted again in full [12335.67ms]
+--
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_job_log keeps the end of the log and names the call that reads the part before it [258.26ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_job_log returns a short log whole, without a cut marker [131.64ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > get_job_log strips terminal escape sequences [125.42ms]
+(pass) mcp/github.ts > projections > workflow runs, jobs and job logs > an API error comes back as a tool error carrying GitHub's reason [252.49ms]
+(pass) mcp/github.ts > projections > get_branch answers the question without the head commit object [128.07ms]
+(pass) mcp/github.ts > projections > a branch that does not exist is an answer, not an error [124.13ms]
+(pass) mcp/github.ts > projections > a server error is still an error, not a missing branch [125.42ms]
+(pass) mcp/github.ts > projections > merge_pr on an issue run is refused, with the node named [116.44ms]
+(pass) mcp/github.ts > projections > merge_pr on a pull request run asks about the run's own pull request [136.40ms]
+(pass) mcp/github.ts > projections > merge_pr and the merge queue > merge_pr queues a pull request that is only behind its base, and ends the session [239.87ms]
+(pass) mcp/github.ts > projections > merge_pr and the merge queue > merge_pr refuses a conflicting pull request and does not queue it [212.62ms]
+(pass) mcp/github.ts > projections > merge_pr and the merge queue > merge_pr names a red check that `behind` hides, and does not queue it [212.61ms]
+(pass) mcp/github.ts > projections > merge_pr and the merge queue > merge_pr errors and starts no queue when the record cannot be posted [215.08ms]
+5941 |               { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
+5942 |               { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+5943 |             ]),
+5944 |           },
+5945 |         );
+5946 |         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                     ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:5946:63)
+(fail) mcp/github.ts > projections > merge_pr's post-merge restart is recorded as the chain continuing [214.18ms]
+6054 |               { match: ["issue", "comment", "300"], stdout: "https://github.com/owner/repo/issues/300#comment-1" },
+6055 |               { match: ["workflow", "run", "atomaton-runner.yml"], stdout: "" },
+6056 |             ]),
+6057 |           },
+6058 |         );
+6059 |         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                     ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6059:63)
+(fail) mcp/github.ts > projections > merge_pr neither wakes nor closes a delivered issue whose sub-issue is still working [218.54ms]
+6161 |       return { r, calls };
+6162 |     };
+6163 | 
+6164 |     test("merge_pr leaves the delivered issue open while work under it is running, and says why there", async () => {
+6165 |       const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) });
+6166 |       expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                   ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6166:61)
+(fail) mcp/github.ts > projections > merge_pr leaves the delivered issue open while work under it is running, and says why there [226.42ms]
+6174 |     }, 30_000);
+6175 | 
+6176 |     // #2106: an unread state is not a finished issue.
+6177 |     test("merge_pr leaves the delivered issue open when its state cannot be read, and says so there", async () => {
+6178 |       const { r, calls } = await mergeWithRestartRefused({ code: 1, stdout: "HTTP 403: API rate limit exceeded" });
+6179 |       expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                   ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6179:61)
+(fail) mcp/github.ts > projections > merge_pr leaves the delivered issue open when its state cannot be read, and says so there [217.50ms]
+6190 |     test.each([
+6191 |       ["the request comment cannot be posted", { match: ["issues/300/comments", "POST"], code: 1, stdout: "HTTP 403: API rate limit exceeded" }],
+6192 |       ["GitHub rejects the start", { match: ["workflow", "run", "atomaton-runner.yml", "--field"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" }],
+6193 |     ])("merge_pr leaves the delivered issue open when %s, and says so there", async (_, failure) => {
+6194 |       const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) }, [nothingUnder(300), failure]);
+6195 |       expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                   ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6195:61)
+(fail) mcp/github.ts > projections > merge_pr leaves the delivered issue open when the request comment cannot be posted, and says so there [220.09ms]
+6190 |     test.each([
+6191 |       ["the request comment cannot be posted", { match: ["issues/300/comments", "POST"], code: 1, stdout: "HTTP 403: API rate limit exceeded" }],
+6192 |       ["GitHub rejects the start", { match: ["workflow", "run", "atomaton-runner.yml", "--field"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" }],
+6193 |     ])("merge_pr leaves the delivered issue open when %s, and says so there", async (_, failure) => {
+6194 |       const { r, calls } = await mergeWithRestartRefused({ stdout: JSON.stringify({ state: "open", body: "" }) }, [nothingUnder(300), failure]);
+6195 |       expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                   ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6195:61)
+(fail) mcp/github.ts > projections > merge_pr leaves the delivered issue open when GitHub rejects the start, and says so there [215.49ms]
+6285 |               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+6286 |               { match: ["issue", "close", "300"], stdout: "" },
+6287 |             ]),
+6288 |           },
+6289 |         );
+6290 |         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                     ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6290:63)
+(fail) mcp/github.ts > projections > merge_pr's close-directly leaves a report on the delivered issue's parent [226.69ms]
+6382 |               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+6383 |               { match: ["issue", "close", "300"], stdout: "" },
+6384 |             ]),
+6385 |           },
+6386 |         );
+6387 |         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                     ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6387:63)
+(fail) mcp/github.ts > projections > merge_pr's close-directly does not close an issue whose branch is still on the remote [224.22ms]
+6470 |               { match: ["issue", "view", "300"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+6471 |               { match: ["issue", "close", "300"], stdout: "" },
+6472 |             ]),
+6473 |           },
+6474 |         );
+6475 |         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                     ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6475:63)
+(fail) mcp/github.ts > projections > merge_pr says the branch remains when deleting it fails, and the merge stands [222.37ms]
+6573 |               // what should catch a request posted here, not a fixture with no rule.
+6574 |               { match: ["issue", "comment", "300", "--repo"], stdout: "" },
+6575 |             ]),
+6576 |           },
+6577 |         );
+6578 |         expect(r.result.isError, r.result.content?.[0]?.text).toBeFalsy();
+                                                                     ^
+error: Error: whether a freeze holds #802 could not be read, so it is not merged: fake gh: no matching rule for: gh api repos/owner/repo/issues/802
+
+Received: true
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/tools/mcp/mcp.test.ts:6578:63)
+(fail) mcp/github.ts > projections > merge_pr's close asks nobody to close a parent issue that is already closed [209.73ms]
+--
+89 |         env,
+90 |       );
+91 |       return { merged: result === "merged", asked: calls.some((c) => c.includes("pr merge 7")) };
+92 |     };
+93 |     expect([attempt({ ATOMATON_UPDATE_TOKEN: "tok" }), attempt({})]).toEqual([
+                                                                          ^
+error: expect(received).toEqual(expected)
+
+  [
+    {
+-     "asked": true,
+-     "merged": true,
++     "asked": false,
++     "merged": false,
+    },
+    {
+      "asked": false,
+      "merged": false,
+    },
+  ]
+
+- Expected  - 2
++ Received  + 2
+
+      at <anonymous> (/home/runner/work/atomaton/atomaton/src/entrypoints/machinery/lib/merge-queue-ports.test.ts:93:70)
+(fail) which pull requests the queue may merge as the machinery > an approved update is merged though it changes workflows, and only with the update's token [175.39ms]
+(pass) the open pull requests say who opened each and whether it aims at the default branch [38.95ms]
+(pass) carrying the provenance status > a head that still meets the job's conditions gets the successful status [47.12ms]
+(pass) carrying the provenance status > an update the base has changed a path of gets none [46.39ms]
+
+26 tests failed:
+(fail) auto-merge > a marked pull request a person opened is labelled waiting-for-person with the condition, and not merged [169.86ms]
+(fail) reconcile-run-ending.ts > no conflict posts the notice over a thread whose ask is on it [166.34ms]
+(fail) reconcile-run-ending.ts > the gates and the judgment are one reading, so no word can land between them [160.83ms]
+(fail) reconcile-run-ending.ts > the reads a comment run's watch makes > a node nothing ever started on: one thread read, no listing, no link reads, no write [86.84ms]
+(fail) reconcile-run-ending.ts > the reads a comment run's watch makes > a node handed back to a person: the children are read for the hand-back, the runs are not [103.63ms]
+(fail) claim-turn.ts on a dispatch marker > a pull request merged before the claim: the claim is released, no agent turn, nothing is posted [65.25ms]
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > itself stopped before a person's ask: the run goes on [122.76ms]
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its parent stopped before a person's ask: the run goes on [123.88ms]
+(fail) claim-turn.ts on a dispatch marker > an event on the node or an ancestor between the dispatch and the claim > its grandparent stopped before a person's ask: the run goes on [122.72ms]
+(fail) claim-turn.ts on a dispatch marker > a take-back of this run's own claim that fails ends the step red, never claimed=false > a claim released because the node closed, whose release fails [64.77ms]
+(fail) notifyCiWaiting, through the whole script > a queue that cannot be started on a green approved head is handed to a person by name, once [249.99ms]
+(fail) notifyCiWaiting, through the whole script > a queue that cannot be started on a red approved head is handed to a person by name, once [265.27ms]
+(fail) request_close_issue's GitHub calls > the parent's last sub-issue: closed, reported and the parent dispatched [294.26ms]
+(fail) request_close_issue's GitHub calls > a sibling still open: waiting for a lagging close asks only for its state [12212.26ms]
+(fail) request_close_issue's GitHub calls > a sibling that reads closed during the wait is counted again in full [12335.67ms]
+(fail) mcp/github.ts > projections > merge_pr's post-merge restart is recorded as the chain continuing [214.18ms]
+(fail) mcp/github.ts > projections > merge_pr neither wakes nor closes a delivered issue whose sub-issue is still working [218.54ms]
+(fail) mcp/github.ts > projections > merge_pr leaves the delivered issue open while work under it is running, and says why there [226.42ms]
+(fail) mcp/github.ts > projections > merge_pr leaves the delivered issue open when its state cannot be read, and says so there [217.50ms]
+(fail) mcp/github.ts > projections > merge_pr leaves the delivered issue open when the request comment cannot be posted, and says so there [220.09ms]
+(fail) mcp/github.ts > projections > merge_pr leaves the delivered issue open when GitHub rejects the start, and says so there [215.49ms]
+(fail) mcp/github.ts > projections > merge_pr's close-directly leaves a report on the delivered issue's parent [226.69ms]
+(fail) mcp/github.ts > projections > merge_pr's close-directly does not close an issue whose branch is still on the remote [224.22ms]
+(fail) mcp/github.ts > projections > merge_pr says the branch remains when deleting it fails, and the merge stands [222.37ms]
+(fail) mcp/github.ts > projections > merge_pr's close asks nobody to close a parent issue that is already closed [209.73ms]
+(fail) which pull requests the queue may merge as the machinery > an approved update is merged though it changes workflows, and only with the update's token [175.39ms]
+
+ 649 pass
+ 26 fail

@@ -1,0 +1,1788 @@
+diff --git a/src/adapters/actions/dispatch-targets.test.ts b/src/adapters/actions/dispatch-targets.test.ts
+index b29a91f06..b4b0611cf 100644
+--- a/src/adapters/actions/dispatch-targets.test.ts
++++ b/src/adapters/actions/dispatch-targets.test.ts
+@@ -20,12 +20,15 @@ import { join } from "node:path";
+ import { DEFAULT_CI_WORKFLOW } from "../../domain/delivery/shipped-workflows.ts";
+ import { ciDispatchArgs } from "./dispatch-targets.ts";
+ import {
++  githubWrites,
++  importable,
+   makeConfigDir,
+   removeTemp,
+   runWithFakeGh,
+   scriptPath,
+   type FakeGhRule,
+ } from "../../entrypoints/machinery/testing/harness.ts";
++import { rootPullReads } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+ 
+ const SHA = "4f2a1c0e9b7d3a5f6c8e0d1b2a3c4d5e6f708192";
+ const BRANCH = "atomaton/issue-832";
+@@ -317,3 +320,34 @@ console.log(JSON.stringify(started));
+     expect(answer.calls).toEqual([]);
+   });
+ });
++
++describe("the dispatches of a frozen pull request start nothing", () => {
++  const FREEZE = { id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
++
++  test("dispatchPrValidation and dispatchMergeQueue return true and start no workflow on a frozen pull request", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-targets-frozen-"));
++    const shim = join(dir, "shim.ts");
++    writeFileSync(
++      shim,
++      `import { dispatchMergeQueue, dispatchPrValidation } from "${importable(join(import.meta.dir, "dispatch-targets.ts"))}";
++console.log(JSON.stringify({
++  validation: dispatchPrValidation("o/r", 7, "atomaton/issue-7"),
++  queue: dispatchMergeQueue("o/r", "main", 7),
++}));
++`,
++    );
++    try {
++      const r = runWithFakeGh(shim, [], {
++        rules: [
++          { match: ["api", "repos/o/r/issues/7/comments"], stdout: JSON.stringify([FREEZE]) },
++          ...rootPullReads(7),
++          { match: ["workflow", "run"], stdout: "" },
++        ],
++      });
++      expect(JSON.parse(r.stdout.trim() || "{}")).toEqual({ validation: true, queue: true });
++      expect(githubWrites(r.ghCalls)).toEqual([]);
++    } finally {
++      removeTemp(dir);
++    }
++  });
++});
+diff --git a/src/adapters/actions/dispatch-targets.ts b/src/adapters/actions/dispatch-targets.ts
+index 04f8a5b0f..dbd4aefdd 100644
+--- a/src/adapters/actions/dispatch-targets.ts
++++ b/src/adapters/actions/dispatch-targets.ts
+@@ -81,6 +81,7 @@ import { heldFromAutoWake } from "../github/awaited-issues.ts";
+ import { readStartChain } from "../github/start-chain.ts";
+ import { startBlocker } from "../../domain/work/start-blocker.ts";
+ import { readTargetState } from "../github/target-state.ts";
++import { leftFrozen } from "../github/freeze-gate.ts";
+ 
+ // Every workflow name this module starts is a constant in
+ // `domain/delivery/shipped-workflows.ts`, not a string here. They were declared here, in
+@@ -155,6 +156,8 @@ export function dispatchPrValidation(
+     onRefused?: (cause: string) => void;
+   } = {},
+ ): boolean {
++  // `true` when frozen: there is no refusal for a caller to report or hand to a person.
++  if (leftFrozen(repo, prNumber, "validating")) return true;
+   // Before the dispatch, and inside a function whose verdict it cannot move: a pull
+   // request that edits a workflow is checked against the base branch's definitions, and
+   // this is the one entrance every such pull request passes through — a person's and an
+@@ -589,8 +592,12 @@ export function dispatchCi(repo: string, prHead: string, branch: string): boolea
+   return dispatchWorkflow("dispatchCi", workflow, dispatch.args, log);
+ }
+ 
+-/** Walk the queue of `base`, after an approved head got its verdict. */
+-export function dispatchMergeQueue(repo: string, base: string): boolean {
++/**
++ * Walk the queue of `base`, after the approved head of pull request `number` got its
++ * verdict. `true` without starting it when that pull request is frozen.
++ */
++export function dispatchMergeQueue(repo: string, base: string, number: number): boolean {
++  if (leftFrozen(repo, number, `walking the merge queue of ${base} for`)) return true;
+   return dispatchWorkflow(
+     `dispatchMergeQueue: walking the merge queue of ${base}`,
+     MERGE_QUEUE_WORKFLOW,
+@@ -910,6 +917,8 @@ export function filedIssueStartNote(outcome: DispatchOutcome, agent: string): st
+       return "Sub-issues are still working under that issue, so nobody was started on it. The agent that takes it up when they finish reads its thread.";
+     case "refused-busy":
+       return "Work under the issue is running, so nothing was started on it.";
++    case "refused-frozen":
++      return "The issue is under a freeze, so nobody was started.";
+     case "refused-closed":
+       return "The issue is closed, so nothing was started on it and nothing will be.";
+     case "refused-unreadable":
+@@ -1004,7 +1013,7 @@ function dispatchDirective(
+   const verdict = startBlocker(chain, Number.NEGATIVE_INFINITY);
+   if (verdict.kind === "blocked") {
+     log(`${request.context}: #${verdict.node} is ${verdict.reason}, so ${agent} was not started on #${number}`);
+-    return "refused-closed";
++    return verdict.reason === "frozen" ? "refused-frozen" : "refused-closed";
+   }
+   // `dispatches=self` (#1299): this comment is both the marker and the request it
+   // dispatches — the caller wrote the directive and hands its id over as the marker, so
+diff --git a/src/adapters/actions/dispatch.test.ts b/src/adapters/actions/dispatch.test.ts
+index 664a5bec3..480a3ebdf 100644
+--- a/src/adapters/actions/dispatch.test.ts
++++ b/src/adapters/actions/dispatch.test.ts
+@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
+ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { importable, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
++import { githubWrites, importable, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "../../entrypoints/machinery/testing/harness.ts";
+ import { claimOnMarkerBody } from "../../entrypoints/machinery/claim-turn.ts";
+ import { STOP_TAG } from "../github/tags.ts";
+ 
+@@ -1703,3 +1703,50 @@ console.log(outcome);
+     expect(dispatch.join(" ")).toContain("ask= ");
+   });
+ });
++
++describe("a frozen tree is written to by nothing (dispatchRunner's freeze gate)", () => {
++  function runFrozen(): { outcome: string; ghCalls: string[][] } {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-dispatch-frozen-"));
++    const shim = join(dir, "shim.ts");
++    writeFileSync(
++      shim,
++      `import { dispatchRunner } from "${importable(join(LIB_DIR, "dispatch.ts"))}";
++const outcome = dispatchRunner({
++  context: "the frozen test",
++  agent: "atomaton",
++  type: "issue",
++  number: 500,
++  repo: "owner/repo",
++  notify: "alice",
++});
++console.log(outcome);
++`,
++    );
++    const rules: FakeGhRule[] = [
++      // #400 is the frozen ancestor: the Bot's mark is on its thread.
++      threadRule(400, [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }]),
++      threadRule(500, []),
++      { match: ["api", "repos/owner/repo/issues/400"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
++      { match: ["api", "repos/owner/repo/issues/500"], notMatch: ["comments"], stdout: JSON.stringify({ state: "open" }) },
++      ...parentChain(500, 400),
++      { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
++      { match: ["workflow", "run"], stdout: "" },
++      { match: ["api", "--method"], stdout: "{}" },
++    ];
++    try {
++      const r = runWithFakeGh(shim, [], {
++        rules,
++        env: { ATOMATON_OPS_LOG: join(dir, "ops.log") },
++      });
++      return { outcome: r.stdout.trim(), ghCalls: r.ghCalls };
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  }
++
++  test("a dispatch onto a node under a frozen ancestor is refused and writes nothing", () => {
++    const { outcome, ghCalls } = runFrozen();
++    expect(outcome).toBe("refused-frozen");
++    expect(githubWrites(ghCalls)).toEqual([]);
++  });
++});
+diff --git a/src/adapters/actions/dispatch.ts b/src/adapters/actions/dispatch.ts
+index 5829b1b8d..4c31f0e6e 100644
+--- a/src/adapters/actions/dispatch.ts
++++ b/src/adapters/actions/dispatch.ts
+@@ -445,6 +445,11 @@ export type DispatchOutcome =
+   | "dispatched"
+   /** The target, or an issue above it, is closed or stopped. Nobody was dispatched. */
+   | "refused-closed"
++  /**
++   * The target is in a frozen tree. Nobody was dispatched and nothing was written: the
++   * request stays open, so a caller must write nothing about it either.
++   */
++  | "refused-frozen"
+   /**
+    * Sub-issues are still working below the target, and no person asked for this run
+    * (#2073). Nobody was dispatched, and a marker the caller or this module posted is
+@@ -1643,6 +1648,11 @@ export function dispatchRunner(d: RunnerDispatch): DispatchOutcome {
+     // caller that cannot be deferred is stopped only by its own node being unreadable.
+     if (defers(d, verdict.why)) return deferDispatch(d, verdict.why);
+     if (verdict.of === "state" && verdict.node === target) return refuseClosedTarget(d, { known: false, why: verdict.why }, undefined, commandedByPerson);
++  } else if (verdict.kind === "blocked" && verdict.reason === "frozen") {
++    (d.log ?? ((message: string) => console.error(message)))(
++      `${d.context}: #${verdict.node} is frozen, so nothing was dispatched onto #${d.number} or written`,
++    );
++    return "refused-frozen";
+   } else if (verdict.kind === "blocked") {
+     const node = chain.find((entry) => entry.number === verdict.node);
+     const kind = node?.read ? node.kind : "issue";
+diff --git a/src/adapters/aggregation.ts b/src/adapters/aggregation.ts
+index cdb627799..d259b7f71 100644
+--- a/src/adapters/aggregation.ts
++++ b/src/adapters/aggregation.ts
+@@ -55,6 +55,7 @@ import type { IdentifiedComment } from "../domain/work/thread.ts";
+ import { dispatchFailedNotice } from "../domain/work/closed-target.ts";
+ import { ASK_RUN_GRACE_MINUTES } from "../domain/work/stale-lock.ts";
+ import { mentionPrefix } from "../domain/work/mention.ts";
++import { leftFrozen } from "./github/freeze-gate.ts";
+ 
+ /**
+  * The agent that was working on the parent issue, read from its own thread.
+@@ -146,6 +147,8 @@ export interface DispatchGateOptions {
+  * that the return type cannot say what happened.
+  */
+ export type DispatchGateResult =
++  /** The parent is in a frozen tree: nothing was started or written. */
++  | { kind: "frozen" }
+   /** Not this issue's business: GitHub has it under nothing. */
+   | { kind: "not-tracked" }
+   /**
+@@ -242,6 +245,8 @@ export function describeGateResult(result: DispatchGateResult, closedNum: number
+   // a different thing.
+   const which = parent === undefined ? "the parent issue" : `#${parent}`;
+   switch (result.kind) {
++    case "frozen":
++      return `${which} is under a freeze, so nothing was started or written for the completion of #${closedNum}.`;
+     case "not-tracked":
+       return `#${closedNum} is not a tracked sub-issue; nothing to aggregate.`;
+     case "not-attributed":
+@@ -306,6 +311,7 @@ export function dispatchOrchestratorIfReady(opts: DispatchGateOptions): Dispatch
+   // `undetermined` rather than "not ours", the same direction the rest of this gate
+   // takes — waking the parent over work it does not own is the defect, and a person can
+   // re-ask when the answer is unknown.
++  if (leftFrozen(opts.repo, opts.parent, "waking the parent")) return { kind: "frozen" };
+   let attributed: boolean;
+   try {
+     attributed = wasLaunchedByAgentOn(opts.repo, opts.closedNum);
+diff --git a/src/adapters/github/merge-execution.test.ts b/src/adapters/github/merge-execution.test.ts
+index 12c00ad9e..0bbbf91d3 100644
+--- a/src/adapters/github/merge-execution.test.ts
++++ b/src/adapters/github/merge-execution.test.ts
+@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
+ import { mkdtempSync, readFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+-import { FAKE_GH_IMPL } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
++import { FAKE_GH_IMPL, rootPullReads } from "../../entrypoints/machinery/testing/fake-gh-env.ts";
+ import { hermeticEnv, makeConfigDir, removeTemp } from "../../entrypoints/machinery/testing/harness.ts";
+ 
+ /**
+@@ -69,6 +69,7 @@ const READY_READS = [
+   // has been said on it, so no run has handed the turn to anybody. Last, because a case
+   // that overrides the merge state does so by replacing the FIRST rule.
+   { match: ["api", "issues/7/comments"], stdout: "[]" },
++  ...rootPullReads(7),
+ ];
+ 
+ /**
+@@ -643,3 +644,49 @@ describe("executeMerge", () => {
+     }
+   });
+ });
++
++describe("executeMerge on a frozen tree", () => {
++  const FREEZE = { id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } };
++  const WITH_FREEZE_ON_7 = [{ match: ["api", "issues/7/comments", "--paginate"], stdout: JSON.stringify([FREEZE]) }];
++
++  test("a pull request whose own node is frozen is not merged, and the stage says so", () => {
++    const { configDir, log, calls, cleanUp } = fixture();
++    try {
++      const answer = run(
++        [
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
++          ...WITH_FREEZE_ON_7,
++          ...READY_READS.filter((rule) => !rule.match.includes("issues/7/comments")),
++          { match: ["pr", "merge"], stdout: "" },
++        ],
++        { actor: "agent" },
++        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
++      );
++      expect(answer.ok).toBe(true);
++      expect(answer.stage).toBe("frozen");
++      expect(merged(calls()), "the merge call was made anyway").toBe(false);
++    } finally {
++      cleanUp();
++    }
++  });
++
++  test("a pull request whose parent chain cannot be read is not merged", () => {
++    const { configDir, log, calls, cleanUp } = fixture();
++    try {
++      const answer = run(
++        [
++          { match: ["graphql"], code: 1, stdout: "HTTP 403" },
++          { match: ["pr", "view", "7", "isDraft,author"], stdout: JSON.stringify(PR_VIEW) },
++          ...READY_READS,
++          { match: ["pr", "merge"], stdout: "" },
++        ],
++        { actor: "agent" },
++        { ATOMATON_MACHINERY_ROOT: configDir, FAKE_GH_LOG: log },
++      );
++      expect(answer.ok).toBe(true);
++      expect(merged(calls()), "the merge call was made anyway").toBe(false);
++    } finally {
++      cleanUp();
++    }
++  });
++});
+diff --git a/src/adapters/github/merge-execution.ts b/src/adapters/github/merge-execution.ts
+index 8c317ed76..aec11a59d 100644
+--- a/src/adapters/github/merge-execution.ts
++++ b/src/adapters/github/merge-execution.ts
+@@ -60,6 +60,7 @@ import {
+   type MergeReadiness,
+ } from "../../domain/delivery/merge-readiness.ts";
+ import type { MergeStanding, ThreadStanding } from "../../domain/work/thread-standing.ts";
++import { freezeOn } from "./freeze-gate.ts";
+ 
+ function log(message: string): void {
+   console.error(`[atomaton-merge] ${message}`);
+@@ -121,7 +122,8 @@ export interface MergeExecution {
+   readiness: MergeReadiness;
+   /** With a `not-ready` refusal: the blockers as the merge queue has to judge them. */
+   queueBlockers?: readonly Blocker[];
+-  stage: "not-ready" | "refused" | "merged" | "held";
++  /** `frozen`: a freeze holds it. Nothing was written, and the caller writes nothing either. */
++  stage: "not-ready" | "refused" | "merged" | "held" | "frozen";
+   /** Set on a refusal because the head is not `expectedHead`. */
+   headMoved?: true;
+   /** Why it did not merge: the blockers numbered, or one sentence. Empty when merged. */
+@@ -163,6 +165,13 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+   const { standing, declared, refs, comments } = mergeInputOn(repo, number, request.throwOnFailure);
+   const verdict = verdictOn(standing);
+   const readiness = decideMergeReadiness(standing, declared, actor);
++  // Ahead of every other answer: the callers write on each of them.
++  const freeze = freezeOn(repo, number);
++  if (freeze.kind === "frozen") {
++    const detail = `#${freeze.node} is frozen, so #${number} is not merged`;
++    log(`refusing #${number} (as ${actor}): ${detail}`);
++    return { standing, declared, refs, readiness, stage: "frozen", detail };
++  }
+   // Ahead of the verdict, which would be about a commit the caller did not ask for.
+   if (request.expectedHead !== undefined && refs.headRefOid !== request.expectedHead) {
+     const detail = `#${number} is at ${refs.headRefOid}, not ${request.expectedHead}`;
+@@ -201,6 +210,14 @@ export function executeMerge(request: MergeRequest): MergeExecution {
+     return { standing, declared, refs, readiness, queueBlockers, stage: "not-ready", detail: formatBlockers(readiness.blockers) };
+   }
+ 
++  // Here and not beside the freeze check: a pull request that is not ready is refused for
++  // its own reasons, and only a merge must wait for a chain that can be read.
++  if (freeze.kind === "unknown") {
++    const detail = `whether a freeze holds #${number} could not be read, so it is not merged: ${freeze.why}`;
++    log(`refusing #${number} (as ${actor}): ${detail}`);
++    return { standing, declared, refs, readiness, stage: "refused", detail };
++  }
++
+   // A merge commit, so the commit that is released is the commit that was reviewed.
+   // Squashing and rebasing both write a NEW commit, and a tag on one of them would not
+   // deploy (docs/concepts/pipeline.md). The ruleset pins the method as well
+diff --git a/src/adapters/github/start-chain.ts b/src/adapters/github/start-chain.ts
+index ff7dd9209..400281337 100644
+--- a/src/adapters/github/start-chain.ts
++++ b/src/adapters/github/start-chain.ts
+@@ -33,8 +33,13 @@ export function readStartChain(repo: string, number: number): ChainNode[] {
+     }
+     const parent = state.kind === "pr" ? tagParentOf(repo, current) : parentIssueOf(repo, current);
+     const nodeState = state.state === "open" ? "open" : isMerged(state) ? "merged" : "closed";
+-    // A node that is not open blocks whatever its thread says.
+-    const marks = nodeState === "open" ? holdMarksOn(repo, current) : {};
++    let marks = holdMarksOn(repo, current);
++    // A node that is not open blocks whatever its thread says, but a freeze on it still
++    // says that nothing is to be written.
++    if (nodeState !== "open") {
++      if (marks === "unreadable") return { data: { number: current, read: true, kind: state.kind, state: nodeState, threadUnread: true }, parent };
++      marks = marks.frozenAt === undefined ? {} : marks;
++    }
+     if (marks === "unreadable") {
+       return { data: { number: current, read: false, of: "thread", why: `could not read the thread on #${current}` }, parent };
+     }
+diff --git a/src/domain/work/start-blocker.ts b/src/domain/work/start-blocker.ts
+index 793bb9c75..e98880feb 100644
+--- a/src/domain/work/start-blocker.ts
++++ b/src/domain/work/start-blocker.ts
+@@ -21,6 +21,8 @@ export type ChainNode =
+       readonly read: true;
+       readonly kind: "issue" | "pr";
+       readonly state: "open" | "closed" | "merged";
++      /** A node that is not open and whose thread could not be read: whether it is frozen is unknown. */
++      readonly threadUnread?: true;
+     })
+   | {
+       /** `0` when the node itself is unknown — a parent that could not be named. */
+@@ -49,6 +51,9 @@ export type StartBlock =
+ export function startBlocker(chain: readonly ChainNode[], since: number): StartBlock {
+   const read = chain.map((node) => (node.read ? node : { number: node.number }));
+   const hold = treeHold(read, since);
++  // Ahead of the walk: a frozen tree is refused differently (nothing is written), so a
++  // closed node under the freeze must not answer first.
++  if (hold.kind === "frozen") return { kind: "blocked", node: hold.node, reason: "frozen" };
+   let unreadable: StartBlock | undefined;
+   for (const node of chain) {
+     if (hold.kind !== "none" && hold.node === node.number) return { kind: "blocked", node: node.number, reason: hold.kind };
+diff --git a/src/entrypoints/machinery/auto-merge.test.ts b/src/entrypoints/machinery/auto-merge.test.ts
+index a9cbd9bc2..b7265e186 100644
+--- a/src/entrypoints/machinery/auto-merge.test.ts
++++ b/src/entrypoints/machinery/auto-merge.test.ts
+@@ -38,21 +38,13 @@ function runScript(view: unknown, files: string[], env: Record<string, string> =
+           ...reads(files),
+           { match: ["api", "issues/7/comments"], stdout: "[]" },
+           { match: ["pr", "merge"], stdout: "" },
+-          // The turn-label move reads the node before it writes and again to confirm: the
+-          // label is not worn at first, and is once the write has been made. The first rule
+-          // leaves the thread read (`issues/7/comments`) out: that read comes first, and
+-          // counting it as attempt 1 would answer the node's own first read with the label
+-          // already worn — a move that looks done and writes nothing.
++          // The node, as the freeze check and the label move read it. The fake applies the
++          // label writes to it, so the move reads back as made.
+           {
+             match: ["api", "repos/o/r/issues/7"],
+             notMatch: ["/comments"],
+-            attempt: 1,
+             stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [] }),
+           },
+-          {
+-            match: ["api", "repos/o/r/issues/7"],
+-            stdout: JSON.stringify({ state: "open", pull_request: {}, labels: [{ name: "atomaton/waiting-for-person" }] }),
+-          },
+           // The label and the comment: whatever else the script writes is answered too.
+           { match: ["POST"], stdout: "{}" },
+           { match: ["DELETE"], stdout: "{}" },
+diff --git a/src/entrypoints/machinery/auto-merge.ts b/src/entrypoints/machinery/auto-merge.ts
+index c2f3e80f4..d34525e36 100644
+--- a/src/entrypoints/machinery/auto-merge.ts
++++ b/src/entrypoints/machinery/auto-merge.ts
+@@ -35,6 +35,7 @@ import { AUTO_MERGE_TAG, withLLMContext } from "../../adapters/github/tags.ts";
+ import { AUTO_MERGE_KINDS } from "../../domain/delivery/auto-merge.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { defineScript } from "./lib/script-ref.ts";
++import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+ 
+ export interface AutoMergeArgs {
+   /** `owner/name` of the repository — this one. */
+@@ -52,6 +53,7 @@ export const ref = defineScript<AutoMergeArgs>(import.meta.url);
+  * only re-read what it just wrote, and a refusal must not start a run of its own.
+  */
+ function handBack(repo: string, number: number, detail: string): void {
++  if (leftFrozen(repo, number, "handing back")) return;
+   console.error(`[auto-merge] #${number} is left to a person: ${detail}`);
+   applyTurnLabels("with-person", repo, String(number), { handoffCheck: false });
+   commentOn(repo, number, `Not merged automatically: ${detail}\n\nThis pull request is left for a person to merge.`);
+@@ -59,6 +61,7 @@ function handBack(repo: string, number: number, detail: string): void {
+ 
+ /** Records the head as waiting to be merged and starts the queue of its base. */
+ function enqueue(repo: string, number: number, head: string, base: string): void {
++  if (leftFrozen(repo, number, "queueing")) return;
+   const note = `Atomaton: queued to merge into \`${base}\`. The queue brings the base in and waits for CI as needed, then merges.`;
+   const record = { kind: "entered", head, base, approvedAt: Math.floor(Date.now() / 1000) } as const;
+   if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
+@@ -66,7 +69,7 @@ function enqueue(repo: string, number: number, head: string, base: string): void
+     return;
+   }
+   // Not left to the patrol: it passes over a pull request whose turn is a person's.
+-  if (!dispatchMergeQueue(repo, base)) handBack(repo, number, `the merge queue of \`${base}\` could not be started`);
++  if (!dispatchMergeQueue(repo, base, number)) handBack(repo, number, `the merge queue of \`${base}\` could not be started`);
+ }
+ 
+ function main(): void {
+@@ -116,6 +119,7 @@ function main(): void {
+     console.error(`[auto-merge] merged #${number} into ${execution.refs.baseRefName}`);
+     return;
+   }
++  if (execution.stage === "frozen") return;
+   if (execution.stage === "held") {
+     enqueue(repo, number, execution.refs.headRefOid, execution.refs.baseRefName);
+     return;
+diff --git a/src/entrypoints/machinery/claim-turn.test.ts b/src/entrypoints/machinery/claim-turn.test.ts
+index b35929727..5e92e3b46 100644
+--- a/src/entrypoints/machinery/claim-turn.test.ts
++++ b/src/entrypoints/machinery/claim-turn.test.ts
+@@ -6,7 +6,7 @@ import { claimCommentBody, claimOnMarkerBody, raceOutcome } from "./claim-turn.t
+ import { patrolRecords } from "./patrol-turns.ts";
+ import { readers } from "../../adapters/github/thread.ts";
+ import { DISPATCH_TAG, ENDED_TAG, LLM_CONTEXT_TAG, PERSON_ASKED_TAG, STOP_TAG, TOOK_TAG } from "../../adapters/github/tags.ts";
+-import { parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
++import { githubWrites, parentChain, runWithFakeGh, scriptPath, type FakeGhRule } from "./testing/harness.ts";
+ 
+ /**
+  * The claim's race check (#285): two runs reaching for one ask are separated by
+@@ -321,10 +321,12 @@ describe("claim-turn.ts on a dispatch marker", () => {
+   test("a pull request merged before the claim: the claim is released, no agent turn, nothing is posted", () => {
+     const claimed = claimOnMarkerBody(MARKER, { ask: 55, run: 7 });
+     const r = run([
++      // The freeze check reads the thread once, ahead of the claim.
+       { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
++      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(MARKER) },
+       { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+-      { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+       { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
++      { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
+       {
+         match: ["api", "repos/owner/repo/issues/5"],
+         notMatch: ["comments", "PATCH"],
+@@ -364,11 +366,13 @@ describe("claim-turn.ts on a dispatch marker", () => {
+           ...(event.stop?.node === n ? [STOP(event.stop.at)] : []),
+         ]);
+       return run([
++        // The freeze check reads the thread once, ahead of the claim.
+         { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(marker) },
++        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(marker) },
+         { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
+         { match: ["api", "issues/comments/55", "--jq"], stdout: "2026-12-18T10:00:00Z" },
+-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+         { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
++        { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
+         { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
+         { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
+         { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
+@@ -578,11 +582,13 @@ describe("claim-turn.ts on a dispatch marker", () => {
+     // The same fixture with the release landing is "a pull request merged before the claim".
+     test("a claim released because the node closed, whose release fails", () => {
+       failsRed(runTolerant([
++        // The freeze check reads the thread once, ahead of the claim.
+         { match: ["api", "issues/5/comments", "--paginate"], attempt: 1, stdout: listing(MARKER) },
++        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(MARKER) },
+         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 1, stdout: "" },
+         { match: ["api", "issues/comments/55", "--method", "PATCH"], attempt: 2, ...failed },
+-        { match: ["api", "issues/5/comments", "--paginate"], attempt: 2, stdout: listing(claimed) },
+         { match: ["api", "issues/5/comments", "--paginate"], attempt: 3, stdout: listing(claimed) },
++        { match: ["api", "issues/5/comments", "--paginate"], attempt: 4, stdout: listing(claimed) },
+         {
+           match: ["api", "repos/owner/repo/issues/5"],
+           notMatch: ["comments", "PATCH"],
+@@ -897,3 +903,39 @@ describe("claim-turn.ts sweeps the commands this claim was not for", () => {
+     expect(r.ghCalls.some((call) => call.some((arg) => arg.includes("issues/comments/40")))).toBe(false);
+   });
+ });
++
++describe("claim-turn.ts on a frozen tree", () => {
++  const MARKER = [
++    LLM_CONTEXT_TAG.write("exclude"),
++    DISPATCH_TAG.write("engineer"),
++    "Atomaton: `engineer` starting on this issue.",
++  ].join("\n");
++
++  test("a claim on a node under a frozen ancestor posts no claim and writes nothing", () => {
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-claim-frozen-"));
++    const outputFile = join(dir, "github_output");
++    const threadOf = (n: number) =>
++      JSON.stringify(
++        n === 4 ? [{ id: 1, body: "<!-- atomaton:freeze=requested -->", user: { type: "Bot" } }] : n === 5 ? [{ id: 55, body: MARKER, user: { type: "Bot" } }] : [],
++      );
++    try {
++      const r = runWithFakeGh(scriptPath("claim-turn.ts"), ["--number", "5", "--ask", "55", "--run-id", "7"], {
++        rules: [
++          { match: ["api", "issues/5/comments", "--paginate"], stdout: threadOf(5) },
++          { match: ["api", "issues/4/comments", "--paginate"], stdout: threadOf(4) },
++          { match: ["api", "issues/3/comments", "--paginate"], stdout: threadOf(3) },
++          ...parentChain(5, 4, 3),
++          ...[5, 4, 3].map((n) => ({ match: ["api", `repos/owner/repo/issues/${n}`], notMatch: ["comments", "PATCH", "--jq"], stdout: JSON.stringify({ state: "open", labels: [] }) })),
++          { match: ["api", "issues/comments/55", "--method", "PATCH"], stdout: "" },
++          { match: ["api", "issues/5/comments", "--method", "POST"], stdout: "{}" },
++          { match: ["issue", "comment"], notMatch: ["graphql"], stdout: "" },
++        ],
++        env: { GITHUB_REPOSITORY: "owner/repo", GITHUB_OUTPUT: outputFile },
++      });
++      expect(githubWrites(r.ghCalls)).toEqual([]);
++      expect(r.status).toBe(0);
++    } finally {
++      rmSync(dir, { recursive: true, force: true });
++    }
++  });
++});
+diff --git a/src/entrypoints/machinery/claim-turn.ts b/src/entrypoints/machinery/claim-turn.ts
+index 18ee6f6f7..e3ad0a18a 100644
+--- a/src/entrypoints/machinery/claim-turn.ts
++++ b/src/entrypoints/machinery/claim-turn.ts
+@@ -132,6 +132,7 @@ import { busyDescendants } from "../../adapters/github/busy-descendants.ts";
+ import { closeAsk } from "../../adapters/github/removed-comment.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { writeStepOutput } from "./lib/step-output.ts";
++import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+ 
+ export interface ClaimTurnArgs {
+   number: string | number;
+@@ -508,6 +509,12 @@ async function main(): Promise<void> {
+   };
+ 
+   if (!Number.isInteger(number) || number <= 0) throw new Error("--number must be a positive number");
++  // Ahead of the claim itself, which is a write. The ask stays open, and naming none
++  // keeps the run from moving a label.
++  if (leftFrozen(repo, number, "claiming a turn on")) {
++    record(false, 0);
++    return;
++  }
+   // Whether the ask was minted here rather than arriving in `--ask` — the only
+   // arrival that needs the visibility poll above.
+   let minted = false;
+diff --git a/src/entrypoints/machinery/dispatch-pr-validation.ts b/src/entrypoints/machinery/dispatch-pr-validation.ts
+index 4d79394e0..b37bd1ce3 100644
+--- a/src/entrypoints/machinery/dispatch-pr-validation.ts
++++ b/src/entrypoints/machinery/dispatch-pr-validation.ts
+@@ -41,6 +41,7 @@
+ import { parseArgs } from "node:util";
+ import { dispatchPrValidation } from "../../adapters/actions/dispatch-targets.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+ import { withLLMContext } from "../../adapters/github/tags.ts";
+ import { describePrHeadRefusal, validationNotDispatchedNotice } from "../../domain/work/pr-head-branch.ts";
+ import { isTrue } from "./lib/flags.ts";
+@@ -131,6 +132,7 @@ function main(): void {
+ function resolvedBranch(repo: string, number: string, commenter: string): string {
+   const { branch, refusal } = resolvePrHeadBranch(repo, Number(number));
+   if (!refusal) return branch;
++  if (leftFrozen(repo, Number(number), "refusing the validation of")) process.exit(0);
+ 
+   const notice = validationNotDispatchedNotice(commenter, Number(number), refusal);
+   const posted = commentOnDetailed(repo, number, withLLMContext("exclude", notice));
+diff --git a/src/entrypoints/machinery/expire-checks-wait.ts b/src/entrypoints/machinery/expire-checks-wait.ts
+index a2ecf096d..abcc30da7 100644
+--- a/src/entrypoints/machinery/expire-checks-wait.ts
++++ b/src/entrypoints/machinery/expire-checks-wait.ts
+@@ -166,6 +166,7 @@
+  */
+ import { parseArgs } from "node:util";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
++import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+ import { resolveNotify } from "../../adapters/github/notify.ts";
+ import { turnHeader } from "../../adapters/github/turn-comment.ts";
+ import { takeDownDuringPark, type UnaddressedTakeDown } from "../../adapters/github/removed-comment.ts";
+@@ -700,6 +701,9 @@ function main(): void {
+     why,
+     ciRun,
+   });
++  // Asked here, before either write below.
++  if (decision.write !== "none" && leftFrozen(repo, num, "ending the wait for checks on")) return;
++
+   if (decision.write === "none") {
+     console.log(`info: the expiry on #${num} stands down: ${decision.why}`);
+     if (standing.nodeClosed) {
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.test.ts b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+index 68a5f5885..83672d4c5 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.test.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.test.ts
+@@ -60,7 +60,14 @@ const AWAITING_CHECKS =
+  */
+ const bot = (body: string): { body: string; bot: true } => ({ body, bot: true });
+ 
++/** Node 9 is an open issue with no parent, as the freeze check reads it before a deletion. */
++const openRoot = [
++  { match: ["api", "repos/owner/repo/issues/9"], notMatch: ["comments", "labels", "--method", "--jq"], stdout: '{"state":"open"}' },
++  linkHistoryRule(9, null),
++];
++
+ const thread = (body: string, comments: ReadonlyArray<string | { body: string; bot: true }>) => [
++  ...openRoot,
+   { match: ["api", "/issues/9", "--jq"], stdout: body },
+   {
+     match: ["api", "/issues/9/comments"],
+@@ -82,6 +89,7 @@ const thread = (body: string, comments: ReadonlyArray<string | { body: string; b
+  * absent when the read did not have it".
+  */
+ const threadAs = (specs: ReadonlyArray<readonly [string, boolean, string?]>) => [
++  ...openRoot,
+   {
+     match: ["api", "/issues/9/comments"],
+     stdout: JSON.stringify(
+@@ -1037,7 +1045,7 @@ describe("guard-comment-during-run.ts", () => {
+       const deletes = r.ghCalls.findIndex((c) => c.includes("DELETE"));
+       expect(deletes, "the comment was not deleted, so this test proves nothing").toBeGreaterThanOrEqual(0);
+       const beforeDelete = r.ghCalls.slice(0, deletes).filter((c) => line(c).includes("/issues/9/comments"));
+-      expect(beforeDelete.length, "the decision and its gate ride one read of the thread").toBe(1);
++      expect(beforeDelete.length, "the decision and its gate ride one read of the thread; the freeze check reads it once more").toBe(2);
+       // The canonical fact has two halves, and the presence half is a listing by design:
+       // what this pins is that the claim's own run is asked about directly, which is the
+       // read the fact makes and no timer or second thread read stands in for it.
+@@ -1736,10 +1744,10 @@ describe("guard-comment-during-run.ts", () => {
+                 ["/engineer", true],
+                 [OPEN_CLAIM, false],
+                 [REMOVED, true],
+-              ]).map((rule) => ({ ...rule, attempt: 1 })),
+-              // The second read fails outright. A non-5xx: nothing here is retried, and the
++              ]).flatMap((rule) => [1, 2].map((attempt) => ({ ...rule, attempt }))),
++              // The read after the arrival one and the freeze check's fails outright. A non-5xx: nothing here is retried, and the
+               // guard is the thing under test rather than `ghRead`.
+-              { match: ["api", "/issues/9/comments"], attempt: 2, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
++              { match: ["api", "/issues/9/comments"], attempt: 3, code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
+               readBack(123, REMOVED),
+               { match: ["api", "DELETE"] },
+               { match: ["issue", "comment", "--body"] },
+@@ -1758,3 +1766,49 @@ describe("guard-comment-during-run.ts", () => {
+     });
+   });
+ });
++
++describe("guard-comment-during-run.ts, when a freeze may hold the node", () => {
++  const writes = (calls: string[][]) =>
++    calls.filter((c) => c.includes("DELETE") || c.includes("POST") || c.includes("PATCH") || (c[0] === "issue" && c[1] !== "view"));
++
++  const guard = (rules: Parameters<typeof runWithFakeGh>[2], args: string[] = []) => {
++    const configDir = makeConfigDir({});
++    try {
++      return runWithFakeGh(
++        scriptPath("guard-comment-during-run.ts"),
++        ["--number", "9", "--comment-id", "123", "--commenter", "octocat", ...args],
++        { cwd: configDir, env: { GITHUB_REPOSITORY: "owner/repo" }, ...rules },
++      );
++    } finally {
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  };
++  const froze = bot("<!-- atomaton:freeze=requested -->\nAtomaton: frozen.");
++
++  for (const [name, args] of [
++    ["an ordinary comment", []],
++    ["a comment with several commands", ["--parsed", "true", "--commands", "2"]],
++  ] as const) {
++    test(`${name} on a frozen node is neither deleted nor answered`, () => {
++      const r = guard(
++        { rules: [...thread("", ["/engineer", bot(OPEN_CLAIM), froze]), readBack(123, "my careful note")] },
++        [...args],
++      );
++      expect(r.status, r.stderr).toBe(0);
++      expect(writes(r.ghCalls)).toEqual([]);
++    });
++  }
++
++  test("a comment is not deleted when the parent chain cannot be read", () => {
++    const r = guard({
++      rules: [
++        { match: ["api", "graphql"], code: 1, stdout: "HTTP 403: Resource not accessible by integration" },
++        ...thread("", ["/engineer", bot(OPEN_CLAIM)]),
++        readBack(123, "my careful note"),
++        { match: ["issue", "comment"] },
++      ],
++    });
++    expect(r.status, r.stderr).toBe(0);
++    expect(r.ghCalls.some((c) => c.includes("DELETE"))).toBe(false);
++  });
++});
+diff --git a/src/entrypoints/machinery/guard-comment-during-run.ts b/src/entrypoints/machinery/guard-comment-during-run.ts
+index 69bcbdaf4..b3bd4d082 100644
+--- a/src/entrypoints/machinery/guard-comment-during-run.ts
++++ b/src/entrypoints/machinery/guard-comment-during-run.ts
+@@ -81,6 +81,7 @@
+  * Writes `blocked=true|false` to $GITHUB_OUTPUT.
+  */
+ import { parseArgs } from "node:util";
++import { freezeOn } from "../../adapters/github/freeze-gate.ts";
+ import { gh, ghRead } from "../../adapters/github/gh.ts";
+ import { commentOnDetailed } from "../../adapters/github/comments.ts";
+ import { LLM_CONTEXT_TAG, QUOTES_TAG, proseOnly } from "../../adapters/github/tags.ts";
+@@ -451,6 +452,15 @@ function main(): void {
+     return;
+   }
+ 
++  // Asked only here, where something is about to be written. A frozen tree keeps the
++  // comment and hears nothing; a chain that could not be read keeps it too.
++  const freeze = freezeOn(repo, Number(values.number));
++  if (freeze.kind === "frozen") {
++    console.error(`[freeze] #${freeze.node} is frozen, so comment #${values["comment-id"]} on #${values.number} was left alone`);
++    writeStepOutput({ blocked: true });
++    return;
++  }
++
+   // The words, read back now that the comment is going: the comment still exists here,
+   // and after the DELETE its text is gone. A comment that stays is not read again — its
+   // words are on the page. A failed read is said in the notice rather than guessed past.
+@@ -459,9 +469,10 @@ function main(): void {
+   const original = couldNotRead ? "" : readBack.stdout ?? "";
+   const commands = commandsIn(proseOnly(original)).map(commandLabel);
+ 
+-  const { code: delCode, stdout: delOut, stderr: delErr } = gh(
+-    "api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`,
+-  );
++  const { code: delCode, stdout: delOut, stderr: delErr } =
++    freeze.kind === "unknown"
++      ? { code: 1, stdout: "", stderr: `whether a freeze holds it could not be read: ${freeze.why}` }
++      : gh("api", "--method", "DELETE", `repos/${repo}/issues/comments/${values["comment-id"]}`);
+   const deleted = delCode === 0;
+   if (!deleted) {
+     console.error(`Warning: could not delete comment #${values["comment-id"]} on #${values.number} (${delErr || delOut || "no output"}). The comment stays and its notifications continue.`);
+diff --git a/src/entrypoints/machinery/launch-gate.test.ts b/src/entrypoints/machinery/launch-gate.test.ts
+index 095f8f442..110608757 100644
+--- a/src/entrypoints/machinery/launch-gate.test.ts
++++ b/src/entrypoints/machinery/launch-gate.test.ts
+@@ -248,6 +248,7 @@ describe("the patrol reads the verdict job, not the run", () => {
+     verdictOf: (run) => verdictOfRun(run, jobs),
+     failureSummary: () => "",
+     startCi: () => ({ started: true }),
++    frozen: () => false,
+   });
+ 
+   test("a run red only because the launch job fell over launches the children and does not wake the parent", () => {
+diff --git a/src/entrypoints/machinery/launch-gate.ts b/src/entrypoints/machinery/launch-gate.ts
+index 6d6857d4e..bf37a15df 100644
+--- a/src/entrypoints/machinery/launch-gate.ts
++++ b/src/entrypoints/machinery/launch-gate.ts
+@@ -55,6 +55,7 @@ import {
+ import { dispatchSubAgent } from "../tools/lib/dispatch-sub-agent.ts";
+ import { launchRefusal } from "../tools/lib/launch-readiness.ts";
+ import { defineScript } from "./lib/script-ref.ts";
++import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+ 
+ export interface LaunchGateArgs {
+   repo: string;
+@@ -314,6 +315,8 @@ export function patrolLaunchGate(
+   const recordedAt = standing.recordedAt === undefined ? NaN : Date.parse(standing.recordedAt);
+   if (!Number.isFinite(recordedAt) || now - recordedAt < LAUNCH_GATE_STALE_MS) return undefined;
+ 
++  if (io.frozen()) return undefined;
++
+   const workflow = ciWorkflow();
+   const runs = io.runs(workflow);
+   const { record } = standing;
+@@ -361,6 +364,8 @@ export interface PatrolIo {
+   readonly verdictOf: (run: CiRun) => string;
+   readonly failureSummary: (run: CiRun) => string;
+   readonly startCi: (head: string) => CiStart;
++  /** A frozen parent's launch is neither settled nor tried again: the record stays. */
++  readonly frozen: () => boolean;
+ }
+ 
+ function livePatrolIo(repo: string, parent: number): PatrolIo {
+@@ -370,6 +375,7 @@ function livePatrolIo(repo: string, parent: number): PatrolIo {
+     verdictOf: (run) => verdictOfRun(run, readJobs(repo, run.id)),
+     failureSummary: (run) => failureSummaryOf(repo, String(run.id)),
+     startCi: (head) => startCi(repo, ciWorkflow(), head, parentBranch(parent)),
++    frozen: () => leftFrozen(repo, parent, "the launch held for CI on"),
+   };
+ }
+ 
+@@ -437,6 +443,8 @@ function main(): void {
+     conclusion: values.result === "success" ? "success" : values.result === "failure" ? "failure" : "",
+     url: `https://github.com/${repo}/actions/runs/${runId}`,
+   };
++  // The record stays unsettled, and the patrol takes it after the freeze.
++  if (leftFrozen(repo, parent, "settling the launch held on")) return;
+   log(`#${parent}: ${JSON.stringify(settleWithoutFailing(run, () => liveDeps(repo, parent, runId)))}`);
+ }
+ 
+diff --git a/src/entrypoints/machinery/lib/lost-wake.ts b/src/entrypoints/machinery/lib/lost-wake.ts
+index 16c1f099e..8e2087d88 100644
+--- a/src/entrypoints/machinery/lib/lost-wake.ts
++++ b/src/entrypoints/machinery/lib/lost-wake.ts
+@@ -27,6 +27,7 @@ import type { IssueLinks } from "../../../domain/work/issue-links.ts";
+ import { ASK_RUN_GRACE_MINUTES } from "../../../domain/work/stale-lock.ts";
+ import type { ReadableStanding } from "../../../domain/work/thread-standing.ts";
+ import { settleWaiter } from "../resume-waiting-issue.ts";
++import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
+ 
+ /** What the pass did, in the patrol's words; `undefined` when no wake-up was lost. */
+ export type LostWake = "redispatched" | "escalated" | "refused" | undefined;
+@@ -101,6 +102,7 @@ export function patrolLostWake(repo: string, number: number, standing: ReadableS
+   const park = standing.newestTurnEvent;
+   if (park?.event !== "waiting" || standing.standingStop !== undefined) return undefined;
+   try {
++    if (leftFrozen(repo, number, "waking")) return undefined;
+     const awaited = fromAwaited(repo, number);
+     if (awaited !== undefined) return awaited === "open" ? undefined : awaited;
+ 
+diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.test.ts b/src/entrypoints/machinery/lib/merge-queue-ports.test.ts
+index 2652aa9fb..a1da6ce05 100644
+--- a/src/entrypoints/machinery/lib/merge-queue-ports.test.ts
++++ b/src/entrypoints/machinery/lib/merge-queue-ports.test.ts
+@@ -5,6 +5,7 @@ import { join } from "node:path";
+ import { FAKE_GH_IMPL } from "../testing/fake-gh-env.ts";
+ import { hermeticEnv, importable, makeConfigDir, removeTemp } from "../testing/harness.ts";
+ import { reads, VIEW } from "../testing/marked-pull.ts";
++import { rootPullReads } from "../testing/fake-gh-env.ts";
+ 
+ /** Runs `body` against `githubQueuePorts("o/r")` as `ports`, and reports what it returned and what `gh` was asked. */
+ function withPorts(body: string, rules: unknown[], env: Record<string, string> = {}): { result: unknown; calls: string[] } {
+@@ -84,6 +85,7 @@ describe("which pull requests the queue may merge as the machinery", () => {
+           { match: ["pr", "view", "7", "body"], stdout: JSON.stringify({ body: view.body }) },
+           ...reads([".github/workflows/x.yml", "src/a.ts"]),
+           { match: ["api", "issues/7/comments"], stdout: "[]" },
++          ...rootPullReads(7),
+           { match: ["pr", "merge"], stdout: "" },
+         ],
+         env,
+diff --git a/src/entrypoints/machinery/lib/merge-queue-ports.ts b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+index 0d787fb42..e347e0107 100644
+--- a/src/entrypoints/machinery/lib/merge-queue-ports.ts
++++ b/src/entrypoints/machinery/lib/merge-queue-ports.ts
+@@ -1,6 +1,7 @@
+ /** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
+ import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
+ import { commentOn } from "../../../adapters/github/comments.ts";
++import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
+ import { gh, ghRead } from "../../../adapters/github/gh.ts";
+ import { openPullsOf, queueRecordBody, readQueueThread } from "../../../adapters/github/merge-queue-thread.ts";
+ import { executeMerge, readProvenance, writeProvenance } from "../../../adapters/github/merge-execution.ts";
+@@ -72,6 +73,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
+       if (pulls === undefined) throw new Error(`could not list the open pull requests of ${base}`);
+       return pulls;
+     },
++    frozen: (number) => leftFrozen(repo, number, "walking the queue over"),
+     thread: (number) => readQueueThread(repo, number),
+     record: (number, record, note) => {
+       if (!commentOn(repo, number, queueRecordBody(record, withLLMContext("exclude", note)))) {
+@@ -113,6 +115,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
+       });
+       if (execution.stage === "merged") return { kind: "merged" };
+       if (execution.headMoved) return { kind: "moved" };
++      if (execution.stage === "frozen") return { kind: "frozen" };
+       if (execution.stage === "refused") return { kind: "refused", detail: execution.detail };
+       const { standing } = execution;
+       const signals = standing.readable && standing.mergeSignals?.read === true ? standing.mergeSignals.signals : undefined;
+diff --git a/src/entrypoints/machinery/lib/turn-labels.ts b/src/entrypoints/machinery/lib/turn-labels.ts
+index e0e6ee9c2..957868d48 100644
+--- a/src/entrypoints/machinery/lib/turn-labels.ts
++++ b/src/entrypoints/machinery/lib/turn-labels.ts
+@@ -91,6 +91,7 @@ import { getLabel } from "../../../adapters/runner/config.ts";
+ import { readTargetState } from "../../../adapters/github/target-state.ts";
+ import type { TurnLabelPhase } from "../../../domain/work/turn-labels.ts";
+ import { ensureMergeableAtHandoff } from "./handoff-validation.ts";
++import { leftFrozen } from "../../../adapters/github/freeze-gate.ts";
+ 
+ /**
+  * How long the read-back waits, before each further attempt, for the move to be
+@@ -131,6 +132,12 @@ export function applyTurnLabels(
+      * caller whose own verdict is what left the head's required check failing.
+      */
+     handoffCheck?: boolean;
++    /**
++     * Ask whether a freeze holds the node, and write nothing if so. Asked only once there
++     * is a label to move, so a node already labelled right costs no read. An option and
++     * not the default: a run's own moves would otherwise pay for the walk every time.
++     */
++    unlessFrozen?: boolean;
+   } = {},
+ ): void {
+   const inProgress = getLabel("in_progress");
+@@ -258,6 +265,8 @@ export function applyTurnLabels(
+     return;
+   }
+ 
++  if (options.unlessFrozen && leftFrozen(repo, Number(number), "relabelling")) return;
++
+   if (onto !== undefined) create(onto.label, onto.color, onto.description);
+ 
+   let worn = present;
+diff --git a/src/entrypoints/machinery/merge-queue.test.ts b/src/entrypoints/machinery/merge-queue.test.ts
+index af42aa44b..b120b0f3e 100644
+--- a/src/entrypoints/machinery/merge-queue.test.ts
++++ b/src/entrypoints/machinery/merge-queue.test.ts
+@@ -29,6 +29,7 @@ function fake(
+     approve(n);
+   }
+   const claimed = new Map<number, number>();
++  const frozen = new Set<number>();
+   const ports: QueuePorts = {
+     openPulls: () => [...pulls.values()].filter((p) => p.state === "open"),
+     thread: (n) => ({ records: records.get(n) ?? [], turnTakenAt: claimed.get(n) }),
+@@ -36,6 +37,7 @@ function fake(
+       write(n, record);
+       notes.push(note);
+     },
++    frozen: (n) => frozen.has(n),
+     vouched: (p) => marked[p.number],
+     carryProvenance: (p, kind, head) => {
+       if (notCarried === undefined) log.push(`vouch ${p.number} ${kind} ${head[0]}`);
+@@ -72,10 +74,20 @@ function fake(
+     records.clear();
+     for (const n of numbers) approve(n);
+   };
+-  return { ports, pulls, log, records, notes, claimed, approve, approveOnly };
++  return { ports, pulls, log, records, notes, claimed, frozen, approve, approveOnly };
+ }
+ 
+ describe("merge queue", () => {
++  test("a frozen pull request at the head is left queued and untouched, and the next one is merged", async () => {
++    const { ports, log, records, notes, frozen } = fake(2, { 1: ["behind"] });
++    frozen.add(1);
++    const before = records.get(1);
++    await advance(ports, "main");
++    expect(log).toEqual(["merge 2", "after 2"]);
++    expect(records.get(1)).toEqual(before);
++    expect(notes).toEqual([]);
++  });
++
+   test("three queued are all merged in order, and a duplicate run does nothing", async () => {
+     const { ports, log } = fake(3);
+     await advance(ports, "main");
+diff --git a/src/entrypoints/machinery/merge-queue.ts b/src/entrypoints/machinery/merge-queue.ts
+index 28da04a10..c0aceeb15 100644
+--- a/src/entrypoints/machinery/merge-queue.ts
++++ b/src/entrypoints/machinery/merge-queue.ts
+@@ -30,12 +30,15 @@ export type MergeAttempt =
+   | { readonly kind: "merged" }
+   /** The head is no longer the approved one, so nothing was merged. */
+   | { readonly kind: "moved" }
++  | { readonly kind: "frozen" }
+   /** The gate allowed the merge and GitHub did not make it. */
+   | { readonly kind: "refused"; readonly detail: string }
+   | { readonly kind: "not-ready"; readonly blockers: readonly Blocker[]; readonly validationInFlight: boolean };
+ 
+ export interface QueuePorts {
+   openPulls(base: string): readonly OpenPull[];
++  /** A freeze holds it: nothing about it is written, and it keeps its place. */
++  frozen(number: number): boolean;
+   thread(number: number): QueueThread | undefined;
+   /** Writes `record` on the pull request's thread, saying `note` to whoever reads it. */
+   record(number: number, record: QueueRecord, note: string): void;
+@@ -75,9 +78,13 @@ export async function advance(ports: QueuePorts, base: string): Promise<void> {
+ 
+ /** Deals with the head of the queue; true when the next one can be taken. */
+ async function step(ports: QueuePorts, pull: OpenPull, approval: Approval): Promise<boolean> {
++  // Ahead of the merge attempt: its other outcomes write too (base merged in, hand-off).
++  if (ports.frozen(pull.number)) return true;
+   let attempt = ports.merge(pull.number, pull.head);
+   // Asked once more: a base that moved between the verdict and the merge reads as `behind` now.
+   if (attempt.kind === "refused") attempt = ports.merge(pull.number, pull.head);
++  // Frozen since it was asked above.
++  if (attempt.kind === "frozen") return true;
+   // Left in the queue, a pull request GitHub keeps refusing would stop everything behind it.
+   if (attempt.kind === "refused") return leaveToPerson(ports, pull.number, attempt.detail);
+   if (attempt.kind === "moved") {
+diff --git a/src/entrypoints/machinery/patrol-turns.ts b/src/entrypoints/machinery/patrol-turns.ts
+index 070cd40ee..384ee1b6a 100644
+--- a/src/entrypoints/machinery/patrol-turns.ts
++++ b/src/entrypoints/machinery/patrol-turns.ts
+@@ -211,6 +211,7 @@ import { threadStandingOn } from "./lib/thread-standing.ts";
+ import { applyTurnLabels } from "./lib/turn-labels.ts";
+ import { stopRequested } from "./watch-for-stop.ts";
+ import { projectTurnLabels, type TurnLabelPhase } from "../../domain/work/turn-labels.ts";
++import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+ 
+ /** CLI contract for this script, used by `atomaton-patrol.wac.ts` to build a typed argv. */
+ export interface PatrolTurnsArgs {
+@@ -320,7 +321,7 @@ function closedNodesWearingTurnLabels(repo: string): OpenNode[] {
+ /** Strips the turn labels off a closed node. A refused write is left for the next pass. */
+ function stripClosedNode(node: OpenNode, repo: string): void {
+   try {
+-    applyTurnLabels("closed", repo, String(node.number));
++    applyTurnLabels("closed", repo, String(node.number), { unlessFrozen: true });
+   } catch (error) {
+     console.error(`[patrol-turns] #${node.number}: closed node's labels not stripped, left for the next pass: ${(error as Error).message}`);
+   }
+@@ -521,6 +522,7 @@ export function escalationBody(args: {
+  * under way.
+  */
+ function postBody(repo: string, number: number, body: string): boolean {
++  if (leftFrozen(repo, number, "posting a patrol record on")) return false;
+   const posted = commentOnDetailed(repo, number, body);
+   if (!posted.ok) {
+     console.error(
+@@ -560,6 +562,7 @@ function escalate(args: {
+    */
+   claimedRun?: number;
+ }): boolean {
++  if (leftFrozen(args.repo, args.number, "telling a person about")) return false;
+   const { repo, number, type, agent, attempts, ask } = args;
+   // The node's closure is read here, at the handover, and not at the top of the pass: a node
+   // can close while the pass walks the listing (#1208), and `handbackStands`' rule 2 stands a
+@@ -649,6 +652,8 @@ function cancelUnstoppedRun(repo: string, number: number, standing: ReadableStan
+   const overdue = listComments(repo, number).filter((c) => Date.now() - Date.parse(c.created_at ?? "") >= STOP_OVERDUE_MS);
+   if (!stopRequested(overdue, startedAt)) return undefined;
+ 
++  if (leftFrozen(repo, number, `cancelling run ${runId} of`)) return "skipped";
++
+   const cancel = gh("run", "cancel", String(runId), "--repo", repo);
+   if (cancel.code !== 0) {
+     console.error(`::warning::could not cancel run ${runId} for #${number}: ${cancel.stderr || cancel.stdout}`);
+@@ -837,7 +842,7 @@ function patrolQueuedPull(repo: string, node: OpenNode, standing: ReadableStandi
+ 
+   if (approvalOn(thread.records, { base, head, turnTakenAt: thread.turnTakenAt })) {
+     log(`#${number}: queued, so the queue of ${base} is walked`);
+-    return dispatchMergeQueue(repo, base) ? "redispatched" : "refused";
++    return dispatchMergeQueue(repo, base, number) ? "redispatched" : "refused";
+   }
+   // The queue pushes its merge of the base before it records the new head.
+   const commit = ghRead("api", `repos/${repo}/commits/${head}`, "--jq", ".commit.committer.date");
+@@ -1350,7 +1355,7 @@ function patrolNode(repo: string, node: OpenNode, runs: () => LiveRunListing): V
+   // came of it, which is what the limit counts. The thread having moved under the decision
+   // (`superseded`, `refused-outstanding`) or the node having closed is not this chain failing.
+   if (overdue && (outcome === "deferred" || outcome === "refused-unreadable")) return stalled(refusal);
+-  if (outcome === "superseded" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "refused-working-children") {
++  if (outcome === "superseded" || outcome === "refused-frozen" || outcome === "refused-outstanding" || outcome === "refused-closed" || outcome === "refused-unreadable" || outcome === "refused-busy" || outcome === "refused-working-children") {
+     log(`#${number}: ${agent} was not started — ${outcome}`);
+     return "refused";
+   }
+@@ -1523,7 +1528,7 @@ function reconcileLabels(repo: string, node: OpenNode, runs: () => LiveRunListin
+     if (!move.write) return;
+     // Only a difference is written. A write refused (a rate limit among them) is left for
+     // the next pass, which computes the same projection again: nothing is recorded.
+-    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number));
++    if (!sameLabels(worn, turnLabelsFor(move.phase))) applyTurnLabels(move.phase, repo, String(node.number), { unlessFrozen: true });
+   } catch (error) {
+     console.error(`[patrol-turns] #${node.number}: labels not reconciled, left for the next pass: ${(error as Error).message}`);
+   }
+diff --git a/src/entrypoints/machinery/prune-rescue-branches.ts b/src/entrypoints/machinery/prune-rescue-branches.ts
+index ef6894be8..b5f991a1a 100644
+--- a/src/entrypoints/machinery/prune-rescue-branches.ts
++++ b/src/entrypoints/machinery/prune-rescue-branches.ts
+@@ -12,6 +12,7 @@
+  *
+  * Env: GH_TOKEN, GITHUB_REPOSITORY
+  */
++import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+ import { gh, ghRead } from "../../adapters/github/gh.ts";
+ import { RESCUE_PREFIX, rescueNodeOf } from "../../domain/work/rescue.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+@@ -35,6 +36,7 @@ function main(): void {
+       states.set(number, read.code === 0 ? read.stdout.trim() : "");
+     }
+     if (states.get(number) !== "closed") continue;
++    if (leftFrozen(repo, number, "deleting the rescue branch of")) continue;
+     const deleted = gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${branch}`);
+     if (deleted.code !== 0) console.log(`::warning::could not delete ${branch}: ${(deleted.stderr || deleted.stdout).trim()}`);
+     else console.error(`prune-rescue-branches: deleted ${branch} (#${number} is closed)`);
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.test.ts b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+index 6617a600f..0861b0938 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.test.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.test.ts
+@@ -371,9 +371,10 @@ describe("reconcile-run-ending.ts", () => {
+     expect(r.status).toBe(0);
+     // Read → judge → write (#1066): ONE canonical read, and the notice after it (#1067 —
+     // the gates and the judgment answer from the same reading, so no word can land between
+-    // them). A second read would be the path's own snapshot back by another door.
++    // them). A second JUDGING read would be that snapshot back
++    // by another door. The other read here is the freeze check's, just ahead of the post.
+     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+-    expect(threadReads).toHaveLength(1);
++    expect(threadReads).toHaveLength(2);
+     expect(threadReadPrecedes(r.ghCalls, (call) => call[0] === "issue" && call[1] === "comment")).toBe(true);
+     const body = postedNotice(r);
+     expect(body).toContain(`atomaton:ended=done answers=${ASK} run=${RUN_ID}`);
+@@ -394,7 +395,8 @@ describe("reconcile-run-ending.ts", () => {
+     expect(r.status).toBe(0);
+     expect(postedNotice(r)).toBeDefined();
+     const threadReads = r.ghCalls.filter((call) => call.includes("--paginate") && call.join(" ").includes("/comments"));
+-    expect(threadReads).toHaveLength(1);
++    // One for the judgment, one for the freeze check ahead of the post.
++    expect(threadReads).toHaveLength(2);
+   });
+ 
+   test("the checks are never read on this path, so a conclusion on them stands nothing down", () => {
+diff --git a/src/entrypoints/machinery/reconcile-run-ending.ts b/src/entrypoints/machinery/reconcile-run-ending.ts
+index f2f5c5cde..c7313eade 100644
+--- a/src/entrypoints/machinery/reconcile-run-ending.ts
++++ b/src/entrypoints/machinery/reconcile-run-ending.ts
+@@ -190,6 +190,7 @@ import { parseRunTitle, type RunKind } from "../../domain/work/run-title.ts";
+ import { defineScript } from "./lib/script-ref.ts";
+ import { runUrlOf } from "./lib/run-url.ts";
+ import { standingBeside, threadStandingOn } from "./lib/thread-standing.ts";
++import { leftFrozen } from "../../adapters/github/freeze-gate.ts";
+ 
+ export interface ReconcileRunEndingArgs {
+   /** The triggering run's display title — the runner's "`agent` on `#N`", or an entry run's "`#N`". */
+@@ -337,6 +338,11 @@ export function missingEndingNotice(
+  * name its own ask, is the silence this branch exists to end.
+  */
+ /** Whether the watch posted a record that gives the node back to a person. */
++let freezeAnswer: boolean | undefined;
++/** Asked once, ahead of the first notice: the script watches one node and exits. */
++const frozen = (repo: string, number: number): boolean =>
++  (freezeAnswer ??= leftFrozen(repo, number, "posting a run-watch notice on"));
++
+ function settleHandoverNeverTaken(args: {
+   repo: string;
+   number: number;
+@@ -461,6 +467,7 @@ function settleHandoverNeverTaken(args: {
+       ask.id > 0,
+     ).join("\n"),
+   );
++  if (frozen(repo, number)) return false;
+   const posted = commentOnDetailed(repo, number, body);
+   if (!posted.ok) {
+     console.error(
+@@ -594,6 +601,7 @@ function watchEnding(args: {
+     notifyOn(repo, number),
+     parkedParentOf(repo, number),
+   );
++  if (frozen(repo, number)) return false;
+   const posted = commentOnDetailed(repo, number, body);
+   if (!posted.ok) {
+     console.error(`::error::reconcile-run-ending: could not post the notice on #${number}: ${posted.stderr || posted.stdout}`);
+@@ -666,11 +674,12 @@ function main(): void {
+   if (posted) {
+     // A hand-back is the one move the children can change (#1850), so they are read here.
+     const handedBack = standingBeside(standing, { repo, number, siblings: true });
++    // No freeze question: the notice above was posted, so it has been answered.
+     applyTurnLabels(projectTurnLabels(handedBack, "giving-back").phase, repo, String(number));
+     return;
+   }
+   const move = reconciledMove(repo, number, standing, runs);
+-  if (move.write) applyTurnLabels(move.phase, repo, String(number));
++  if (move.write) applyTurnLabels(move.phase, repo, String(number), { unlessFrozen: true });
+   else console.error(`reconcile-run-ending: the labels on #${number} stay: ${move.why}`);
+ }
+ 
+diff --git a/src/entrypoints/machinery/testing/fake-gh-env.ts b/src/entrypoints/machinery/testing/fake-gh-env.ts
+index a7c9d76a4..49949bccb 100644
+--- a/src/entrypoints/machinery/testing/fake-gh-env.ts
++++ b/src/entrypoints/machinery/testing/fake-gh-env.ts
+@@ -71,3 +71,12 @@ export function fakeGhEnv(
+     GH_CONFIG_DIR: binDir,
+   };
+ }
++
++/** The reads the freeze gate makes of a pull request with no parent and nothing said on it. */
++export function rootPullReads(number: number, repo = "o/r"): { match: string[]; notMatch?: string[]; stdout: string }[] {
++  const path = `repos/${repo}/issues/${number}`;
++  return [
++    { match: [path, ".body"], notMatch: ["comments"], stdout: "" },
++    { match: [path], notMatch: ["comments", "labels", "--method"], stdout: JSON.stringify({ state: "open", pull_request: {} }) },
++  ];
++}
+diff --git a/src/entrypoints/machinery/testing/harness.ts b/src/entrypoints/machinery/testing/harness.ts
+index cfbee7634..06bf3fa13 100644
+--- a/src/entrypoints/machinery/testing/harness.ts
++++ b/src/entrypoints/machinery/testing/harness.ts
+@@ -537,3 +537,22 @@ export function unlinkedIssue(number: number): FakeGhRule[] {
+     linkHistoryRule(number, null),
+   ];
+ }
++
++/**
++ * The calls among `ghCalls` that write to GitHub: a REST write (any `-X`/`--method` of
++ * POST, PATCH, PUT or DELETE), or one of the porcelain writes a script makes through `gh`.
++ * A test that says "writes nothing" asserts this is empty.
++ */
++export function githubWrites(ghCalls: readonly (readonly string[])[]): string[][] {
++  const verb = /^(POST|PATCH|PUT|DELETE)$/;
++  return ghCalls
++    .filter(
++      (call) =>
++        call.some((arg) => verb.test(arg)) ||
++        (call[0] === "issue" && (call[1] === "comment" || call[1] === "edit")) ||
++        call[0] === "workflow" ||
++        (call[0] === "pr" && call[1] === "merge") ||
++        (call[0] === "run" && call[1] === "cancel"),
++    )
++    .map((call) => [...call]);
++}
+diff --git a/src/entrypoints/machinery/validate-pull-request.test.ts b/src/entrypoints/machinery/validate-pull-request.test.ts
+index 989fd4722..1a06b127b 100644
+--- a/src/entrypoints/machinery/validate-pull-request.test.ts
++++ b/src/entrypoints/machinery/validate-pull-request.test.ts
+@@ -951,14 +951,13 @@ describe("notifyCiWaiting, through the whole script", () => {
+           { match: ["pr", "view", "7", "mergeStateStatus"], stdout: JSON.stringify({ mergeStateStatus: "BLOCKED" }) },
+           ...approvedRules,
+           { match: ["issue", "comment"], notMatch: ["--paginate"], stdout: "" },
+-          // The label move's state read, and after it the read-back that judges the move. The
+-          // first still wears the run's label, or there would be no move to make.
+-          ...["atomaton/in-progress", "atomaton/waiting-for-person"].map((name, index) => ({
++          // The node, as the freeze check and the label move read it. The fake applies the
++          // label writes to it, so the move reads back as made.
++          {
+             match: ["repos/o/r/issues/7"],
+             notMatch: ["--jq", "labels", "comments"],
+-            ...(index === 0 ? { attempt: 1 } : {}),
+-            stdout: JSON.stringify({ state: "open", labels: [{ name }] }),
+-          })),
++            stdout: JSON.stringify({ state: "open", labels: [{ name: "atomaton/in-progress" }] }),
++          },
+         ],
+       });
+       const handedOver = v.comments.filter((body) => body.includes("merge queue could not be started. It is yours"));
+diff --git a/src/entrypoints/machinery/validate-pull-request.ts b/src/entrypoints/machinery/validate-pull-request.ts
+index 0db3ec8dc..33972ceac 100644
+--- a/src/entrypoints/machinery/validate-pull-request.ts
++++ b/src/entrypoints/machinery/validate-pull-request.ts
+@@ -1883,7 +1883,7 @@ function validate(values: Record<string, string | undefined>): void {
+   // to judge against.
+   // Dispatched ahead of the brief, which has to say whether the queue is coming, and after
+   // the check runs and hold take-down the queue reads.
+-  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef);
++  const queueNotStarted = queued && !dispatchMergeQueue(repo, baseRef, Number(values.number));
+   const brief = queued
+     ? queueNotStarted
+       ? "CI did not pass on a queued head, and the merge queue could not be started."
+diff --git a/src/entrypoints/tools/lib/conclude-issue.calls.test.ts b/src/entrypoints/tools/lib/conclude-issue.calls.test.ts
+index 7541a28b5..e56de2686 100644
+--- a/src/entrypoints/tools/lib/conclude-issue.calls.test.ts
++++ b/src/entrypoints/tools/lib/conclude-issue.calls.test.ts
+@@ -1,7 +1,8 @@
+ /**
+  * How many GitHub calls `request_close_issue`'s work costs, per representative case.
+  * The fake `gh` logs every invocation; a GraphQL one is `api graphql`, the rest count
+- * as REST (`gh issue …` and `gh workflow run` included).
++ * as REST (`gh issue …` and `gh workflow run` included). The freeze check ahead of
++ * waking the parent is two REST reads and one GraphQL per node up the parent's chain.
+  */
+ import { describe, expect, test } from "bun:test";
+ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+@@ -116,24 +117,24 @@ console.log(JSON.stringify(await concludeIssue(5, "done")));
+ describe("request_close_issue's GitHub calls", () => {
+   test("the parent's last sub-issue: closed, reported and the parent dispatched", () => {
+     expect(conclude(world({ authorIsBot: true }))).toMatchObject({
+-      rest: 17,
+-      graphql: 14,
++      rest: 19,
++      graphql: 15,
+       result: { outcome: "closed", aggregation: { kind: "dispatched" } },
+     });
+   }, 60_000);
+ 
+   test("a sibling still open: waiting for a lagging close asks only for its state", () => {
+     expect(conclude(world({ authorIsBot: true, openSibling: true }))).toMatchObject({
+-      rest: 10,
+-      graphql: 9,
++      rest: 12,
++      graphql: 10,
+       result: { outcome: "closed", aggregation: { kind: "waiting", remaining: 1 } },
+     });
+   }, 60_000);
+ 
+   test("a sibling that reads closed during the wait is counted again in full", () => {
+     expect(conclude(world({ authorIsBot: true, openSibling: true, siblingStateNow: "CLOSED" }))).toMatchObject({
+-      rest: 16,
+-      graphql: 18,
++      rest: 18,
++      graphql: 19,
+     });
+   }, 60_000);
+ 
+diff --git a/src/entrypoints/tools/lib/dispatch-sub-agent.ts b/src/entrypoints/tools/lib/dispatch-sub-agent.ts
+index 7e05ddec5..0b9c81647 100644
+--- a/src/entrypoints/tools/lib/dispatch-sub-agent.ts
++++ b/src/entrypoints/tools/lib/dispatch-sub-agent.ts
+@@ -88,6 +88,9 @@ export function dispatchSubAgent(
+     notify,
+     dispatchedBy,
+   });
++  if (outcome === "refused-frozen") {
++    throw new Error(`${name} was not started on #${issue}: it is under a freeze.`);
++  }
+   if (outcome === "refused-closed") {
+     // The start chain refused: the sub-issue or something above it is closed, merged or
+     // under a standing `!stop` (#1806 -- a stop on the parent was reported as "not open"
+diff --git a/src/entrypoints/tools/mcp/lib/github/merge.ts b/src/entrypoints/tools/mcp/lib/github/merge.ts
+index 8e4fb21ab..9443272f1 100644
+--- a/src/entrypoints/tools/mcp/lib/github/merge.ts
++++ b/src/entrypoints/tools/mcp/lib/github/merge.ts
+@@ -71,6 +71,7 @@ export async function mergePr(args: { report?: string } = {}): Promise<string |
+         }
+       : {}),
+   };
++  if (execution.stage === "frozen") return JSON.stringify({ merged: false, reason: execution.detail });
+   if (execution.stage === "held") return enqueue(num, execution.refs, args.report ?? "");
+   if (execution.stage === "not-ready") {
+     // Not the verdict's own list: `behind` hides a red check, and the caller has to hear
+@@ -129,6 +130,6 @@ function enqueue(num: number, refs: PullRequestRefs, report: string): { text: st
+   logDispatch("pr", "", { number: num, elsewhere: true });
+   logOp("merge_pr", { number: num, queued: true });
+   // A start that fails is picked up by the patrol, so the record alone is enough to end on.
+-  if (!dispatchMergeQueue(REPO, base)) log(`merge_pr: the queue of ${base} could not be started`);
++  if (!dispatchMergeQueue(REPO, base, num)) log(`merge_pr: the queue of ${base} could not be started`);
+   return { text: JSON.stringify({ merged: false, queued: true, base }), meta: { session_ends: true } };
+ }
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 6604ac4ad..d2383f90a 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -13,7 +13,7 @@ import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
+ 
+ const SCRIPTS_DIR = join(process.cwd(), "src/entrypoints/tools/mcp");
+ import { FAKE_GH_IMPL } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+-import { fakeGhEnv } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
++import { fakeGhEnv, rootPullReads } from "../../../entrypoints/machinery/testing/fake-gh-env.ts";
+ import { removeTemp } from "../../../entrypoints/machinery/testing/harness.ts";
+ import { readers } from "../../../adapters/github/thread.ts";
+ import { turnEvents, runComing } from "../../../domain/work/thread.ts";
+@@ -4966,7 +4966,8 @@ describe("mcp/github.ts", () => {
+           ...fakeGhSeam(),
+           NUMBER: "21",
+           FAKE_GH_LOG: log,
+-          FAKE_GH_RESPONSES: JSON.stringify([{ match: ["issue", "create"], stdout: "https://github.com/o/r/issues/7" }]),
++          FAKE_GH_RESPONSES: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),{ match: ["issue", "create"], stdout: "https://github.com/o/r/issues/7" }]),
+         },
+       );
+       const calls = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as string[]);
+@@ -5266,6 +5267,7 @@ describe("mcp/github.ts", () => {
+             {
+               match: ["rules/branches/main"],
+               stdout: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),
+                 {
+                   type: "required_status_checks",
+                   parameters: { required_status_checks: [{ context: "atomaton-check" }] },
+@@ -5736,6 +5738,7 @@ describe("mcp/github.ts", () => {
+               ATOMATON_MACHINERY_ROOT: configDir,
+               FAKE_GH_LOG: ghLog,
+               FAKE_GH_RESPONSES: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),
+                 // First: the posted body is prose, and could match another rule's needles.
+                 options.comment,
+                 {
+@@ -5888,6 +5891,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),
+               nothingUnder(300),
+               // The merge gate. The base branch is an issue branch, so the merge's
+               // own CD dispatch is skipped (a sub-issue's merge never deploys).
+@@ -5970,7 +5974,7 @@ describe("mcp/github.ts", () => {
+         expect(dispatches.length, JSON.stringify(ops)).toBe(1);
+         expect(dispatches[0]).toMatchObject({ op: "dispatch", target: "issue", agent: "engineer", number: 300 });
+         // The hand-off reads the merged pull request from what the gate read.
+-        expect(ghCallsIn(ghLog)).toEqual({ total: 32, "pr view": 1, graphql: 10, comments: 6 });
++        expect(ghCallsIn(ghLog)).toEqual({ total: 35, "pr view": 1, graphql: 10, comments: 7 });
+       } finally {
+         removeTemp(dir);
+         rmSync(configDir, { recursive: true, force: true });
+@@ -5998,6 +6002,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),
+               // The merge gate. The base branch is an issue branch, so the merge's
+               // own CD dispatch is skipped (a sub-issue's merge never deploys).
+               {
+@@ -6096,11 +6101,13 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),
+               ...first,
+               ...issueLinksGraphql(300, { parent: 299, children: [{ number: 301 }] }),
+               ...issueLinksGraphql(301, { parent: 300 }),
+               // #301, the child of the delivered issue, was asked for a moment ago.
+-              { match: ["api", "issues/301/comments", "--paginate"], stdout: JSON.stringify([{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]) },
++              { match: ["api", "issues/301/comments", "--paginate"], stdout: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),{ id: 700, body: "<!-- atomaton:dispatch=engineer -->", user: { type: "Bot" }, created_at: new Date().toISOString() }]) },
+               { match: ["run", "list"], stdout: "[]" },
+               { match: ["issues/comments/999", "--method", "PATCH"] },
+               // The merge gate. The base branch is an issue branch, so the merge's
+@@ -6226,6 +6233,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),
+               // The branch gate (#1760) reads the issue's branches first: none is left.
+               { match: ["matching-refs"], stdout: "[]" },
+               // First: the fake takes the first matching rule, and a GraphQL query's own text
+@@ -6326,6 +6334,7 @@ describe("mcp/github.ts", () => {
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
+               // The branch gate (#1760) reads the issue's branches first: none is left.
++              ...rootPullReads(802, "owner/repo"),
+               { match: ["matching-refs"], stdout: JSON.stringify([{ ref: "refs/heads/atomaton/issue-300", object: { sha: "abc123" } }]) },
+               // First: the fake takes the first matching rule, and a GraphQL query's own text
+               // carries "issue" and "close", so a later `gh issue close` rule swallows it.
+@@ -6413,6 +6422,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),
+               // The branch gate (#1760) reads the issue's branches first: none is left.
+               { match: ["matching-refs"], stdout: "[]" },
+               // First: the fake takes the first matching rule, and a GraphQL query's own text
+@@ -6512,6 +6522,7 @@ describe("mcp/github.ts", () => {
+             ATOMATON_MACHINERY_ROOT: configDir,
+             FAKE_GH_LOG: ghLog,
+             FAKE_GH_RESPONSES: JSON.stringify([
++              ...rootPullReads(802, "owner/repo"),
+               // The branch gate (#1760) reads the issue's branches first: none is left.
+               { match: ["matching-refs"], stdout: "[]" },
+               // First, for the reason the test above gives: a GraphQL query's own text
+diff --git a/src/workflows/atomaton-manual-comment.wac.ts b/src/workflows/atomaton-manual-comment.wac.ts
+index 8f6f8979b..6f0b9cdef 100644
+--- a/src/workflows/atomaton-manual-comment.wac.ts
++++ b/src/workflows/atomaton-manual-comment.wac.ts
+@@ -9,6 +9,7 @@ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { setupBunSteps } from "./actions/setup-bun.ts";
+ import { dispatchToAtomaRunner } from "./atomaton-runner.wac.ts";
+ import { ref as parseCommentCommandRef } from "../entrypoints/machinery/parse-comment-command.ts";
++import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
+ import { ref as guardCommentRef } from "../entrypoints/machinery/guard-comment-during-run.ts";
+ import { ref as guardCommandOnClosedRef } from "../entrypoints/machinery/guard-command-on-closed.ts";
+ import { ref as requestStopRef } from "../entrypoints/machinery/request-stop.ts";
+@@ -79,6 +80,39 @@ const parseCommandStep = new TypedOutputsStep(
+   ["parsed", "matched", "agent", "control", "session_mode", "error", "commands"] as const,
+ );
+ 
++/**
++ * A comment carrying a command, on a frozen tree, does nothing at all.
++ *
++ * A comment with no command is not asked about here: only the guard would write anything
++ * about it, and it asks just before it deletes (`guard-comment-during-run.ts`), so that
++ * ordinary talk costs no walk up the parents.
++ */
++const freezeGuardStep = new TypedOutputsStep(
++  {
++    name: "Leave a frozen tree alone",
++    id: "freeze",
++    if:
++      `${parseCommandStep.rawOutputs.agent} != '' || ${parseCommandStep.rawOutputs.control} != '' || ` +
++      `${parseCommandStep.rawOutputs.error} != ''`,
++    shell: "bash",
++    env: {
++      GH_TOKEN: "${{ github.token }}",
++      GITHUB_REPOSITORY: "${{ github.repository }}",
++      NUMBER: githubEvent<IssueCommentCreatedEvent>((e) => e.issue.number),
++      CONTROL: parseCommandStep.outputs.control,
++    },
++    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeGuardRef, { number: "\${NUMBER}", control: "\${CONTROL}" })}\n`,
++  },
++  ["frozen"] as const,
++);
++
++/** Every step after the freeze check goes through here, so that none of them can miss it. */
++function unlessFrozen(steps: TypedOutputsStep<string>[]): TypedOutputsStep<string>[] {
++  const open = `${freezeGuardStep.rawOutputs.frozen} != 'true'`;
++  for (const { step } of steps) step.if = step.if === undefined ? open : `(${step.if}) && ${open}`;
++  return steps;
++}
++
+ /**
+  * The guard, and the commands it must not eat.
+  *
+@@ -494,18 +528,21 @@ export const atomatonManualComment = new Workflow("atomaton-manual-comment", {
+       // Parse first: the guard below has to know whether this is the one command it
+       // must let through.
+       parseCommandStep,
+-      guardStep,
+-      closedGuardStep,
+-      targetStep,
+-      stopStep,
+-      upgradeStep,
+-      closeWithRemoveBranchStep,
+-      resumeStep,
+-      resumeSubtreeStep,
+-      dispatchStep,
+-      commandErrorStep,
+-      prValidationStep,
+-      humanCommentStep,
++      freezeGuardStep,
++      ...unlessFrozen([
++        guardStep,
++        closedGuardStep,
++        targetStep,
++        stopStep,
++        upgradeStep,
++        closeWithRemoveBranchStep,
++        resumeStep,
++        resumeSubtreeStep,
++        dispatchStep,
++        commandErrorStep,
++        prValidationStep,
++        humanCommentStep,
++      ]),
+     ],
+   )
+     // A pull request's command does NOT start the runner here. It goes through
+diff --git a/src/workflows/atomaton-pr-closed.wac.ts b/src/workflows/atomaton-pr-closed.wac.ts
+index b2d3a3b79..47c2f93fb 100644
+--- a/src/workflows/atomaton-pr-closed.wac.ts
++++ b/src/workflows/atomaton-pr-closed.wac.ts
+@@ -7,6 +7,7 @@ import { ATOMATON_WORKFLOW_PERMISSIONS } from "./actions/permissions.ts";
+ import { WORKTREE_MACHINERY, scriptCommand, scriptCommandWithArgs } from "./actions/script-call.ts";
+ import { defaultBranchCheckout } from "./actions/machinery-checkout.ts";
+ import { setupBunSteps } from "./actions/setup-bun.ts";
++import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
+ import { ref as resolveOrchestratorParentRef } from "../entrypoints/machinery/resolve-orchestrator-parent.ts";
+ import { ref as aggregateSubIssuesRef } from "../entrypoints/machinery/aggregate-sub-issues.ts";
+ import { ref as parsePrMetadataRef } from "../entrypoints/machinery/parse-pr-metadata.ts";
+@@ -66,18 +67,20 @@ import { LLM_CONTEXT_TAG } from "../adapters/github/tags.ts";
+ // links an issue (#150).
+ //
+ // Job graph:
++//   freeze-guard (first: every job below needs it, or a job that does, and is skipped
++//          when a freeze holds the pull request)
+ //   parse (BOTH outcomes -- it carries no merge gate any more, because the
+ //          rejection side reads its output too)
+ //     \-> resolve-parent --> notify-parent (merged)
+ //                        \-> aggregate-sub-issues (merged)
+-//   reinvoke-origin-agent (merged; no `needs` -- it reads the merged node's thread and
++//   reinvoke-origin-agent (merged; needs only freeze-guard -- it reads the merged node's thread and
+ //          body itself, and carries its merge gate itself for the reason recorded on it)
+ //   dispatch-rejected (NOT merged, and the pull request's head branch is this
+ //          repository's -- the membership gate that keeps a fork's forged body
+ //          from starting anything)
+-//   stop-run (BOTH outcomes; no `needs` -- a closed pull request may still have a run
++//   stop-run (BOTH outcomes; needs only freeze-guard -- a closed pull request may still have a run
+ //          working on it, whoever closed it, and that run has to be told)
+-//   strip-turn-labels (BOTH outcomes; no `needs` -- a closed pull request carries
++//   strip-turn-labels (BOTH outcomes; needs only freeze-guard -- a closed pull request carries
+ //          neither turn label, whoever closed it, #352)
+ 
+ const parseMetadataStep = new TypedOutputsStep(
+@@ -94,6 +97,35 @@ const parseMetadataStep = new TypedOutputsStep(
+   ["parent_number"] as const,
+ );
+ 
++const freezeGuardStep = new TypedOutputsStep(
++  {
++    name: "Leave a frozen tree alone",
++    id: "freeze",
++    shell: "bash",
++    env: {
++      GH_TOKEN: "${{ github.token }}",
++      GITHUB_REPOSITORY: "${{ github.repository }}",
++      PR_NUMBER: githubEvent<PullRequestClosedEvent>((e) => e.pull_request.number),
++    },
++    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeGuardRef, { number: "\${PR_NUMBER}" })}\n`,
++  },
++  ["frozen"] as const,
++);
++
++/** Every job below needs this one, or a job that does: a frozen pull request is left alone. */
++const freezeGuardJob = new DefinedJob(
++  "freeze-guard",
++  {
++    ghCalls: "data-branch",
++    "runs-on": runsOn("default"),
++    "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
++    outputs: { frozen: freezeGuardStep.outputs.frozen },
++  },
++  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), freezeGuardStep],
++);
++
++const notFrozen = JobCondition.isNot(freezeGuardJob.rawOutputs.frozen, "true");
++
+ const parseJob = new DefinedJob(
+   "parse",
+   {
+@@ -118,6 +150,8 @@ const parseJob = new DefinedJob(
+     outputs: {
+       parent_issue: parseMetadataStep.outputs.parent_number,
+     },
++    if: notFrozen,
++    needs: [freezeGuardJob],
+   },
+   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), parseMetadataStep],
+ );
+@@ -212,7 +246,8 @@ const reinvokeJob = new DefinedJob(
+     "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+     // A merge test of its own, not the one `needs: parse` used to lend it.
+-    if: JobCondition.is(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.merged), true),
++    if: JobCondition.is(githubEventRaw<PullRequestClosedEvent>((e) => e.pull_request.merged), true).and(notFrozen),
++    needs: [freezeGuardJob],
+     outputs: {
+       reinvoked: reinvokeStep.outputs.reinvoked,
+     },
+@@ -363,8 +398,9 @@ const stopRunJob = new DefinedJob(
+     ghCalls: "data-branch",
+     "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+-    // No `if`, and no `needs`: both outcomes of `closed` can leave a run working, and the
+-    // job reads nothing the jobs above it produce.
++    // No outcome test: both outcomes of `closed` can leave a run working.
++    if: notFrozen,
++    needs: [freezeGuardJob],
+   },
+   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stopOnPrCloseStep],
+ );
+@@ -401,8 +437,9 @@ const stripTurnLabelsJob = new DefinedJob(
+     ghCalls: "data-branch",
+     "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+-    // No `if`, and no `needs`: both outcomes of `closed` carry the labels off,
+-    // whoever closed it, and the job reads nothing the jobs above produce.
++    // No outcome test: both outcomes of `closed` carry the labels off, whoever closed it.
++    if: notFrozen,
++    needs: [freezeGuardJob],
+   },
+   [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), stripTurnLabelsStep],
+ );
+@@ -421,6 +458,7 @@ export const atomatonPrClosed = new Workflow("atomaton-pr-closed", {
+   // pull request; everything else in these jobs writes comments and reads.
+   permissions: ATOMATON_WORKFLOW_PERMISSIONS,
+ }).addJobs([
++  freezeGuardJob,
+   parseJob,
+   resolveParentJob,
+   new DefinedJob(
+diff --git a/src/workflows/atomaton-sub-issue-closed.wac.ts b/src/workflows/atomaton-sub-issue-closed.wac.ts
+index 1cce00e51..eba855322 100644
+--- a/src/workflows/atomaton-sub-issue-closed.wac.ts
++++ b/src/workflows/atomaton-sub-issue-closed.wac.ts
+@@ -13,6 +13,7 @@ import { ref as pruneAtomaDataRef } from "../entrypoints/machinery/prune-atomato
+ import { ref as stopOnCloseRef } from "../entrypoints/machinery/stop-on-close.ts";
+ import { ref as resumeWaitingIssueRef } from "../entrypoints/machinery/resume-waiting-issue.ts";
+ import { ref as manageTurnLabelsRef } from "../entrypoints/machinery/manage-turn-labels.ts";
++import { ref as freezeGuardRef } from "../entrypoints/machinery/freeze-guard.ts";
+ import { ref as reopenIfBranchRemainsRef } from "../entrypoints/machinery/reopen-if-branch-remains.ts";
+ import { ref as writeIssueTreeDashboardRef } from "../entrypoints/machinery/write-issue-tree-dashboard.ts";
+ 
+@@ -30,7 +31,8 @@ const DISPATCHED = "github.event_name == 'workflow_dispatch'";
+ // This handles the case where a human closes a sub-issue manually.
+ //
+ // Job graph:
+-//   branch-guard --> every job below (skipped when it reopened the issue)
++//   branch-guard --> every job below (skipped when it reopened the issue, or a freeze
++//                    holds it: then nothing here writes, the reopen included)
+ //   check --> aggregate
+ //   prune            (independent; every closed issue, not only sub-issues)
+ //   stop-run         (independent; a person closing an issue an agent is working on)
+@@ -199,12 +201,27 @@ const writeDashboardStep = new TypedOutputsStep(
+  * which an agent's close (`GITHUB_TOKEN`, no event here) never reaches, and which a
+  * person's close or a `not planned` one bypasses.
+  */
++const freezeGuardStep = new TypedOutputsStep(
++  {
++    name: "Leave a frozen tree alone",
++    id: "freeze",
++    shell: "bash",
++    env: {
++      GH_TOKEN: "${{ github.token }}",
++      GITHUB_REPOSITORY: "${{ github.repository }}",
++      NUMBER: ISSUE_NUMBER,
++    },
++    run: `${scriptCommandWithArgs(WORKTREE_MACHINERY, freezeGuardRef, { number: "\${NUMBER}" })}\n`,
++  },
++  ["frozen"] as const,
++);
++
+ const branchGuardStep = new TypedOutputsStep(
+   {
+     name: "Reopen the issue if its branch is still on the remote",
+     id: "guard",
+     // Not for `!close_with_remove_branch`: it deleted the branches first, and the person asked.
+-    if: `!(${DISPATCHED})`,
++    if: `!(${DISPATCHED}) && ${freezeGuardStep.rawOutputs.frozen} != 'true'`,
+     shell: "bash",
+     env: {
+       GH_TOKEN: "${{ github.token }}",
+@@ -222,13 +239,15 @@ const branchGuard = new DefinedJob(
+     ghCalls: "data-branch",
+     "runs-on": runsOn("default"),
+     "timeout-minutes": SCRIPT_JOB_TIMEOUT_MINUTES,
+-    outputs: { reopened: branchGuardStep.outputs.reopened },
++    outputs: { reopened: branchGuardStep.outputs.reopened, frozen: freezeGuardStep.outputs.frozen },
+   },
+-  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), branchGuardStep],
++  [defaultBranchCheckout("Checkout the default branch, whose machinery this is"), ...setupBunSteps(), freezeGuardStep, branchGuardStep],
+ );
+ 
+-/** The close stood: every other job runs only then. */
+-const closeStood = JobCondition.isNot(branchGuard.rawOutputs.reopened, "true");
++/** The close stood and no freeze holds the issue: every other job runs only then. */
++const closeStood = JobCondition.isNot(branchGuard.rawOutputs.reopened, "true").and(
++  JobCondition.isNot(branchGuard.rawOutputs.frozen, "true"),
++);
+ 
+ export const atomatonSubIssueClosed = new Workflow("atomaton-sub-issue-closed", {
+   name: "Atomaton Sub-Issue Closed",
+diff --git a/tests/contract/gh-call-steps.test.ts b/tests/contract/gh-call-steps.test.ts
+index 06ab6cd60..dff47be03 100644
+--- a/tests/contract/gh-call-steps.test.ts
++++ b/tests/contract/gh-call-steps.test.ts
+@@ -172,6 +172,7 @@ const PUSH_JOBS = [
+   "atomaton-patrol.yml:dashboard",
+   "atomaton-patrol.yml:prune-rescue",
+   "atomaton-pr-closed.yml:aggregate-sub-issues",
++  "atomaton-pr-closed.yml:freeze-guard",
+   "atomaton-pr-closed.yml:notify-parent",
+   "atomaton-pr-closed.yml:notify-rejected",
+   "atomaton-pr-closed.yml:parse",
+diff --git a/tests/contract/post-merge-reinvoke.test.ts b/tests/contract/post-merge-reinvoke.test.ts
+index 23d5bf7b0..fa8a6b348 100644
+--- a/tests/contract/post-merge-reinvoke.test.ts
++++ b/tests/contract/post-merge-reinvoke.test.ts
+@@ -120,21 +120,21 @@ describe("post-merge re-invocation", () => {
+    * stopped only because an unrelated issue closed. `issues: closed` stops a run;
+    * `pull_request: closed` did not, for either outcome.
+    *
+-   * No `if`, and no `needs`, and each half of that is load-bearing:
++   * No gate but the freeze, for two reasons:
+    *
+    *   - a merge gate would leave the close-that-merged-nothing unstopped, and both are a
+    *     `closed` an in-flight run has to hear about;
+    *   - a `needs` would make the stop wait on the parent resolution, which has nothing to
+    *     do with whether a run is polling — and a skipped dependency would skip the stop.
+    *
+-   * The `if` is asserted to be absent rather than checked for content, so a later edit
+-   * that adds a gate has to come here and say why.
++   * The `if` is asserted whole, so a later edit that adds a gate has to come here and
++   * say why.
+    */
+   test("a closed pull request asks its run to stop, whichever way it closed", () => {
+     const stop = jobs()["stop-run"];
+     expect(stop, "a closed pull request must be able to stop the run on it").toBeDefined();
+-    expect(stop?.if, "both outcomes of `closed` can leave a run working").toBeUndefined();
+-    expect(needs(stop), "whether a run is polling is nothing the jobs above answer").toEqual([]);
++    expect(stop?.if, "both outcomes of `closed` can leave a run working").toBe("needs.freeze-guard.outputs.frozen != 'true'");
++    expect(needs(stop), "only a freeze holds the stop back: a frozen pull request is written to by nothing").toEqual(["freeze-guard"]);
+     const run = (stop?.steps ?? []).map((step) => step.run ?? "").join("\n");
+     expect(run, "the poster is what writes the tag the running job polls for").toContain(
+       "stop-on-pr-close.ts",

@@ -1,0 +1,40 @@
+/**
+ * freeze-gate.ts — whether a freeze holds a node, asked just before writing to GitHub.
+ *
+ * A frozen tree is written to by nothing. Refused requests are left open, not closed, so
+ * that they are judged again once the freeze is lifted.
+ */
+import { treeHold } from "../../domain/work/tree-hold.ts";
+import { readStartChain } from "./start-chain.ts";
+
+export type FreezeState =
+  | { readonly kind: "clear" }
+  | { readonly kind: "frozen"; readonly node: number }
+  /** A node up the chain could not be read, so a freeze there cannot be ruled out. */
+  | { readonly kind: "unknown"; readonly why: string };
+
+export function freezeOn(repo: string, number: number): FreezeState {
+  const chain = readStartChain(repo, number);
+  const hold = treeHold(
+    chain.map((node) => (node.read ? node : { number: node.number })),
+    Number.NEGATIVE_INFINITY,
+  );
+  if (hold.kind === "frozen") return { kind: "frozen", node: hold.node };
+  for (const node of chain) {
+    if (!node.read) return { kind: "unknown", why: node.why };
+    if (node.threadUnread) return { kind: "unknown", why: `could not read the thread on #${node.number}` };
+  }
+  return { kind: "clear" };
+}
+
+/**
+ * True when `number` is known to be frozen, with a line in the log saying what was left
+ * alone. An unreadable chain answers false: a caller that must not act on one (a merge, a
+ * comment deletion) asks `freezeOn`.
+ */
+export function leftFrozen(repo: string, number: number, what: string): boolean {
+  const state = freezeOn(repo, number);
+  if (state.kind !== "frozen") return false;
+  console.error(`[freeze] #${state.node} is frozen, so ${what} #${number} was not done`);
+  return true;
+}
