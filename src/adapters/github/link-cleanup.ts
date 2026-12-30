@@ -16,7 +16,8 @@
  * Actions trigger, so nothing can run the moment a person edits a link.
  */
 import { commentOnDetailed } from "./ops/comment.ts";
-import { ghGraphql, ghGraphqlRead } from "./gh.ts";
+import { ghGraphqlRead } from "./gh.ts";
+import { addSubIssue, removeSubIssue } from "./ops/sub-issue.ts";
 import { linkDrift } from "./issue-links.ts";
 import type { GraphqlRead } from "./link-history.ts";
 import { LINK_INVALIDATED_TAG, withLLMContext } from "./tags.ts";
@@ -29,14 +30,19 @@ const NOTICE =
 /** The outside world, so a test can stand in for it. */
 export interface CleanupIo {
   read: GraphqlRead;
-  mutate: GraphqlRead;
+  /** Put `sub` back under `parent`, out from under whatever it is shown under now. */
+  relink(parent: string, sub: string): void;
+  unlink(parent: string, sub: string): void;
   commentBodies(repo: string, number: number): string[];
   comment(repo: string, number: number, body: string): void;
 }
 
 const liveIo: CleanupIo = {
   read: ghGraphqlRead,
-  mutate: ghGraphql,
+  // `replaceParent` takes the child out of whatever it is shown under now, so one call
+  // covers an invalid add and an invalid remove at once.
+  relink: (parent, sub) => addSubIssue(parent, sub, { replaceParent: true }),
+  unlink: removeSubIssue,
   commentBodies: (repo, number) => listComments(repo, number).map((comment) => comment.body ?? ""),
   comment: (repo, number, body) => {
     const posted = commentOnDetailed(repo, number, body);
@@ -51,12 +57,6 @@ query($owner:String!, $name:String!, $child:Int!, $parent:Int!) {
     parent: issue(number:$parent) { id }
   }
 }`;
-
-const UNLINK = "mutation($parent:ID!,$sub:ID!){removeSubIssue(input:{issueId:$parent,subIssueId:$sub}){issue{number}}}";
-// `replaceParent` takes the child out of whatever it is shown under now, so one call
-// covers an invalid add and an invalid remove at once.
-const RELINK =
-  "mutation($parent:ID!,$sub:ID!){addSubIssue(input:{issueId:$parent,subIssueId:$sub,replaceParent:true}){issue{number}}}";
 
 /** Puts `number`'s shown parent right and tells it why. Returns what it did, for the log. Throws on a failed read or write. */
 export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo): string[] {
@@ -85,10 +85,10 @@ export function tidyLinks(repo: string, number: number, io: CleanupIo = liveIo):
     parent: target,
   }).repository;
   if (drift.invalidRemove) {
-    io.mutate(RELINK, { parent: ids.parent.id, sub: ids.child.id });
+    io.relink(ids.parent.id, ids.child.id);
     done.push(`put #${number} back under #${drift.invalidRemove.parent}`);
   } else {
-    io.mutate(UNLINK, { parent: ids.parent.id, sub: ids.child.id });
+    io.unlink(ids.parent.id, ids.child.id);
     done.push(`took #${number} out from under #${target}`);
   }
   return done;

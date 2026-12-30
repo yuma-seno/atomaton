@@ -183,7 +183,7 @@ describe("close-with-remove-branch.ts", () => {
   });
 
   test("a branch list that cannot be read deletes nothing and closes nothing", () => {
-    const r = run([open(ROOT), tree(), { match: ["matching-refs"], code: 1, stderr: "HTTP 502" }]);
+    const r = run([open(ROOT), tree(), { match: ["matching-refs"], code: 1, stderr: "HTTP 403" }]);
     expect(r.status).toBe(1);
     expect(r.deletes).toEqual([]);
     expect(r.closes).toEqual([]);

@@ -35,7 +35,7 @@
 import { parseArgs } from "node:util";
 import { dispatchIssueClosed } from "../../adapters/actions/dispatch-targets.ts";
 import { commentOn } from "../../adapters/github/ops/comment.ts";
-import { gh } from "../../adapters/github/gh.ts";
+import { deleteBranch } from "../../adapters/github/ops/branch.ts";
 import { closeIssueAsNotPlannedByRest } from "../../adapters/github/ops/issue.ts";
 import { listedIssueBranches } from "../../adapters/github/issue-branches.ts";
 import { closedNodeRun } from "../../adapters/github/node-lock.ts";
@@ -108,7 +108,7 @@ function main(): void {
   const kept: string[] = [];
   for (const name of branches) {
     // `-X DELETE` on the ref, as the merge's own cleanup does (`merge-execution.ts`).
-    (gh("api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${name}`).code === 0 ? deleted : kept).push(name);
+    (deleteBranch(repo, name).code === 0 ? deleted : kept).push(name);
   }
   if (kept.length > 0) refuse({ kind: "not-deleted", branches: kept, deleted }, true);
 

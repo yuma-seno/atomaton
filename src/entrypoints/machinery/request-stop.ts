@@ -102,7 +102,7 @@
  *   request-stop.ts --number N --comment-id ID --commenter LOGIN
  */
 import { parseArgs } from "node:util";
-import { gh } from "../../adapters/github/gh.ts";
+import { cancelRun } from "../../adapters/github/ops/workflow-run.ts";
 import { commentOn, commentOnDetailed, deleteComment } from "../../adapters/github/ops/comment.ts";
 import { ENDED_TAG, LLM_CONTEXT_TAG, QUOTES_TAG, STOP_REQUEST_NOTICE, STOP_TAG, proseOnly } from "../../adapters/github/tags.ts";
 import { commandLabel, commandsIn } from "../../domain/work/comment-command.ts";
@@ -632,7 +632,7 @@ function releaseNode(repo: string, number: number, waits: Waits, liveRuns: () =>
         // ask already settled. A queued run runs no step, which is why nothing inside it
         // could have closed the ask.
         for (const id of liveRunIdsFor(liveRuns(), number, askingRunId())) {
-          const cancel = gh("run", "cancel", String(id), "--repo", repo);
+          const cancel = cancelRun(repo, id);
           if (cancel.code !== 0) console.error(`::warning::could not cancel run ${id} for #${number}: ${cancel.stderr || cancel.stdout}`);
         }
       }

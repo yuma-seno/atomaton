@@ -154,7 +154,8 @@ import {
 import { mentionPrefix } from "../../domain/work/mention.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { queuedApproval, queueRecordBody } from "../../adapters/github/merge-queue-thread.ts";
-import { dispatchWorkflowRetrying, gh, ghRead } from "../../adapters/github/gh.ts";
+import { dispatchWorkflowRetrying, ghRead } from "../../adapters/github/gh.ts";
+import { saveCheckRun } from "../../adapters/github/ops/check-run.ts";
 import { ciDispatchArgs, dispatchMergeQueue } from "../../adapters/actions/dispatch-targets.ts";
 import {
   aboutHead,
@@ -683,8 +684,7 @@ function sendCheckRun(
   path: string,
   fields: CheckRunFields,
 ): string {
-  const send = () =>
-    gh("api", "--method", verb, path, ...Object.entries(fields).flatMap(([key, value]) => ["-f", `${key}=${value}`]));
+  const send = () => saveCheckRun(verb, path, fields);
 
   let written = send();
   for (const seconds of writeBackoffSeconds()) {

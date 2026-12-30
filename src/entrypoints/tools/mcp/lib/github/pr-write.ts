@@ -5,8 +5,8 @@
  * three refuse through `bodies.ts`, and all three leave the branch to `git.ts`.
  */
 
-import { gh, gitRun } from "../../../../../adapters/github/gh.ts";
-import { createPullRequest } from "../../../../../adapters/github/ops/pull-request.ts";
+import { gitRun } from "../../../../../adapters/github/gh.ts";
+import { createPullRequest, editPullRequest } from "../../../../../adapters/github/ops/pull-request.ts";
 import { commentOnWithId, commentOnVerified, deleteComment } from "../../../../../adapters/github/ops/comment.ts";
 import { getBaseBranch } from "../../../../../adapters/runner/config.ts";
 import { resolveNotify } from "../../../../../adapters/github/notify.ts";
@@ -681,7 +681,7 @@ export function updatePr(a: z.infer<typeof UPDATE_PR_SCHEMA>): string {
   const current = readPullRequestOrThrow<{ body?: unknown; url?: unknown }>(REPO, number, ["body", "url"]);
   const furniture = prBodyFurniture(typeof current.body === "string" ? current.body : "");
   const body = composePrBody(withCheckedMentions(text), furniture);
-  const { code, stdout, stderr } = gh("pr", "edit", String(number), "--repo", REPO, "--body", body);
+  const { code, stdout, stderr } = editPullRequest(REPO, number, { body });
   log(`updatePr: gh pr edit rc=${code}, out=${JSON.stringify(stdout)}, err=${JSON.stringify(stderr)}`);
   if (code) mcpFail(`gh pr edit failed (rc=${code}): ${stderr || stdout}`);
   logOp("update_pr", { number });

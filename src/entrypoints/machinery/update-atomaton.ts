@@ -106,8 +106,8 @@ import { parseArgs } from "node:util";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeProvenance } from "../../adapters/github/merge-execution.ts";
-import { gh, ghRead } from "../../adapters/github/gh.ts";
-import { createPullRequest } from "../../adapters/github/ops/pull-request.ts";
+import { ghRead } from "../../adapters/github/gh.ts";
+import { createPullRequest, editPullRequest } from "../../adapters/github/ops/pull-request.ts";
 import { closeIssue } from "../../adapters/github/ops/issue.ts";
 import { updateTokenFromEnv, type UpdateToken } from "../../adapters/github/update-token.ts";
 import { readPullRequest } from "../../adapters/github/pull-request.ts";
@@ -998,7 +998,7 @@ export function openUpdatePullRequest(run: UpdateRun): OpenedUpdate | StoppedUpd
     // Ambient on purpose: this rewrites the title and body of a pull request that
     // already exists, and the identity making that change starts nothing either way. The
     // token matters for the read above, the create below and the merge later.
-    const edited = gh("pr", "edit", String(existing), "--repo", repo, "--title", updateTitle(targetTag), "--body", updateBody(report));
+    const edited = editPullRequest(repo, existing, { title: updateTitle(targetTag), body: updateBody(report) });
     if (edited.code !== 0) {
       console.error(`::error::could not update the pull request #${existing}: ${edited.stderr.trim() || `gh exited ${edited.code}`}`);
       process.exit(1);

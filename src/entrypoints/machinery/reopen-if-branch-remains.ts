@@ -18,7 +18,7 @@
  * checked.
  */
 import { commentOn } from "../../adapters/github/ops/comment.ts";
-import { gh } from "../../adapters/github/gh.ts";
+import { reopenIssue } from "../../adapters/github/ops/issue.ts";
 import { resolveNotify } from "../../adapters/github/notify.ts";
 import { remainingIssueBranches } from "../../adapters/github/remaining-branches.ts";
 import { LLM_CONTEXT_TAG } from "../../adapters/github/tags.ts";
@@ -43,7 +43,7 @@ function main(): void {
     return;
   }
 
-  const reopen = gh("api", "--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", "state=open");
+  const reopen = reopenIssue(repo, number);
   if (reopen.code !== 0) {
     console.error(`::error::Could not reopen #${number}: ${(reopen.stderr || reopen.stdout).trim()}`);
     process.exit(1);

@@ -58,12 +58,15 @@ at the layer's root, as `aggregation.ts` does.
 ### Writes to GitHub go through components
 
 `adapters/github/ops/` holds one module per concept written to — a comment is
-`ops/comment.ts`, an issue `ops/issue.ts`, a label `ops/label.ts`, a pull request
-`ops/pull-request.ts`, which also holds the searches for one. A component is a set of functions, not a class. In the end state
-only a component imports `gh.ts`'s writing calls (`gh`, `ghAs`, `ghGraphql`);
-until then `tests/contract/write-imports.test.ts` lists the files that still do,
-and the list only shrinks. Gathering the reads (`ghRead` and the others) is a
-separate question this rule does not cover.
+`ops/comment.ts`, an issue `ops/issue.ts`, a pull request `ops/pull-request.ts`,
+a branch `ops/branch.ts`, and so on for the other files there. A component is a
+set of functions, not a class. Only a component imports `gh.ts`'s writing calls
+(`gh`, `ghAs`, `ghGraphql`), and `tests/contract/write-imports.test.ts` holds
+that. A read uses `ghRead` or one of the other reading calls where it is made. It
+sits in a component instead when it has to be one attempt, as the code search and
+the conditional comment poll do, or when it belongs with a write there, as the
+pull request searches do. Gathering the reads is a separate question this rule
+does not cover.
 
 There is no port layer over GitHub as a whole. A mediation that needs testing takes
 only the functions it uses as an argument, and its test passes fakes —

@@ -1,7 +1,8 @@
 /** The GitHub side of `merge-queue.ts`. A read or write that fails throws, except where a port says otherwise. */
 import { dispatchPrValidation, dispatchReturnedPullRequest } from "../../../adapters/actions/dispatch-targets.ts";
 import { commentOn } from "../../../adapters/github/ops/comment.ts";
-import { gh, ghRead } from "../../../adapters/github/gh.ts";
+import { ghRead } from "../../../adapters/github/gh.ts";
+import { mergeIntoBranch } from "../../../adapters/github/ops/branch.ts";
 import { openPullsOf, queueRecordBody, readQueueThread } from "../../../adapters/github/merge-queue-thread.ts";
 import { executeMerge, readProvenance, writeProvenance } from "../../../adapters/github/merge-execution.ts";
 import { resolveNotify } from "../../../adapters/github/notify.ts";
@@ -126,7 +127,7 @@ export function githubQueuePorts(repo: string): QueuePorts {
       await handOffAfterMerge({ repo, number, ending: endingIdentity(), onClosed: (issue) => resumeWaiters(repo, issue) });
     },
     mergeBase: (branch, base) => {
-      const result = gh("api", `repos/${repo}/merges`, "--method", "POST", "-f", `base=${branch}`, "-f", `head=${base}`);
+      const result = mergeIntoBranch(repo, branch, base);
       // Only GitHub's refusal of the request is the branch's problem; an outage is not.
       if (result.code && !/HTTP 4\d\d/.test(result.stderr)) throw new Error(`POST /merges failed: ${result.stderr || result.stdout}`);
       if (result.code) return { kind: "refused" };
