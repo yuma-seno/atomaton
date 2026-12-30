@@ -1,0 +1,596 @@
+diff --git a/src/entrypoints/machinery/prune-atomaton-data.test.ts b/src/entrypoints/machinery/prune-atomaton-data.test.ts
+index e4e6ca3021..5337376ce7 100644
+--- a/src/entrypoints/machinery/prune-atomaton-data.test.ts
++++ b/src/entrypoints/machinery/prune-atomaton-data.test.ts
+@@ -135,6 +135,32 @@ describe("prune-atomaton-data.ts", () => {
+     expect(printed).not.toContain("workspace/issue-3/scratch.txt");
+   });
+ 
++  test("keeps the files of an unfinished sub-issue, which is picked up again", () => {
++    const abandoned = JSON.stringify({
++      data: {
++        repository: {
++          n1: { __typename: "Issue", state: "OPEN" },
++          n2: { __typename: "Issue", state: "CLOSED", stateReason: "NOT_PLANNED" },
++          n3: { __typename: "Issue", state: "CLOSED" },
++        },
++      },
++    });
++    const lookup = { match: ["api", "graphql"], stdout: abandoned };
++    expect(run([lookup]).stderr).toContain("workspace/issue-2/probe/check.sh");
++
++    const marked = {
++      match: ["api", "issues/2/comments"],
++      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=20 -->", user: { type: "Bot" } }]),
++    };
++    // Ahead of the empty thread `run` answers for #2.
++    const printed = runWithFakeGh(scriptPath("prune-atomaton-data.ts"), ["--repo", "acme/widgets", "--dry-run"], {
++      rules: [marked, { match: ["api", "comments"], stdout: "[]" }, lookup],
++      cwd: repo,
++      env: { ATOMATON_MACHINERY_ROOT: process.cwd() },
++    }).stderr;
++    expect(printed).not.toContain("workspace/issue-2/probe/check.sh");
++  });
++
+   /**
+    * End to end, because this is the property that was briefly untrue in production:
+    * 102 sessions were deleted before being restored the same day. They are the only
+diff --git a/src/entrypoints/machinery/reopen-if-branch-remains.test.ts b/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
+index 25f12fac1e..b2468a2f6d 100644
+--- a/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
++++ b/src/entrypoints/machinery/reopen-if-branch-remains.test.ts
+@@ -14,7 +14,7 @@ const branches = (...names: string[]): FakeGhRule => ({
+ const issueRead: FakeGhRule = {
+   match: [`repos/owner/repo/issues/${ISSUE}`],
+   notMatch: ["PATCH", "matching-refs", "comments"],
+-  stdout: JSON.stringify({ body: "<!-- atomaton:notify=alice -->", user: { login: "github-actions[bot]", type: "Bot" } }),
++  stdout: JSON.stringify({ state: "closed", state_reason: "completed", body: "<!-- atomaton:notify=alice -->", user: { login: "github-actions[bot]", type: "Bot" } }),
+ };
+ 
+ const reopenOk: FakeGhRule = { match: ["PATCH"], stdout: "{}" };
+@@ -64,6 +64,26 @@ describe("reopen-if-branch-remains.ts", () => {
+     expect(commentWrites(r.ghCalls).find((write) => write.number === String(ISSUE))?.body).toContain("could not be listed");
+   });
+ 
++  test("an unfinished sub-issue keeps its branch and stays closed", () => {
++    const r = run([
++      reopenOk,
++      branches(`atomaton/issue-${ISSUE}`),
++      {
++        match: [`issues/${ISSUE}/comments`],
++        stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=20 -->", user: { type: "Bot" } }]),
++      },
++      {
++        match: [`repos/owner/repo/issues/${ISSUE}`],
++        notMatch: ["PATCH", "matching-refs", "comments"],
++        stdout: JSON.stringify({ state: "closed", state_reason: "not_planned" }),
++      },
++    ]);
++    expect(r.status).toBe(0);
++    expect(r.out.reopened).toBe("false");
++    expect(r.reopens).toEqual([]);
++    expect(commentWrites(r.ghCalls)).toEqual([]);
++  });
++
+   test("a reopen GitHub refuses fails the job, so the jobs behind it do not run", () => {
+     const r = run([branches(`atomaton/issue-${ISSUE}`), { match: ["PATCH"], code: 1, stderr: "HTTP 500" }]);
+     expect(r.status).toBe(1);
+diff --git a/src/entrypoints/machinery/resume-waiting-issue.test.ts b/src/entrypoints/machinery/resume-waiting-issue.test.ts
+index 9504c0c72f..264dd821bf 100644
+--- a/src/entrypoints/machinery/resume-waiting-issue.test.ts
++++ b/src/entrypoints/machinery/resume-waiting-issue.test.ts
+@@ -90,6 +90,17 @@ describe("resume-waiting-issue.ts", () => {
+     expect(r.dispatched).toBe(true);
+   });
+ 
++  test("an unfinished issue is not handed to a person: its waiter goes on waiting", () => {
++    const unfinished: FakeGhRule = {
++      match: ["api", "issues/40/comments"],
++      stdout: JSON.stringify([{ id: 1, body: "<!-- atomaton:unfinished=50 -->", user: { type: "Bot" } }]),
++    };
++    const r = run([unfinished, issue(WAITING, "not_planned"), ...waiter([PARKED])]);
++    expect(r.status).toBe(0);
++    expect(r.posts).toEqual([]);
++    expect(r.dispatched).toBe(false);
++  });
++
+   test("not planned leaves a waiter that is no longer parked alone", () => {
+     const r = run([issue(WAITING, "not_planned"), ...waiter()]);
+     expect(r.status).toBe(0);
+diff --git a/src/entrypoints/tools/mcp/github.ts b/src/entrypoints/tools/mcp/github.ts
+index 5a2dbe36f8..4dc9df873b 100644
+--- a/src/entrypoints/tools/mcp/github.ts
++++ b/src/entrypoints/tools/mcp/github.ts
+@@ -73,6 +73,7 @@ import {
+   searchCode,
+ } from "./lib/github/pr-read.ts";
+ import { mergePr } from "./lib/github/merge.ts";
++import { RETURN_TO_PARENT_SCHEMA, returnToParentTool } from "./lib/github/return.ts";
+ 
+ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+   defineMcpTool({
+@@ -87,6 +88,12 @@ const { tools: TOOLS, dispatch: rawDispatch } = buildMcpTools([
+     schema: SUB_ISSUE_EDIT_SCHEMA,
+     handler: editSubIssueBody,
+   }),
++  defineMcpTool({
++    name: "return_to_parent",
++    description: "Not implemented yet.",
++    schema: RETURN_TO_PARENT_SCHEMA,
++    handler: returnToParentTool,
++  }),
+   defineMcpTool({
+     name: "close_sub_issue",
+     description: "Close a sub-issue of the issue THIS RUN is working on as not planned, before any agent has been started on it, with `reason` posted as a comment on it. A closed child is not launched and no longer holds this issue open. Refused, and nothing changed, in the same cases as `edit_sub_issue_body`: not a child of this run's issue (or a pull request run), already closed, already launched, or a thread that cannot be read. The check and the close are two calls: a person who launches the child between them has it closed under a running agent. This mutates GitHub and records the operation in Atomaton's audit log.",
+diff --git a/src/entrypoints/tools/mcp/lib/github/return.ts b/src/entrypoints/tools/mcp/lib/github/return.ts
+new file mode 100644
+index 0000000000..a7894bdfa1
+--- /dev/null
++++ b/src/entrypoints/tools/mcp/lib/github/return.ts
+@@ -0,0 +1,15 @@
++/** return.ts — `return_to_parent`: giving a sub-issue back to its parent unfinished. */
++import { positiveInt, z, type McpToolResult } from "../../../../../adapters/mcp/mcp-tool.ts";
++
++export const RETURN_TO_PARENT_SCHEMA = z.object({
++  needs: positiveInt("The number of the issue that has to be completed before this one can be."),
++  summary: z
++    .string()
++    .min(1)
++    .describe("What was done, what is left, and why it needs that issue. The parent reads this as the sub-issue's report."),
++});
++
++/** Placeholder: the tests come first. */
++export async function returnToParentTool(_args: z.infer<typeof RETURN_TO_PARENT_SCHEMA>): Promise<McpToolResult> {
++  return { text: "" };
++}
+diff --git a/src/entrypoints/tools/mcp/mcp.test.ts b/src/entrypoints/tools/mcp/mcp.test.ts
+index 6604ac4ad0..32c04a83f5 100644
+--- a/src/entrypoints/tools/mcp/mcp.test.ts
++++ b/src/entrypoints/tools/mcp/mcp.test.ts
+@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative } from "node:path";
+ import { pathToFileURL } from "node:url";
+ // The servers are spawned with the ambient environment, and inside an Atomaton run that
+ // includes the run's own `TYPE` and `NUMBER`. See `hermeticEnv`.
+-import { hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
++import { commentWrites, hermeticEnv, type FakeGhRule, linkHistoryRule, makeConfigDir, parentChain } from "../../../entrypoints/machinery/testing/harness.ts";
+ import { WORKSPACE_PATH } from "../../../domain/work/workspace.ts";
+ import { DEFAULTS_FILE } from "../../../domain/machinery/machinery-layout.ts";
+ import { FETCH_BODY_FILE_BUDGET, fetchBodyPath } from "./lib/fetch-body.ts";
+@@ -108,7 +108,7 @@ function postedBodies(calls: string[][]): string[] {
+ function issueLinksGraphql(
+   number: number,
+   opts: {
+-    children?: { number: number; state?: string; labels?: string[] }[];
++    children?: { number: number; state?: string; stateReason?: string; labels?: string[] }[];
+     /** Who the issue is under (its history replays to it); `"unread"` leaves its own history unanswered. */
+     parent?: number | null | "unread";
+   } = {},
+@@ -125,6 +125,7 @@ function issueLinksGraphql(
+       const rule = linkHistoryRule(child.number, number, {
+         title: `sub-issue ${child.number}`,
+         state: child.state ?? "OPEN",
++        stateReason: child.stateReason ?? null,
+         labels: child.labels ?? [],
+       });
+       Object.assign(repository, JSON.parse(rule.stdout ?? "{}").data.repository);
+@@ -833,6 +834,7 @@ describe("mcp/github.ts", () => {
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
+             // #1 is a sub-issue of #12, and #12's branch is the base.
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -898,6 +900,7 @@ describe("mcp/github.ts", () => {
+           ...fakeGhSeam(),
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -965,6 +968,7 @@ describe("mcp/github.ts", () => {
+           ...fakeGhSeam(),
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -1024,6 +1028,7 @@ describe("mcp/github.ts", () => {
+           // own log -- so a fixture that verifies a write needs one.
+           FAKE_GH_LOG: join(dir, "gh.log"),
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -1097,6 +1102,7 @@ describe("mcp/github.ts", () => {
+           ...fakeGhSeam(),
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -1173,6 +1179,7 @@ describe("mcp/github.ts", () => {
+           ...fakeGhSeam(),
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -1266,6 +1273,7 @@ describe("mcp/github.ts", () => {
+           ATOMATON_OPS_LOG: join(dir, "ops.log"),
+           ...fakeGhSeam(),
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -1338,6 +1346,7 @@ describe("mcp/github.ts", () => {
+           ...fakeGhSeam(),
+           FAKE_GH_RESPONSES: JSON.stringify([
+             linkHistoryRule(1, null),
++            ...issueLinksGraphql(1),
+             { match: ["pr", "list"], stdout: "[]" },
+             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+             { match: ["workflow", "run"], stdout: "" },
+@@ -1390,6 +1399,7 @@ describe("mcp/github.ts", () => {
+           ATOMATON_OPS_LOG: join(dir, "ops.log"),
+           ...fakeGhSeam(),
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -1453,6 +1463,7 @@ describe("mcp/github.ts", () => {
+           ...fakeGhSeam(),
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
++            ...issueLinksGraphql(1, { parent: 12 }),
+             ...parentChain(1, 12),
+             // The parent owns one branch, which is where `workBranchOf` starts.
+             {
+@@ -1570,6 +1581,7 @@ describe("mcp/github.ts", () => {
+           FAKE_GH_LOG: log,
+           FAKE_GH_RESPONSES: JSON.stringify([
+             linkHistoryRule(1, null),
++            ...issueLinksGraphql(1),
+             { match: ["pr", "list"], stdout: "[]" },
+             { match: ["pr", "create"], stdout: "https://github.com/owner/repo/pull/123" },
+             { match: ["workflow", "run"], stdout: "" },
+@@ -2060,6 +2072,7 @@ describe("mcp/github.ts", () => {
+           // argv, and the notice posted below says `/reviewer`, which contains "view".
+           ...confirmedComment(123),
+           { match: ["matching-refs"], stdout: "[]" },
++          ...issueLinksGraphql(1),
+           { match: ["issue", "view", "1"], stdout: "" },
+           // Whether #1 is a sub-issue, which decides what its pull request targets.
+           // GitHub's own link, not a body tag -- see `adapters/github/parent-issue.ts`. A read
+@@ -7139,6 +7152,7 @@ describe("mcp/github.ts", () => {
+           FAKE_GH_RESPONSES: JSON.stringify([
+             // The branch gate (#1760) reads the issue's branches first: none is left.
+             { match: ["matching-refs"], stdout: "[]" },
++            ...issueLinksGraphql(12),
+             // A person opened it, so the tool asks rather than closes.
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+             // resolveNotify reads the issue's own body and author, with a `--jq` of its own.
+@@ -7201,6 +7215,7 @@ describe("mcp/github.ts", () => {
+           FAKE_GH_RESPONSES: JSON.stringify([
+             // The branch gate (#1760) reads the issue's branches first: none is left.
+             { match: ["matching-refs"], stdout: "[]" },
++            ...issueLinksGraphql(12),
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+             { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
+             // The state read: a person closed it themselves before this run concluded.
+@@ -7261,6 +7276,7 @@ describe("mcp/github.ts", () => {
+           FAKE_GH_RESPONSES: JSON.stringify([
+             // The branch gate (#1760) reads the issue's branches first: none is left.
+             { match: ["matching-refs"], stdout: "[]" },
++            ...issueLinksGraphql(12),
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { id: "1", is_bot: false, login: "alice", name: "Alice" } }) },
+             { match: ["api", "--jq"], stdout: JSON.stringify({ body: "no tag", login: "alice", type: "User" }) },
+             { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/12#issuecomment-779" },
+@@ -9009,7 +9025,7 @@ describe("mcp/atomaton.ts", () => {
+         },
+       );
+       expect(r.result.isError).toBe(true);
+-      expect(r.result.content[0].text).toContain("Could not read the sub-issues of issue #5");
++      expect(r.result.content[0].text).toContain("could not read the sub-issues of #5");
+       expect(r.result._meta?.session_ends).toBeUndefined();
+     } finally {
+       removeTemp(dir);
+@@ -9046,6 +9062,7 @@ describe("mcp/atomaton.ts", () => {
+           FAKE_GH_RESPONSES: JSON.stringify([
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+             BRANCH_LEFT,
++            ...issueLinksGraphql(1069),
+           ]),
+         },
+       );
+@@ -9084,6 +9101,7 @@ describe("mcp/atomaton.ts", () => {
+           FAKE_GH_RESPONSES: JSON.stringify([
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: false, login: "yuma-seno" } }) },
+             BRANCH_LEFT,
++            ...issueLinksGraphql(1069),
+           ]),
+         },
+       );
+@@ -9154,6 +9172,7 @@ describe("mcp/atomaton.ts", () => {
+           FAKE_GH_RESPONSES: JSON.stringify([
+             { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: true, login: "atomaton[bot]" } }) },
+             BRANCH_LEFT,
++            ...issueLinksGraphql(1069),
+             // resolveNotify: the notify tag is on the issue itself, so the walk
+             // stops at the first hop.
+             {
+@@ -12059,3 +12078,246 @@ describe("mcp/github-public.ts", () => {
+     });
+   });
+ });
++
++/**
++ * A sub-issue returned unfinished (#2434): #5, under #3, needs #20. The parent learns of
++ * it and cannot be concluded over it.
++ */
++describe("return_to_parent", () => {
++  const launched = {
++    id: 1,
++    user: { type: "Bot" },
++    body: "<!-- atomaton:dispatch=engineer -->\n<!-- atomaton:dispatched-by=atomaton -->",
++  };
++  const unfinishedMark = { id: 2, user: { type: "Bot" }, body: "<!-- atomaton:ended=done answers=0 run=0 -->\nReturned.\n<!-- atomaton:unfinished=20 -->" };
++  const comments = (number: number, list: unknown[]): FakeGhRule => ({
++    match: ["api", `issues/${number}/comments`, "--paginate"],
++    stdout: JSON.stringify(list),
++  });
++  const issueState = (number: number, extra: Record<string, unknown> = { state: "open" }): FakeGhRule => ({
++    match: ["api", `repos/owner/repo/issues/${number}`],
++    notMatch: ["comments"],
++    stdout: JSON.stringify({ body: "", ...extra }),
++  });
++  /** #3's sub-issues as they read once #5 is closed. */
++  const closedUnder3 = () =>
++    issueLinksGraphql(3, { children: [{ number: 5, state: "CLOSED", stateReason: "NOT_PLANNED" }] });
++  /** #5 with one open pull request. */
++  const linksOf5: FakeGhRule = {
++    match: ["graphql", "number=5"],
++    stdout: JSON.stringify({
++      data: {
++        repository: {
++          issueOrPullRequest: {
++            __typename: "Issue",
++            subIssues: { nodes: [] },
++            closedByPullRequestsReferences: { nodes: [{ number: 8, title: "work", state: "OPEN", merged: false, body: "" }] },
++            timelineItems: { nodes: [] },
++          },
++        },
++      },
++    }),
++  };
++
++  async function call(
++    name: string,
++    args: Record<string, unknown>,
++    rules: FakeGhRule[],
++    env: Record<string, string> = {},
++    prepare: (work: string) => void = () => {},
++  ) {
++    const { root, work } = makeRemoteBranchFixture();
++    const dir = mkdtempSync(join(tmpdir(), "atomaton-return-"));
++    const log = join(dir, "gh.log");
++    const configDir = machineryRootWithAgents(["engineer", "atomaton"]);
++    try {
++      prepare(work);
++      const r = await sendRequest(
++        "github.ts",
++        { jsonrpc: "2.0", id: 90, method: "tools/call", params: { name, arguments: args } },
++        {
++          TYPE: "issue",
++          NUMBER: "5",
++          ...fakeGhSeam(),
++          ATOMATON_RUN_DIR: dir,
++          ATOMATON_MACHINERY_ROOT: configDir,
++          FAKE_GH_LOG: log,
++          FAKE_GH_RESPONSES: JSON.stringify(rules),
++          ...env,
++        },
++        work,
++      );
++      const calls = existsSync(log)
++        ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[])
++        : [];
++      const closes = calls.filter((c) => (c[0] === "issue" || c[0] === "pr") && c[1] === "close");
++      return { result: r.result, text: r.result.content[0].text as string, calls, closes, writes: commentWrites(calls) };
++    } finally {
++      removeTemp(dir);
++      removeTemp(root);
++      rmSync(configDir, { recursive: true, force: true });
++    }
++  }
++
++  const returnRules = (needs: Record<string, unknown> = { state: "open" }): FakeGhRule[] => [
++    ...closedUnder3(),
++    linksOf5,
++    linkHistoryRule(20, null),
++    comments(5, [launched, unfinishedMark]),
++    comments(8, []),
++    { match: ["issues/3/comments", "POST"], stdout: "999" },
++    comments(3, [{ id: 999, user: { type: "Bot" }, body: "<!-- atomaton:dispatch=atomaton -->" }]),
++    issueState(3),
++    issueState(20, needs),
++    { match: ["issue", "comment", "--repo"], stdout: "https://github.com/owner/repo/issues/5#issuecomment-4242" },
++    { match: ["pr", "close"], stdout: "" },
++    { match: ["issue", "close"], stdout: "" },
++    { match: ["workflow", "run"], stdout: "" },
++  ];
++  const returning = { needs: 20, summary: "Half is done; the rest needs the fix." };
++
++  for (const [what, needs] of [
++    ["open", { state: "open" }],
++    ["already completed", { state: "closed", state_reason: "completed" }],
++  ] as const) {
++    test(`closes the sub-issue with its branch kept and wakes the parent, naming it unfinished (needed issue ${what})`, async () => {
++      const r = await call("return_to_parent", returning, returnRules(needs));
++      expect(r.result.isError, r.text).toBeFalsy();
++      expect(r.result._meta).toEqual({ session_ends: true });
++
++      expect(r.closes.map((c) => c.slice(0, 3).join(" "))).toEqual(["pr close 8", "issue close 5"]);
++      expect(r.closes[1]).toContain("not planned");
++      expect(r.calls.filter((c) => c.includes("--delete-branch") || c.join(" ").includes("git/refs"))).toEqual([]);
++
++      expect(r.writes[0]).toMatchObject({ number: "5" });
++      expect(r.writes[0]!.body).toContain("<!-- atomaton:unfinished=20 -->");
++      const onParent = r.writes.filter((w) => w.number === "3").map((w) => w.body).join("\n");
++      expect(onParent).toContain("**Unfinished sub-issue #5** (needs #20)");
++      expect(onParent).toContain("#5 (needs #20)");
++      expect(onParent).toContain(returning.summary);
++      const run = r.calls.find((c) => c[0] === "workflow" && c[1] === "run");
++      expect(run?.join(" "), r.result.content[0].text).toContain("number=3");
++    }, 30_000);
++  }
++
++  test("from a pull request's run it returns the issue the pull request delivers", async () => {
++    const prBody: FakeGhRule = {
++      match: ["pr", "view", "8"],
++      stdout: JSON.stringify({ body: "<!-- atomaton:parent-issue=5 -->" }),
++    };
++    const r = await call("return_to_parent", returning, [prBody, ...returnRules()], { TYPE: "pr", NUMBER: "8" });
++    expect(r.result.isError, r.text).toBeFalsy();
++    expect(r.result._meta).toEqual({ session_ends: true });
++    expect(r.closes.map((c) => c.slice(0, 3).join(" "))).toEqual(["pr close 8", "issue close 5"]);
++    // The pull request's turn has ended before the parent is woken.
++    const at = (first: string, second: string, third: string) =>
++      r.calls.findIndex((c) => c[0] === first && c[1] === second && c[2] === third);
++    expect(at("issue", "comment", "8")).toBeGreaterThan(-1);
++    expect(at("issue", "comment", "8")).toBeLessThan(r.calls.findIndex((c) => c[0] === "workflow" && c[1] === "run"));
++  }, 30_000);
++
++  const refusals: {
++    when: string;
++    says: string;
++    needs?: number;
++    rules?: FakeGhRule[];
++    prepare?: (work: string) => void;
++  }[] = [
++    { when: "the issue is a root", says: "wait_for_issue", rules: [linkHistoryRule(5, null)] },
++    { when: "no agent launched the sub-issue", says: "No agent launched #5", rules: [comments(5, [])] },
++    {
++      when: "there are uncommitted changes",
++      says: "uncommitted",
++      prepare: (work) => writeFileSync(join(work, "value.txt"), "edited\n"),
++    },
++    {
++      when: "there are unpushed commits",
++      says: "not pushed",
++      prepare: (work) => {
++        writeFileSync(join(work, "value.txt"), "edited\n");
++        git(work, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-am", "local");
++      },
++    },
++    {
++      when: "a launched sub-issue below is open",
++      says: "still open",
++      rules: [...issueLinksGraphql(5, { parent: 3, children: [{ number: 6 }] }), comments(6, [launched])],
++    },
++    { when: "the needed number is a pull request", says: "is a pull request", rules: [issueState(20, { state: "open", pull_request: {} })] },
++    { when: "the needed issue is a sub-issue", says: "is a sub-issue of #19", rules: [linkHistoryRule(20, 19), linkHistoryRule(19, null)] },
++    { when: "the needed issue is the root of its own tree", says: "own tree", needs: 3 },
++    {
++      when: "the needed issue was closed without being completed",
++      says: "without being completed",
++      rules: [issueState(20, { state: "closed", state_reason: "not_planned" })],
++    },
++  ];
++  for (const refusal of refusals) {
++    test(`refuses, writing nothing, when ${refusal.when}`, async () => {
++      const r = await call(
++        "return_to_parent",
++        { ...returning, needs: refusal.needs ?? 20 },
++        [...(refusal.rules ?? []), ...returnRules()],
++        {},
++        refusal.prepare,
++      );
++      expect(r.result.isError).toBe(true);
++      expect(r.text).toContain(refusal.says);
++      expect(r.writes).toEqual([]);
++      expect(r.closes).toEqual([]);
++    });
++  }
++
++  /** #3, opened by a person, with #5 closed under it. */
++  const parentRules = (onFive: unknown[]): FakeGhRule[] => [
++    ...closedUnder3(),
++    comments(5, onFive),
++    comments(3, []),
++    { match: ["matching-refs"], stdout: "[]" },
++    { match: ["issue", "view"], stdout: JSON.stringify({ author: { is_bot: false, login: "alice" } }) },
++    issueState(3),
++    { match: ["issue", "comment"], stdout: "https://github.com/owner/repo/issues/3#issuecomment-1" },
++  ];
++  const onParent = { NUMBER: "3" };
++
++  for (const force of [false, true]) {
++    test(`a person-opened parent is not concluded over an unfinished sub-issue (force: ${force})`, async () => {
++      const r = await call("request_close_issue", { summary: "Done.", force }, parentRules([launched, unfinishedMark]), onParent);
++      expect(r.result.isError).toBe(true);
++      expect(r.text).toContain("#5 (needs #20)");
++      expect(r.text).toContain("close_sub_issue");
++      expect(r.writes).toEqual([]);
++    });
++  }
++
++  test("a parent with an unfinished sub-issue opens no pull request", async () => {
++    const r = await call("create_pr", { title: "Deliver", reviewer: "" }, parentRules([unfinishedMark]), onParent);
++    expect(r.result.isError).toBe(true);
++    expect(r.text).toContain("#5 (needs #20)");
++    expect(r.calls.some((c) => c[0] === "pr" && c[1] === "create")).toBe(false);
++  });
++
++  test("close_sub_issue withdraws an unfinished sub-issue, leaving the reason and the record", async () => {
++    const r = await call(
++      "close_sub_issue",
++      { issue: 5, reason: "Not wanted any more." },
++      [...parentRules([launched, unfinishedMark]), issueState(5, { state: "closed", state_reason: "not_planned" })],
++      onParent,
++    );
++    expect(r.result.isError, r.text).toBeFalsy();
++    expect(r.writes).toHaveLength(1);
++    expect(r.writes[0]).toMatchObject({ number: "5" });
++    expect(r.writes[0]!.body).toContain("Not wanted any more.");
++    expect(r.writes[0]!.body).toContain("<!-- atomaton:unfinished-lifted=withdrawn -->");
++  });
++
++  test("a sub-issue holds its parent while unfinished, and not once withdrawn", async () => {
++    const withdrawn = { id: 3, user: { type: "Bot" }, body: "Not wanted.\n\n<!-- atomaton:unfinished-lifted=withdrawn -->" };
++    const held = await call("request_close_issue", { summary: "Done." }, parentRules([launched, unfinishedMark]), onParent);
++    expect(held.result.isError).toBe(true);
++
++    const r = await call("request_close_issue", { summary: "Done." }, parentRules([launched, unfinishedMark, withdrawn]), onParent);
++    expect(r.result.isError, r.text).toBeFalsy();
++    expect(r.writes.map((w) => w.number)).toEqual(["3"]);
++  });
++});
+diff --git a/tests/e2e/request-close-issue.e2e.test.ts b/tests/e2e/request-close-issue.e2e.test.ts
+index 1400bc81c9..b87f919e1c 100644
+--- a/tests/e2e/request-close-issue.e2e.test.ts
++++ b/tests/e2e/request-close-issue.e2e.test.ts
+@@ -19,6 +19,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { CLOSE_REQUEST_LINE } from "../../src/domain/work/close-request.ts";
++import { unlinkedIssue } from "../../src/entrypoints/machinery/testing/harness.ts";
+ import { setupFakeGh } from "./fake-gh.ts";
+ import { startMockLlmServer } from "./mock-llm-server.ts";
+ import { atomaAvailable, posixPath, REPO_ROOT, runAtoma } from "./run-atoma.ts";
+@@ -31,6 +32,8 @@ describe.skipIf(!atomaAvailable)("E2E: real atoma binary + real mcp/github.ts",
+       { toolCalls: [{ id: "call_1", name: "request_close_issue", arguments: { summary: "All done. Shipped it." } }] },
+     ]);
+     const fakeGh = setupFakeGh([
++      // Its sub-issues, read for an unfinished one before anything else: there are none.
++      ...unlinkedIssue(99),
+       // The branch gate (#1760) reads the issue's branches before it asks the person: none is left.
+       { match: ["matching-refs"], stdout: "[]" },
+       // concludeIssue: `gh issue view 99 --repo ... --json author`
